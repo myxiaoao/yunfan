@@ -1,0 +1,76 @@
+// Copies of the rules and the subscriptions: going back to one, and files to keep elsewhere.
+import { signal, Text, View } from "nsh";
+import { FileDialog, Menu } from "nsh/desktop";
+import { Backups, type BackupEntry } from "app-native";
+import { Action, MenuButton, Row } from "./controls";
+import { date, dateTime } from "./format";
+import { message, refreshGroups } from "./kernel";
+import { load } from "./subscriptions";
+
+const FILTERS = [{ name: "云帆备份", extensions: ["json"] }];
+
+export function BackupRow() {
+  const entries = signal<BackupEntry[]>([]);
+  const busy = signal(false);
+  const note = signal("");
+  const failed = signal(false);
+  const list = async () => entries.set(await Backups.list().catch(() => []));
+  void list();
+
+  /** `action` gives what to say after it, or nothing when the user cancelled. */
+  const run = async (action: () => Promise<string | null>) => {
+    if (busy()) return;
+    busy.set(true);
+    note.set("");
+    failed.set(false);
+    try {
+      note.set((await action()) ?? "");
+    } catch (e) {
+      failed.set(true);
+      note.set(message(e));
+    } finally {
+      await list();
+      await load().catch(() => {});
+      await refreshGroups();
+      busy.set(false);
+    }
+  };
+  const restore = (entry: BackupEntry) =>
+    run(async () => {
+      await Backups.restore(entry.time);
+      return `已恢复到 ${dateTime(entry.time)}。恢复前的内容也留了备份`;
+    });
+  const importFile = () =>
+    run(async () => {
+      const path = await FileDialog.openFile({ filters: FILTERS });
+      if (!path) return null;
+      await Backups.importFrom(path);
+      return "已导入。导入前的内容也留了备份";
+    });
+  const exportFile = () =>
+    run(async () => {
+      const path = await FileDialog.saveFile({ fileName: `云帆备份 ${date(Date.now())}.json`, filters: FILTERS });
+      if (!path) return null;
+      await Backups.exportTo(path);
+      return "已导出。文件中有订阅链接，不要发给别人";
+    });
+  const choose = () =>
+    Menu.popup(
+      entries().map((e) => ({
+        label: `${dateTime(e.time)}  ${e.rules} 条规则，${e.subscriptions} 个订阅`,
+        onSelect: () => void restore(e),
+      })),
+    );
+  return (
+    <View class="gap-1">
+      <Row title="备份" detail={entries().length ? "每次修改规则或订阅前自动备份" : "修改规则或订阅前会自动备份，现在还没有"}>
+        <MenuButton testID="restore" label="恢复到" disabled={busy() || !entries().length} onPress={choose} />
+        <Action testID="import" label="导入" disabled={busy()} onPress={importFile} />
+        <Action testID="export" label="导出" disabled={busy()} onPress={exportFile} />
+      </Row>
+      <If when={note() !== ""}>
+        <Text class={`px-3 text-sm ${failed() ? "text-destructive" : "text-muted-foreground"}`}>{note()}</Text>
+      </If>
+    </View>
+  );
+}

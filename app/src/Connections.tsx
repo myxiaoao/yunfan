@@ -1,11 +1,11 @@
 // The live table of connections, and those that ended.
-import { signal, Text, View } from "nsh";
+import { cleanup, signal, Text, View } from "nsh";
 import { DataTable, Dialog, type DataTableColumn, type DataTableContextMenu, type DataTableSort } from "nsh/base";
 import { Menu, type MenuItem } from "nsh/desktop";
 import { Kernel, type Connection } from "app-native";
 import { Action, Choice, Search } from "./controls";
-import { bytes, dateTime, rate, since } from "./format";
-import { closed, snapshot } from "./kernel";
+import { bytes, dateTime, duration, rate } from "./format";
+import { snapshot } from "./kernel";
 import { addRule, openRules, rulesProblem, targetName, targets, type Kind } from "./rules";
 
 const COLUMNS: DataTableColumn[] = [
@@ -18,12 +18,17 @@ const COLUMNS: DataTableColumn[] = [
   { key: "start", title: "时长", width: 90, align: "end", sortable: true },
 ];
 
+const REFRESH_MS = 1000;
+
 const search = signal("");
 const sort = signal<DataTableSort | null>(null);
 const showClosed = signal(false);
+/** Connections that ended, newest first. */
+const closed = signal<Connection[]>([]);
 
 const node = (c: Connection) => c.chain[0] ?? "";
 const opened = (c: Connection) => Date.parse(c.start);
+const age = (c: Connection) => (c.end ?? Date.now()) - opened(c);
 
 /** What a column sorts by: text, or a number that text would put in the wrong order. */
 function sortValue(c: Connection, key: string): string | number {
@@ -39,7 +44,7 @@ function sortValue(c: Connection, key: string): string | number {
     case "upload":
       return showClosed() ? c.uploadTotal : c.upload;
     case "start":
-      return -opened(c);
+      return age(c);
     default:
       return c.host;
   }
@@ -57,6 +62,8 @@ function sorted(connections: Connection[]): Connection[] {
 export function Connections() {
   openRules();
   const selected = signal<Connection | null>(null);
+  const timer = setInterval(() => showClosed() && readClosed(), REFRESH_MS);
+  cleanup(() => clearInterval(timer));
   const shown = () => {
     const wanted = search().trim().toLowerCase();
     const all = showClosed() ? closed() : snapshot().connections;
@@ -70,7 +77,7 @@ export function Connections() {
     // An ended connection has no speed: what it moved in all says more.
     download: showClosed() ? bytes(c.downloadTotal) : rate(c.download),
     upload: showClosed() ? bytes(c.uploadTotal) : rate(c.upload),
-    start: since(opened(c)),
+    start: duration(age(c)),
   });
   const openMenu = (e: DataTableContextMenu) => {
     const connection = e.row == null ? undefined : shown()[e.row];
@@ -80,7 +87,15 @@ export function Connections() {
     <View class="flex-1 gap-2">
       <View class="flex-row items-center gap-2 px-4">
         <Choice testID="show-open" label="活动" chosen={!showClosed()} onPress={() => showClosed.set(false)} />
-        <Choice testID="show-closed" label={`已关闭 ${closed().length}`} chosen={showClosed()} onPress={() => showClosed.set(true)} />
+        <Choice
+          testID="show-closed"
+          label="已关闭"
+          chosen={showClosed()}
+          onPress={() => {
+            showClosed.set(true);
+            void readClosed();
+          }}
+        />
         <Search value={search()} placeholder="搜索目标、进程、节点或规则" onChange={(v) => search.set(v)} />
         <Text class="text-sm text-muted-foreground">
           {`${shown().length} 个连接 · 下载 ${bytes(snapshot().download)} · 上传 ${bytes(snapshot().upload)}`}
@@ -89,7 +104,7 @@ export function Connections() {
           <Action testID="close-all" label="全部断开" onPress={() => close()} />
         </If>
         <If when={showClosed()}>
-          <Action label="清空" onPress={() => closed.set([])} />
+          <Action testID="clear-closed" label="清空" onPress={clearClosed} />
         </If>
       </View>
       <If when={rulesProblem() !== ""}>
@@ -137,6 +152,7 @@ function Details(props: { of: Connection; onClose: () => void }) {
     // The kernel lists the node first; people read the way the traffic goes.
     ["线路", [...c.chain].reverse().join(" → ")],
     ["建立时间", dateTime(opened(c))],
+    ["时长", duration(age(c))],
     ["流量", `下载 ${bytes(c.downloadTotal)} · 上传 ${bytes(c.uploadTotal)}`],
   ];
   return (
@@ -154,6 +170,17 @@ function Details(props: { of: Connection; onClose: () => void }) {
       </View>
     </View>
   );
+}
+
+async function readClosed() {
+  const next = await Kernel.closed().catch(() => null);
+  // A new list, even an equal one, would draw the table again.
+  if (next && (next.length !== closed().length || next[0]?.id !== closed()[0]?.id)) closed.set(next);
+}
+
+function clearClosed() {
+  Kernel.clearClosed();
+  closed.set([]);
 }
 
 const close = (id?: string) => void Kernel.close(id ?? null).catch(() => {});

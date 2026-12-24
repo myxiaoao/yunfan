@@ -1,13 +1,19 @@
 //! The running kernel's Clash API.
 
+use crate::config::TEST_INBOUND;
 use anyhow::{Context, Result};
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 use serde::Deserialize;
 use serde_json::json;
 use std::collections::HashMap;
+use std::io::{BufRead, BufReader};
 use std::time::{Duration, Instant};
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(3);
+/// For what takes the kernel a while: a test of nodes, or following its log.
+const LONG_TIMEOUT: Duration = Duration::from_secs(8);
+/// How long the kernel waits for a node in its own test, in milliseconds.
+const NODE_TIMEOUT_MS: u32 = 5000;
 
 #[derive(Debug, Clone)]
 pub struct Api {
@@ -24,6 +30,8 @@ pub struct Snapshot {
     pub download_rate: u64,
     /// Oldest first.
     pub connections: Vec<Connection>,
+    /// Those that ended since the previous snapshot, as it had them.
+    pub ended: Vec<Connection>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -96,17 +104,22 @@ pub struct Group {
     pub members: Vec<String>,
 }
 
-/// The node traffic for `name` uses in the end: groups may hold groups.
-pub fn node_behind<'a>(groups: &'a [Group], name: &'a str) -> &'a str {
-    let mut name = name;
+/// The way traffic for `name` goes: groups may hold groups, and a node ends it.
+pub fn path<'a>(groups: &'a [Group], name: &'a str) -> Vec<&'a str> {
+    let mut path = vec![name];
     // Groups cannot form a loop, as the kernel refuses one; the bound only makes that plain.
     for _ in 0..groups.len() {
-        match groups.iter().find(|g| g.name == name) {
-            Some(group) => name = &group.now,
+        match groups.iter().find(|g| g.name == path[path.len() - 1]) {
+            Some(group) => path.push(&group.now),
             None => break,
         }
     }
-    name
+    path
+}
+
+/// The node traffic for `name` uses in the end.
+pub fn node_behind<'a>(groups: &'a [Group], name: &'a str) -> &'a str {
+    path(groups, name).pop().unwrap_or(name)
 }
 
 #[derive(Deserialize)]
@@ -170,6 +183,19 @@ impl Api {
         Ok(())
     }
 
+    /// Makes the kernel test the nodes of an automatic group and choose again.
+    pub fn retest(&self, group: &str) -> Result<()> {
+        let url = encode(crate::delay::URL);
+        self.get(&format!("/group/{}/delay?url={url}&timeout={NODE_TIMEOUT_MS}", encode(group)), LONG_TIMEOUT)?;
+        Ok(())
+    }
+
+    /// The log from now on with every detail, a JSON object to a line, for a few seconds.
+    pub fn log(&self) -> Result<impl BufRead + use<>> {
+        let request = Self::agent(LONG_TIMEOUT).get(self.url("/logs?level=debug")).header("Authorization", self.token());
+        Ok(BufReader::new(request.call().context("无法读取内核日志")?.into_body().into_reader()))
+    }
+
     /// `rule`, `global` or `direct`.
     pub fn mode(&self) -> Result<String> {
         let config: RawConfig = serde_json::from_str(&self.get("/configs", REQUEST_TIMEOUT)?)?;
@@ -200,14 +226,14 @@ fn encode(text: &str) -> String {
 /// Reads snapshots and works out the rates between them.
 pub struct Monitor {
     api: Api,
-    previous: HashMap<String, (u64, u64)>,
+    previous: Vec<Connection>,
     previous_total: Option<(u64, u64)>,
     at: Instant,
 }
 
 impl Monitor {
     pub fn new(api: Api) -> Self {
-        Self { api, previous: HashMap::new(), previous_total: None, at: Instant::now() }
+        Self { api, previous: vec![], previous_total: None, at: Instant::now() }
     }
 
     pub fn poll(&mut self) -> Result<Snapshot> {
@@ -219,14 +245,16 @@ impl Monitor {
 
     fn advance(&mut self, raw: RawSnapshot, elapsed: Duration) -> Snapshot {
         let mut raw_connections = raw.connections.unwrap_or_default();
+        // Our own tests are not the user's traffic.
+        let test_rule = format!("inbound={TEST_INBOUND} ");
+        raw_connections.retain(|c| !c.rule.starts_with(&test_rule));
         raw_connections.sort_by(|a, b| (&a.start, &a.id).cmp(&(&b.start, &b.id)));
         let rate = |now: u64, before: u64| (now.saturating_sub(before) as f64 / elapsed.as_secs_f64().max(0.001)) as u64;
-        let mut current = HashMap::with_capacity(raw_connections.len());
-        let connections = raw_connections
+        let mut before: HashMap<String, Connection> = self.previous.drain(..).map(|c| (c.id.clone(), c)).collect();
+        let connections: Vec<Connection> = raw_connections
             .into_iter()
             .map(|c| {
-                let (up, down) = self.previous.get(&c.id).copied().unwrap_or((c.upload, c.download));
-                current.insert(c.id.clone(), (c.upload, c.download));
+                let (up, down) = before.remove(&c.id).map_or((c.upload, c.download), |b| (b.upload, b.download));
                 let m = c.metadata;
                 let host = if m.host.is_empty() { &m.destination_ip } else { &m.host };
                 Connection {
@@ -247,7 +275,9 @@ impl Monitor {
                 }
             })
             .collect();
-        self.previous = current;
+        self.previous = connections.clone();
+        let mut ended: Vec<Connection> = before.into_values().collect();
+        ended.sort_by(|a, b| (&a.start, &a.id).cmp(&(&b.start, &b.id)));
         let total = (raw.upload_total, raw.download_total);
         let (upload, download) = self.previous_total.replace(total).unwrap_or(total);
         Snapshot {
@@ -256,6 +286,7 @@ impl Monitor {
             upload_rate: rate(total.0, upload),
             download_rate: rate(total.1, download),
             connections,
+            ended,
         }
     }
 }
@@ -277,6 +308,7 @@ mod tests {
         assert_eq!(node_behind(&groups, "A"), "node");
         assert_eq!(node_behind(&groups, "node"), "node");
         assert_eq!(node_behind(&groups, "L"), "L");
+        assert_eq!(path(&groups, "A"), ["A", "B", "node"]);
     }
 
     fn raw(connections: &str) -> RawSnapshot {
@@ -304,8 +336,15 @@ mod tests {
         assert_eq!(next.connections.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), ["a", "b"]);
         assert_eq!(next.connections[1].download_rate, 2000);
         assert_eq!((next.download_total, next.download_rate), (2, 0));
+        assert!(next.ended.is_empty());
+        let test = connection("t", "3", 1).replace(r#""r""#, r#""inbound=delay-test auth_user=node-1 => route(n)""#);
+        let with_test = format!("[{},{},{test}]", connection("b", "2", 5000), connection("a", "1", 9));
+        assert_eq!(monitor.advance(raw(&with_test), second).connections.len(), 2);
         let mut later = raw("[]");
         later.download_total = 4002;
-        assert_eq!(monitor.advance(later, second).download_rate, 2000);
+        let last = monitor.advance(later, second);
+        assert_eq!(last.download_rate, 2000);
+        assert_eq!(last.ended.iter().map(|c| (c.id.as_str(), c.download)).collect::<Vec<_>>(), [("a", 9), ("b", 5000)]);
+        assert!(monitor.advance(raw("[]"), second).ended.is_empty());
     }
 }

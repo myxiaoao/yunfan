@@ -6,7 +6,9 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-const URL: &str = "https://www.gstatic.com/generate_204";
+pub const URL: &str = "https://www.gstatic.com/generate_204";
+/// Answers without a node, unless the network itself is down.
+const DIRECT_URL: &str = "http://connect.rom.miui.com/generate_204";
 const TIMEOUT: Duration = Duration::from_secs(5);
 const WORKERS: usize = 32;
 
@@ -37,10 +39,18 @@ pub fn measure_all(entry: &TestEntry, indexes: &[usize], done: impl Fn(usize, Op
     });
 }
 
-fn measure(entry: &TestEntry, user: &str, url: &str) -> Option<u32> {
+/// Whether the network works without any node. `index` is that of the direct way in the config.
+pub fn is_online(entry: &TestEntry, index: usize) -> bool {
+    agent(entry, &user(index)).is_some_and(|a| a.get(DIRECT_URL).call().is_ok())
+}
+
+fn agent(entry: &TestEntry, user: &str) -> Option<ureq::Agent> {
     let proxy = ureq::Proxy::new(&format!("http://{user}:{}@127.0.0.1:{}", entry.password, entry.port)).ok()?;
-    let agent: ureq::Agent =
-        ureq::Agent::config_builder().proxy(Some(proxy)).timeout_global(Some(TIMEOUT)).build().into();
+    Some(ureq::Agent::config_builder().proxy(Some(proxy)).timeout_global(Some(TIMEOUT)).build().into())
+}
+
+fn measure(entry: &TestEntry, user: &str, url: &str) -> Option<u32> {
+    let agent = agent(entry, user)?;
     let ask = || -> Option<Duration> {
         let start = Instant::now();
         // Read to its end, or the connection is not used again.

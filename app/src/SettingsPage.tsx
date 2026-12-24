@@ -1,8 +1,8 @@
 import { Scroll, signal, Text, View, type JSX } from "nsh";
-import { Input } from "nsh/base";
-import { Menu } from "nsh/desktop";
+import { Combobox, Input } from "nsh/base";
 import { Settings, type KernelOptions } from "app-native";
-import { Action, Choice, FIELD, MenuButton, Row, Toggle } from "./controls";
+import { BackupRow } from "./BackupRow";
+import { Action, Choice, FIELD, Row, Toggle } from "./controls";
 import { proxyProblem } from "./kernel";
 import {
   authorize,
@@ -54,8 +54,9 @@ export function SettingsPage() {
           <Switch id="tray-speed" label="托盘显示网速" on={settings().traySpeed} onChange={setTraySpeed} />
         </Row>
         <Row title="字体" detail="云帆窗口使用的字体">
-          <MenuButton testID="font" label={settings().font || "系统默认"} disabled={changing()} onPress={chooseFont} />
+          <FontField />
         </Row>
+        <BackupRow />
 
         <Section title="内核" />
         <Row title={`sing-box ${installed()}`} detail={updateNote() || (available() ? `可以更新到 ${available()}` : "每天自动检查更新")}>
@@ -92,19 +93,53 @@ export function SettingsPage() {
             <Action testID="authorize" label="授权" disabled={changing()} onPress={authorize} />
           </If>
         </Row>
+        <Verse />
       </View>
     </Scroll>
   );
 }
 
-async function chooseFont() {
-  const families = await Settings.fonts().catch(() => []);
-  const item = (family: string) => ({
-    label: family || "系统默认",
-    checked: family === settings().font,
-    onSelect: () => void setFont(family),
-  });
-  await Menu.popup([item(""), { type: "separator" }, ...families.map(item)]);
+/** The poem the app is named after. */
+function Verse() {
+  return (
+    <View class="flex-row items-baseline justify-center pt-2">
+      <Text class="text-sm text-muted-foreground">长风破浪会有时，</Text>
+      <Text class="text-sm font-medium text-foreground">直挂云帆济沧海。</Text>
+      <Text class="pl-2 text-xs text-muted-foreground">李白《行路难》</Text>
+    </View>
+  );
+}
+
+/** The fonts of this Mac, found by typing. */
+function FontField() {
+  const families = signal<string[]>([]);
+  Settings.fonts().then(families.set, () => {});
+  const items = () => [{ value: "", title: "系统默认" }, ...families().map((f) => ({ value: f, title: f }))];
+  return (
+    <Combobox
+      testID="font"
+      inputTestID="font-search"
+      accessibilityLabel="字体"
+      items={items()}
+      value={[settings().font]}
+      onChange={({ value }) => void setFont(value[0] ?? "")}
+      disabled={changing()}
+      align="end"
+      offset={4}
+      class="w-56 flex-row items-center rounded-md border border-border px-3 py-1.5"
+      inputClass="flex-1 text-sm text-foreground"
+      popupClass="max-h-72 rounded-lg border border-border bg-background p-1 shadow-md"
+      itemClass="group rounded-md px-2 py-1.5 focus:bg-secondary"
+      triggerButton={<Text class="pl-1 text-sm text-muted-foreground">▾</Text>}
+      empty={<Text class="p-3 text-center text-sm text-muted-foreground">没有这个字体</Text>}
+      renderItem={(item) => (
+        <View class="flex-row gap-3">
+          <Text class="flex-1 text-sm text-foreground">{item.title}</Text>
+          <Text class="text-sm text-foreground opacity-0 group-selected:opacity-100">✓</Text>
+        </View>
+      )}
+    />
+  );
 }
 
 function Section(props: { title: string }) {

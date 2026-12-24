@@ -1,5 +1,5 @@
 // The UI over stand-ins for the Rust side, which has tests of its own.
-import type { Connection, Group, KernelOptions, LogLine, Rule, SettingsState, Subscription, UpdateState } from "app-native";
+import type { BackupEntry, Connection, Group, KernelOptions, LogLine, Rule, SettingsState, Subscription, UpdateState } from "app-native";
 import { expect, open, test } from "nsh/test";
 
 const connection: Connection = {
@@ -10,6 +10,7 @@ const connection: Connection = {
   chain: ["HK", "PROXY"],
   rule: "final",
   start: "2026-01-02T03:04:05Z",
+  end: null,
   source: "198.18.0.1:50000",
   address: "",
   network: "tcp",
@@ -66,12 +67,18 @@ function backend() {
     /** The kernel's starts and stops. */
     calls: [] as string[],
     logs: [
-      { time: "10:00:00", level: "INFO", message: "sing-box started" },
-      { time: "10:00:01", level: "ERROR", message: "dial timeout" },
+      { date: "2026-01-02", time: "10:00:00", level: "INFO", message: "sing-box started" },
+      { date: "2026-01-02", time: "10:00:01", level: "ERROR", message: "dial timeout" },
     ] as LogLine[],
+    problems: [{ date: "2026-01-01", time: "09:00:00", level: "ERROR", message: "last week" }] as LogLine[],
+    closed: [] as Connection[],
+    /** The nodes that do not answer; `null` without a network. */
+    failing: [] as string[] | null,
+    backups: [{ time: Date.parse("2026-01-02T03:04:00"), rules: 2, subscriptions: 1 }] as BackupEntry[],
     rules: [
-      { key: "0", condition: "域名后缀 a.example", target: "DIRECT" },
-      { key: "final", condition: "其他流量", target: "PROXY" },
+      { key: "0", condition: "域名后缀 a.example", target: "DIRECT", simple: { kind: "domain_suffix", value: "a.example" } },
+      { key: "1", condition: "规则集 cn", target: "DIRECT", simple: null },
+      { key: "final", condition: "其他流量", target: "PROXY", simple: null },
     ] as Rule[],
     openAtLogin: false,
     denied: false,
@@ -96,12 +103,40 @@ function backend() {
       );
     },
     "Kernel.logs": () => state.logs,
+    "Kernel.problems": () => state.problems,
+    "Kernel.closed": () => state.closed,
+    "Kernel.clearClosed": () => {
+      state.closed = [];
+    },
+    "Kernel.failingNodes": () => state.failing,
+    "Kernel.substitute": () => "AUTO",
+    "Kernel.leave": (node: string) => {
+      state.calls.push(`leave ${node}`);
+      state.failing = [];
+    },
+    "Backups.list": () => state.backups,
+    "Backups.restore": (time: number) => void state.calls.push(`restore ${time}`),
+    "Backups.importFrom": () => {
+      throw new Error("这不是云帆的备份文件");
+    },
+    "Backups.exportTo": (path: string) => void state.calls.push(`export ${path}`),
     "Kernel.close": (id: string | null) => void state.calls.push(`close ${id ?? "all"}`),
     "Rules.list": () => state.rules,
     "Rules.targets": () => ["DIRECT", "PROXY", "REJECT"],
     "Rules.add": (kind: string, value: string, target: string) => {
       if (value.includes(" ")) throw new Error("配置无效");
-      state.rules = [{ key: "new", condition: `${kind} ${value}`, target }, ...state.rules];
+      state.rules = [{ key: "new", condition: `${kind} ${value}`, target, simple: { kind, value } }, ...state.rules];
+    },
+    "Rules.edit": (key: string, kind: string, value: string) => {
+      state.rules = state.rules.map((r) => (r.key === key ? { ...r, condition: `${kind} ${value}` } : r));
+    },
+    "Rules.moveBefore": (key: string, before: string | null) => void state.calls.push(`move ${key} ${before}`),
+    "Rules.remove": (key: string) => {
+      state.rules = state.rules.filter((r) => r.key !== key);
+    },
+    "Rules.lookup": (text: string) => {
+      if (!text) throw new Error("请填写网址、域名或 IP");
+      return { condition: "规则集 cn", path: ["DIRECT"] };
     },
     "Settings.get": () => ({ ...state.settings }),
     "Settings.setTun": (on: boolean) => {
@@ -159,6 +194,8 @@ function backend() {
     "Application.setLaunchAtLogin": (on: boolean) => {
       state.openAtLogin = on;
     },
+    "FileDialog.openFile": () => "/tmp/other.json",
+    "FileDialog.saveFile": () => "/tmp/backup.json",
   };
   return { state, options: { platform: "macos", width: 960, height: 640, modules: { "app-native": native, "nsh/desktop": desktop } } as const };
 }
@@ -226,11 +263,16 @@ test("sorts connections, shows one and keeps those that ended", async () => {
   await app.press("id:close-details");
 
   list = [slow];
-  await app.waitFor("text:已关闭 1");
+  state.closed = [{ ...connection, download: 0, end: Date.parse(connection.start) + 7000 }];
   await app.press("id:show-closed");
   await app.waitFor("text:a.example:443");
   expect(app.texts()).toContain("4.0 KB");
+  expect(app.texts()).toContain("7 秒");
   expect(app.texts()).not.toContain("b.example:443");
+  await app.press("id:clear-closed");
+  await app.waitUntil(() => !app.texts().includes("a.example:443"));
+  expect(state.closed).toEqual([]);
+  await app.press("id:show-open");
 });
 
 test("the system proxy follows the setting and the kernel", async () => {
@@ -251,20 +293,46 @@ test("the system proxy follows the setting and the kernel", async () => {
   expect(state.calls.slice(before)).toEqual(["start", "proxy"]);
 });
 
-test("chooses a font and goes back to the system's", async () => {
+test("finds a font by typing", async () => {
   const { state, options } = backend();
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:page-settings");
-  await app.press("id:font");
+  await app.type("id:font-search", "song");
+  await app.waitFor("text:Songti SC");
+  expect(app.texts()).not.toContain("Menlo");
+  await app.press("text:Songti SC");
+  await app.waitUntil(() => state.settings.font === "Songti SC");
+});
+
+test("goes back to a backup, exports and imports", async () => {
+  const { state, options } = backend();
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-settings");
+  await app.press("id:restore");
   await app.waitUntil(() => app.menu() !== null);
-  await app.chooseMenuItem("Songti SC");
-  await app.waitFor("text:Songti SC ▾");
-  expect(state.settings.font).toBe("Songti SC");
-  await app.press("id:font");
-  await app.waitUntil(() => app.menu() !== null);
-  await app.chooseMenuItem("系统默认");
-  await app.waitFor("text:系统默认 ▾");
-  expect(state.settings.font).toBe("");
+  await app.chooseMenuItem("2026-01-02 03:04  2 条规则，1 个订阅");
+  await app.waitFor("text:已恢复到 2026-01-02 03:04。恢复前的内容也留了备份");
+  expect(state.calls).toContain(`restore ${state.backups[0]!.time}`);
+  await app.press("id:export");
+  await app.waitFor("text:已导出。文件中有订阅链接，不要发给别人");
+  expect(state.calls).toContain("export /tmp/backup.json");
+  await app.press("id:import");
+  await app.waitFor("text:这不是云帆的备份文件");
+});
+
+test("tells of a node that does not answer, and leaves it", async () => {
+  const { state, options } = backend();
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:toggle");
+  await app.waitFor("text:运行中");
+  state.failing = null;
+  await app.wait(1200);
+  expect(app.texts().some((t) => t.includes("没有响应"))).toBe(false);
+  state.failing = ["A / HK"];
+  await app.waitFor("text:节点 A / HK 没有响应");
+  await app.press("id:leave-node");
+  await app.waitUntil(() => !app.texts().includes("节点 A / HK 没有响应"));
+  expect(state.calls).toContain("leave A / HK");
 });
 
 test("changes the kernel's options, and says when one is refused", async () => {
@@ -315,6 +383,40 @@ test("lists, searches and adds rules", async () => {
   expect(state.rules[0]!.target).toBe("DIRECT");
   await app.type("id:search", "其他");
   await app.waitFor("text:1 条，从上往下匹配");
+  await app.clear("id:search");
+});
+
+test("changes, moves and removes rules, and looks an address up", async () => {
+  const { state, options } = backend();
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-rules");
+  await app.waitFor("text:域名后缀 a.example");
+  const choose = async (rule: string, label: string) => {
+    await app.press(`id:more-${rule}`);
+    await app.waitUntil(() => app.menu() !== null);
+    await app.chooseMenuItem(label);
+  };
+  await choose("域名后缀 a.example", "下移");
+  // Behind the second, which is the last that can move.
+  await app.waitUntil(() => state.calls.includes("move 0 null"));
+  await choose("规则集 cn", "上移");
+  await app.waitUntil(() => state.calls.includes("move 1 0"));
+
+  await choose("域名后缀 a.example", "修改条件");
+  await app.waitFor("text:保存");
+  await app.clear("id:rule-value");
+  await app.type("id:rule-value", "b.example");
+  await app.press("id:add-rule");
+  await app.waitFor("text:domain_suffix b.example");
+  expect(app.texts()).toContain("添加");
+  await choose("规则集 cn", "删除规则");
+  await app.waitUntil(() => state.rules.length === 2);
+
+  await app.press("id:find-way");
+  await app.waitFor("text:请填写网址、域名或 IP");
+  await app.type("id:lookup", "a.example");
+  await app.press("id:find-way");
+  await app.waitFor("text:命中「规则集 cn」，走 直连");
 });
 
 test("shows and filters the log", async () => {
@@ -324,9 +426,12 @@ test("shows and filters the log", async () => {
   await app.waitFor("text:sing-box started");
   await app.press("id:log-problems");
   await app.waitUntil(() => !app.texts().includes("sing-box started"));
-  expect(app.texts()).toContain("dial timeout");
+  await app.waitFor("text:last week");
+  expect(app.texts()).toContain("01-01 09:00:00");
+  await app.press("id:log-all");
+  await app.waitFor("text:dial timeout");
   await app.press("id:log-pause");
-  state.logs = [...state.logs, { time: "10:00:02", level: "ERROR", message: "later" }];
+  state.logs = [...state.logs, { date: "2026-01-02", time: "10:00:02", level: "ERROR", message: "later" }];
   await app.wait(1500);
   expect(app.texts()).not.toContain("later");
   await app.press("id:log-pause");

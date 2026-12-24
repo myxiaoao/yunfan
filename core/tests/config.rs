@@ -62,12 +62,15 @@ fn delay_tests_reach_each_node_first() {
     let mut built = build(&template, &subscriptions(&[("A", A)]), &[]).unwrap();
     add_delay_test(&mut built, &TestEntry { port: 19000, password: "p".into() });
     let rules = built.config["route"]["rules"].as_array().unwrap();
-    assert_eq!(rules.len(), 4);
+    assert_eq!(rules.len(), 5);
     assert_eq!(rules[1]["auth_user"], json!(["node-1"]));
     assert_eq!(rules[1]["outbound"], json!(built.nodes[1]));
-    assert_eq!(rules[3], json!({ "action": "sniff" }));
+    // The way around the nodes tells whether the network itself is down.
+    assert_eq!(rules[3]["auth_user"], json!(["node-3"]));
+    assert_eq!(rules[3]["outbound"], "DIRECT");
+    assert_eq!(rules[4], json!({ "action": "sniff" }));
     assert_eq!(built.config["inbounds"][0]["listen"], "127.0.0.1");
-    assert_eq!(built.config["inbounds"][0]["users"].as_array().unwrap().len(), 3);
+    assert_eq!(built.config["inbounds"][0]["users"].as_array().unwrap().len(), 4);
 }
 
 /// Needs the kernel: `SING_BOX=/path/to/sing-box cargo test -- --ignored`.

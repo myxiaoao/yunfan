@@ -7,7 +7,8 @@ export async function askToNotify() {
   if (permission === "default") await Notifications.requestPermission().catch(() => {});
 }
 
-export function notify(title: string, body: string) {
+/** A later one with the same `id` takes its place. */
+export function notify(title: string, body: string, id = "kernel") {
   // Without the permission the window still tells.
-  Notifications.show({ id: "kernel", title, body }).catch(() => {});
+  Notifications.show({ id, title, body }).catch(() => {});
 }

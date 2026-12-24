@@ -3,6 +3,7 @@ import { Tab, Tabs } from "nsh/base";
 import { Menu } from "nsh/desktop";
 import { Connections } from "./Connections";
 import { Action, MenuButton } from "./controls";
+import { failure, failureProblem, leave, leaving } from "./health";
 import { modeLabel, page, status, statusText, toggle, type Page } from "./kernel";
 import { Logs } from "./Logs";
 import { modeMenu } from "./menus";
@@ -37,6 +38,9 @@ export function Main() {
           onPress={toggle}
         />
       </View>
+      <If when={failure() !== null}>
+        <FailureBar />
+      </If>
       <If when={page() === "nodes"}>
         <Nodes />
       </If>
@@ -54,6 +58,26 @@ export function Main() {
       </If>
       <If when={page() === "settings"}>
         <SettingsPage />
+      </If>
+    </View>
+  );
+}
+
+/** Says which node does not answer, and offers the automatic group. */
+function FailureBar() {
+  return (
+    <View class="mx-4 mb-3 flex-row items-center gap-3 rounded-lg border border-border bg-destructive/10 px-3 py-2">
+      <Text class="flex-1 text-sm text-destructive">
+        {`节点 ${failure()?.node} 没有响应${failureProblem() ? `。切换失败：${failureProblem()}` : ""}`}
+      </Text>
+      <If when={!!failure()?.substitute}>
+        <Action
+          testID="leave-node"
+          kind="primary"
+          label={leaving() ? "切换中…" : `切换到 ${failure()?.substitute}`}
+          disabled={leaving()}
+          onPress={leave}
+        />
       </If>
     </View>
   );

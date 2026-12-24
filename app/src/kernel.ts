@@ -1,6 +1,6 @@
 // The kernel's state, shared by the window and the tray.
 import { cleanup, signal } from "nsh";
-import { Kernel, Settings, type Connection, type Group, type Snapshot } from "app-native";
+import { Kernel, Settings, type Group, type Snapshot } from "app-native";
 import { notify } from "./notify";
 
 export type Status =
@@ -32,12 +32,8 @@ export const mode = signal("rule");
 /** The groups whose delay test runs. */
 export const testing = signal<string[]>([]);
 
-/** Connections that ended while the window listed them, newest first. */
-export const closed = signal<Connection[]>([]);
 /** Why the system's proxy could not be set. */
 export const proxyProblem = signal("");
-
-const MAX_CLOSED = 500;
 
 const isRunning = () => status().kind === "running";
 
@@ -144,22 +140,16 @@ export async function test(group: string) {
   testing.set(testing().filter((g) => g !== group));
 }
 
-/** Follows the kernel while the caller lives, and reads only what the window or the tray shows. */
-export function keepFresh(shown: () => boolean, speedShown: () => boolean) {
+/** Follows the kernel while the caller lives. */
+export function keepFresh(shown: () => boolean) {
   let busy = false;
-  let listed: Connection[] = [];
   const timer = setInterval(async () => {
     if (busy || !isRunning()) return;
     busy = true;
     try {
-      const listing = shown() && page() === "connections";
-      const next = await Kernel.poll(speedShown(), listing);
+      const next = await Kernel.poll(shown() && page() === "connections");
       // The user may have stopped it meanwhile.
-      if (next && isRunning()) {
-        snapshot.set(next);
-        if (listing) keepClosed(listed, next.connections);
-      }
-      listed = (listing && next?.connections) || [];
+      if (next && isRunning()) snapshot.set(next);
       if (shown() && page() === "nodes") await refreshGroups();
     } catch (e) {
       if (isRunning()) await recover(message(e));
@@ -168,12 +158,6 @@ export function keepFresh(shown: () => boolean, speedShown: () => boolean) {
     }
   }, REFRESH_MS);
   cleanup(() => clearInterval(timer));
-}
-
-function keepClosed(before: Connection[], now: Connection[]) {
-  const open = new Set(now.map((c) => c.id));
-  const ended = before.filter((c) => !open.has(c.id)).map((c) => ({ ...c, upload: 0, download: 0 }));
-  if (ended.length) closed.set([...ended.reverse(), ...closed()].slice(0, MAX_CLOSED));
 }
 
 function end(next: Status) {

@@ -1,8 +1,9 @@
 // The app: a tray icon, and a window that exists only while it is shown.
-import { effect, mount, signal } from "nsh";
+import { effect, mount, Notifications, signal } from "nsh";
 import { Application, Tray, Window } from "nsh/desktop";
 import { Kernel } from "app-native";
 import { rate } from "./src/format";
+import { keepHealthy } from "./src/health";
 import { groups, keepFresh, modeLabel, snapshot, status, statusText, toggle } from "./src/kernel";
 import { Main } from "./src/Main";
 import { groupMenus, modeMenu } from "./src/menus";
@@ -20,6 +21,7 @@ function App() {
   const show = () => shown.set(true);
 
   Application.on("reopen", show);
+  Notifications.on("press", show);
   Application.on("quit", () => Kernel.terminate());
   const isRunning = () => status().kind === "running";
   const speedShown = () => settings().traySpeed && isRunning();
@@ -55,7 +57,8 @@ function App() {
   });
   void load().catch(() => {});
   void open();
-  keepFresh(shown, speedShown);
+  keepFresh(shown);
+  keepHealthy();
   keepUpdated();
   keepChecking();
 

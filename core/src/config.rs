@@ -86,22 +86,25 @@ pub fn remove_tun(config: &mut Value) {
     }
 }
 
-const TEST_INBOUND: &str = "delay-test";
+pub(crate) const TEST_INBOUND: &str = "delay-test";
 
-/// Lets delay tests reach every node of `built` by its user name, before any rule of the user's.
+/// Lets delay tests reach every node of `built` by its user name, and after them the direct way,
+/// before any rule of the user's.
 pub fn add_delay_test(built: &mut Built, entry: &TestEntry) {
-    let users: Vec<Value> = (0..built.nodes.len())
+    if built.nodes.is_empty() {
+        return;
+    }
+    let outbounds = built.config["outbounds"].as_array().into_iter().flatten();
+    let direct = outbounds.filter(|o| o["type"] == "direct").find_map(|o| o["tag"].as_str().map(str::to_owned));
+    let tags: Vec<String> = built.nodes.iter().cloned().chain(direct).collect();
+    let users: Vec<Value> = (0..tags.len())
         .map(|i| json!({ "username": delay::user(i), "password": entry.password }))
         .collect();
-    let mut rules: Vec<Value> = built
-        .nodes
+    let mut rules: Vec<Value> = tags
         .iter()
         .enumerate()
         .map(|(i, tag)| json!({ "inbound": [TEST_INBOUND], "auth_user": [delay::user(i)], "action": "route", "outbound": tag }))
         .collect();
-    if rules.is_empty() {
-        return;
-    }
     let config = &mut built.config;
     let mut inbounds = config["inbounds"].as_array().cloned().unwrap_or_default();
     inbounds.push(json!({

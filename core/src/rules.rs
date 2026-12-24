@@ -8,6 +8,8 @@ pub const REJECT: &str = "REJECT";
 const GLOBAL: &str = "GLOBAL";
 /// The key of the last rule, which takes what no other matched.
 const FINAL: &str = "final";
+pub const OTHERS: &str = "其他流量";
+const KINDS: [&str; 3] = ["domain_suffix", "process_name", "ip_cidr"];
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Rule {
@@ -16,6 +18,8 @@ pub struct Rule {
     pub condition: String,
     /// An outbound's tag, or [`REJECT`].
     pub target: String,
+    /// What [`edit`] can change: the kind and the value of a rule as [`add`] makes them.
+    pub simple: Option<(String, String)>,
 }
 
 /// The rules that send traffic somewhere, in order. The kernel's own steps between them are left out.
@@ -23,10 +27,12 @@ pub fn list(template: &Value) -> Vec<Rule> {
     let mut rules: Vec<Rule> = rules(template)
         .iter()
         .enumerate()
-        .filter_map(|(i, rule)| Some(Rule { key: key(i, rule), condition: describe(rule), target: target(rule)? }))
+        .filter_map(|(i, rule)| {
+            Some(Rule { key: key(i, rule), condition: describe(rule), target: target(rule)?, simple: simple(rule) })
+        })
         .collect();
     if let Some(target) = template["route"]["final"].as_str() {
-        rules.push(Rule { key: FINAL.into(), condition: "其他流量".into(), target: target.into() });
+        rules.push(Rule { key: FINAL.into(), condition: OTHERS.into(), target: target.into(), simple: None });
     }
     rules
 }
@@ -41,27 +47,69 @@ pub fn targets(template: &Value) -> Vec<String> {
 
 /// Adds a rule before all others, in place of any with the same condition.
 pub fn add(template: &mut Value, kind: &str, value: &str, target: &str) -> Result<()> {
+    let mut rule = condition(kind, value)?;
+    let rules = rules_mut(template)?;
+    rules.retain(|r| !has_condition(r, &rule));
+    set(&mut rule, target);
+    rules.insert(first(rules), rule);
+    Ok(())
+}
+
+/// Changes what a rule matches; it stays in its place with its target.
+pub fn edit(template: &mut Value, key: &str, kind: &str, value: &str) -> Result<()> {
+    let index = find(template, key)?;
+    let mut rule = condition(kind, value)?;
+    let rules = rules_mut(template)?;
+    let target = target(&rules[index]).filter(|_| simple(&rules[index]).is_some()).context("这条规则不能在这里修改")?;
+    if rules.iter().enumerate().any(|(i, r)| i != index && has_condition(r, &rule)) {
+        bail!("已有相同条件的规则");
+    }
+    set(&mut rule, &target);
+    rules[index] = rule;
+    Ok(())
+}
+
+/// Moves a rule before another, or behind all others.
+pub fn move_before(template: &mut Value, key: &str, before: Option<&str>) -> Result<()> {
+    let from = find(template, key)?;
+    let before = before.map(|b| find(template, b)).transpose()?;
+    let rules = rules_mut(template)?;
+    let last = rules.iter().rposition(|r| target(r).is_some()).map_or(rules.len(), |i| i + 1);
+    let to = before.unwrap_or(last);
+    let rule = rules.remove(from);
+    rules.insert(if from < to { to - 1 } else { to }, rule);
+    Ok(())
+}
+
+fn condition(kind: &str, value: &str) -> Result<Value> {
     let value = value.trim();
     let value = if kind == "domain_suffix" { domain(value) } else { value };
     if value.is_empty() {
         bail!("请填写规则内容");
     }
-    if !matches!(kind, "domain_suffix" | "process_name" | "ip_cidr") {
+    if !KINDS.contains(&kind) {
         bail!("不支持的规则类型：{kind}");
     }
-    let mut rule = json!({ kind: [value] });
-    let same = |r: &Value| {
-        self::target(r).is_some() && {
-            let mut r = r.clone();
-            clear_target(&mut r);
-            r == rule
-        }
+    Ok(json!({ kind: [value] }))
+}
+
+fn has_condition(rule: &Value, condition: &Value) -> bool {
+    target(rule).is_some() && {
+        let mut rule = rule.clone();
+        clear_target(&mut rule);
+        rule == *condition
+    }
+}
+
+fn simple(rule: &Value) -> Option<(String, String)> {
+    let mut rule = rule.clone();
+    clear_target(&mut rule);
+    let (kind, value) = rule.as_object().filter(|r| r.len() == 1)?.iter().next()?;
+    let value = match value {
+        Value::Array(values) if values.len() == 1 => values[0].as_str(),
+        value => value.as_str(),
     };
-    let rules = rules_mut(template)?;
-    rules.retain(|r| !same(r));
-    set(&mut rule, target);
-    rules.insert(first(rules), rule);
-    Ok(())
+    KINDS.contains(&kind.as_str()).then(|| Some((kind.clone(), value?.to_owned())))?
 }
 
 /// Where the rules that send traffic somewhere begin, after the kernel's own steps.
@@ -122,7 +170,7 @@ fn find(template: &Value, wanted: &str) -> Result<usize> {
     found.context("规则已变化，请重试")
 }
 
-fn target(rule: &Value) -> Option<String> {
+pub(crate) fn target(rule: &Value) -> Option<String> {
     match rule["action"].as_str().unwrap_or("route") {
         "route" => rule["outbound"].as_str().map(str::to_owned),
         "reject" => Some(REJECT.into()),
@@ -148,14 +196,19 @@ fn set(rule: &mut Value, target: &str) {
 }
 
 /// The host of a pasted address: `https://a.example/path` gives `a.example`.
-fn domain(text: &str) -> &str {
+pub(crate) fn domain(text: &str) -> &str {
     let text = text.split_once("://").map_or(text, |(_, rest)| rest);
     let text = text.split(['/', '?', ':']).next().unwrap_or_default();
     text.trim_start_matches("*.").trim_start_matches('.')
 }
 
-fn describe(rule: &Value) -> String {
+pub(crate) fn describe(rule: &Value) -> String {
     let Some(fields) = rule.as_object() else { return String::new() };
+    match rule["clash_mode"].as_str() {
+        Some("global") => return "全局模式".into(),
+        Some("direct") => return "直连模式".into(),
+        _ => {}
+    }
     let text = if rule["type"] == "logical" {
         let parts: Vec<String> = rule["rules"].as_array().into_iter().flatten().map(describe).collect();
         parts.join(if rule["mode"] == "or" { " 或 " } else { " 且 " })

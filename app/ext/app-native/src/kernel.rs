@@ -1,23 +1,26 @@
 //! The one kernel the app runs.
 
-use core_lib::api::{Api, Group, Monitor, Snapshot, node_behind};
+use core_lib::api::{Api, Connection, Group, Monitor, Snapshot, node_behind, path};
 use core_lib::config::{self, Skipped};
 use anyhow::{Context, bail};
 use core_lib::delay::{self, TestEntry};
 use core_lib::process::{Process, new_addresses, stop_leftover};
 use core_lib::subscription::Store;
+use core_lib::{health, lookup, rules};
 use crate::settings;
 use serde_json::{Value, json};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 const START_TIMEOUT: Duration = Duration::from_secs(30);
 pub const CONFIG_FILE: &str = "config.json";
 pub const TEMPLATE_FILE: &str = "template.json";
 pub const STORE_FILE: &str = "subscriptions.json";
+/// Ended connections that are kept.
+const MAX_CLOSED: usize = 500;
 
 struct Running {
     process: Process,
@@ -37,6 +40,9 @@ static SKIPPED: Mutex<Vec<Skipped>> = Mutex::new(vec![]);
 static NODES: Mutex<Vec<String>> = Mutex::new(vec![]);
 /// The last delay of each tested node; `None` for one that did not answer.
 static DELAYS: LazyLock<Mutex<HashMap<String, Option<u32>>>> = LazyLock::new(Mutex::default);
+
+/// Connections that ended, newest first, with when they did.
+static CLOSED: Mutex<VecDeque<(Connection, SystemTime)>> = Mutex::new(VecDeque::new());
 
 pub fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
@@ -79,8 +85,8 @@ pub fn apply_template(dir: &Path) -> anyhow::Result<()> {
     write_config(dir, &api, &test)
 }
 
-/// `Err` when no kernel runs any more. `None` when there is nothing to show, or `read` is off.
-pub fn poll(dir: &Path, read: bool) -> Result<Option<Snapshot>, String> {
+/// `Err` when no kernel runs any more. `None` when it cannot be read now.
+pub fn poll(dir: &Path) -> Result<Option<Snapshot>, String> {
     let _ = core_lib::log::trim(dir);
     let mut guard = kernel();
     let Some(running) = guard.as_mut() else { return Err("内核已停止".into()) };
@@ -88,7 +94,23 @@ pub fn poll(dir: &Path, read: bool) -> Result<Option<Snapshot>, String> {
         *guard = None;
         return Err(reason);
     }
-    Ok(running.monitor.as_mut().filter(|_| read).and_then(|m| m.poll().ok()))
+    let snapshot = running.monitor.as_mut().and_then(|m| m.poll().ok());
+    if let Some(snapshot) = &snapshot {
+        let mut closed = lock(&CLOSED);
+        for connection in &snapshot.ended {
+            closed.push_front((Connection { upload_rate: 0, download_rate: 0, ..connection.clone() }, SystemTime::now()));
+        }
+        closed.truncate(MAX_CLOSED);
+    }
+    Ok(snapshot)
+}
+
+pub fn closed() -> Vec<(Connection, SystemTime)> {
+    lock(&CLOSED).iter().cloned().collect()
+}
+
+pub fn clear_closed() {
+    lock(&CLOSED).clear();
 }
 
 pub fn start(dir: &Path) -> anyhow::Result<()> {
@@ -178,6 +200,60 @@ pub fn test(group: Option<&str>) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Tests the nodes the rules lead to by the user's choice. Gives those that do not answer, or
+/// `None` when that says nothing because the network itself is down.
+pub fn failing_nodes(dir: &Path) -> anyhow::Result<Option<Vec<String>>> {
+    let entry = kernel().as_ref().map(|r| r.test.clone()).context("内核未运行")?;
+    let nodes = lock(&NODES).clone();
+    let (groups, targets) = (api()?.groups()?, targets(dir)?);
+    let used = health::in_use(&groups, &targets);
+    let wanted: Vec<usize> = (0..nodes.len()).filter(|i| used.contains(&nodes[*i].as_str())).collect();
+    let failing = Mutex::new(vec![]);
+    delay::measure_all(&entry, &wanted, |i, delay| {
+        lock(&DELAYS).insert(nodes[i].clone(), delay);
+        if delay.is_none() {
+            lock(&failing).push(nodes[i].clone());
+        }
+    });
+    let failing = std::mem::take(&mut *lock(&failing));
+    // The direct way comes after the nodes in the config.
+    Ok((failing.is_empty() || delay::is_online(&entry, nodes.len())).then_some(failing))
+}
+
+/// The automatic groups that can take over from a node.
+pub fn substitutes(dir: &Path, node: &str) -> anyhow::Result<Vec<(String, String)>> {
+    Ok(health::rescue(&api()?.groups()?, &targets(dir)?, node))
+}
+
+/// Gives the groups that use `node` over to an automatic one.
+pub fn leave(dir: &Path, node: &str) -> anyhow::Result<()> {
+    let api = api()?;
+    for (group, automatic) in substitutes(dir, node)? {
+        // Its last test may be from before the node failed.
+        api.retest(&automatic)?;
+        if node_behind(&api.groups()?, &automatic) == node {
+            bail!("{automatic} 中没有其他可用的节点");
+        }
+        api.select(&group, &automatic)?;
+    }
+    Ok(())
+}
+
+/// Where the rules send traffic.
+fn targets(dir: &Path) -> anyhow::Result<Vec<String>> {
+    Ok(rules::list(&load_template(dir)?).into_iter().map(|r| r.target).collect())
+}
+
+/// The rule an address meets, and the way from its target to a node.
+pub fn lookup(dir: &Path, text: &str) -> anyhow::Result<(String, Vec<String>)> {
+    let api = api()?;
+    let config = serde_json::from_slice(&std::fs::read(dir.join(CONFIG_FILE))?)?;
+    let found = lookup::find(&api, &config, port(dir)?, text)?;
+    let groups = api.groups()?;
+    let way = path(&groups, &found.target).into_iter().map(str::to_owned).collect();
+    Ok((found.condition, way))
+}
+
 /// The last delay of the node behind a member: 0 when it did not answer, `None` when not tested.
 pub fn delay_of(groups: &[Group], member: &str) -> Option<u32> {
     lock(&DELAYS).get(node_behind(groups, member)).map(|d| d.unwrap_or(0))
@@ -245,12 +321,11 @@ mod tests {
     #[test]
     fn from_start_to_stop() {
         let dir = tempfile::tempdir().unwrap();
-        // SAFETY: the only test of this binary.
+        // SAFETY: the only test of this binary that runs without being asked for.
         unsafe { std::env::set_var("SING_BOX", concat!(env!("CARGO_MANIFEST_DIR"), "/tests/mock-kernel.py")) };
-        assert!(poll(dir.path(), true).is_err());
+        assert!(poll(dir.path()).is_err());
         start(dir.path()).unwrap();
-        assert_eq!(poll(dir.path(), false), Ok(None));
-        assert_eq!(poll(dir.path(), true).unwrap().unwrap().connections.len(), 3);
+        assert_eq!(poll(dir.path()).unwrap().unwrap().connections.len(), 3);
 
         // Only a changed config reaches the kernel.
         let reloads = || std::fs::read_to_string(dir.path().join("reloads")).unwrap_or_default().len();
@@ -261,6 +336,23 @@ mod tests {
         store.save(&dir.path().join(STORE_FILE)).unwrap();
         apply(dir.path()).unwrap();
         assert_eq!(reloads(), 1);
+
+        // A change keeps a backup, and going back to that one keeps another.
+        let target = || rules::list(&load_template(dir.path()).unwrap()).pop().unwrap().target;
+        crate::rules::change(dir.path(), |t| rules::set_target(t, "final", "DIRECT")).unwrap();
+        assert_eq!((target().as_str(), reloads()), ("DIRECT", 2));
+        let entry = &core_lib::backup::list(dir.path())[0];
+        assert_eq!(entry.subscriptions, 1);
+        let mut backup = core_lib::backup::load(dir.path(), entry.time).unwrap();
+        crate::rules::restore(dir.path(), &backup).unwrap();
+        assert_eq!((target().as_str(), reloads()), ("PROXY", 3));
+        assert_eq!(core_lib::backup::list(dir.path()).len(), 2);
+        // One that does not work changes nothing.
+        backup.template["outbounds"] = json!([{ "tag": "X", "type": "selector", "nodes": { "filter": "(" } }]);
+        backup.subscriptions.clear();
+        assert!(crate::rules::restore(dir.path(), &backup).is_err());
+        assert_eq!(target(), "PROXY");
+        assert_eq!(crate::subscriptions::load(dir.path()).unwrap().len(), 1);
 
         let groups = api().unwrap().groups().unwrap();
         assert_eq!((groups[0].name.as_str(), groups[0].now.as_str()), ("PROXY", "DIRECT"));
@@ -289,12 +381,41 @@ mod tests {
 
         terminate();
         let deadline = Instant::now() + Duration::from_secs(5);
-        while poll(dir.path(), false).is_ok() {
+        while poll(dir.path()).is_ok() {
             assert!(Instant::now() < deadline);
             std::thread::sleep(Duration::from_millis(20));
         }
         start(dir.path()).unwrap();
         stop();
-        assert!(poll(dir.path(), true).is_err());
+        assert!(poll(dir.path()).is_err());
+    }
+
+    /// Needs the kernel and a network: `SING_BOX=/path/to/sing-box cargo test -- --ignored`.
+    #[test]
+    #[ignore]
+    fn leaves_a_dead_node() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = Store::default();
+        let nodes = "trojan://p@127.0.0.1:1#dead";
+        store.add("A", "https://a.example").unwrap().nodes = core_lib::parse::parse(nodes).unwrap();
+        store.save(&dir.path().join(STORE_FILE)).unwrap();
+        let mut template = load_template(dir.path()).unwrap();
+        template["inbounds"] = json!([]);
+        template["outbounds"] = json!([
+            { "type": "direct", "tag": "DIRECT" },
+            { "type": "selector", "tag": "NODE", "nodes": {} },
+            { "type": "selector", "tag": "PROXY", "outbounds": ["NODE", "AUTO"] },
+            { "type": "urltest", "tag": "AUTO", "outbounds": ["DIRECT"], "nodes": {} },
+        ]);
+        std::fs::write(dir.path().join(TEMPLATE_FILE), template.to_string()).unwrap();
+
+        start(dir.path()).unwrap();
+        assert_eq!(failing_nodes(dir.path()).unwrap(), Some(vec!["A / dead".to_owned()]));
+        assert_eq!(substitutes(dir.path(), "A / dead").unwrap(), [("PROXY".to_owned(), "AUTO".to_owned())]);
+        leave(dir.path(), "A / dead").unwrap();
+        let groups = api().unwrap().groups().unwrap();
+        assert_eq!(node_behind(&groups, "PROXY"), "DIRECT");
+        assert_eq!(failing_nodes(dir.path()).unwrap(), Some(vec![]));
+        stop();
     }
 }

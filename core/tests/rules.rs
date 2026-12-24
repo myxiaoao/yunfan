@@ -1,4 +1,4 @@
-use core_lib::rules::{add, add_modes, list, remove, set_target, targets};
+use core_lib::rules::{add, add_modes, edit, list, move_before, remove, set_target, targets};
 use serde_json::{Value, json};
 
 fn template() -> Value {
@@ -64,6 +64,45 @@ fn changes_need_the_rules_as_they_were_listed() {
     set_target(&mut t, "final", "DIRECT").unwrap();
     assert!(set_target(&mut t, "final", "REJECT").is_err());
     assert_eq!(shown(&t).last().unwrap().1, "DIRECT");
+}
+
+#[test]
+fn edits_a_rule_in_its_place() {
+    let mut t = template();
+    let listed = list(&t);
+    assert_eq!(listed[0].simple, Some(("ip_cidr".into(), "10.0.0.0/8".into())));
+    assert!(listed[1..].iter().all(|r| r.simple.is_none()));
+    edit(&mut t, &listed[0].key, "domain_suffix", "https://a.example/").unwrap();
+    assert_eq!(t["route"]["rules"][1], json!({ "domain_suffix": ["a.example"], "action": "route", "outbound": "DIRECT" }));
+    assert!(edit(&mut t, &listed[2].key, "ip_cidr", "1.1.1.1").is_err());
+    add(&mut t, "process_name", "curl", "REJECT").unwrap();
+    let key = list(&t)[0].key.clone();
+    assert!(edit(&mut t, &key, "domain_suffix", "a.example").is_err());
+    edit(&mut t, &key, "process_name", "curl").unwrap();
+    edit(&mut t, &key, "process_name", "wget").unwrap();
+    assert_eq!(shown(&t)[0], pair("进程 wget", "REJECT"));
+}
+
+#[test]
+fn moves_rules_among_those_listed() {
+    let order = |t: &Value| -> Vec<String> { list(t).into_iter().map(|r| r.condition).collect() };
+    let mut t = template();
+    let start = order(&t);
+    let keys: Vec<String> = list(&t).into_iter().map(|r| r.key).collect();
+    move_before(&mut t, &keys[2], Some(&keys[0])).unwrap();
+    assert_eq!(order(&t)[..3], [start[2].clone(), start[0].clone(), start[1].clone()]);
+    // The kernel's own steps stay where they are.
+    assert_eq!(t["route"]["rules"][0], json!({ "action": "sniff" }));
+
+    let mut t = template();
+    move_before(&mut t, &keys[0], None).unwrap();
+    assert_eq!(order(&t)[..3], [start[1].clone(), start[2].clone(), start[0].clone()]);
+    assert_eq!(list(&t).last().unwrap().key, "final");
+    assert!(move_before(&mut t, &keys[0], None).is_err());
+
+    let mut t = template();
+    move_before(&mut t, &keys[0], Some(&keys[2])).unwrap();
+    assert_eq!(order(&t)[..3], [start[1].clone(), start[0].clone(), start[2].clone()]);
 }
 
 #[test]

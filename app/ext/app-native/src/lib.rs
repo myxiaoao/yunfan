@@ -1,5 +1,6 @@
 //! What the TSX imports from `app-native`: the kernel and the subscriptions.
 
+mod backups;
 mod kernel;
 mod rules;
 mod settings;
@@ -8,10 +9,12 @@ mod updates;
 
 use nsh_core::prelude::*;
 use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 #[native_module("app-native")]
 fn native(registry: &mut Registry) {
-    registry.module::<Kernel>().module::<Subscriptions>().module::<Settings>().module::<Rules>().module::<Updates>();
+    registry.module::<Kernel>().module::<Subscriptions>().module::<Settings>();
+    registry.module::<Rules>().module::<Updates>().module::<Backups>();
 }
 
 /// A connection through the kernel.
@@ -31,6 +34,8 @@ pub struct Connection {
     pub rule: String,
     /// When it was opened, in RFC 3339.
     pub start: String,
+    /// Unix milliseconds of its end, or `null` while it is open.
+    pub end: Option<f64>,
     /// The program's end of it.
     pub source: String,
     /// The address behind `host`, or empty.
@@ -151,38 +156,47 @@ impl Kernel {
         kernel::terminate();
     }
 
-    /// Rejects with the reason when it ended by itself. With `traffic` reads it, with `connections`
-    /// lists them too, or gives `null` when they cannot be read now.
-    pub async fn poll(traffic: bool, connections: bool) -> Result<Option<Snapshot>, String> {
+    /// Rejects with the reason when it ended by itself. Gives `null` when it cannot be read now, and
+    /// lists the connections with `connections`. Those that ended between two calls go to `closed`.
+    pub async fn poll(connections: bool) -> Result<Option<Snapshot>, String> {
         let dir: PathBuf = nsh_core::data_dir().ok_or("没有数据目录")?;
-        let snapshot = run(move || kernel::poll(&dir, traffic || connections)).await??;
+        let snapshot = run(move || kernel::poll(&dir)).await??;
         Ok(snapshot.map(|s| Snapshot {
             upload: s.upload_total as f64,
             download: s.download_total as f64,
             upload_rate: s.upload_rate as f64,
             download_rate: s.download_rate as f64,
-            connections: s
-                .connections
-                .into_iter()
-                .filter(|_| connections)
-                .map(|c| Connection {
-                    id: c.id,
-                    host: c.host,
-                    process: c.process,
-                    process_path: c.process_path,
-                    chain: c.chain,
-                    rule: c.rule,
-                    start: c.start,
-                    source: c.source,
-                    address: c.address,
-                    network: c.network,
-                    upload_total: c.upload as f64,
-                    download_total: c.download as f64,
-                    upload: c.upload_rate as f64,
-                    download: c.download_rate as f64,
-                })
-                .collect(),
+            connections: s.connections.into_iter().filter(|_| connections).map(connection).collect(),
         }))
+    }
+
+    /// The last connections that ended, newest first.
+    pub async fn closed() -> Result<Vec<Connection>, String> {
+        let ended = |(c, end): (core_lib::api::Connection, SystemTime)| {
+            let end = end.duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as f64;
+            Connection { end: Some(end), ..connection(c) }
+        };
+        run(move || kernel::closed().into_iter().map(ended).collect()).await
+    }
+
+    /// Forgets those.
+    pub fn clear_closed() {
+        kernel::clear_closed();
+    }
+
+    /// Tests the nodes in use, and gives those that do not answer; `null` when the network is down.
+    pub async fn failing_nodes() -> Result<Option<Vec<String>>, String> {
+        in_dir(kernel::failing_nodes).await
+    }
+
+    /// The automatic group that can take over from a node, when there is one.
+    pub async fn substitute(node: String) -> Result<Option<String>, String> {
+        in_dir(move |dir| Ok(kernel::substitutes(dir, &node)?.into_iter().next().map(|(_, automatic)| automatic))).await
+    }
+
+    /// Lets automatic groups take over from a node.
+    pub async fn leave(node: String) -> Result<(), String> {
+        in_dir(move |dir| kernel::leave(dir, &node)).await
     }
 
     /// `rule`, `global` or `direct`.
@@ -207,8 +221,12 @@ impl Kernel {
 
     /// The last lines of its log, oldest first.
     pub async fn logs() -> Result<Vec<LogLine>, String> {
-        let lines = in_dir(|dir| core_lib::log::tail(dir, 1000)).await?;
-        Ok(lines.into_iter().map(|l| LogLine { time: l.time, level: l.level, message: l.message }).collect())
+        Ok(in_dir(|dir| core_lib::log::tail(dir, LOG_LINES)).await?.into_iter().map(log_line).collect())
+    }
+
+    /// The last warnings and errors, those of the weeks before included, oldest first.
+    pub async fn problems() -> Result<Vec<LogLine>, String> {
+        Ok(in_dir(|dir| core_lib::log::problems(dir, LOG_LINES)).await?.into_iter().map(log_line).collect())
     }
 
     /// The policy groups, in the order of the config.
@@ -237,9 +255,37 @@ impl Kernel {
     }
 }
 
+const LOG_LINES: usize = 1000;
+
+fn log_line(l: core_lib::log::Line) -> LogLine {
+    LogLine { date: l.date, time: l.time, level: l.level, message: l.message }
+}
+
+fn connection(c: core_lib::api::Connection) -> Connection {
+    Connection {
+        id: c.id,
+        host: c.host,
+        process: c.process,
+        process_path: c.process_path,
+        chain: c.chain,
+        rule: c.rule,
+        start: c.start,
+        end: None,
+        source: c.source,
+        address: c.address,
+        network: c.network,
+        upload_total: c.upload as f64,
+        download_total: c.download as f64,
+        upload: c.upload_rate as f64,
+        download: c.download_rate as f64,
+    }
+}
+
 /// A line of the kernel's log.
 #[derive(Debug, Clone, PartialEq, JsObject)]
 pub struct LogLine {
+    /// `YYYY-MM-DD`, or empty.
+    pub date: String,
     /// `HH:MM:SS`, or empty.
     pub time: String,
     /// `INFO`, `WARN`, `ERROR` and so on, or empty.
@@ -257,6 +303,26 @@ pub struct Rule {
     pub condition: String,
     /// A group, `DIRECT` or `REJECT`.
     pub target: String,
+    /// What `edit` can change, or `null` for a rule with more to it.
+    pub simple: Option<Condition>,
+}
+
+/// What a plain rule matches.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct Condition {
+    /// `domain_suffix`, `process_name` or `ip_cidr`.
+    pub kind: String,
+    /// The domain, the program or the network.
+    pub value: String,
+}
+
+/// Where an address goes.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct Way {
+    /// What the rule it met matches, in words.
+    pub condition: String,
+    /// The rule's target, then what that leads to, down to the node.
+    pub path: Vec<String>,
 }
 
 /// The rules, first match first. A change is checked, and undone when the kernel refuses it.
@@ -268,7 +334,14 @@ impl Rules {
     /// All that send traffic somewhere.
     pub async fn list() -> Result<Vec<Rule>, String> {
         let rules = in_dir(|dir| Ok(core_lib::rules::list(&kernel::load_template(dir)?))).await?;
-        Ok(rules.into_iter().map(|r| Rule { key: r.key, condition: r.condition, target: r.target }).collect())
+        let simple = |s: Option<(String, String)>| s.map(|(kind, value)| Condition { kind, value });
+        let rule = |r: core_lib::rules::Rule| Rule {
+            key: r.key,
+            condition: r.condition,
+            target: r.target,
+            simple: simple(r.simple),
+        };
+        Ok(rules.into_iter().map(rule).collect())
     }
 
     /// What a rule can send traffic to.
@@ -286,9 +359,69 @@ impl Rules {
         in_dir(move |dir| rules::change(dir, |t| core_lib::rules::set_target(t, &key, &target))).await
     }
 
+    /// Changes what a plain one matches.
+    pub async fn edit(key: String, kind: String, value: String) -> Result<(), String> {
+        in_dir(move |dir| rules::change(dir, |t| core_lib::rules::edit(t, &key, &kind, &value))).await
+    }
+
+    /// Moves one before another, or behind all others without `before`.
+    pub async fn move_before(key: String, before: Option<String>) -> Result<(), String> {
+        in_dir(move |dir| rules::change(dir, |t| core_lib::rules::move_before(t, &key, before.as_deref()))).await
+    }
+
     /// Removes one.
     pub async fn remove(key: String) -> Result<(), String> {
         in_dir(move |dir| rules::change(dir, |t| core_lib::rules::remove(t, &key))).await
+    }
+
+    /// Asks the running kernel where a domain or an address goes.
+    pub async fn lookup(text: String) -> Result<Way, String> {
+        let (condition, path) = in_dir(move |dir| kernel::lookup(dir, &text)).await?;
+        Ok(Way { condition, path })
+    }
+}
+
+/// A copy of the rules, the groups and the subscriptions.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct BackupEntry {
+    /// Unix milliseconds, which also name it.
+    pub time: f64,
+    /// How many rules it has.
+    pub rules: u32,
+    /// How many subscriptions it has.
+    pub subscriptions: u32,
+}
+
+/// Copies of the rules, the groups and the subscriptions. One is made before each change.
+#[module]
+pub struct Backups;
+
+#[module]
+impl Backups {
+    /// Those kept, newest first.
+    pub async fn list() -> Result<Vec<BackupEntry>, String> {
+        let entries = in_dir(|dir| Ok(core_lib::backup::list(dir))).await?;
+        let entry = |e: core_lib::backup::Entry| BackupEntry {
+            time: e.time as f64,
+            rules: e.rules as u32,
+            subscriptions: e.subscriptions as u32,
+        };
+        Ok(entries.into_iter().map(entry).collect())
+    }
+
+    /// Goes back to one. What there is now is kept as a backup itself.
+    pub async fn restore(time: f64) -> Result<(), String> {
+        in_dir(move |dir| rules::restore(dir, &core_lib::backup::load(dir, time as u64)?)).await
+    }
+
+    /// Writes what there is now to a file.
+    pub async fn export_to(path: String) -> Result<(), String> {
+        in_dir(move |dir| backups::current(dir)?.write(Path::new(&path))).await
+    }
+
+    /// Restores from such a file.
+    pub async fn import_from(path: String) -> Result<(), String> {
+        in_dir(move |dir| rules::restore(dir, &core_lib::backup::Backup::read(Path::new(&path))?)).await
     }
 }
 
@@ -497,6 +630,7 @@ impl Subscriptions {
     /// Adds one and downloads it.
     pub async fn add(name: String, url: String) -> Result<(), String> {
         in_dir(move |dir| {
+            backups::keep(dir)?;
             let id = subscriptions::change(dir, |store| Ok(store.add(&name, url.trim())?.id.clone()))?;
             subscriptions::update(dir, |s| s.id == id)?;
             kernel::apply(dir)
@@ -508,6 +642,7 @@ impl Subscriptions {
     pub async fn edit(id: String, name: String, url: Option<String>) -> Result<(), String> {
         in_dir(move |dir| {
             let url = url.as_deref().map(str::trim).filter(|u| !u.is_empty());
+            backups::keep(dir)?;
             let (old, new) = subscriptions::change(dir, |store| {
                 let name_of = |store: &core_lib::subscription::Store| {
                     store.subscriptions.iter().find(|s| s.id == id).map(|s| s.name.clone()).unwrap_or_default()
@@ -531,6 +666,7 @@ impl Subscriptions {
     /// Removes one with its nodes.
     pub async fn remove(id: String) -> Result<(), String> {
         in_dir(move |dir| {
+            backups::keep(dir)?;
             subscriptions::change(dir, |store| {
                 store.subscriptions.retain(|s| s.id != id);
                 Ok(())

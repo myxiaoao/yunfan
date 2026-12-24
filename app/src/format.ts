@@ -25,9 +25,9 @@ export function dateTime(ms: number): string {
   return `${date(ms)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-/** How long since `ms`: `5 秒`, `3 分钟`, `2 小时`. */
-export function since(ms: number): string {
-  const seconds = Math.max(0, Math.round((Date.now() - ms) / 1000));
+/** A length of time: `5 秒`, `3 分钟`, `2 小时`. */
+export function duration(ms: number): string {
+  const seconds = Math.max(0, Math.round(ms / 1000));
   if (seconds < 60) return `${seconds} 秒`;
   const minutes = Math.floor(seconds / 60);
   return minutes < 60 ? `${minutes} 分钟` : `${Math.floor(minutes / 60)} 小时`;

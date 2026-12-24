@@ -2,8 +2,9 @@
 
 use anyhow::Result;
 use fancy_regex::Regex;
+use std::collections::HashSet;
 use std::fs::{self, File, OpenOptions};
-use std::io::{Read, Seek, SeekFrom};
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
@@ -13,9 +14,15 @@ const KEPT: usize = 5;
 /// The kernel logs every connection, so the file is kept from growing without end.
 const MAX_SIZE: u64 = 5 << 20;
 const TAIL_SIZE: u64 = 256 << 10;
+/// The warnings and errors of earlier files, which are few enough to keep for weeks.
+const PROBLEMS_FILE: &str = "problems.log";
+const MAX_PROBLEMS_SIZE: usize = 10 << 20;
+const PROBLEMS: [&str; 4] = ["WARN", "ERROR", "FATAL", "PANIC"];
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Line {
+    /// `YYYY-MM-DD`, empty when the line has none.
+    pub date: String,
     /// `HH:MM:SS`, empty when the line has none.
     pub time: String,
     pub level: String,
@@ -42,6 +49,7 @@ fn shift(dir: &Path) -> Result<()> {
 /// Starts a new file and keeps those before, which tell why earlier runs ended.
 pub fn create(dir: &Path) -> Result<File> {
     if path(dir).exists() {
+        keep_problems(dir)?;
         shift(dir)?;
         fs::rename(path(dir), earlier(dir, 1))?;
     }
@@ -51,6 +59,7 @@ pub fn create(dir: &Path) -> Result<File> {
 
 pub fn trim(dir: &Path) -> Result<()> {
     if fs::metadata(path(dir))?.len() > MAX_SIZE {
+        keep_problems(dir)?;
         shift(dir)?;
         fs::copy(path(dir), earlier(dir, 1))?;
         OpenOptions::new().write(true).open(path(dir))?.set_len(0)?;
@@ -60,45 +69,109 @@ pub fn trim(dir: &Path) -> Result<()> {
 
 /// The last lines, oldest first.
 pub fn tail(dir: &Path, limit: usize) -> Result<Vec<Line>> {
-    if !path(dir).exists() {
-        return Ok(vec![]);
+    Ok(last(&end_of(&path(dir), TAIL_SIZE)?, limit))
+}
+
+/// The last warnings and errors, those of earlier files included, oldest first.
+pub fn problems(dir: &Path, limit: usize) -> Result<Vec<Line>> {
+    let earlier = end_of(&dir.join(PROBLEMS_FILE), TAIL_SIZE)?;
+    Ok(last(&(earlier + &problems_in(&path(dir))?), limit))
+}
+
+fn last(text: &str, limit: usize) -> Vec<Line> {
+    let lines: Vec<&str> = text.lines().filter(|l| !l.is_empty()).collect();
+    lines[lines.len().saturating_sub(limit)..].iter().map(|l| parse(l)).collect()
+}
+
+/// The whole lines in the last `size` bytes; nothing of a file that is not there.
+fn end_of(path: &Path, size: u64) -> Result<String> {
+    if !path.exists() {
+        return Ok(String::new());
     }
-    let mut file = File::open(path(dir))?;
-    let start = file.metadata()?.len().saturating_sub(TAIL_SIZE);
+    let mut file = File::open(path)?;
+    let start = file.metadata()?.len().saturating_sub(size);
     file.seek(SeekFrom::Start(start))?;
     let mut bytes = vec![];
     file.read_to_end(&mut bytes)?;
     let text = String::from_utf8_lossy(&bytes);
     // Reading from the middle of the file starts in the middle of a line.
-    let lines: Vec<&str> = text.lines().skip(usize::from(start > 0)).filter(|l| !l.is_empty()).collect();
-    Ok(lines[lines.len().saturating_sub(limit)..].iter().map(|l| parse(l)).collect())
+    let whole = if start > 0 { text.split_once('\n').map_or("", |(_, rest)| rest) } else { &text };
+    Ok(whole.to_owned())
+}
+
+/// A problem that repeats is there once an hour, or one program that keeps trying hides the rest.
+fn problems_in(path: &Path) -> Result<String> {
+    // The level is the first word, or follows the zone, the date and the time.
+    let is_problem = |l: &&str| l.split(' ').take(4).any(|word| PROBLEMS.iter().any(|p| word.starts_with(p)));
+    let mut seen = HashSet::new();
+    let mut is_new = |l: &&str| {
+        let line = parse(l);
+        seen.insert((line.date, line.time.split(':').next().map(str::to_owned), line.message))
+    };
+    Ok(end_of(path, u64::MAX)?.lines().filter(is_problem).filter(|l| is_new(l)).flat_map(|l| [l, "\n"]).collect())
+}
+
+/// Moves the problems of the file that is about to go to the one that stays.
+fn keep_problems(dir: &Path) -> Result<()> {
+    let file = dir.join(PROBLEMS_FILE);
+    let new = problems_in(&path(dir))?;
+    if fs::metadata(&file).is_ok_and(|m| m.len() as usize + new.len() > MAX_PROBLEMS_SIZE) {
+        fs::write(&file, end_of(&file, MAX_PROBLEMS_SIZE as u64 / 2)?)?;
+    }
+    OpenOptions::new().create(true).append(true).open(&file)?.write_all(new.as_bytes())?;
+    Ok(())
 }
 
 /// `+0800 2026-01-02 03:04:05 INFO [123 4ms] message`, or `FATAL[0000] message` before the kernel
 /// has read its config.
 pub fn parse(line: &str) -> Line {
     static PATTERN: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"^(?:\S+ \S+ (\d\d:\d\d:\d\d) )?([A-Z]{4,5})(?:\[\d+\])? (?:\[\d+ [^\]]*\] )?(.*)$").expect("valid pattern")
+        Regex::new(r"^(?:\S+ (\S+) (\d\d:\d\d:\d\d) )?([A-Z]{4,5})(?:\[\d+\])? (?:\[\d+ [^\]]*\] )?(.*)$").expect("valid pattern")
     });
     let Ok(Some(found)) = PATTERN.captures(line) else {
-        return Line { time: String::new(), level: String::new(), message: line.to_owned() };
+        return Line { date: String::new(), time: String::new(), level: String::new(), message: line.to_owned() };
     };
     let part = |i| found.get(i).map_or(String::new(), |m| m.as_str().to_owned());
-    Line { time: part(1), level: part(2), message: part(3) }
+    Line { date: part(1), time: part(2), level: part(3), message: part(4) }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Write;
 
     #[test]
     fn parses_both_formats() {
         let line = parse("+0800 2026-01-02 03:04:05 INFO [123 4.5s] router: match");
+        assert_eq!(line.date, "2026-01-02");
         assert_eq!((line.time.as_str(), line.level.as_str(), line.message.as_str()), ("03:04:05", "INFO", "router: match"));
         let line = parse("FATAL[0000] start service: port in use");
         assert_eq!((line.level.as_str(), line.message.as_str()), ("FATAL", "start service: port in use"));
         assert_eq!(parse("goroutine 1 [running]:").message, "goroutine 1 [running]:");
+    }
+
+    #[test]
+    fn keeps_problems_when_the_files_are_gone() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(problems(dir.path(), 9).unwrap().is_empty());
+        for run in 0..KEPT + 2 {
+            let mut file = create(dir.path()).unwrap();
+            writeln!(file, "+0800 2026-01-02 03:04:05 INFO [1 0ms] outbound to ERROR.example").unwrap();
+            writeln!(file, "+0800 2026-01-02 03:04:05 ERROR [1 0ms] run {run}").unwrap();
+            writeln!(file, "+0800 2026-01-02 03:59:05 ERROR [2 9ms] run {run}").unwrap();
+        }
+        let found: Vec<_> = problems(dir.path(), 9).unwrap().into_iter().map(|l| l.message).collect();
+        assert_eq!(found, (0..KEPT + 2).map(|run| format!("run {run}")).collect::<Vec<_>>());
+
+        let mut file = create(dir.path()).unwrap();
+        writeln!(file, "+0800 2026-01-02 04:00:00 ERROR [2 9ms] run 6").unwrap();
+        assert_eq!(problems(dir.path(), 9).unwrap().len(), KEPT + 3);
+
+        let old = format!("ERROR[0000] old\n{}", "ERROR[0000] line\n".repeat(MAX_PROBLEMS_SIZE / 17));
+        fs::write(dir.path().join(PROBLEMS_FILE), old).unwrap();
+        create(dir.path()).unwrap();
+        let kept = fs::read_to_string(dir.path().join(PROBLEMS_FILE)).unwrap();
+        assert!(kept.len() < MAX_PROBLEMS_SIZE * 6 / 10 && kept.starts_with("ERROR[0000] line\n"));
+        assert!(kept.trim_end().ends_with("run 6"));
     }
 
     #[test]
