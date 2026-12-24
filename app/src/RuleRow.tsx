@@ -1,0 +1,64 @@
+// A rule in the list: its kind, what it matches, what the user wrote about it, and where it goes.
+import { Text, View } from "nsh";
+import type { MenuItem } from "nsh/desktop";
+import type { Rule } from "app-native";
+import { startEditingRule, startNewGroup } from "./RuleEditors";
+import { assignRule, moveRule, removeRule, ruleGroups, rules, saving, setTarget, targetName, targets } from "./rules";
+import { Clipped } from "./ui/clipped";
+import { Dropdown } from "./ui/menu";
+
+export function RuleRow(props: { of: Rule }) {
+  // The last rule takes everything left: it can go elsewhere, but not away.
+  const isFinal = () => props.of.key === "final";
+  const choices = () => {
+    const { key, target } = props.of;
+    return targets()
+      .filter((t) => !isFinal() || t !== "REJECT")
+      .map((t) => ({ label: targetName(t), checked: t === target, onSelect: () => void setTarget(key, t) }));
+  };
+  return (
+    <View class="flex-row items-center gap-3 py-0.5 pr-3 pl-11 hover:bg-muted">
+      <Text class="w-14 text-xs text-muted-foreground">{props.of.label}</Text>
+      <Clipped class="flex-1 text-sm text-foreground" text={props.of.value || "以上都没有命中的流量"} />
+      <If when={props.of.note}>{(note) => <Clipped class="flex-1 text-xs text-muted-foreground" text={note()} />}</If>
+      <Dropdown
+        label={targetName(props.of.target)}
+        accessibilityLabel={`${props.of.label} ${props.of.value} 走 ${targetName(props.of.target)}`}
+        quiet
+        disabled={saving()}
+        items={choices()}
+      />
+      <Dropdown
+        testID={`more-${props.of.value}`}
+        accessibilityLabel={`${props.of.label} ${props.of.value} 的更多操作`}
+        quiet
+        disabled={saving() || isFinal()}
+        items={actions(props.of)}
+      />
+    </View>
+  );
+}
+
+function actions(rule: Rule): MenuItem[] {
+  // All but the last rule, whose place is fixed. Rules move among those of their group.
+  const all = rules().filter((r) => r.key !== "final");
+  const at = all.findIndex((r) => r.key === rule.key);
+  const isBeside = (i: number) => all[i]?.group === rule.group;
+  const others = ruleGroups().filter((g) => g.name !== rule.group);
+  return [
+    { label: rule.simple ? "修改条件和备注" : "修改备注", onSelect: () => startEditingRule(rule) },
+    {
+      label: "移到分组",
+      submenu: [
+        ...others.map((g) => ({ label: g.name, onSelect: () => void assignRule(rule.key, g.name) })),
+        ...(others.length ? [{ type: "separator" as const }] : []),
+        { label: "新分组…", onSelect: () => startNewGroup(rule) },
+      ],
+    },
+    { type: "separator" },
+    { label: "上移", disabled: !isBeside(at - 1), onSelect: () => void moveRule(rule.key, all[at - 1]?.key ?? null) },
+    { label: "下移", disabled: !isBeside(at + 1), onSelect: () => void moveRule(rule.key, all[at + 2]?.key ?? null) },
+    { type: "separator" },
+    { label: "删除", destructive: true, onSelect: () => void removeRule(rule) },
+  ];
+}

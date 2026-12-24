@@ -299,12 +299,27 @@ pub struct LogLine {
 pub struct Rule {
     /// Names it for a change, while the rules stay as they were listed.
     pub key: String,
-    /// What it matches, in words.
-    pub condition: String,
+    /// The kind of what it matches, in a word.
+    pub label: String,
+    /// What it matches; empty for the last rule, which takes the rest.
+    pub value: String,
     /// A group, `DIRECT` or `REJECT`.
     pub target: String,
-    /// What `edit` can change, or `null` for a rule with more to it.
+    /// What the user wrote about it, or empty.
+    pub note: String,
+    /// The group of rules it is shown in, or empty.
+    pub group: String,
+    /// What `edit` can change besides the note, or `null` for a rule with more to it.
     pub simple: Option<Condition>,
+}
+
+/// Rules shown together under a title.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct RuleGroup {
+    /// Its title, which no other group has.
+    pub name: String,
+    /// What the user wrote about it, or empty.
+    pub detail: String,
 }
 
 /// What a plain rule matches.
@@ -337,8 +352,11 @@ impl Rules {
         let simple = |s: Option<(String, String)>| s.map(|(kind, value)| Condition { kind, value });
         let rule = |r: core_lib::rules::Rule| Rule {
             key: r.key,
-            condition: r.condition,
+            label: r.label,
+            value: r.value,
             target: r.target,
+            note: r.note,
+            group: r.group,
             simple: simple(r.simple),
         };
         Ok(rules.into_iter().map(rule).collect())
@@ -349,9 +367,17 @@ impl Rules {
         in_dir(|dir| Ok(core_lib::rules::targets(&kernel::load_template(dir)?))).await
     }
 
-    /// Adds one before all others. `kind` is `domain_suffix`, `process_name` or `ip_cidr`.
-    pub async fn add(kind: String, value: String, target: String) -> Result<(), String> {
-        in_dir(move |dir| rules::change(dir, |t| core_lib::rules::add(t, &kind, &value, &target))).await
+    /// The groups, in the order of their rules.
+    pub async fn groups() -> Result<Vec<RuleGroup>, String> {
+        let groups = in_dir(|dir| Ok(core_lib::rule_groups::list(&kernel::load_template(dir)?))).await?;
+        Ok(groups.into_iter().map(|g| RuleGroup { name: g.name, detail: g.detail }).collect())
+    }
+
+    /// Adds one before the others of `group`, or before all without one.
+    pub async fn add(condition: Condition, target: String, note: String, group: String) -> Result<(), String> {
+        let c = condition;
+        in_dir(move |dir| rules::change(dir, |t| core_lib::rules::add(t, &c.kind, &c.value, &target, &note, &group)))
+            .await
     }
 
     /// Sends what a rule matches somewhere else.
@@ -359,9 +385,28 @@ impl Rules {
         in_dir(move |dir| rules::change(dir, |t| core_lib::rules::set_target(t, &key, &target))).await
     }
 
-    /// Changes what a plain one matches.
-    pub async fn edit(key: String, kind: String, value: String) -> Result<(), String> {
-        in_dir(move |dir| rules::change(dir, |t| core_lib::rules::edit(t, &key, &kind, &value))).await
+    /// Changes the note of one, and with `condition` what a plain one matches.
+    pub async fn edit(key: String, condition: Option<Condition>, note: String) -> Result<(), String> {
+        in_dir(move |dir| {
+            let matching = condition.as_ref().map(|c| (c.kind.as_str(), c.value.as_str()));
+            rules::change(dir, |t| core_lib::rules::edit(t, &key, matching, &note))
+        })
+        .await
+    }
+
+    /// Puts one at the end of a group, or starts a group of that name with it.
+    pub async fn assign(key: String, group: String) -> Result<(), String> {
+        in_dir(move |dir| rules::change(dir, |t| core_lib::rule_groups::assign(t, &key, &group))).await
+    }
+
+    /// Changes a group's name and what is said about it.
+    pub async fn edit_group(name: String, new_name: String, detail: String) -> Result<(), String> {
+        in_dir(move |dir| rules::change(dir, |t| core_lib::rule_groups::edit(t, &name, &new_name, &detail))).await
+    }
+
+    /// Moves a group past the one before it, or after it when not `up`.
+    pub async fn shift_group(name: String, up: bool) -> Result<(), String> {
+        in_dir(move |dir| rules::change(dir, |t| core_lib::rule_groups::shift(t, &name, up))).await
     }
 
     /// Moves one before another, or behind all others without `before`.

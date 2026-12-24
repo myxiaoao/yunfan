@@ -1,4 +1,8 @@
 //! The routing rules of the user's template.
+//!
+//! A rule may also have two keys of the app's own, which the kernel never sees: `note`, a few words
+//! about it, and `group`, the name of the group it is shown in. `rule_groups` of the template says
+//! more about the groups by their names.
 
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
@@ -9,15 +13,22 @@ const GLOBAL: &str = "GLOBAL";
 /// The key of the last rule, which takes what no other matched.
 const FINAL: &str = "final";
 pub const OTHERS: &str = "其他流量";
+pub(crate) const NOTE: &str = "note";
+pub(crate) const GROUP: &str = "group";
 const KINDS: [&str; 3] = ["domain_suffix", "process_name", "ip_cidr"];
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Rule {
     /// Names the rule for a change, and only while the rules stay as they were listed.
     pub key: String,
-    pub condition: String,
+    /// What it matches: the kind in a word, and the value.
+    pub label: String,
+    pub value: String,
     /// An outbound's tag, or [`REJECT`].
     pub target: String,
+    pub note: String,
+    /// The group it is in, or empty.
+    pub group: String,
     /// What [`edit`] can change: the kind and the value of a rule as [`add`] makes them.
     pub simple: Option<(String, String)>,
 }
@@ -28,11 +39,23 @@ pub fn list(template: &Value) -> Vec<Rule> {
         .iter()
         .enumerate()
         .filter_map(|(i, rule)| {
-            Some(Rule { key: key(i, rule), condition: describe(rule), target: target(rule)?, simple: simple(rule) })
+            let (label, value) = parts(rule);
+            let text = |key: &str| rule[key].as_str().unwrap_or_default().to_owned();
+            let (note, group) = (text(NOTE), text(GROUP));
+            Some(Rule { key: key(i, rule), label, value, target: target(rule)?, note, group, simple: simple(rule) })
         })
         .collect();
     if let Some(target) = template["route"]["final"].as_str() {
-        rules.push(Rule { key: FINAL.into(), condition: OTHERS.into(), target: target.into(), simple: None });
+        rules.push(Rule {
+            key: FINAL.into(),
+            label: OTHERS.into(),
+            value: String::new(),
+            target: target.into(),
+            note: String::new(),
+            // It ends the last group: what that leaves is what it takes.
+            group: rules.last().map(|r| r.group.clone()).unwrap_or_default(),
+            simple: None,
+        });
     }
     rules
 }
@@ -45,27 +68,38 @@ pub fn targets(template: &Value) -> Vec<String> {
     targets
 }
 
-/// Adds a rule before all others, in place of any with the same condition.
-pub fn add(template: &mut Value, kind: &str, value: &str, target: &str) -> Result<()> {
+/// Adds a rule in place of any with the same condition, whose note it takes over when it has none:
+/// before the others of its group, or before all without one.
+pub fn add(template: &mut Value, kind: &str, value: &str, target: &str, note: &str, group: &str) -> Result<()> {
     let mut rule = condition(kind, value)?;
     let rules = rules_mut(template)?;
-    rules.retain(|r| !has_condition(r, &rule));
+    let same = rules.iter().position(|r| has_condition(r, &rule)).map(|i| rules.remove(i));
+    let old_note = same.as_ref().and_then(|r| r[NOTE].as_str()).unwrap_or_default();
+    write(&mut rule, NOTE, if note.trim().is_empty() { old_note } else { note });
+    write(&mut rule, GROUP, group);
     set(&mut rule, target);
-    rules.insert(first(rules), rule);
+    let in_group = rules.iter().position(|r| !group.is_empty() && r[GROUP] == group);
+    rules.insert(in_group.unwrap_or_else(|| first(rules)), rule);
     Ok(())
 }
 
-/// Changes what a rule matches; it stays in its place with its target.
-pub fn edit(template: &mut Value, key: &str, kind: &str, value: &str) -> Result<()> {
+/// Changes a rule's note, and with `matching`, its kind and value, what it matches. It stays in its
+/// place with its target.
+pub fn edit(template: &mut Value, key: &str, matching: Option<(&str, &str)>, note: &str) -> Result<()> {
     let index = find(template, key)?;
-    let mut rule = condition(kind, value)?;
+    let matching = matching.map(|(kind, value)| condition(kind, value)).transpose()?;
     let rules = rules_mut(template)?;
-    let target = target(&rules[index]).filter(|_| simple(&rules[index]).is_some()).context("这条规则不能在这里修改")?;
-    if rules.iter().enumerate().any(|(i, r)| i != index && has_condition(r, &rule)) {
-        bail!("已有相同条件的规则");
+    if let Some(mut rule) = matching {
+        let old = &rules[index];
+        let target = target(old).filter(|_| simple(old).is_some()).context("这条规则不能在这里修改")?;
+        if rules.iter().enumerate().any(|(i, r)| i != index && has_condition(r, &rule)) {
+            bail!("已有相同条件的规则");
+        }
+        write(&mut rule, GROUP, old[GROUP].as_str().unwrap_or_default());
+        set(&mut rule, &target);
+        rules[index] = rule;
     }
-    set(&mut rule, &target);
-    rules[index] = rule;
+    write(&mut rules[index], NOTE, note);
     Ok(())
 }
 
@@ -94,16 +128,29 @@ fn condition(kind: &str, value: &str) -> Result<Value> {
 }
 
 fn has_condition(rule: &Value, condition: &Value) -> bool {
-    target(rule).is_some() && {
-        let mut rule = rule.clone();
-        clear_target(&mut rule);
-        rule == *condition
+    target(rule).is_some() && bare(rule) == *condition
+}
+
+/// What a rule matches, without its target and what the app adds.
+fn bare(rule: &Value) -> Value {
+    let mut rule = rule.clone();
+    clear_target(&mut rule);
+    write(&mut rule, NOTE, "");
+    write(&mut rule, GROUP, "");
+    rule
+}
+
+/// Sets a key of the app's own; an empty text takes it out.
+pub(crate) fn write(rule: &mut Value, key: &str, text: &str) {
+    match rule.as_object_mut() {
+        Some(rule) if text.trim().is_empty() => drop(rule.shift_remove(key)),
+        Some(rule) => drop(rule.insert(key.into(), json!(text.trim()))),
+        None => {}
     }
 }
 
 fn simple(rule: &Value) -> Option<(String, String)> {
-    let mut rule = rule.clone();
-    clear_target(&mut rule);
+    let rule = bare(rule);
     let (kind, value) = rule.as_object().filter(|r| r.len() == 1)?.iter().next()?;
     let value = match value {
         Value::Array(values) if values.len() == 1 => values[0].as_str(),
@@ -161,11 +208,11 @@ pub fn set_target(template: &mut Value, key: &str, target: &str) -> Result<()> {
     Ok(())
 }
 
-fn rules(template: &Value) -> &[Value] {
+pub(crate) fn rules(template: &Value) -> &[Value] {
     template["route"]["rules"].as_array().map(Vec::as_slice).unwrap_or_default()
 }
 
-fn rules_mut(template: &mut Value) -> Result<&mut Vec<Value>> {
+pub(crate) fn rules_mut(template: &mut Value) -> Result<&mut Vec<Value>> {
     let route = template["route"].as_object_mut().context("模板缺少 route")?;
     route.entry("rules").or_insert_with(|| json!([])).as_array_mut().context("模板的 route.rules 格式错误")
 }
@@ -174,7 +221,7 @@ fn key(index: usize, rule: &Value) -> String {
     format!("{index}:{rule}")
 }
 
-fn find(template: &Value, wanted: &str) -> Result<usize> {
+pub(crate) fn find(template: &Value, wanted: &str) -> Result<usize> {
     let found = rules(template).iter().enumerate().position(|(i, r)| key(i, r) == wanted);
     found.context("规则已变化，请重试")
 }
@@ -211,22 +258,36 @@ pub(crate) fn domain(text: &str) -> &str {
     text.trim_start_matches("*.").trim_start_matches('.')
 }
 
+/// The rule in words: `域名 a.example`.
 pub(crate) fn describe(rule: &Value) -> String {
-    let Some(fields) = rule.as_object() else { return String::new() };
+    let (label, value) = parts(rule);
+    if value.is_empty() { label } else { format!("{label} {value}") }
+}
+
+/// What a rule matches: the kind in a word, and the value.
+fn parts(rule: &Value) -> (String, String) {
     match rule["clash_mode"].as_str() {
-        Some("global") => return "全局模式".into(),
-        Some("direct") => return "直连模式".into(),
+        Some("global") => return ("全局模式".into(), String::new()),
+        Some("direct") => return ("直连模式".into(), String::new()),
         _ => {}
     }
+    let rule = bare(rule);
+    let fields = || rule.as_object().into_iter().flatten().filter(|(name, _)| *name != "invert");
+    match (fields().count(), fields().next()) {
+        (1, Some((field, value))) if rule["invert"] != true => (label(field).into(), values(field, value)),
+        _ => ("组合".into(), combined(&rule)),
+    }
+}
+
+/// Several conditions in one text.
+fn combined(rule: &Value) -> String {
     let text = if rule["type"] == "logical" {
-        let parts: Vec<String> = rule["rules"].as_array().into_iter().flatten().map(describe).collect();
+        let parts: Vec<String> = rule["rules"].as_array().into_iter().flatten().map(combined).collect();
         parts.join(if rule["mode"] == "or" { " 或 " } else { " 且 " })
     } else {
-        let parts: Vec<String> = fields
-            .iter()
-            .filter(|(name, _)| !matches!(name.as_str(), "action" | "outbound" | "invert" | "type"))
-            .map(|(name, value)| format!("{} {}", label(name), values(value)))
-            .collect();
+        let fields = rule.as_object().into_iter().flatten().filter(|(name, _)| *name != "invert");
+        let parts: Vec<String> =
+            fields.map(|(name, value)| format!("{} {}", label(name), values(name, value))).collect();
         parts.join(" 且 ")
     };
     if rule["invert"] == true { format!("非（{text}）") } else { text }
@@ -241,7 +302,7 @@ pub fn explain(rule: &str) -> String {
     }
     match condition.split_once('=') {
         Some((field, value)) if label(field) != field && !value.contains([' ', '(']) => {
-            format!("{} {value}", label(field))
+            format!("{} {}", label(field), plain(field, value))
         }
         _ => condition.to_owned(),
     }
@@ -249,24 +310,35 @@ pub fn explain(rule: &str) -> String {
 
 fn label(field: &str) -> &str {
     match field {
-        "domain" => "域名",
-        "domain_suffix" => "域名后缀",
+        "domain" => "完整域名",
+        "domain_suffix" => "域名",
         "domain_keyword" => "域名包含",
-        "domain_regex" => "域名匹配",
+        "domain_regex" => "域名正则",
         "ip_cidr" => "IP",
         "port" | "port_range" => "端口",
         "process_name" => "进程",
-        "process_path_regex" => "进程路径匹配",
+        "process_path_regex" => "进程正则",
         "rule_set" => "规则集",
         "network" => "协议",
         other => other,
     }
 }
 
-fn values(value: &Value) -> String {
+fn values(field: &str, value: &Value) -> String {
     match value {
-        Value::Array(items) => items.iter().map(values).collect::<Vec<_>>().join("、"),
-        Value::String(text) => text.clone(),
+        Value::Array(items) => items.iter().map(|v| values(field, v)).collect::<Vec<_>>().join("、"),
+        Value::String(text) => plain(field, text),
         other => other.to_string(),
+    }
+}
+
+/// A value without what only the kernel needs.
+fn plain(field: &str, value: &str) -> String {
+    match field {
+        // A network of one address is that address.
+        "ip_cidr" => value.strip_suffix("/32").or(value.strip_suffix("/128")).unwrap_or(value).into(),
+        "port_range" => value.replace(':', "–"),
+        "network" => value.to_uppercase(),
+        _ => value.into(),
     }
 }

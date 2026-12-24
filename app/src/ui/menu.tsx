@@ -1,7 +1,7 @@
 // A menu at the control that opens it. Its items are those of `nsh/desktop`, so the tray, the menu
 // bar and the window can share them.
 import { Text, View } from "nsh";
-import { Menu, MenuItem as Item, MenuSeparator } from "nsh/base";
+import { Menu, MenuItem as Item, MenuSeparator, Submenu } from "nsh/base";
 import type { MenuItem } from "nsh/desktop";
 import { FOCUS_RING, SECONDARY } from "./button";
 import { Icon } from "./icon";
@@ -62,19 +62,44 @@ function Entry(props: { of: MenuItem }) {
   return (
     <If when={action()} else={<MenuSeparator class="mx-1 my-1 h-px bg-border" />}>
       {(item) => (
-        <Item
-          role={item().checked === undefined ? undefined : "menuitemradio"}
-          checked={item().checked}
-          disabled={item().disabled}
-          destructive={item().destructive}
-          onSelect={() => item().onSelect?.()}
-          indicatorClass="w-4 opacity-0 checked:opacity-100"
-          indicator={item().checked === undefined ? undefined : <Icon name="check" class="tint-popover-foreground" />}
-          class={`group flex-row items-center gap-2 ${POPUP_ITEM}`}
-        >
-          <Text class="text-sm text-popover-foreground group-data-destructive:text-destructive">{item().label}</Text>
-        </Item>
+        <If when={item().submenu} else={<Choosable of={item()} />}>
+          {(items) => (
+            <Submenu
+              disabled={item().disabled}
+              trigger={
+                <Item class={`flex-row items-center gap-2 ${POPUP_ITEM}`}>
+                  <Text class="flex-1 text-sm text-popover-foreground">{item().label}</Text>
+                  <Icon name="chevronRight" />
+                </Item>
+              }
+            >
+              <Each of={items().filter((i): i is MenuItem => !!i)} key="index">
+                {(inner) => <Entry of={inner()} />}
+              </Each>
+            </Submenu>
+          )}
+        </If>
       )}
     </If>
+  );
+}
+
+type Action = Exclude<MenuItem, { type: "separator" }>;
+
+function Choosable(props: { of: Action }) {
+  const item = () => props.of;
+  return (
+    <Item
+      role={item().checked === undefined ? undefined : "menuitemradio"}
+      checked={item().checked}
+      disabled={item().disabled}
+      destructive={item().destructive}
+      onSelect={() => item().onSelect?.()}
+      indicatorClass="w-4 opacity-0 checked:opacity-100"
+      indicator={item().checked === undefined ? undefined : <Icon name="check" class="tint-popover-foreground" />}
+      class={`group flex-row items-center gap-2 ${POPUP_ITEM}`}
+    >
+      <Text class="text-sm text-popover-foreground group-data-destructive:text-destructive">{item().label}</Text>
+    </Item>
   );
 }

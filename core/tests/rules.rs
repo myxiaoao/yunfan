@@ -16,7 +16,7 @@ fn template() -> Value {
 }
 
 fn shown(template: &Value) -> Vec<(String, String)> {
-    list(template).into_iter().map(|r| (r.condition, r.target)).collect()
+    list(template).into_iter().map(|r| (format!("{} {}", r.label, r.value).trim().to_owned(), r.target)).collect()
 }
 
 fn pair(condition: &str, target: &str) -> (String, String) {
@@ -29,7 +29,7 @@ fn lists_only_rules_with_a_target() {
         shown(&template()),
         [
             pair("IP 10.0.0.0/8", "DIRECT"),
-            pair("协议 udp 且 端口 443 且 非（规则集 cn）", "REJECT"),
+            pair("组合 协议 UDP 且 端口 443 且 非（规则集 cn）", "REJECT"),
             pair("规则集 cn_ip", "DIRECT"),
             pair("其他流量", "PROXY"),
         ]
@@ -40,15 +40,15 @@ fn lists_only_rules_with_a_target() {
 #[test]
 fn new_rules_win_and_replace_the_same_condition() {
     let mut t = template();
-    add(&mut t, "domain_suffix", " https://www.a.example/x?y ", "DIRECT").unwrap();
-    add(&mut t, "process_name", "curl", "REJECT").unwrap();
-    add(&mut t, "domain_suffix", "www.a.example", "PROXY").unwrap();
+    add(&mut t, "domain_suffix", " https://www.a.example/x?y ", "DIRECT", "", "").unwrap();
+    add(&mut t, "process_name", "curl", "REJECT", "", "").unwrap();
+    add(&mut t, "domain_suffix", "www.a.example", "PROXY", "", "").unwrap();
     assert_eq!(t["route"]["rules"][0], json!({ "action": "sniff" }));
     let rules = shown(&t);
-    assert_eq!(rules[..2], [pair("域名后缀 www.a.example", "PROXY"), pair("进程 curl", "REJECT")]);
+    assert_eq!(rules[..2], [pair("域名 www.a.example", "PROXY"), pair("进程 curl", "REJECT")]);
     assert_eq!(rules.len(), 6);
-    assert!(add(&mut t, "domain_suffix", "https://", "DIRECT").is_err());
-    assert!(add(&mut t, "nope", "x", "DIRECT").is_err());
+    assert!(add(&mut t, "domain_suffix", "https://", "DIRECT", "", "").is_err());
+    assert!(add(&mut t, "nope", "x", "DIRECT", "", "").is_err());
 }
 
 #[test]
@@ -72,23 +72,23 @@ fn edits_a_rule_in_its_place() {
     let listed = list(&t);
     assert_eq!(listed[0].simple, Some(("ip_cidr".into(), "10.0.0.0/8".into())));
     assert!(listed[1..].iter().all(|r| r.simple.is_none()));
-    edit(&mut t, &listed[0].key, "domain_suffix", "https://a.example/").unwrap();
+    edit(&mut t, &listed[0].key, Some(("domain_suffix", "https://a.example/")), "").unwrap();
     assert_eq!(
         t["route"]["rules"][1],
         json!({ "domain_suffix": ["a.example"], "action": "route", "outbound": "DIRECT" })
     );
-    assert!(edit(&mut t, &listed[2].key, "ip_cidr", "1.1.1.1").is_err());
-    add(&mut t, "process_name", "curl", "REJECT").unwrap();
+    assert!(edit(&mut t, &listed[2].key, Some(("ip_cidr", "1.1.1.1")), "").is_err());
+    add(&mut t, "process_name", "curl", "REJECT", "", "").unwrap();
     let key = list(&t)[0].key.clone();
-    assert!(edit(&mut t, &key, "domain_suffix", "a.example").is_err());
-    edit(&mut t, &key, "process_name", "curl").unwrap();
-    edit(&mut t, &key, "process_name", "wget").unwrap();
+    assert!(edit(&mut t, &key, Some(("domain_suffix", "a.example")), "").is_err());
+    edit(&mut t, &key, Some(("process_name", "curl")), "").unwrap();
+    edit(&mut t, &key, Some(("process_name", "wget")), "").unwrap();
     assert_eq!(shown(&t)[0], pair("进程 wget", "REJECT"));
 }
 
 #[test]
 fn moves_rules_among_those_listed() {
-    let order = |t: &Value| -> Vec<String> { list(t).into_iter().map(|r| r.condition).collect() };
+    let order = |t: &Value| -> Vec<String> { list(t).into_iter().map(|r| r.label + &r.value).collect() };
     let mut t = template();
     let start = order(&t);
     let keys: Vec<String> = list(&t).into_iter().map(|r| r.key).collect();
@@ -123,9 +123,34 @@ fn a_removed_rule_goes_back_to_its_place() {
 fn explains_a_connections_rule() {
     assert_eq!(explain("final"), "其他流量");
     assert_eq!(explain("rule_set=geolocation-!cn => route(PROXY)"), "规则集 geolocation-!cn");
-    assert_eq!(explain("domain_suffix=a.example => route(DIRECT)"), "域名后缀 a.example");
+    assert_eq!(explain("domain_suffix=a.example => route(DIRECT)"), "域名 a.example");
     assert_eq!(explain("network=udp port=443 => reject"), "network=udp port=443");
     assert_eq!(explain("new_field=x => route(A)"), "new_field=x");
+}
+
+#[test]
+fn notes_and_groups_stay_with_their_rules() {
+    let mut t = template();
+    add(&mut t, "ip_cidr", "1.2.3.4/32", "DIRECT", " my server ", "Mine").unwrap();
+    add(&mut t, "process_name", "curl", "PROXY", "", "Mine").unwrap();
+    let rules = list(&t);
+    assert_eq!((rules[0].value.as_str(), rules[0].group.as_str()), ("curl", "Mine"));
+    assert_eq!((rules[1].value.as_str(), rules[1].note.as_str()), ("1.2.3.4", "my server"));
+    assert_eq!(rules[1].simple, Some(("ip_cidr".into(), "1.2.3.4/32".into())));
+
+    edit(&mut t, &rules[1].key, Some(("ip_cidr", "1.2.3.5")), "moved").unwrap();
+    let edited = list(&t)[1].clone();
+    assert_eq!((edited.value.as_str(), edited.note.as_str(), edited.group.as_str()), ("1.2.3.5", "moved", "Mine"));
+    // A rule with more to it can still have a note.
+    let key = list(&t)[3].key.clone();
+    edit(&mut t, &key, None, "QUIC").unwrap();
+    assert_eq!(list(&t)[3].note, "QUIC");
+    set_target(&mut t, &edited.key, "REJECT").unwrap();
+    assert_eq!(list(&t)[1].note, "moved");
+    // Sending the same elsewhere keeps what was said about it, and goes before all.
+    add(&mut t, "ip_cidr", "1.2.3.5", "PROXY", "", "").unwrap();
+    let first = &list(&t)[0];
+    assert_eq!((first.note.as_str(), first.group.as_str(), first.target.as_str()), ("moved", "", "PROXY"));
 }
 
 #[test]

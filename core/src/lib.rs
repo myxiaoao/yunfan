@@ -11,6 +11,7 @@ pub mod lookup;
 pub mod options;
 pub mod parse;
 pub mod process;
+pub mod rule_groups;
 pub mod rules;
 pub mod subscription;
 pub mod system_proxy;

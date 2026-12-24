@@ -1,11 +1,13 @@
 // The UI over stand-ins for the Rust side, which has tests of its own.
 import type {
   BackupEntry,
+  Condition,
   Connection,
   Group,
   KernelOptions,
   LogLine,
   Rule,
+  RuleGroup,
   SettingsState,
   Subscription,
   UpdateState,
@@ -88,13 +90,20 @@ function backend() {
     rules: [
       {
         key: "0",
-        condition: "域名后缀 a.example",
+        label: "域名",
+        value: "a.example",
         target: "DIRECT",
+        note: "the office",
+        group: "Own",
         simple: { kind: "domain_suffix", value: "a.example" },
       },
-      { key: "1", condition: "规则集 cn", target: "DIRECT", simple: null },
-      { key: "final", condition: "其他流量", target: "PROXY", simple: null },
+      { key: "1", label: "规则集", value: "cn", target: "DIRECT", note: "", group: "Own", simple: null },
+      { key: "final", label: "其他流量", value: "", target: "PROXY", note: "", group: "Rest", simple: null },
     ] as Rule[],
+    ruleGroups: [
+      { name: "Own", detail: "my machines" },
+      { name: "Rest", detail: "" },
+    ] as RuleGroup[],
     openAtLogin: false,
     denied: false,
     poll: (): unknown => ({ upload: 10, download: 4096, uploadRate: 0, downloadRate: 0, connections: [connection] }),
@@ -138,13 +147,21 @@ function backend() {
     "Kernel.close": (id: string | null) => void state.calls.push(`close ${id ?? "all"}`),
     "Rules.list": () => state.rules,
     "Rules.targets": () => ["DIRECT", "PROXY", "REJECT"],
-    "Rules.add": (kind: string, value: string, target: string) => {
+    "Rules.groups": () => state.ruleGroups,
+    "Rules.add": (condition: Condition, target: string, note: string, group: string) => {
+      const { value } = condition;
       if (value.includes(" ")) throw new Error("配置无效");
-      state.rules = [{ key: "new", condition: `${kind} ${value}`, target, simple: { kind, value } }, ...state.rules];
+      state.rules = [{ key: "new", label: "进程", value, target, note, group, simple: condition }, ...state.rules];
     },
-    "Rules.edit": (key: string, kind: string, value: string) => {
-      state.rules = state.rules.map((r) => (r.key === key ? { ...r, condition: `${kind} ${value}` } : r));
+    "Rules.edit": (key: string, condition: Condition | null, note: string) => {
+      state.rules = state.rules.map((r) => (r.key === key ? { ...r, value: condition?.value ?? r.value, note } : r));
     },
+    "Rules.assign": (key: string, group: string) => void state.calls.push(`assign ${key} ${group}`),
+    "Rules.editGroup": (name: string, newName: string, detail: string) => {
+      state.rules = state.rules.map((r) => (r.group === name ? { ...r, group: newName } : r));
+      state.ruleGroups = state.ruleGroups.map((g) => (g.name === name ? { name: newName, detail } : g));
+    },
+    "Rules.shiftGroup": (name: string, up: boolean) => void state.calls.push(`shift ${name} ${up ? "up" : "down"}`),
     "Rules.moveBefore": (key: string, before: string | null) => void state.calls.push(`move ${key} ${before}`),
     "Rules.remove": (key: string) => {
       state.rules = state.rules.filter((r) => r.key !== key);
@@ -414,7 +431,7 @@ test("lists, searches and adds rules", async () => {
   const { state, options } = backend();
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:page-rules");
-  await app.waitFor("text:域名后缀 a.example");
+  await app.waitFor("text:a.example");
   await app.press("id:open-add");
   expect(app.texts()).toContain("直连");
   await app.press("id:kind-process_name");
@@ -423,10 +440,14 @@ test("lists, searches and adds rules", async () => {
   await app.waitFor("text:配置无效");
   await app.clear("id:rule-value");
   await app.type("id:rule-value", "WeChat");
+  await app.type("id:new-note", "chat");
+  await app.press("id:new-group");
+  await app.press("role:menuitemradio[Own]");
+  await app.clock!.runFor(200);
   await app.press("id:add-rule");
-  await app.waitFor("text:process_name WeChat");
-  expect(state.rules[0]!.target).toBe("DIRECT");
-  await app.type("id:search", "其他");
+  await app.waitFor("text:WeChat");
+  expect(state.rules[0]).toMatchObject({ target: "DIRECT", note: "chat", group: "Own" });
+  await app.type("id:search", "the office");
   await app.waitFor("text:1 条，从上往下匹配");
   await app.clear("id:search");
 });
@@ -435,29 +456,32 @@ test("changes, moves and removes rules, and looks an address up", async () => {
   const { state, options } = backend();
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:page-rules");
-  await app.waitFor("text:域名后缀 a.example");
+  await app.waitFor("text:a.example");
   const choose = async (rule: string, label: string) => {
     await app.press(`id:more-${rule}`);
     await app.press(`role:menuitem[${label}]`);
     // The menu fades out.
     await app.clock!.runFor(200);
   };
-  await choose("域名后缀 a.example", "下移");
+  await choose("a.example", "下移");
   // Behind the second, which is the last that can move.
   await app.waitUntil(() => state.calls.includes("move 0 null"));
-  await choose("规则集 cn", "上移");
+  await choose("cn", "上移");
   await app.waitUntil(() => state.calls.includes("move 1 0"));
 
-  await choose("域名后缀 a.example", "修改条件");
+  await choose("a.example", "修改条件和备注");
   await app.waitFor("text:保存");
   await app.clear("id:rule-value");
   await app.type("id:rule-value", "b.example");
+  await app.clear("id:edit-note");
+  await app.type("id:edit-note", "the lab");
   await app.press("id:page-logs");
   await app.press("id:page-rules");
-  await app.press("id:save-rule");
-  await app.waitFor("text:domain_suffix b.example");
-  await choose("规则集 cn", "删除");
-  await app.waitFor("text:已删除「规则集 cn」");
+  await app.press("id:save-edit");
+  await app.waitFor("text:b.example");
+  expect(app.texts()).toContain("the lab");
+  await choose("cn", "删除");
+  await app.waitFor("text:已删除「cn」");
   expect(state.rules.length).toBe(2);
   await app.press("id:undo-remove");
   await app.waitUntil(() => state.calls.includes("put back 1"));
@@ -468,6 +492,43 @@ test("changes, moves and removes rules, and looks an address up", async () => {
   await app.type("id:lookup", "a.example");
   await app.press("id:find-way");
   await app.waitFor("text:命中「规则集 cn」，走 直连");
+});
+
+test("shows rules in groups that collapse, move and change", async () => {
+  const { state, options } = backend();
+  const app = await open("./src/Preview.tsx", options);
+  const choose = async (id: string, ...labels: string[]) => {
+    await app.press(`id:${id}`);
+    for (const label of labels) await app.press(`role:menuitem[${label}]`);
+    await app.clock!.runFor(200);
+  };
+  await app.press("id:page-rules");
+  await app.waitFor("text:my machines");
+  expect(app.texts()).toContain("2 条 · 全部直连");
+  await app.press("id:rules-Own");
+  await app.waitUntil(() => !app.texts().includes("a.example"));
+  // A search shows what it finds in collapsed groups too.
+  await app.type("id:search", "a.example");
+  await app.waitFor("text:the office");
+  await app.clear("id:search");
+  await app.press("id:flip-all");
+  await app.waitFor("text:a.example");
+
+  await choose("group-more-Own", "下移分组");
+  await app.waitUntil(() => state.calls.includes("shift Own down"));
+  await choose("more-a.example", "移到分组", "Rest");
+  await app.waitUntil(() => state.calls.includes("assign 0 Rest"));
+  await choose("more-cn", "移到分组", "新分组…");
+  await app.type("id:group-name", "Sites");
+  await app.press("id:save-edit");
+  await app.waitUntil(() => state.calls.includes("assign 1 Sites"));
+
+  await choose("group-more-Own", "修改名称和说明");
+  await app.clear("id:group-name");
+  await app.type("id:group-name", "Mine");
+  await app.press("id:save-edit");
+  await app.waitFor("text:Mine");
+  expect(state.ruleGroups[0]).toEqual({ name: "Mine", detail: "my machines" });
 });
 
 test("shows and filters the log", async () => {

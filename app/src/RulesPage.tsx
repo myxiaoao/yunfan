@@ -1,62 +1,84 @@
-// The routing rules: find, add, change, move and remove them, and see which one an address meets.
+// The routing rules in their groups: find, add, change, move and remove them, and see which one an
+// address meets.
 import { List, signal, Text, View } from "nsh";
 import type { MenuItem } from "nsh/desktop";
 import type { Rule } from "app-native";
+import { EditGroupRow, EditRuleRow, isEdited, NewGroupRow, startEditingGroup } from "./RuleEditors";
+import { AddForm, addTo, Lookup, panel, type Panel } from "./RulePanels";
+import { RuleRow } from "./RuleRow";
 import {
-  addRule,
+  collapse,
+  collapsed,
   done,
-  editRule,
-  findWay,
-  finding,
-  moveRule,
-  removeRule,
+  ruleGroups,
   rules,
   rulesProblem,
   saving,
-  setTarget,
+  shiftGroup,
   targetName,
-  targets,
   undoRemove,
-  way,
-  type Kind,
 } from "./rules";
-import { Button } from "./ui/button";
-import { Choices } from "./ui/choice";
-import { SearchField, TextField } from "./ui/field";
+import { Button, Disclosure } from "./ui/button";
+import { Clipped } from "./ui/clipped";
+import { SearchField } from "./ui/field";
+import { Icon } from "./ui/icon";
 import { Empty, Problem } from "./ui/layout";
 import { Dropdown } from "./ui/menu";
 import { Notice } from "./ui/notice";
 
-const KINDS: { value: Kind; label: string; hint: string; testID: string }[] = [
-  { value: "domain_suffix", label: "域名", hint: "example.com，包括它的子域名", testID: "kind-domain_suffix" },
-  { value: "process_name", label: "进程", hint: "进程名，例如 WeChat", testID: "kind-process_name" },
-  { value: "ip_cidr", label: "IP", hint: "IP 或网段，例如 10.0.0.0/8", testID: "kind-ip_cidr" },
-];
+/** Rules in a row that are in one group. */
+interface Run {
+  name: string;
+  rules: Rule[];
+}
 
-type Panel = "add" | "lookup" | null;
+type Item = { run: Run; rule?: undefined } | { rule: Rule; run?: undefined };
 
-/** Kept while other pages show, so a look at the log does not cost what was typed. */
+/** Kept while other pages show. */
 const search = signal("");
-const panel = signal<Panel>(null);
-const added = signal({ kind: "domain_suffix" as Kind, value: "", target: "DIRECT" });
-const asked = signal("");
-/** The rule that changes, by its key, and what it is to match. */
-const editing = signal<{ key: string; kind: Kind; value: string } | null>(null);
+
+function runsOf(list: Rule[]): Run[] {
+  const runs: Run[] = [];
+  for (const rule of list) {
+    const last = runs.at(-1);
+    if (last && last.name === rule.group) last.rules.push(rule);
+    else runs.push({ name: rule.group, rules: [rule] });
+  }
+  return runs;
+}
+
+const text = (r: Rule) =>
+  `${r.label} ${r.value} ${r.note} ${r.group} ${targetName(r.target)} ${r.target}`.toLowerCase();
 
 export function RulesPage() {
-  const shown = () => {
-    const wanted = search().trim().toLowerCase();
-    return rules().filter((r) => `${r.condition} ${targetName(r.target)} ${r.target}`.toLowerCase().includes(wanted));
+  const wanted = () => search().trim().toLowerCase();
+  const runs = () => runsOf(rules().filter((r) => text(r).includes(wanted())));
+  /** Whether a run shows its rules: a search shows what it found. */
+  const isOpen = (run: Run) => wanted() !== "" || !collapsed().includes(run.name);
+  const items = (): Item[] => {
+    // Without any group, titles would only repeat that there is none.
+    if (!ruleGroups().length) return runs().flatMap((run) => run.rules.map((rule) => ({ rule })));
+    return runs().flatMap((run): Item[] => [{ run }, ...(isOpen(run) ? run.rules.map((rule) => ({ rule })) : [])]);
   };
+  const titles = () => items().flatMap((item, i) => (item.run ? [i] : []));
+  const count = () => runs().reduce((sum, run) => sum + run.rules.length, 0);
   const flip = (next: Panel) => panel.set(panel() === next ? null : next);
+  const flipAll = () => collapse(collapsed().length ? [] : runs().map((r) => r.name));
   return (
     <View class="flex-1 gap-3">
       <View class="gap-3 px-4">
         <View class="flex-row items-center gap-2">
-          <SearchField value={search()} placeholder="搜索规则" onChange={({ value }) => search.set(value)} />
+          <SearchField
+            value={search()}
+            placeholder="搜索规则、备注或分组"
+            onChange={({ value }) => search.set(value)}
+          />
           <Text class="px-1 text-sm text-muted-foreground tabular-nums">
-            {saving() ? "保存中…" : `${shown().length} 条，从上往下匹配`}
+            {saving() ? "保存中…" : `${count()} 条，从上往下匹配`}
           </Text>
+          <If when={ruleGroups().length > 0 && !wanted()}>
+            <Button testID="flip-all" label={collapsed().length ? "全部展开" : "全部收起"} onPress={flipAll} />
+          </If>
           <Button
             testID="open-lookup"
             label="查询走向"
@@ -84,14 +106,15 @@ export function RulesPage() {
       </View>
       <List
         class="flex-1"
-        each={shown()}
-        estimatedItemSize={40}
-        keyExtractor={(r: Rule) => r.key}
-        empty={<Empty text={search().trim() ? `没有符合「${search().trim()}」的规则` : "还没有规则"} />}
+        each={items()}
+        estimatedItemSize={36}
+        keyExtractor={(item: Item) => item.rule?.key ?? `group ${item.run?.rules[0]?.key}`}
+        stickyHeaderIndices={titles()}
+        empty={<Empty text={wanted() ? `没有符合「${search().trim()}」的规则` : "还没有规则"} />}
       >
-        {(rule: () => Rule) => (
-          <If when={editing()?.key === rule().key} else={<RuleRow of={rule()} />}>
-            <EditRow />
+        {(item: () => Item) => (
+          <If when={item().run} else={<If when={item().rule}>{(rule) => <RuleItem of={rule()} />}</If>}>
+            {(run) => <GroupTitle of={run()} open={isOpen(run())} />}
           </If>
         )}
       </List>
@@ -99,173 +122,74 @@ export function RulesPage() {
   );
 }
 
-/** What a rule matches: the kind, and the value. */
-function ConditionFields(props: {
-  kind: Kind;
-  value: string;
-  onChange: (e: { kind: Kind; value: string }) => void;
-  onSubmit: () => void;
-}) {
+/** A rule, or in its place what changes it. */
+function RuleItem(props: { of: Rule }) {
+  const isEditedAs = (what: "rule" | "new-group") => isEdited(what, props.of.key);
   return (
-    <>
-      <Choices
-        accessibilityLabel="匹配方式"
-        of={KINDS}
-        value={props.kind}
-        onChange={({ value }) => props.onChange({ kind: value, value: props.value })}
-      />
-      <TextField
-        testID="rule-value"
-        class="flex-1"
-        accessibilityLabel="规则内容"
-        autoFocus
-        placeholder={KINDS.find((k) => k.value === props.kind)?.hint}
-        value={props.value}
-        onChange={({ value }) => props.onChange({ kind: props.kind, value })}
-        onSubmit={props.onSubmit}
-      />
-    </>
+    <If
+      when={isEditedAs("rule")}
+      else={
+        <If when={isEditedAs("new-group")} else={<RuleRow of={props.of} />}>
+          <NewGroupRow />
+        </If>
+      }
+    >
+      <EditRuleRow />
+    </If>
   );
 }
 
-function AddForm() {
-  const add = async () => {
-    const { kind, value, target } = added();
-    if (await addRule(kind, value, target)) added.set({ ...added(), value: "" });
-  };
-  const choices = () =>
-    targets().map((t) => ({
-      label: targetName(t),
-      checked: t === added().target,
-      onSelect: () => added.set({ ...added(), target: t }),
-    }));
-  return (
-    <View class="flex-row items-center gap-2">
-      <ConditionFields
-        kind={added().kind}
-        value={added().value}
-        onChange={(e) => added.set({ ...added(), ...e })}
-        onSubmit={add}
-      />
-      <Dropdown
-        label={targetName(added().target)}
-        accessibilityLabel={`走 ${targetName(added().target)}`}
-        disabled={saving()}
-        items={choices()}
-      />
-      <Button testID="add-rule" variant="primary" label="添加" busy={saving()} onPress={add} />
-    </View>
-  );
-}
-
-/** The row of the rule that changes, in its place in the list. */
-function EditRow() {
-  const save = async () => {
-    const rule = editing();
-    if (rule && (await editRule(rule.key, rule.kind, rule.value))) editing.set(null);
-  };
-  return (
-    <View class="flex-row items-center gap-2 bg-muted px-4 py-1.5">
-      <ConditionFields
-        kind={editing()?.kind ?? "domain_suffix"}
-        value={editing()?.value ?? ""}
-        onChange={(e) => editing.update((rule) => rule && { ...rule, ...e })}
-        onSubmit={save}
-      />
-      <Button testID="cancel-rule" label="取消" onPress={() => editing.set(null)} />
-      <Button testID="save-rule" variant="primary" label="保存" busy={saving()} onPress={save} />
-    </View>
-  );
-}
-
-/** Asks the kernel where an address goes. */
-function Lookup() {
-  return (
-    <View class="gap-1">
-      <View class="flex-row items-center gap-2">
-        <TextField
-          testID="lookup"
-          class="flex-1"
-          accessibilityLabel="要查询的地址"
-          placeholder="网址、域名或 IP，例如 github.com"
-          autoFocus
-          value={asked()}
-          onChange={({ value }) => asked.set(value)}
-          onSubmit={() => findWay(asked())}
-        />
-        <Button
-          testID="find-way"
-          variant="primary"
-          label={finding() ? "查询中…" : "查询"}
-          busy={finding()}
-          onPress={() => findWay(asked())}
-        />
-      </View>
-      <If when={way()}>
-        {(found) => (
-          <Text testID="way" class="px-1 text-sm text-foreground select-text">
-            {`命中「${found().condition}」，走 ${found().path.map(targetName).join(" → ")}`}
-          </Text>
-        )}
-      </If>
-    </View>
-  );
-}
-
-function RuleRow(props: { of: Rule }) {
-  // The last rule takes everything left: it can go elsewhere, but not away.
-  const isFinal = () => props.of.key === "final";
-  const choices = () => {
-    const { key, target } = props.of;
-    return targets()
-      .filter((t) => !isFinal() || t !== "REJECT")
-      .map((t) => ({ label: targetName(t), checked: t === target, onSelect: () => void setTarget(key, t) }));
+function GroupTitle(props: { of: Run; open: boolean }) {
+  const name = () => props.of.name;
+  const detail = () => ruleGroups().find((g) => g.name === name())?.detail ?? "";
+  const flip = () =>
+    collapse(collapsed().includes(name()) ? collapsed().filter((n) => n !== name()) : [...collapsed(), name()]);
+  /** `5 条 · 全部拦截`, or how many there are when they go to different places. */
+  const summary = () => {
+    const { rules } = props.of;
+    const count = `${rules.length} 条`;
+    const ways = new Set(rules.map((r) => r.target));
+    if (ways.size !== 1) return count;
+    return `${count} · ${rules.length > 1 ? "全部" : ""}${targetName(rules[0]!.target)}`;
   };
   const actions = (): MenuItem[] => {
-    const { key, simple } = props.of;
-    // All but the last rule, whose place is fixed; a search hides some of them, but not their order.
-    const others = rules().filter((r) => r.key !== "final");
-    const at = others.findIndex((r) => r.key === key);
-    const last = others.length - 1;
-    const move = (label: string, disabled: boolean, before?: string) => ({
-      label,
-      disabled,
-      onSelect: () => void moveRule(key, before ?? null),
-    });
+    const at = ruleGroups().findIndex((g) => g.name === name());
     return [
+      { label: "修改名称和说明", onSelect: () => startEditingGroup(name(), detail()) },
+      { label: "在这里添加规则", onSelect: () => addTo(name()) },
+      { type: "separator" },
+      { label: "上移分组", disabled: at <= 0, onSelect: () => void shiftGroup(name(), true) },
       {
-        label: "修改条件",
-        disabled: !simple,
-        onSelect: () => simple && editing.set({ key, kind: simple.kind as Kind, value: simple.value }),
+        label: "下移分组",
+        disabled: at >= ruleGroups().length - 1,
+        onSelect: () => void shiftGroup(name(), false),
       },
-      { type: "separator" },
-      move("上移", at <= 0, others[at - 1]?.key),
-      move("下移", at >= last, others[at + 2]?.key),
-      move("移到最前", at <= 0, others[0]?.key),
-      move("移到最后", at >= last),
-      { type: "separator" },
-      { label: "删除", destructive: true, onSelect: () => void removeRule(props.of) },
     ];
   };
   return (
-    <View class="flex-row items-center gap-2 px-4 py-0.5 hover:bg-muted">
-      <Text class="flex-1 truncate text-sm text-foreground" tooltip={props.of.condition}>
-        {props.of.condition}
-      </Text>
-      <Dropdown
-        label={targetName(props.of.target)}
-        accessibilityLabel={`${props.of.condition} 走 ${targetName(props.of.target)}`}
-        quiet
-        disabled={saving()}
-        items={choices()}
-      />
-      <Dropdown
-        testID={`more-${props.of.condition}`}
-        accessibilityLabel={`${props.of.condition} 的更多操作`}
-        quiet
-        disabled={saving() || isFinal()}
-        items={actions()}
-      />
-    </View>
+    <If
+      when={isEdited("group", name())}
+      else={
+        <View class="flex-row items-center gap-2 border-t border-border bg-background px-3 py-1">
+          <Disclosure testID={`rules-${name()}`} expanded={props.open} onPress={flip}>
+            <Icon name={props.open ? "chevronDown" : "chevronRight"} />
+            <Text class="text-sm font-medium text-foreground">{name() || "未分组"}</Text>
+            <Clipped class="flex-1 text-xs text-muted-foreground" text={detail()} />
+            <Text class="text-xs text-muted-foreground tabular-nums">{summary()}</Text>
+          </Disclosure>
+          <If when={name()}>
+            <Dropdown
+              testID={`group-more-${name()}`}
+              accessibilityLabel={`${name()} 的更多操作`}
+              quiet
+              disabled={saving()}
+              items={actions()}
+            />
+          </If>
+        </View>
+      }
+    >
+      <EditGroupRow />
+    </If>
   );
 }

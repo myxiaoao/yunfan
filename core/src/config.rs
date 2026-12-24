@@ -10,6 +10,7 @@
 //! Both fields are optional: `{}` takes every node.
 
 use crate::delay::{self, TestEntry};
+use crate::rule_groups;
 use crate::subscription::Subscription;
 use anyhow::{Context, Result};
 use fancy_regex::Regex;
@@ -49,6 +50,7 @@ struct Entry<'a> {
 pub fn build(template: &Value, subscriptions: &[Subscription], skipped: &[Skipped]) -> Result<Built> {
     let entries = entries(subscriptions, skipped);
     let mut config = template.clone();
+    rule_groups::strip(&mut config);
     let mut outbounds: Vec<Value> = entries.iter().map(|e| e.outbound.clone()).collect();
     let mut needs_block = false;
 

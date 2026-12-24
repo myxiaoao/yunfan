@@ -1,0 +1,135 @@
+//! The groups the rules are shown in. A group is the rules in a row that name it, so the order the
+//! kernel goes by stays the one on the screen.
+
+use crate::rules::{GROUP, NOTE, find, rules, rules_mut, target, write};
+use anyhow::{Context, Result, bail};
+use serde_json::{Map, Value, json};
+
+/// The template's key with what the user says about each group.
+const DETAILS: &str = "rule_groups";
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct RuleGroup {
+    pub name: String,
+    pub detail: String,
+}
+
+/// In the order of their rules.
+pub fn list(template: &Value) -> Vec<RuleGroup> {
+    let detail = |name: &str| template[DETAILS][name].as_str().unwrap_or_default().to_owned();
+    let mut groups: Vec<RuleGroup> = vec![];
+    for run in runs(rules(template)) {
+        if !run.name.is_empty() && groups.iter().all(|g| g.name != run.name) {
+            groups.push(RuleGroup { detail: detail(&run.name), name: run.name });
+        }
+    }
+    groups
+}
+
+/// Puts a rule at the end of a group, or starts one with it where it is.
+pub fn assign(template: &mut Value, key: &str, group: &str) -> Result<()> {
+    let group = group.trim();
+    if group.is_empty() {
+        bail!("请填写分组名称");
+    }
+    let index = find(template, key)?;
+    let all = rules_mut(template)?;
+    let runs = runs(all);
+    let own = runs.iter().find(|r| r.at.contains(&index)).context("这条规则不能分组")?;
+    if own.name == group {
+        return Ok(());
+    }
+    // A new group takes the place before the one it leaves, which would otherwise come apart.
+    let (to, is_new) = match runs.iter().rfind(|r| r.name == group) {
+        Some(run) => (run.at[run.at.len() - 1] + 1, false),
+        None => (own.at[0], true),
+    };
+    let mut rule = all.remove(index);
+    write(&mut rule, GROUP, group);
+    all.insert(if index < to { to - 1 } else { to }, rule);
+    if is_new {
+        tidy(template);
+    }
+    Ok(())
+}
+
+/// Changes a group's name and what is said about it.
+pub fn edit(template: &mut Value, name: &str, new_name: &str, detail: &str) -> Result<()> {
+    let new_name = new_name.trim();
+    if new_name.is_empty() {
+        bail!("请填写分组名称");
+    }
+    if new_name != name && list(template).iter().any(|g| g.name == new_name) {
+        bail!("已有同名分组：{new_name}");
+    }
+    for rule in rules_mut(template)?.iter_mut().filter(|r| r[GROUP] == name) {
+        write(rule, GROUP, new_name);
+    }
+    let details = template.as_object_mut().context("模板格式错误")?.entry(DETAILS).or_insert_with(|| json!({}));
+    if let Some(details) = details.as_object_mut() {
+        details.shift_remove(name);
+        details.insert(new_name.into(), json!(detail.trim()));
+    }
+    tidy(template);
+    Ok(())
+}
+
+/// Moves a whole group past the one before or after it.
+pub fn shift(template: &mut Value, name: &str, up: bool) -> Result<()> {
+    let all = rules_mut(template)?;
+    let runs = runs(all);
+    let at = runs.iter().position(|r| r.name == name).context("没有这个分组")?;
+    let first = if up { at.checked_sub(1).context("已经在最前面")? } else { at };
+    let (Some(a), Some(b)) = (runs.get(first), runs.get(first + 1)) else { bail!("已经在最后面") };
+    // The places stay, and with them the kernel's own steps between: only who has them changes.
+    let places: Vec<usize> = a.at.iter().chain(&b.at).copied().collect();
+    let moved: Vec<Value> = b.at.iter().chain(&a.at).map(|i| all[*i].clone()).collect();
+    for (place, rule) in places.into_iter().zip(moved) {
+        all[place] = rule;
+    }
+    Ok(())
+}
+
+/// Takes out what is only for the user: the kernel refuses keys it does not know.
+pub fn strip(config: &mut Value) {
+    if let Some(config) = config.as_object_mut() {
+        config.shift_remove(DETAILS);
+    }
+    for rule in config["route"]["rules"].as_array_mut().into_iter().flatten() {
+        write(rule, NOTE, "");
+        write(rule, GROUP, "");
+    }
+}
+
+/// Rules in a row with the same group.
+struct Run {
+    name: String,
+    /// Where they are among all rules.
+    at: Vec<usize>,
+}
+
+fn runs(rules: &[Value]) -> Vec<Run> {
+    let mut runs: Vec<Run> = vec![];
+    for (i, rule) in rules.iter().enumerate().filter(|(_, r)| target(r).is_some()) {
+        let name = rule[GROUP].as_str().unwrap_or_default();
+        match runs.last_mut() {
+            Some(run) if run.name == name => run.at.push(i),
+            _ => runs.push(Run { name: name.into(), at: vec![i] }),
+        }
+    }
+    runs
+}
+
+/// Forgets what was said about groups that have no rules any more.
+fn tidy(template: &mut Value) {
+    let names: Vec<String> = list(template).into_iter().map(|g| g.name).collect();
+    let details: Map<String, Value> = template[DETAILS].as_object().cloned().unwrap_or_default();
+    let used: Map<String, Value> =
+        details.into_iter().filter(|(name, text)| names.contains(name) && *text != "").collect();
+    if let Some(template) = template.as_object_mut() {
+        template.shift_remove(DETAILS);
+        if !used.is_empty() {
+            template.insert(DETAILS.into(), Value::Object(used));
+        }
+    }
+}

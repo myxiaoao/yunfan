@@ -241,7 +241,7 @@ function sendTo(subject: Subject, onDone?: () => void): MenuItem[] {
   return targets().map((t) => ({
     label: targetName(t),
     onSelect: () => {
-      void addRule(subject.kind, subject.value, t);
+      void addRule({ condition: { kind: subject.kind, value: subject.value }, target: t });
       onDone?.();
     },
   }));

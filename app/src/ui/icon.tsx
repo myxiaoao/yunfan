@@ -4,9 +4,10 @@ import arrowDown from "./icons/arrow-down.svg";
 import arrowUp from "./icons/arrow-up.svg";
 import check from "./icons/check.svg";
 import chevronDown from "./icons/chevron-down.svg";
+import chevronRight from "./icons/chevron-right.svg";
 import ellipsis from "./icons/ellipsis.svg";
 
-const ICONS = { arrowDown, arrowUp, check, chevronDown, ellipsis };
+const ICONS = { arrowDown, arrowUp, check, chevronDown, chevronRight, ellipsis };
 const SIZE = { sm: "size-3", md: "size-4" };
 
 export type IconName = keyof typeof ICONS;
