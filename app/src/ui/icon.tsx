@@ -1,13 +1,32 @@
 // The app's icons, from Lucide (ISC license).
 import { Image } from "nsh";
 import arrowDown from "./icons/arrow-down.svg";
+import arrowLeftRight from "./icons/arrow-left-right.svg";
 import arrowUp from "./icons/arrow-up.svg";
 import check from "./icons/check.svg";
 import chevronDown from "./icons/chevron-down.svg";
 import chevronRight from "./icons/chevron-right.svg";
 import ellipsis from "./icons/ellipsis.svg";
+import route from "./icons/route.svg";
+import rss from "./icons/rss.svg";
+import scrollText from "./icons/scroll-text.svg";
+import server from "./icons/server.svg";
+import settings from "./icons/settings-2.svg";
 
-const ICONS = { arrowDown, arrowUp, check, chevronDown, chevronRight, ellipsis };
+const ICONS = {
+  arrowDown,
+  arrowLeftRight,
+  arrowUp,
+  check,
+  chevronDown,
+  chevronRight,
+  ellipsis,
+  route,
+  rss,
+  scrollText,
+  server,
+  settings,
+};
 const SIZE = { sm: "size-3", md: "size-4" };
 
 export type IconName = keyof typeof ICONS;

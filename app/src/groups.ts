@@ -1,6 +1,7 @@
 // What lists of groups leave out, so what there is to choose stays in sight.
 import type { Group, Member } from "app-native";
 import { groups } from "./kernel";
+import { targetName } from "./rules";
 
 /** Fewer groups than this show one by one, though they are all alike. */
 const MIN_FOLDED = 3;
@@ -32,4 +33,28 @@ export function shortList(group: Group, limit: number): Member[] {
   const first = group.members.filter(isFirst);
   const nodes = group.members.filter((m) => !isFirst(m)).sort((a, b) => rank(a) - rank(b));
   return [...first, ...nodes].slice(0, limit);
+}
+
+/** What stands between the name of a subscription and that of its node. */
+const NODE_MARK = " / ";
+
+/** A member in two lines: its name, and the subscription it is from or the node it leads to. */
+export function linesOf(name: string): { title: string; source: string } {
+  if (name === "DIRECT") return { title: targetName(name), source: "不经过节点" };
+  const node = nodeBehind(name);
+  if (node !== name) return { title: name, source: `→ ${node === "DIRECT" ? targetName(node) : linesOf(node).title}` };
+  const at = name.indexOf(NODE_MARK);
+  return at < 0 ? { title: name, source: "" } : { title: name.slice(at + NODE_MARK.length), source: name.slice(0, at) };
+}
+
+/** The node a group uses by way of others, or the name itself when it is no group. */
+function nodeBehind(name: string): string {
+  let at = name;
+  // As many steps as there are groups, in case they lead in a circle.
+  for (let i = 0; i < groups().length; i++) {
+    const next = groups().find((g) => g.name === at)?.now;
+    if (!next) break;
+    at = next;
+  }
+  return at;
 }

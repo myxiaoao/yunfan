@@ -4,14 +4,16 @@ import type { Group, Member } from "app-native";
 import type { MenuItem } from "nsh/desktop";
 import { delayText } from "./format";
 import { ALL, groups, select, status, test, tested, testing } from "./kernel";
-import { alikeGroups, rank } from "./groups";
+import { alikeGroups, linesOf, rank } from "./groups";
 import { draft, editPolicy, policyProblem, removePolicy, savingPolicy } from "./policies";
 import { PolicyEditor } from "./PolicyEditor";
 import { targetName } from "./rules";
 import { Button, Disclosure, Option } from "./ui/button";
 import { Tabs } from "./ui/choice";
+import { Clipped } from "./ui/clipped";
 import { confirm } from "./ui/dialog";
 import { SearchField } from "./ui/field";
+import { Icon } from "./ui/icon";
 import { Empty, Page, Problem } from "./ui/layout";
 import { Dropdown } from "./ui/menu";
 import { glide } from "./ui/motion";
@@ -182,23 +184,27 @@ function GroupCard(props: { group: Group }) {
         />
       </View>
       <If when={isOpen()}>
-        <View class="flex-row flex-wrap gap-2 px-3 pb-3">
-          <Each of={shown()} key={(m: Member) => m.name}>
-            {(member) => (
-              <MemberButton
-                member={member()}
-                chosen={member().name === props.group.now}
-                disabled={!props.group.selectable}
-                onPress={() => select(name(), member().name)}
-              />
-            )}
-          </Each>
+        <View class="gap-2 px-3 pb-3">
+          <View class="grid grid-cols-[repeat(auto-fill,minmax(210px,1fr))] gap-2">
+            <Each of={shown()} key={(m: Member) => m.name}>
+              {(member) => (
+                <MemberCard
+                  member={member()}
+                  chosen={member().name === props.group.now}
+                  disabled={!props.group.selectable}
+                  onPress={() => select(name(), member().name)}
+                />
+              )}
+            </Each>
+          </View>
           <If when={members().length > shown().length}>
-            <Button
-              testID={`all-${name()}`}
-              label={`显示全部 ${members().length} 个`}
-              onPress={() => showAll.set(true)}
-            />
+            <View class="flex-row">
+              <Button
+                testID={`all-${name()}`}
+                label={`显示全部 ${members().length} 个`}
+                onPress={() => showAll.set(true)}
+              />
+            </View>
           </If>
         </View>
       </If>
@@ -206,20 +212,33 @@ function GroupCard(props: { group: Group }) {
   );
 }
 
-function MemberButton(props: { member: Member; chosen: boolean; disabled: boolean; onPress: () => void }) {
+function MemberCard(props: { member: Member; chosen: boolean; disabled: boolean; onPress: () => void }) {
+  const lines = () => linesOf(props.member.name);
   return (
     <Option
+      card
       testID={`member-${props.member.name}`}
       selected={props.chosen}
       disabled={props.disabled}
       onPress={props.onPress}
     >
-      <Text class="text-sm text-foreground">{targetName(props.member.name)}</Text>
-      <If when={props.member.delay != null}>
-        <Text class={`text-xs tabular-nums ${delayColor(props.member.delay ?? 0)}`}>
-          {delayText(props.member.delay ?? 0)}
-        </Text>
-      </If>
+      <View class="flex-row items-center gap-2">
+        <Clipped
+          class={`flex-1 text-sm ${props.member.delay === 0 ? "text-muted-foreground" : "text-foreground"}`}
+          text={lines().title}
+        />
+        <If when={props.chosen}>
+          <Icon name="check" class="tint-foreground" />
+        </If>
+      </View>
+      <View class="flex-row items-center gap-2">
+        <Clipped class="flex-1 text-xs text-muted-foreground" text={lines().source} />
+        <If when={props.member.delay != null}>
+          <Text class={`text-xs tabular-nums ${delayColor(props.member.delay ?? 0)}`}>
+            {delayText(props.member.delay ?? 0)}
+          </Text>
+        </If>
+      </View>
     </Option>
   );
 }

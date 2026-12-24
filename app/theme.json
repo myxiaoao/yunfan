@@ -11,7 +11,9 @@
       "secondary-active": "color-mix(in oklab, var(--secondary) 88%, var(--foreground))",
       "success": "oklch(0.527 0.154 150.069)",
       "warning": "oklch(0.555 0.163 48.998)",
-      "overlay": "rgb(0 0 0 / 40%)"
+      "overlay": "rgb(0 0 0 / 40%)",
+      "track": "oklch(0.945 0 0)",
+      "raised": "var(--background)"
     },
     "dark": {
       "muted-foreground": "oklch(0.708 0 0)",
@@ -24,7 +26,9 @@
       "secondary-active": "color-mix(in oklab, var(--secondary) 82%, var(--foreground))",
       "success": "oklch(0.792 0.209 151.711)",
       "warning": "oklch(0.828 0.189 84.429)",
-      "overlay": "rgb(0 0 0 / 60%)"
+      "overlay": "rgb(0 0 0 / 60%)",
+      "track": "oklch(0.235 0 0)",
+      "raised": "oklch(0.38 0 0)"
     }
   }
 }

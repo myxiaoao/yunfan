@@ -66,10 +66,12 @@ export function Disclosure(props: { expanded: boolean; testID?: string; children
   );
 }
 
-/** One of several things to choose from, which shows more than a label. Disabled, it only informs. */
+/** One of several things to choose from, which shows more than a label. Disabled, it only informs. A
+ * `card` fills its place in a grid, its lines one below the other. */
 export function Option(props: {
   selected: boolean;
   disabled?: boolean;
+  card?: boolean;
   testID?: string;
   children?: JSX.Element;
   onPress: () => void;
@@ -80,7 +82,7 @@ export function Option(props: {
       selected={props.selected}
       disabled={props.disabled}
       onPress={props.onPress}
-      class={`flex-row items-center gap-3 rounded-md border border-border px-3 py-1.5 transition-colors duration-100 hover:bg-secondary-hover active:bg-secondary-active selected:border-primary selected:bg-secondary disabled:border-transparent ${FOCUS_RING}`}
+      class={`${props.card ? "min-w-0 gap-1 rounded-lg px-3 py-2" : "flex-row items-center gap-3 rounded-md px-3 py-1.5"} border border-border transition-colors duration-100 hover:bg-secondary-hover active:bg-secondary-active selected:border-primary selected:bg-secondary disabled:border-transparent ${FOCUS_RING}`}
     >
       {props.children}
     </BaseButton>

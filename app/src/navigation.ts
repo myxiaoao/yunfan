@@ -2,16 +2,17 @@
 import { openRules } from "./rules";
 import { read } from "./settings";
 import { state } from "./state";
+import type { IconName } from "./ui/icon";
 
 export type Page = "nodes" | "connections" | "rules" | "subscriptions" | "logs" | "settings";
 
-export const PAGES: { value: Page; label: string }[] = [
-  { value: "nodes", label: "节点" },
-  { value: "connections", label: "连接" },
-  { value: "rules", label: "规则" },
-  { value: "subscriptions", label: "订阅" },
-  { value: "logs", label: "日志" },
-  { value: "settings", label: "设置" },
+export const PAGES: { value: Page; label: string; icon: IconName }[] = [
+  { value: "nodes", label: "节点", icon: "server" },
+  { value: "connections", label: "连接", icon: "arrowLeftRight" },
+  { value: "rules", label: "规则", icon: "route" },
+  { value: "subscriptions", label: "订阅", icon: "rss" },
+  { value: "logs", label: "日志", icon: "scrollText" },
+  { value: "settings", label: "设置", icon: "settings" },
 ];
 
 const [page, setPage] = state<Page>("nodes");

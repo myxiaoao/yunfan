@@ -11,7 +11,7 @@ import { RulesPage } from "./RulesPage";
 import { SettingsPage } from "./SettingsPage";
 import { SubscriptionsPage } from "./SubscriptionsPage";
 import { Button } from "./ui/button";
-import { Tabs } from "./ui/choice";
+import { PageTabs } from "./ui/choice";
 import { Icon, type IconName } from "./ui/icon";
 import { Dropdown } from "./ui/menu";
 import { Notice } from "./ui/notice";
@@ -21,14 +21,15 @@ const ACTIONS = { stopped: "启动", starting: "启动中…", running: "停止"
 
 /** The window's width that holds the speeds beside the pages. */
 const ROOM_FOR_SPEED = 960;
+/** The width that holds the icons of the pages beside a long state. */
+const ROOM_FOR_ICONS = 900;
 
 export function Main() {
   return (
     <View class="flex-1 bg-background">
       <TitleBar>
-        <Tabs
-          accessibilityLabel="页面"
-          size="lg"
+        <PageTabs
+          icons={windowSize().width >= ROOM_FOR_ICONS}
           of={PAGES.map((p) => ({ ...p, testID: `page-${p.value}` }))}
           value={page()}
           onChange={({ value }) => openPage(value)}

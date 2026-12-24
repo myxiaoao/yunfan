@@ -862,7 +862,7 @@ test("finds nodes by their names", async () => {
   await app.type("id:search", "jp");
   await app.waitUntil(() => !app.texts().includes("PROXY"));
   expect(app.texts()).toContain("NODE");
-  expect(app.texts()).toContain("A / JP");
+  expect(app.texts()).toContain("JP");
   await app.type("id:search", "xyz");
   await app.waitFor("text:没有符合「jpxyz」的节点");
 });
@@ -1058,6 +1058,11 @@ test("chooses a node and tests delays", async () => {
   expect(app.texts()).toContain("运行中 · 全局代理");
   state.mode = "rule";
   await app.waitFor("text:运行中");
+  // A node says where it is from, and a group where it leads.
+  const inside = (id: string) => app.texts(`id:member-${id}`).join();
+  expect(inside("A / JP")).toBe("JPA超时");
+  expect(inside("NODE")).toContain("→ HK");
+  expect(inside("DIRECT")).toBe("直连不经过节点");
   await app.press("id:member-A / JP");
   expect(state.groups[1]!.now).toBe("A / JP");
   await app.press("id:test-NODE");
