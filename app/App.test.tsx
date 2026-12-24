@@ -1080,3 +1080,19 @@ test("opens at login when set so", async () => {
   await app.press("id:open-at-login");
   await app.waitUntil(() => state.openAtLogin);
 });
+
+test("opens the window from the menus, and again after it was closed", async () => {
+  // The app itself, which starts without its window.
+  const app = await open("./App.tsx", backend().options);
+  expect(app.windowIds()).toEqual([]);
+  const main = app.window("main");
+  for (let round = 0; round < 2; round++) {
+    await app.keyboard.press("mod+1");
+    await app.waitUntil(() => main.state()?.focused === true);
+    // Asked for while it is open, it stays.
+    await app.keyboard.press("mod+1");
+    expect(app.windowIds()).toEqual(["main"]);
+    await main.pressClose();
+    expect(main.state()).toBeNull();
+  }
+});

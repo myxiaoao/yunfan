@@ -20,7 +20,13 @@ const MENU_HOLD_MS = 30_000;
 
 function App() {
   const shown = signal(false);
-  const show = () => shown.set(true);
+  /** Opens the window, or brings the open one to the front: it may be behind those of other apps. */
+  const show = () => {
+    shown.set(true);
+    // A window that only opens now is there after this turn. Without `focus` macOS may leave it behind
+    // the app in front, as the click was in the menu bar.
+    setTimeout(() => Window.get("main")?.focus());
+  };
 
   Application.on("reopen", show);
   Notifications.on("press", show);
