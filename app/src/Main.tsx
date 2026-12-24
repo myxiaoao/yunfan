@@ -3,7 +3,9 @@ import { Tab, Tabs } from "nsh/base";
 import { Connections } from "./Connections";
 import { Action } from "./controls";
 import { page, status, statusText, toggle, type Page } from "./kernel";
+import { Logs } from "./Logs";
 import { Nodes } from "./Nodes";
+import { RulesPage } from "./RulesPage";
 import { SettingsPage } from "./SettingsPage";
 import { SubscriptionsPage } from "./SubscriptionsPage";
 
@@ -16,7 +18,9 @@ export function Main() {
         <Tabs class="flex-row gap-1 rounded-lg bg-muted p-1" indicatorClass="inset-y-1 rounded-md bg-background">
           <PageTab value="nodes" label="节点" />
           <PageTab value="connections" label="连接" />
+          <PageTab value="rules" label="规则" />
           <PageTab value="subscriptions" label="订阅" />
+          <PageTab value="logs" label="日志" />
           <PageTab value="settings" label="设置" />
         </Tabs>
         <Text class="flex-1 text-right text-sm text-muted-foreground">{statusText()}</Text>
@@ -33,6 +37,12 @@ export function Main() {
       </If>
       <If when={page() === "connections"}>
         <Connections />
+      </If>
+      <If when={page() === "rules"}>
+        <RulesPage />
+      </If>
+      <If when={page() === "logs"}>
+        <Logs />
       </If>
       <If when={page() === "subscriptions"}>
         <SubscriptionsPage />

@@ -1,6 +1,7 @@
 //! What the TSX imports from `app-native`: the kernel and the subscriptions.
 
 mod kernel;
+mod rules;
 mod settings;
 mod subscriptions;
 
@@ -9,12 +10,14 @@ use std::path::{Path, PathBuf};
 
 #[native_module("app-native")]
 fn native(registry: &mut Registry) {
-    registry.module::<Kernel>().module::<Subscriptions>().module::<Settings>();
+    registry.module::<Kernel>().module::<Subscriptions>().module::<Settings>().module::<Rules>();
 }
 
 /// A connection through the kernel.
 #[derive(Debug, Clone, PartialEq, JsObject)]
 pub struct Connection {
+    /// Its key.
+    pub id: String,
     /// The destination, with its port.
     pub host: String,
     /// The program that opened it, when the system tells.
@@ -129,7 +132,8 @@ impl Kernel {
     /// Rejects with the reason when it ended by itself. With `connections`, reads them, or gives
     /// `null` when they cannot be read now.
     pub async fn poll(connections: bool) -> Result<Option<Snapshot>, String> {
-        let snapshot = run(move || kernel::poll(connections)).await??;
+        let dir: PathBuf = nsh_core::data_dir().ok_or("没有数据目录")?;
+        let snapshot = run(move || kernel::poll(&dir, connections)).await??;
         Ok(snapshot.map(|s| Snapshot {
             upload: s.upload_total as f64,
             download: s.download_total as f64,
@@ -137,6 +141,7 @@ impl Kernel {
                 .connections
                 .into_iter()
                 .map(|c| Connection {
+                    id: c.id,
                     host: c.host,
                     process: c.process,
                     node: c.node,
@@ -146,6 +151,17 @@ impl Kernel {
                 })
                 .collect(),
         }))
+    }
+
+    /// Closes one connection, or all without an `id`.
+    pub async fn close(id: Option<String>) -> Result<(), String> {
+        attempt(move || kernel::api()?.close(id.as_deref())).await
+    }
+
+    /// The last lines of its log, oldest first.
+    pub async fn logs() -> Result<Vec<LogLine>, String> {
+        let lines = in_dir(|dir| core_lib::log::tail(dir, 1000)).await?;
+        Ok(lines.into_iter().map(|l| LogLine { time: l.time, level: l.level, message: l.message }).collect())
     }
 
     /// The policy groups, in the order of the config.
@@ -171,6 +187,61 @@ impl Kernel {
     /// Tests the delay of a group's members; `groups` has the results.
     pub async fn test(group: String) -> Result<(), String> {
         attempt(move || kernel::api()?.test(&group)).await
+    }
+}
+
+/// A line of the kernel's log.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct LogLine {
+    /// `HH:MM:SS`, or empty.
+    pub time: String,
+    /// `INFO`, `WARN`, `ERROR` and so on, or empty.
+    pub level: String,
+    /// What happened.
+    pub message: String,
+}
+
+/// A routing rule.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct Rule {
+    /// Names it for a change, while the rules stay as they were listed.
+    pub key: String,
+    /// What it matches, in words.
+    pub condition: String,
+    /// A group, `DIRECT` or `REJECT`.
+    pub target: String,
+}
+
+/// The rules, first match first. A change is checked, and undone when the kernel refuses it.
+#[module]
+pub struct Rules;
+
+#[module]
+impl Rules {
+    /// All that send traffic somewhere.
+    pub async fn list() -> Result<Vec<Rule>, String> {
+        let rules = in_dir(|dir| Ok(core_lib::rules::list(&kernel::load_template(dir)?))).await?;
+        Ok(rules.into_iter().map(|r| Rule { key: r.key, condition: r.condition, target: r.target }).collect())
+    }
+
+    /// What a rule can send traffic to.
+    pub async fn targets() -> Result<Vec<String>, String> {
+        in_dir(|dir| Ok(core_lib::rules::targets(&kernel::load_template(dir)?))).await
+    }
+
+    /// Adds one before all others. `kind` is `domain_suffix`, `process_name` or `ip_cidr`.
+    pub async fn add(kind: String, value: String, target: String) -> Result<(), String> {
+        in_dir(move |dir| rules::change(dir, |t| core_lib::rules::add(t, &kind, &value, &target))).await
+    }
+
+    /// Sends what a rule matches somewhere else.
+    pub async fn set_target(key: String, target: String) -> Result<(), String> {
+        in_dir(move |dir| rules::change(dir, |t| core_lib::rules::set_target(t, &key, &target))).await
+    }
+
+    /// Removes one.
+    pub async fn remove(key: String) -> Result<(), String> {
+        in_dir(move |dir| rules::change(dir, |t| core_lib::rules::remove(t, &key))).await
     }
 }
 

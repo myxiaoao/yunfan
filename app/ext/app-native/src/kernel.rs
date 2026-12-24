@@ -14,6 +14,7 @@ use std::time::{Duration, Instant};
 
 const START_TIMEOUT: Duration = Duration::from_secs(30);
 const CONFIG_FILE: &str = "config.json";
+pub const TEMPLATE_FILE: &str = "template.json";
 pub const STORE_FILE: &str = "subscriptions.json";
 
 struct Running {
@@ -46,10 +47,20 @@ pub fn api() -> anyhow::Result<Api> {
     kernel().as_ref().map(|r| r.api.clone()).context("内核未运行")
 }
 
-/// `Err` when the kernel ended by itself. `None` when there is nothing to show.
-pub fn poll(connections: bool) -> Result<Option<Snapshot>, String> {
+/// Checks and uses a changed template. The caller restores the old one after an error.
+pub fn apply_template(dir: &Path) -> anyhow::Result<()> {
+    if api().is_ok() {
+        return apply(dir);
+    }
+    let _config = lock(&CONFIG);
+    write_config(dir, &new_api()?)
+}
+
+/// `Err` when no kernel runs any more. `None` when there is nothing to show.
+pub fn poll(dir: &Path, connections: bool) -> Result<Option<Snapshot>, String> {
+    let _ = core_lib::log::trim(dir);
     let mut guard = kernel();
-    let Some(running) = guard.as_mut() else { return Ok(None) };
+    let Some(running) = guard.as_mut() else { return Err("内核已停止".into()) };
     if let Some(reason) = running.process.exited() {
         *guard = None;
         return Err(reason);
@@ -146,12 +157,18 @@ pub fn terminate() {
 }
 
 /// The user's `template.json`, or a plain one that sends everything through one group.
-fn template(dir: &Path, api: &Api) -> anyhow::Result<Value> {
-    let mut template: Value = match std::fs::read(dir.join("template.json")) {
+pub fn load_template(dir: &Path) -> anyhow::Result<Value> {
+    Ok(match std::fs::read(dir.join(TEMPLATE_FILE)) {
         Ok(bytes) => serde_json::from_slice(&bytes).context("template.json 格式错误")?,
         Err(e) if e.kind() == ErrorKind::NotFound => serde_json::from_str(include_str!("template.json"))?,
         Err(e) => return Err(e).context("无法读取 template.json"),
-    };
+    })
+}
+
+fn template(dir: &Path, api: &Api) -> anyhow::Result<Value> {
+    let mut template = load_template(dir)?;
+    // The log page needs the times, and what each connection matched.
+    template["log"] = json!({ "level": "info", "timestamp": true });
     if !settings::load(dir)?.tun {
         config::remove_tun(&mut template);
     }
@@ -172,10 +189,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         // SAFETY: the only test of this binary.
         unsafe { std::env::set_var("SING_BOX", concat!(env!("CARGO_MANIFEST_DIR"), "/tests/mock-kernel.py")) };
-        assert_eq!(poll(true), Ok(None));
+        assert!(poll(dir.path(), true).is_err());
         start(dir.path()).unwrap();
-        assert_eq!(poll(false), Ok(None));
-        assert_eq!(poll(true).unwrap().unwrap().connections.len(), 3);
+        assert_eq!(poll(dir.path(), false), Ok(None));
+        assert_eq!(poll(dir.path(), true).unwrap().unwrap().connections.len(), 3);
 
         // Only a changed config reaches the kernel.
         let reloads = || std::fs::read_to_string(dir.path().join("reloads")).unwrap_or_default().len();
@@ -197,12 +214,12 @@ mod tests {
 
         terminate();
         let deadline = Instant::now() + Duration::from_secs(5);
-        while poll(false).is_ok() {
+        while poll(dir.path(), false).is_ok() {
             assert!(Instant::now() < deadline);
             std::thread::sleep(Duration::from_millis(20));
         }
         start(dir.path()).unwrap();
         stop();
-        assert_eq!(poll(true), Ok(None));
+        assert!(poll(dir.path(), true).is_err());
     }
 }

@@ -3,6 +3,8 @@
 pub mod api;
 pub mod config;
 pub mod kernel;
+pub mod log;
 pub mod parse;
 pub mod process;
+pub mod rules;
 pub mod subscription;

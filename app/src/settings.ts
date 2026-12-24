@@ -3,6 +3,7 @@ import { signal } from "nsh";
 import { Application } from "nsh/desktop";
 import { Kernel, Settings, type SettingsState } from "app-native";
 import { message, restart, toggle } from "./kernel";
+import { askToNotify } from "./notify";
 
 export const settings = signal<SettingsState>({ tun: false, autoStart: false, authorized: false });
 /** Whether the system opens the app at login. The user may change it in the system's settings. */
@@ -17,6 +18,7 @@ export async function open() {
     await Kernel.cleanUp();
     await read();
     if (settings().autoStart) await toggle();
+    await askToNotify();
   } catch (e) {
     settingsProblem.set(message(e));
   }

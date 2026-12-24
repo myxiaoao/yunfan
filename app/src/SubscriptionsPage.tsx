@@ -2,7 +2,7 @@
 import { Scroll, signal, Text, View } from "nsh";
 import { Button, Input, Switch } from "nsh/base";
 import { Subscriptions, type Node, type Subscription } from "app-native";
-import { Action, Empty } from "./controls";
+import { Action, Choice, Empty, FIELD } from "./controls";
 import { bytes, date, dateTime } from "./format";
 import { act, busy, problem, subscriptions } from "./subscriptions";
 
@@ -36,7 +36,6 @@ function AddForm() {
   const name = signal("");
   const url = signal("");
   const adding = () => busy().includes("add");
-  const field = "rounded-md border border-border px-3 py-1.5 text-sm text-foreground";
   const add = async () => {
     if (await act("add", () => Subscriptions.add(name(), url()))) {
       name.set("");
@@ -45,10 +44,10 @@ function AddForm() {
   };
   return (
     <View class="flex-row items-center gap-2">
-      <Input testID="add-name" class={`w-40 ${field}`} placeholder="名称" value={name()} onChange={(e) => name.set(e.value)} />
+      <Input testID="add-name" class={`w-40 ${FIELD}`} placeholder="名称" value={name()} onChange={(e) => name.set(e.value)} />
       <Input
         testID="add-url"
-        class={`flex-1 ${field}`}
+        class={`flex-1 ${FIELD}`}
         placeholder="订阅链接"
         value={url()}
         onChange={(e) => url.set(e.value)}
@@ -108,13 +107,11 @@ function Card(props: { of: Subscription }) {
       <View class="flex-row items-center gap-1">
         <Each of={INTERVALS} key={(i: (typeof INTERVALS)[number]) => i.label}>
           {(option) => (
-            <Button
-              selected={(props.of.interval ?? null) === option().minutes}
+            <Choice
+              label={option().label}
+              chosen={(props.of.interval ?? null) === option().minutes}
               onPress={() => run(() => Subscriptions.setInterval(id(), option().minutes))}
-              class="group rounded-md px-2 py-1 selected:bg-secondary active:opacity-70"
-            >
-              <Text class="text-xs text-muted-foreground group-selected:text-foreground">{option().label}</Text>
-            </Button>
+            />
           )}
         </Each>
         <View class="flex-1" />

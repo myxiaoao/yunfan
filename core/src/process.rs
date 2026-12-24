@@ -1,6 +1,7 @@
 //! The kernel's process.
 
 use crate::api::Api;
+use crate::log;
 use anyhow::{Context, Result, bail};
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
@@ -8,7 +9,6 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 const STOP_TIMEOUT: Duration = Duration::from_secs(3);
-const LOG_FILE: &str = "kernel.log";
 const PID_FILE: &str = "kernel.pid";
 
 /// Stops the kernel when dropped.
@@ -27,7 +27,7 @@ impl Process {
             .arg(dir)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
-            .stderr(File::create(dir.join(LOG_FILE))?)
+            .stderr(log::create(dir)?)
             .spawn()
             .context("无法启动 sing-box")?;
         if let Err(e) = fs::write(dir.join(PID_FILE), child.id().to_string()) {
@@ -41,8 +41,10 @@ impl Process {
     /// Why the kernel ended, or `None` while it runs.
     pub fn exited(&mut self) -> Option<String> {
         let status = self.child.try_wait().ok()??;
-        let log = fs::read_to_string(self.dir.join(LOG_FILE)).unwrap_or_default();
-        Some(log.lines().last().map_or_else(|| format!("内核已退出：{status}"), str::to_owned))
+        let last = log::tail(&self.dir, 1).unwrap_or_default().pop();
+        // Only a fatal line is about the end: others say what the kernel did before it.
+        let reason = last.filter(|l| l.level == "FATAL").map(|l| l.message);
+        Some(reason.unwrap_or_else(|| format!("内核已退出：{status}")))
     }
 
     pub fn terminate(&self) {

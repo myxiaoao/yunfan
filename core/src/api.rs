@@ -173,6 +173,14 @@ impl Api {
         Ok(())
     }
 
+    /// Closes one connection, or all.
+    pub fn close(&self, id: Option<&str>) -> Result<()> {
+        let path = id.map_or("/connections".into(), |id| format!("/connections/{}", encode(id)));
+        let request = Self::agent(REQUEST_TIMEOUT).delete(self.url(&path)).header("Authorization", self.token());
+        request.call().context("断开失败")?;
+        Ok(())
+    }
+
     /// Tests every member of a group; the results show in [`Api::groups`].
     pub fn test(&self, group: &str) -> Result<()> {
         let path = format!("/group/{}/delay?timeout={}&url={}", encode(group), TEST_TIMEOUT.as_millis(), encode(TEST_URL));

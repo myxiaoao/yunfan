@@ -1,6 +1,7 @@
 // The kernel's state, shared by the window and the tray.
 import { cleanup, signal } from "nsh";
 import { Kernel, type Group, type Snapshot } from "app-native";
+import { notify } from "./notify";
 
 export type Status =
   | { kind: "stopped" }
@@ -8,9 +9,12 @@ export type Status =
   | { kind: "running" }
   | { kind: "failed"; reason: string };
 
-export type Page = "nodes" | "connections" | "subscriptions" | "settings";
+export type Page = "nodes" | "connections" | "rules" | "subscriptions" | "logs" | "settings";
 
 const REFRESH_MS = 1000;
+/** A kernel that ends this often within the time is not started again. */
+const MAX_CRASHES = 3;
+const CRASH_WINDOW_MS = 5 * 60_000;
 const EMPTY: Snapshot = { upload: 0, download: 0, connections: [] };
 
 export const page = signal<Page>("nodes");
@@ -44,6 +48,10 @@ export async function toggle() {
     await Kernel.stop();
     return;
   }
+  await start();
+}
+
+async function start() {
   status.set({ kind: "starting" });
   try {
     await Kernel.start();
@@ -52,6 +60,24 @@ export async function toggle() {
   } catch (e) {
     end({ kind: "failed", reason: message(e) });
   }
+}
+
+let crashes: number[] = [];
+
+/** Starts a kernel that ended by itself again: without it the traffic goes around the proxy. */
+async function recover(reason: string) {
+  const now = Date.now();
+  crashes = [...crashes.filter((t) => now - t < CRASH_WINDOW_MS), now];
+  snapshot.set(EMPTY);
+  if (crashes.length >= MAX_CRASHES) {
+    end({ kind: "failed", reason });
+    notify("云帆已停止代理", `内核反复退出：${reason}`);
+    return;
+  }
+  await start();
+  const result = status();
+  if (result.kind === "failed") notify("云帆已停止代理", `内核退出后无法重启：${result.reason}`);
+  else notify("内核已自动重启", `刚才异常退出：${reason}`);
 }
 
 /** Puts settings the kernel reads as it starts to use, if it runs. */
@@ -94,7 +120,7 @@ export function keepFresh(shown: () => boolean) {
       if (next && isRunning()) snapshot.set(next);
       if (shown() && page() === "nodes") await refreshGroups();
     } catch (e) {
-      if (isRunning()) end({ kind: "failed", reason: message(e) });
+      if (isRunning()) await recover(message(e));
     } finally {
       busy = false;
     }

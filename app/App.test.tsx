@@ -1,8 +1,8 @@
 // The UI over stand-ins for the Rust side, which has tests of its own.
-import type { Group, SettingsState, Subscription } from "app-native";
+import type { Group, LogLine, Rule, SettingsState, Subscription } from "app-native";
 import { expect, open, test } from "nsh/test";
 
-const connection = { host: "a.example:443", process: "curl", node: "HK", rule: "final", upload: 0, download: 2048 };
+const connection = { id: "c1", host: "a.example:443", process: "curl", node: "HK", rule: "final", upload: 0, download: 2048 };
 
 /** What the Rust side holds in a test, and a stand-in for it. */
 function backend() {
@@ -30,6 +30,14 @@ function backend() {
     settings: { tun: false, autoStart: false, authorized: false } as SettingsState,
     /** The kernel's starts and stops. */
     calls: [] as string[],
+    logs: [
+      { time: "10:00:00", level: "INFO", message: "sing-box started" },
+      { time: "10:00:01", level: "ERROR", message: "dial timeout" },
+    ] as LogLine[],
+    rules: [
+      { key: "0", condition: "域名后缀 a.example", target: "DIRECT" },
+      { key: "final", condition: "其他流量", target: "PROXY" },
+    ] as Rule[],
     openAtLogin: false,
     denied: false,
     poll: (): unknown => ({ upload: 10, download: 4096, connections: [connection] }),
@@ -48,6 +56,14 @@ function backend() {
       state.groups = state.groups.map((g) =>
         g.name === group ? { ...g, members: g.members.map((m, i) => ({ ...m, delay: 100 + i })) } : g,
       );
+    },
+    "Kernel.logs": () => state.logs,
+    "Kernel.close": (id: string | null) => void state.calls.push(`close ${id ?? "all"}`),
+    "Rules.list": () => state.rules,
+    "Rules.targets": () => ["DIRECT", "PROXY", "REJECT"],
+    "Rules.add": (kind: string, value: string, target: string) => {
+      if (value.includes(" ")) throw new Error("配置无效");
+      state.rules = [{ key: "new", condition: `${kind} ${value}`, target }, ...state.rules];
     },
     "Settings.get": () => ({ ...state.settings }),
     "Settings.setTun": (on: boolean) => {
@@ -94,14 +110,71 @@ test("starts, shows connections, stops", async () => {
   expect(app.texts()).not.toContain("a.example:443");
 });
 
-test("says why the kernel ended", async () => {
+test("starts a kernel that ended again, but not forever", async () => {
   const { state, options } = backend();
+  let ends = 1;
   state.poll = () => {
-    throw new Error("端口被占用");
+    if (ends-- > 0) throw new Error("端口被占用");
+    return null;
   };
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:toggle");
+  await app.waitUntil(() => state.calls.length === 3);
+  await app.waitFor("text:运行中");
+  expect(state.calls).toEqual(["clean up", "start", "start"]);
+
+  ends = 9;
   await app.waitFor("text:内核出错：端口被占用");
+  expect(state.calls).toEqual(["clean up", "start", "start", "start"]);
+});
+
+test("searches and closes connections", async () => {
+  const { state, options } = backend();
+  state.poll = () => ({ upload: 0, download: 0, connections: [connection, { ...connection, id: "c2", host: "b.example:443" }] });
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-connections");
+  await app.press("id:toggle");
+  await app.waitFor("text:b.example:443");
+  await app.type("id:search", "A.EX");
+  await app.waitUntil(() => !app.texts().includes("b.example:443"));
+  expect(app.texts()).toContain("a.example:443");
+  await app.press("id:close-all");
+  await app.waitUntil(() => state.calls.includes("close all"));
+});
+
+test("lists, searches and adds rules", async () => {
+  const { state, options } = backend();
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-rules");
+  await app.waitFor("text:域名后缀 a.example");
+  expect(app.texts()).toContain("直连 ▾");
+  await app.press("id:kind-process_name");
+  await app.type("id:rule-value", "bad name");
+  await app.press("id:add-rule");
+  await app.waitFor("text:配置无效");
+  await app.clear("id:rule-value");
+  await app.type("id:rule-value", "WeChat");
+  await app.press("id:add-rule");
+  await app.waitFor("text:process_name WeChat");
+  expect(state.rules[0]!.target).toBe("DIRECT");
+  await app.type("id:search", "其他");
+  await app.waitFor("text:1 条，从上往下匹配");
+});
+
+test("shows and filters the log", async () => {
+  const { state, options } = backend();
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-logs");
+  await app.waitFor("text:sing-box started");
+  await app.press("id:log-problems");
+  await app.waitUntil(() => !app.texts().includes("sing-box started"));
+  expect(app.texts()).toContain("dial timeout");
+  await app.press("id:log-pause");
+  state.logs = [...state.logs, { time: "10:00:02", level: "ERROR", message: "later" }];
+  await app.wait(1500);
+  expect(app.texts()).not.toContain("later");
+  await app.press("id:log-pause");
+  await app.waitFor("text:later");
 });
 
 test("chooses a node and tests delays", async () => {
