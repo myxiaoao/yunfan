@@ -1,11 +1,13 @@
 // The settings as the window shows them.
-import { setTheme, signal } from "nsh";
+import { setTheme } from "nsh";
 import { Application } from "nsh/desktop";
 import { Kernel, Settings, type KernelOptions, type SettingsState } from "app-native";
 import { message, refreshGroups, restart, syncProxy, toggle } from "./kernel";
+import theme from "../theme.json";
 import { askToNotify } from "./notify";
+import { state } from "./state";
 
-export const settings = signal<SettingsState>({
+const [settings, setSettings] = state<SettingsState>({
   tun: false,
   autoStart: false,
   traySpeed: false,
@@ -15,10 +17,11 @@ export const settings = signal<SettingsState>({
   authorized: false,
 });
 /** Whether the system opens the app at login. The user may change it in the system's settings. */
-export const openAtLogin = signal(false);
+const [openAtLogin, setShownOpenAtLogin] = state(false);
 /** Why the last change failed. */
-export const settingsProblem = signal("");
-export const changing = signal(false);
+const [settingsProblem, setSettingsProblem] = state("");
+const [changing, setChanging] = state(false);
+export { changing, openAtLogin, settings, settingsProblem };
 
 /** What the app does once, as it opens. */
 export async function open() {
@@ -30,7 +33,7 @@ export async function open() {
     if (settings().autoStart) await toggle();
     await askToNotify();
   } catch (e) {
-    settingsProblem.set(message(e));
+    setSettingsProblem(message(e));
   }
 }
 
@@ -79,27 +82,28 @@ export const setFont = (family: string) => change(() => Settings.setFont(family)
 export async function read() {
   const next = await Settings.get();
   if (next.font !== settings().font) useFont(next.font);
-  settings.set(next);
-  openAtLogin.set(await Application.launchAtLogin());
+  setSettings(next);
+  setShownOpenAtLogin(await Application.launchAtLogin());
 }
 
 function useFont(family: string) {
-  setTheme(family ? { cssVars: { theme: { "font-sans": `"${family}", sans-serif` } } } : null);
+  // The whole theme is replaced, so the app's own colors go along.
+  setTheme(family ? { cssVars: { ...theme.cssVars, theme: { "font-sans": `"${family}", sans-serif` } } } : null);
 }
 
 /** Whether the change was made. */
 async function change(action: () => Promise<unknown>): Promise<boolean> {
   if (changing()) return false;
-  changing.set(true);
-  settingsProblem.set("");
+  setChanging(true);
+  setSettingsProblem("");
   try {
     await action();
     return true;
   } catch (e) {
-    settingsProblem.set(message(e));
+    setSettingsProblem(message(e));
     return false;
   } finally {
     await read().catch(() => {});
-    changing.set(false);
+    setChanging(false);
   }
 }

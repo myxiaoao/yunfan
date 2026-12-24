@@ -1,14 +1,15 @@
 // The app: a tray icon, and a window that exists only while it is shown.
-import { effect, mount, Notifications, signal } from "nsh";
-import { Application, Tray, Window } from "nsh/desktop";
+import { computed, effect, mount, Notifications, signal } from "nsh";
+import { Application, Menu, Tray, Window } from "nsh/desktop";
 import { Kernel } from "app-native";
 import { rate } from "./src/format";
-import { keepHealthy } from "./src/health";
-import { groups, keepFresh, modeLabel, snapshot, status, statusText, toggle } from "./src/kernel";
+import { snapshot, status, statusText } from "./src/kernel";
 import { Main } from "./src/Main";
-import { groupMenus, modeMenu } from "./src/menus";
-import { changing, open, setSystemProxy, setTun, settings } from "./src/settings";
-import { keepUpdated, load } from "./src/subscriptions";
+import { applicationMenu, proxyMenu } from "./src/menus";
+import { page } from "./src/navigation";
+import { settings } from "./src/settings";
+import { start } from "./src/start";
+import { keepUpdated } from "./src/subscriptions";
 import { keepChecking } from "./src/updates";
 import icon from "./tray.svg";
 
@@ -25,11 +26,10 @@ function App() {
   Application.on("quit", () => Kernel.terminate());
   const isRunning = () => status().kind === "running";
   const speedShown = () => settings().traySpeed && isRunning();
-  const speed = signal("");
   let heldUntil = 0;
-  effect(() => {
+  const speed = computed((before: string | undefined) => {
     const text = speedShown() ? `↓${rate(snapshot().downloadRate)} ↑${rate(snapshot().uploadRate)}` : "";
-    if (!text || Date.now() > heldUntil) speed.set(text);
+    return before && text && Date.now() <= heldUntil ? before : text;
   });
   effect(() => {
     Tray.set({
@@ -39,26 +39,14 @@ function App() {
       tooltip: `云帆 · ${statusText()}`,
       menu: [
         { label: "显示窗口", onSelect: show },
-        { label: isRunning() ? "停止内核" : "启动内核", onSelect: toggle },
-        { label: `模式：${modeLabel()}`, disabled: !isRunning(), submenu: modeMenu() },
-        { label: "切换节点", disabled: !groups().length, submenu: groupMenus() },
+        ...proxyMenu(),
         { type: "separator" },
-        { label: "TUN 模式", checked: settings().tun, disabled: changing(), onSelect: () => void setTun(!settings().tun) },
-        {
-          label: "系统代理",
-          checked: settings().systemProxy,
-          disabled: changing(),
-          onSelect: () => void setSystemProxy(!settings().systemProxy),
-        },
-        { type: "separator" },
-        { label: "退出云帆", onSelect: () => Application.quit() },
+        { role: "quit", label: "退出云帆" },
       ],
     });
   });
-  void load().catch(() => {});
-  void open();
-  keepFresh(shown);
-  keepHealthy();
+  effect(() => Menu.setApplicationMenu(applicationMenu(show)));
+  start(() => (shown() ? page() : null));
   keepUpdated();
   keepChecking();
 

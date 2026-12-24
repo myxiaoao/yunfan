@@ -1,55 +1,57 @@
 // New versions of the kernel.
-import { cleanup, signal } from "nsh";
+import { cleanup } from "nsh";
 import { Updates } from "app-native";
 import { message, refreshGroups } from "./kernel";
 import { notify } from "./notify";
+import { state } from "./state";
 
 const CHECK_MS = 24 * 60 * 60_000;
 /** The network may not be up as the app opens at login. */
 const FIRST_CHECK_MS = 60_000;
 
-export const installed = signal("");
+const [installed, setInstalled] = state("");
 /** The version to update to, or empty. */
-export const available = signal("");
-export const updating = signal<"" | "check" | "install">("");
-export const updateNote = signal("");
+const [available, setAvailable] = state("");
+const [updating, setUpdating] = state<"" | "check" | "install">("");
+const [updateNote, setUpdateNote] = state("");
+export { available, installed, updateNote, updating };
 
 export async function check() {
   if (updating()) return;
-  updating.set("check");
-  updateNote.set("");
+  setUpdating("check");
+  setUpdateNote("");
   try {
     const state = await Updates.check();
-    installed.set(state.installed);
-    available.set(state.newer ? state.latest : "");
-    if (!state.newer) updateNote.set("已是最新版本");
+    setInstalled(state.installed);
+    setAvailable(state.newer ? state.latest : "");
+    if (!state.newer) setUpdateNote("已是最新版本");
   } catch (e) {
-    updateNote.set(message(e));
+    setUpdateNote(message(e));
   } finally {
-    updating.set("");
+    setUpdating("");
   }
 }
 
 export async function install() {
   if (updating()) return;
-  updating.set("install");
-  updateNote.set("");
+  setUpdating("install");
+  setUpdateNote("");
   try {
     await Updates.install();
-    available.set("");
-    updateNote.set("更新完成");
+    setAvailable("");
+    setUpdateNote("更新完成");
   } catch (e) {
-    updateNote.set(message(e));
+    setUpdateNote(message(e));
   } finally {
-    installed.set(await Updates.installed().catch(() => installed()));
-    updating.set("");
+    setInstalled(await Updates.installed().catch(() => installed()));
+    setUpdating("");
     await refreshGroups();
   }
 }
 
 /** Looks for a new version once a day, while the caller lives, and tells of each once. */
 export function keepChecking() {
-  void Updates.installed().then(installed.set, () => {});
+  void Updates.installed().then(setInstalled, () => {});
   let told = "";
   const look = async () => {
     await check();

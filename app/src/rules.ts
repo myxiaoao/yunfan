@@ -1,31 +1,37 @@
 // The routing rules as the window shows them.
-import { signal } from "nsh";
+import { batch } from "nsh";
 import { Rules, type Rule, type Way } from "app-native";
 import { message, refreshGroups } from "./kernel";
+import { state } from "./state";
 
 export type Kind = "domain_suffix" | "process_name" | "ip_cidr";
 
 const NAMES: Record<string, string> = { DIRECT: "直连", REJECT: "拦截" };
 
-export const rules = signal<Rule[]>([]);
-export const targets = signal<string[]>([]);
-export const rulesProblem = signal("");
-export const saving = signal(false);
+const [rules, setRules] = state<Rule[]>([]);
+const [targets, setTargets] = state<string[]>([]);
+const [rulesProblem, setRulesProblem] = state("");
+const [saving, setSaving] = state(false);
 /** Where the address looked up last goes. */
-export const way = signal<Way | null>(null);
-export const finding = signal(false);
+const [way, setWay] = state<Way | null>(null);
+const [finding, setFinding] = state(false);
+export { finding, rules, rulesProblem, saving, targets, way };
 
 export const targetName = (target: string) => NAMES[target] ?? target;
 
-/** For a page as it opens: what went wrong before is no longer news. */
+/** For a page as it opens: what went wrong or was found before is no longer news. */
 export function openRules() {
-  rulesProblem.set("");
-  void loadRules().catch((e) => rulesProblem.set(message(e)));
+  setRulesProblem("");
+  setWay(null);
+  void loadRules().catch((e) => setRulesProblem(message(e)));
 }
 
 async function loadRules() {
-  rules.set(await Rules.list());
-  targets.set(await Rules.targets());
+  const [nextRules, nextTargets] = await Promise.all([Rules.list(), Rules.targets()]);
+  batch(() => {
+    setRules(nextRules);
+    setTargets(nextTargets);
+  });
 }
 
 export const addRule = (kind: Kind, value: string, target: string) => save(() => Rules.add(kind, value, target));
@@ -36,32 +42,32 @@ export const removeRule = (key: string) => save(() => Rules.remove(key));
 
 export async function findWay(text: string) {
   if (finding()) return;
-  finding.set(true);
-  way.set(null);
-  rulesProblem.set("");
+  setFinding(true);
+  setWay(null);
+  setRulesProblem("");
   try {
-    way.set(await Rules.lookup(text));
+    setWay(await Rules.lookup(text));
   } catch (e) {
-    rulesProblem.set(message(e));
+    setRulesProblem(message(e));
   } finally {
-    finding.set(false);
+    setFinding(false);
   }
 }
 
 /** Whether the change was made. */
 async function save(change: () => Promise<unknown>): Promise<boolean> {
   if (saving()) return false;
-  saving.set(true);
-  rulesProblem.set("");
+  setSaving(true);
+  setRulesProblem("");
   try {
     await change();
     return true;
   } catch (e) {
-    rulesProblem.set(message(e));
+    setRulesProblem(message(e));
     return false;
   } finally {
-    await loadRules().catch((e) => rulesProblem.set(message(e)));
+    await loadRules().catch((e) => setRulesProblem(message(e)));
     await refreshGroups();
-    saving.set(false);
+    setSaving(false);
   }
 }

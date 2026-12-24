@@ -1,34 +1,32 @@
 // Every subscription with its nodes, enabled or not.
-import { Scroll, signal, Text, View } from "nsh";
-import { Button, Input, Switch } from "nsh/base";
+import { signal, Text, View } from "nsh";
 import { Subscriptions, type Node, type Subscription } from "app-native";
-import { Action, Choice, Empty, FIELD } from "./controls";
 import { bytes, date, dateTime } from "./format";
 import { act, busy, problem, subscriptions } from "./subscriptions";
+import { Button } from "./ui/button";
+import { Choices, Switch } from "./ui/choice";
+import { TextField } from "./ui/field";
+import { Empty, Page, Problem } from "./ui/layout";
 
-const INTERVALS: { minutes: number | null; label: string }[] = [
-  { minutes: null, label: "手动更新" },
-  { minutes: 60, label: "每小时" },
-  { minutes: 360, label: "每 6 小时" },
-  { minutes: 1440, label: "每天" },
+const INTERVALS: { value: number | null; label: string }[] = [
+  { value: null, label: "手动更新" },
+  { value: 60, label: "每小时" },
+  { value: 360, label: "每 6 小时" },
+  { value: 1440, label: "每天" },
 ];
 
 export function SubscriptionsPage() {
   return (
-    <Scroll class="flex-1">
-      <View class="gap-3 px-4 pb-4">
-        <AddForm />
-        <If when={problem() !== ""}>
-          <Text class="text-sm text-destructive">{problem()}</Text>
-        </If>
-        <If when={!subscriptions().length}>
-          <Empty text="还没有订阅，在上面填写名称和链接来添加" />
-        </If>
-        <Each of={subscriptions()} key={(s: Subscription) => s.id}>
-          {(subscription) => <Card of={subscription()} />}
-        </Each>
-      </View>
-    </Scroll>
+    <Page>
+      <AddForm />
+      <Problem text={problem()} />
+      <If when={!subscriptions().length}>
+        <Empty text="还没有订阅，在上面填写名称和链接来添加" />
+      </If>
+      <Each of={subscriptions()} key={(s: Subscription) => s.id}>
+        {(subscription) => <Card of={subscription()} />}
+      </Each>
+    </Page>
   );
 }
 
@@ -44,16 +42,24 @@ function AddForm() {
   };
   return (
     <View class="flex-row items-center gap-2">
-      <Input testID="add-name" class={`w-40 ${FIELD}`} placeholder="名称" value={name()} onChange={(e) => name.set(e.value)} />
-      <Input
+      <TextField
+        testID="add-name"
+        class="w-40"
+        accessibilityLabel="订阅名称"
+        placeholder="名称"
+        value={name()}
+        onChange={(e) => name.set(e.value)}
+      />
+      <TextField
         testID="add-url"
-        class={`flex-1 ${FIELD}`}
+        class="flex-1"
+        accessibilityLabel="订阅链接"
         placeholder="订阅链接"
         value={url()}
         onChange={(e) => url.set(e.value)}
         onSubmit={add}
       />
-      <Action testID="add" kind="primary" label={adding() ? "添加中…" : "添加"} disabled={adding()} onPress={add} />
+      <Button testID="add" variant="primary" label={adding() ? "添加中…" : "添加"} disabled={adding()} onPress={add} />
     </View>
   );
 }
@@ -74,33 +80,34 @@ function Card(props: { of: Subscription }) {
           checked={props.of.enabled}
           disabled={working()}
           onChange={({ checked }) => run(() => Subscriptions.setEnabled(id(), checked))}
-          trackClass="w-9 rounded-full bg-muted p-0.5 transition-colors checked:bg-primary"
-          thumbClass="size-4 rounded-full bg-background shadow-sm transition-transform checked:translate-x-4"
         />
         <Text class="font-medium text-foreground">{props.of.name}</Text>
-        <Text class="flex-1 text-sm text-muted-foreground truncate">
-          {props.of.host}
-        </Text>
+        <Text class="flex-1 text-sm text-muted-foreground truncate">{props.of.host}</Text>
         <If when={!removing()}>
-          <Action
+          <Button
             testID={`update-${props.of.name}`}
             label={working() ? "处理中…" : "更新"}
             disabled={working()}
             onPress={() => run(() => Subscriptions.update(id()))}
           />
-          <Action
+          <Button
             testID={`edit-${props.of.name}`}
             label={editing() ? "取消编辑" : "编辑"}
             disabled={working()}
             onPress={() => editing.set(!editing())}
           />
-          <Action testID={`remove-${props.of.name}`} label="删除" disabled={working()} onPress={() => removing.set(true)} />
+          <Button
+            testID={`remove-${props.of.name}`}
+            label="删除"
+            disabled={working()}
+            onPress={() => removing.set(true)}
+          />
         </If>
         <If when={removing()}>
-          <Action label="取消" onPress={() => removing.set(false)} />
-          <Action
+          <Button label="取消" onPress={() => removing.set(false)} />
+          <Button
             testID={`confirm-${props.of.name}`}
-            kind="danger"
+            variant="danger"
             label="确认删除"
             disabled={working()}
             onPress={() => run(() => Subscriptions.remove(id()))}
@@ -111,23 +118,27 @@ function Card(props: { of: Subscription }) {
         <EditForm of={props.of} onDone={() => editing.set(false)} />
       </If>
       <Text class="text-sm text-muted-foreground">{details(props.of)}</Text>
-      <If when={props.of.error != null}>
-        <Text class="text-sm text-destructive">{`${props.of.nodes.length ? "更新失败，仍在使用上次的节点" : "下载失败"}：${props.of.error}`}</Text>
+      <If when={props.of.error}>
+        {(error) => (
+          <Problem text={`${props.of.nodes.length ? "更新失败，仍在使用上次的节点" : "下载失败"}：${error()}`} />
+        )}
       </If>
       <View class="flex-row items-center gap-1">
-        <Each of={INTERVALS} key={(i: (typeof INTERVALS)[number]) => i.label}>
-          {(option) => (
-            <Choice
-              label={option().label}
-              chosen={(props.of.interval ?? null) === option().minutes}
-              onPress={() => run(() => Subscriptions.setInterval(id(), option().minutes))}
-            />
-          )}
-        </Each>
+        <Choices
+          accessibilityLabel={`${props.of.name} 的更新间隔`}
+          of={INTERVALS}
+          value={props.of.interval ?? null}
+          onChange={({ value }) => run(() => Subscriptions.setInterval(id(), value))}
+        />
         <View class="flex-1" />
-        <Button testID={`nodes-${props.of.name}`} onPress={() => open.set(!open())} class="px-2 py-1 active:opacity-70">
-          <Text class="text-xs text-foreground">{open() ? "收起节点" : "查看节点"}</Text>
-        </Button>
+        <Button
+          testID={`nodes-${props.of.name}`}
+          variant="ghost"
+          size="sm"
+          label={open() ? "收起节点" : "查看节点"}
+          expanded={open()}
+          onPress={() => open.set(!open())}
+        />
       </View>
       <If when={open()}>
         <Each of={props.of.nodes}>{(node) => <NodeRow of={node()} />}</Each>
@@ -145,16 +156,30 @@ function EditForm(props: { of: Subscription; onDone: () => void }) {
   };
   return (
     <View class="flex-row items-center gap-2">
-      <Input testID="edit-name" class={`w-40 ${FIELD}`} placeholder="名称" value={name()} onChange={(e) => name.set(e.value)} />
-      <Input
+      <TextField
+        testID="edit-name"
+        class="w-40"
+        accessibilityLabel="订阅名称"
+        placeholder="名称"
+        value={name()}
+        onChange={(e) => name.set(e.value)}
+      />
+      <TextField
         testID="edit-url"
-        class={`flex-1 ${FIELD}`}
+        class="flex-1"
+        accessibilityLabel="订阅链接"
         placeholder="新的订阅链接，留空则不修改"
         value={url()}
         onChange={(e) => url.set(e.value)}
         onSubmit={save}
       />
-      <Action testID="save-edit" kind="primary" label={working() ? "保存中…" : "保存"} disabled={working()} onPress={save} />
+      <Button
+        testID="save-edit"
+        variant="primary"
+        label={working() ? "保存中…" : "保存"}
+        disabled={working()}
+        onPress={save}
+      />
     </View>
   );
 }
@@ -162,9 +187,7 @@ function EditForm(props: { of: Subscription; onDone: () => void }) {
 function NodeRow(props: { of: Node }) {
   return (
     <View class="flex-row items-center gap-3">
-      <Text class="flex-1 text-sm text-foreground truncate">
-        {props.of.name}
-      </Text>
+      <Text class="flex-1 text-sm text-foreground truncate">{props.of.name}</Text>
       <Text class="text-xs text-destructive">{props.of.issue ?? ""}</Text>
       <Text class="w-20 text-right text-xs text-muted-foreground">{props.of.protocol}</Text>
     </View>

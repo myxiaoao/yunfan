@@ -1,16 +1,13 @@
 // The routing rules: find, add, change, move and remove them, and see which one an address meets.
-import { List, signal, Text, View } from "nsh";
-import { Input } from "nsh/base";
-import { Menu } from "nsh/desktop";
+import { linkedSignal, List, signal, Text, View } from "nsh";
+import type { MenuItem } from "nsh/desktop";
 import type { Rule } from "app-native";
-import { Action, Choice, Empty, FIELD, MenuButton, Search } from "./controls";
 import {
   addRule,
   editRule,
   findWay,
   finding,
   moveRule,
-  openRules,
   removeRule,
   rules,
   rulesProblem,
@@ -21,23 +18,23 @@ import {
   way,
   type Kind,
 } from "./rules";
+import { Button } from "./ui/button";
+import { Choices } from "./ui/choice";
+import { SearchField, TextField } from "./ui/field";
+import { Empty, Problem } from "./ui/layout";
+import { Dropdown } from "./ui/menu";
 
-const KINDS: { kind: Kind; label: string; hint: string }[] = [
-  { kind: "domain_suffix", label: "域名", hint: "example.com，包括它的子域名" },
-  { kind: "process_name", label: "进程", hint: "进程名，例如 WeChat" },
-  { kind: "ip_cidr", label: "IP", hint: "IP 或网段，例如 10.0.0.0/8" },
+const KINDS: { value: Kind; label: string; hint: string; testID: string }[] = [
+  { value: "domain_suffix", label: "域名", hint: "example.com，包括它的子域名", testID: "kind-domain_suffix" },
+  { value: "process_name", label: "进程", hint: "进程名，例如 WeChat", testID: "kind-process_name" },
+  { value: "ip_cidr", label: "IP", hint: "IP 或网段，例如 10.0.0.0/8", testID: "kind-ip_cidr" },
 ];
 
 const search = signal("");
-/** The rule the form changes; without one it adds. */
-const editing = signal<Rule | null>(null);
-const kind = signal<Kind>("domain_suffix");
-const value = signal("");
 
 export function RulesPage() {
-  openRules();
-  editing.set(null);
-  way.set(null);
+  /** The rule the form changes; without one it adds. */
+  const editing = signal<Rule | null>(null);
   const shown = () => {
     const wanted = search().trim().toLowerCase();
     return rules().filter((r) => `${r.condition} ${targetName(r.target)} ${r.target}`.toLowerCase().includes(wanted));
@@ -45,15 +42,17 @@ export function RulesPage() {
   return (
     <View class="flex-1 gap-3">
       <View class="gap-3 px-4">
-        <RuleForm />
+        <If when={editing()} else={<RuleForm onDone={() => {}} />}>
+          {(rule) => <RuleForm of={rule()} onDone={() => editing.set(null)} />}
+        </If>
         <Lookup />
         <View class="flex-row items-center gap-3">
-          <Search value={search()} placeholder="搜索规则" onChange={(v) => search.set(v)} />
-          <Text class="text-sm text-muted-foreground">{saving() ? "保存中…" : `${shown().length} 条，从上往下匹配`}</Text>
+          <SearchField value={search()} placeholder="搜索规则" onChange={({ value }) => search.set(value)} />
+          <Text class="text-sm text-muted-foreground">
+            {saving() ? "保存中…" : `${shown().length} 条，从上往下匹配`}
+          </Text>
         </View>
-        <If when={rulesProblem() !== ""}>
-          <Text class="text-sm text-destructive">{rulesProblem()}</Text>
-        </If>
+        <Problem text={rulesProblem()} />
       </View>
       <List
         class="flex-1"
@@ -62,49 +61,52 @@ export function RulesPage() {
         keyExtractor={(r: Rule) => r.key}
         empty={<Empty text="没有符合的规则" />}
       >
-        {(rule: () => Rule) => <RuleRow of={rule()} />}
+        {(rule: () => Rule) => <RuleRow of={rule()} onEdit={() => editing.set(rule())} />}
       </List>
     </View>
   );
 }
 
-function RuleForm() {
+/** Adds a rule, or changes what `of` matches. */
+function RuleForm(props: { of?: Rule; onDone: () => void }) {
+  const kind = linkedSignal(() => (props.of?.simple?.kind as Kind | undefined) ?? "domain_suffix");
+  const value = linkedSignal(() => props.of?.simple?.value ?? "");
   const target = signal("DIRECT");
-  const close = () => {
-    editing.set(null);
-    value.set("");
-  };
   const save = async () => {
-    const rule = editing();
+    const rule = props.of;
     const saved = rule ? await editRule(rule.key, kind(), value()) : await addRule(kind(), value(), target());
-    if (saved) close();
+    if (!saved) return;
+    value.set("");
+    props.onDone();
   };
+  const choices = () =>
+    targets().map((t) => ({ label: targetName(t), checked: t === target(), onSelect: () => target.set(t) }));
   return (
     <View class="flex-row items-center gap-2">
-      <Each of={KINDS} key={(k: (typeof KINDS)[number]) => k.kind}>
-        {(k) => (
-          <Choice testID={`kind-${k().kind}`} label={k().label} chosen={kind() === k().kind} onPress={() => kind.set(k().kind)} />
-        )}
-      </Each>
-      <Input
+      <Choices accessibilityLabel="匹配方式" of={KINDS} value={kind()} onChange={(e) => kind.set(e.value)} />
+      <TextField
         testID="rule-value"
-        class={`flex-1 ${FIELD}`}
-        placeholder={KINDS.find((k) => k.kind === kind())?.hint}
+        class="flex-1"
+        accessibilityLabel="规则内容"
+        placeholder={KINDS.find((k) => k.value === kind())?.hint}
         value={value()}
         onChange={(e) => value.set(e.value)}
         onSubmit={save}
       />
-      <If when={!editing()}>
-        <MenuButton
-          label={targetName(target())}
-          disabled={saving()}
-          onPress={() => Menu.popup(targets().map((t) => ({ label: targetName(t), checked: t === target(), onSelect: () => target.set(t) })))}
-        />
+      <If
+        when={props.of}
+        else={
+          <Dropdown
+            label={targetName(target())}
+            accessibilityLabel={`走 ${targetName(target())}`}
+            disabled={saving()}
+            items={choices()}
+          />
+        }
+      >
+        <Button testID="cancel-rule" label="取消" onPress={props.onDone} />
       </If>
-      <If when={!!editing()}>
-        <Action testID="cancel-rule" label="取消" onPress={close} />
-      </If>
-      <Action testID="add-rule" kind="primary" label={editing() ? "保存" : "添加"} disabled={saving()} onPress={save} />
+      <Button testID="add-rule" variant="primary" label={props.of ? "保存" : "添加"} busy={saving()} onPress={save} />
     </View>
   );
 }
@@ -115,41 +117,43 @@ function Lookup() {
   return (
     <View class="gap-1">
       <View class="flex-row items-center gap-2">
-        <Input
+        <TextField
           testID="lookup"
-          class={`flex-1 ${FIELD}`}
+          class="flex-1"
+          accessibilityLabel="要查询的地址"
           placeholder="输入网址、域名或 IP，看它会走哪条规则"
           value={text()}
           onChange={(e) => text.set(e.value)}
           onSubmit={() => findWay(text())}
         />
-        <Action testID="find-way" label={finding() ? "查询中…" : "查询"} disabled={finding()} onPress={() => findWay(text())} />
+        <Button
+          testID="find-way"
+          label={finding() ? "查询中…" : "查询"}
+          busy={finding()}
+          onPress={() => findWay(text())}
+        />
       </View>
-      <If when={way() !== null}>
-        <Text testID="way" class="px-1 text-sm text-foreground select-text">
-          {`命中「${way()?.condition}」，走 ${way()?.path.map(targetName).join(" → ")}`}
-        </Text>
+      <If when={way()}>
+        {(found) => (
+          <Text testID="way" class="px-1 text-sm text-foreground select-text">
+            {`命中「${found().condition}」，走 ${found().path.map(targetName).join(" → ")}`}
+          </Text>
+        )}
       </If>
     </View>
   );
 }
 
-function RuleRow(props: { of: Rule }) {
+function RuleRow(props: { of: Rule; onEdit: () => void }) {
   // The last rule takes everything left: it can go elsewhere, but not away.
   const isFinal = () => props.of.key === "final";
-  const choose = () => {
+  const choices = () => {
     const { key, target } = props.of;
-    const choices = targets().filter((t) => !isFinal() || t !== "REJECT");
-    void Menu.popup(choices.map((t) => ({ label: targetName(t), checked: t === target, onSelect: () => void setTarget(key, t) })));
+    return targets()
+      .filter((t) => !isFinal() || t !== "REJECT")
+      .map((t) => ({ label: targetName(t), checked: t === target, onSelect: () => void setTarget(key, t) }));
   };
-  const edit = () => {
-    const { simple } = props.of;
-    if (!simple) return;
-    editing.set(props.of);
-    kind.set(simple.kind as Kind);
-    value.set(simple.value);
-  };
-  const more = () => {
+  const actions = (): MenuItem[] => {
     const { key, simple } = props.of;
     // All but the last rule, whose place is fixed; a search hides some of them, but not their order.
     const others = rules().filter((r) => r.key !== "final");
@@ -160,22 +164,32 @@ function RuleRow(props: { of: Rule }) {
       disabled,
       onSelect: () => void moveRule(key, before ?? null),
     });
-    void Menu.popup([
-      { label: "修改条件", disabled: !simple, onSelect: edit },
+    return [
+      { label: "修改条件", disabled: !simple, onSelect: props.onEdit },
       { type: "separator" },
       move("上移", at <= 0, others[at - 1]?.key),
       move("下移", at >= last, others[at + 2]?.key),
       move("移到最前", at <= 0, others[0]?.key),
       move("移到最后", at >= last),
       { type: "separator" },
-      { label: "删除规则", destructive: true, onSelect: () => void removeRule(key) },
-    ]);
+      { label: "删除", destructive: true, onSelect: () => void removeRule(key) },
+    ];
   };
   return (
     <View class="flex-row items-center gap-2 px-4 py-1">
       <Text class="flex-1 truncate text-sm text-foreground">{props.of.condition}</Text>
-      <MenuButton label={targetName(props.of.target)} disabled={saving()} onPress={choose} />
-      <Action testID={`more-${props.of.condition}`} label="⋯" disabled={saving() || isFinal()} onPress={more} />
+      <Dropdown
+        label={targetName(props.of.target)}
+        accessibilityLabel={`${props.of.condition} 走 ${targetName(props.of.target)}`}
+        disabled={saving()}
+        items={choices()}
+      />
+      <Dropdown
+        testID={`more-${props.of.condition}`}
+        accessibilityLabel={`${props.of.condition} 的更多操作`}
+        disabled={saving() || isFinal()}
+        items={actions()}
+      />
     </View>
   );
 }

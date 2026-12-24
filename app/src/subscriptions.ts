@@ -1,35 +1,37 @@
 // The subscriptions as the window shows them.
-import { cleanup, signal } from "nsh";
+import { cleanup } from "nsh";
 import { Subscriptions, type Subscription } from "app-native";
 import { message, refreshGroups } from "./kernel";
+import { state } from "./state";
 
 const DUE_CHECK_MS = 60_000;
 
-export const subscriptions = signal<Subscription[]>([]);
+const [subscriptions, setSubscriptions] = state<Subscription[]>([]);
 /** Why the last action failed. */
-export const problem = signal("");
+const [problem, setProblem] = state("");
 /** What an action is running for: a subscription's id, or "add". */
-export const busy = signal<string[]>([]);
+const [busy, setBusy] = state<string[]>([]);
+export { busy, problem, subscriptions };
 
 export async function load() {
-  subscriptions.set(await Subscriptions.list());
+  setSubscriptions(await Subscriptions.list());
 }
 
 /** Runs one action at a time for `key`; whether it succeeded. */
 export async function act(key: string, action: () => Promise<unknown>): Promise<boolean> {
   if (busy().includes(key)) return false;
-  busy.set([...busy(), key]);
-  problem.set("");
+  setBusy([...busy(), key]);
+  setProblem("");
   try {
     await action();
     return true;
   } catch (e) {
-    problem.set(message(e));
+    setProblem(message(e));
     return false;
   } finally {
-    await load().catch((e) => problem.set(message(e)));
+    await load().catch((e) => setProblem(message(e)));
     await refreshGroups();
-    busy.set(busy().filter((k) => k !== key));
+    setBusy(busy().filter((k) => k !== key));
   }
 }
 

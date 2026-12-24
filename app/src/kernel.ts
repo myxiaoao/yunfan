@@ -1,15 +1,12 @@
 // The kernel's state, shared by the window and the tray.
-import { cleanup, signal } from "nsh";
+import { batch, cleanup } from "nsh";
 import { Kernel, Settings, type Group, type Snapshot } from "app-native";
+import type { Page } from "./navigation";
 import { notify } from "./notify";
+import { state } from "./state";
 
 export type Status =
-  | { kind: "stopped" }
-  | { kind: "starting" }
-  | { kind: "running" }
-  | { kind: "failed"; reason: string };
-
-export type Page = "nodes" | "connections" | "rules" | "subscriptions" | "logs" | "settings";
+  { kind: "stopped" } | { kind: "starting" } | { kind: "running" } | { kind: "failed"; reason: string };
 
 /** How the kernel chooses where traffic goes. */
 export const MODES = [
@@ -24,16 +21,15 @@ const MAX_CRASHES = 3;
 const CRASH_WINDOW_MS = 5 * 60_000;
 const EMPTY: Snapshot = { upload: 0, download: 0, uploadRate: 0, downloadRate: 0, connections: [] };
 
-export const page = signal<Page>("nodes");
-export const status = signal<Status>({ kind: "stopped" });
-export const snapshot = signal<Snapshot>(EMPTY);
-export const groups = signal<Group[]>([]);
-export const mode = signal("rule");
+const [status, setStatus] = state<Status>({ kind: "stopped" });
+const [snapshot, setSnapshot] = state<Snapshot>(EMPTY);
+const [groups, setGroups] = state<Group[]>([]);
+const [mode, setShownMode] = state("rule");
 /** The groups whose delay test runs. */
-export const testing = signal<string[]>([]);
-
+const [testing, setTesting] = state<string[]>([]);
 /** Why the system's proxy could not be set. */
-export const proxyProblem = signal("");
+const [proxyProblem, setProxyProblem] = state("");
+export { groups, mode, proxyProblem, snapshot, status, testing };
 
 const isRunning = () => status().kind === "running";
 
@@ -67,10 +63,10 @@ export async function toggle() {
 }
 
 async function start() {
-  status.set({ kind: "starting" });
+  setStatus({ kind: "starting" });
   try {
     await Kernel.start();
-    status.set({ kind: "running" });
+    setStatus({ kind: "running" });
     await refreshGroups();
     // Not awaited: the nodes page and the tray show the results as they come.
     void Kernel.test(null).then(refreshGroups, () => {});
@@ -82,8 +78,8 @@ async function start() {
 
 /** Lets the system's proxy follow the kernel: one that points to no kernel cuts programs off. */
 export async function syncProxy() {
-  proxyProblem.set("");
-  await Settings.syncProxy().catch((e) => proxyProblem.set(message(e)));
+  setProxyProblem("");
+  await Settings.syncProxy().catch((e) => setProxyProblem(message(e)));
 }
 
 let crashes: number[] = [];
@@ -92,7 +88,7 @@ let crashes: number[] = [];
 async function recover(reason: string) {
   const now = Date.now();
   crashes = [...crashes.filter((t) => now - t < CRASH_WINDOW_MS), now];
-  snapshot.set(EMPTY);
+  setSnapshot(EMPTY);
   if (crashes.length >= MAX_CRASHES) {
     end({ kind: "failed", reason });
     await syncProxy();
@@ -117,9 +113,9 @@ export async function refreshGroups() {
   // While it reloads its config the kernel does not answer; the next refresh does.
   const next = await Kernel.groups().catch(() => null);
   // An equal value would still rebuild the tray's menu, which may be open.
-  if (next && isRunning() && JSON.stringify(next) !== JSON.stringify(groups())) groups.set(next);
+  if (next && isRunning() && JSON.stringify(next) !== JSON.stringify(groups())) setGroups(next);
   const nextMode = await Kernel.mode().catch(() => null);
-  if (nextMode && isRunning()) mode.set(nextMode);
+  if (nextMode && isRunning()) setShownMode(nextMode);
 }
 
 export async function setMode(next: string) {
@@ -134,23 +130,23 @@ export async function select(group: string, member: string) {
 
 export async function test(group: string) {
   if (testing().includes(group)) return;
-  testing.set([...testing(), group]);
+  setTesting([...testing(), group]);
   await Kernel.test(group).catch(() => {});
   await refreshGroups();
-  testing.set(testing().filter((g) => g !== group));
+  setTesting(testing().filter((g) => g !== group));
 }
 
-/** Follows the kernel while the caller lives. */
-export function keepFresh(shown: () => boolean) {
+/** Follows the kernel while the caller lives. `shown` is the page in sight, if any. */
+export function keepFresh(shown: () => Page | null) {
   let busy = false;
   const timer = setInterval(async () => {
     if (busy || !isRunning()) return;
     busy = true;
     try {
-      const next = await Kernel.poll(shown() && page() === "connections");
+      const next = await Kernel.poll(shown() === "connections");
       // The user may have stopped it meanwhile.
-      if (next && isRunning()) snapshot.set(next);
-      if (shown() && page() === "nodes") await refreshGroups();
+      if (next && isRunning()) setSnapshot(next);
+      if (shown() === "nodes") await refreshGroups();
     } catch (e) {
       if (isRunning()) await recover(message(e));
     } finally {
@@ -161,9 +157,11 @@ export function keepFresh(shown: () => boolean) {
 }
 
 function end(next: Status) {
-  status.set(next);
-  snapshot.set(EMPTY);
-  groups.set([]);
+  batch(() => {
+    setStatus(next);
+    setSnapshot(EMPTY);
+    setGroups([]);
+  });
 }
 
 export const message = (e: unknown) => (e instanceof Error ? e.message : String(e));

@@ -1,5 +1,15 @@
 // The UI over stand-ins for the Rust side, which has tests of its own.
-import type { BackupEntry, Connection, Group, KernelOptions, LogLine, Rule, SettingsState, Subscription, UpdateState } from "app-native";
+import type {
+  BackupEntry,
+  Connection,
+  Group,
+  KernelOptions,
+  LogLine,
+  Rule,
+  SettingsState,
+  Subscription,
+  UpdateState,
+} from "app-native";
 import { expect, open, test } from "nsh/test";
 
 const connection: Connection = {
@@ -76,7 +86,12 @@ function backend() {
     failing: [] as string[] | null,
     backups: [{ time: Date.parse("2026-01-02T03:04:00"), rules: 2, subscriptions: 1 }] as BackupEntry[],
     rules: [
-      { key: "0", condition: "域名后缀 a.example", target: "DIRECT", simple: { kind: "domain_suffix", value: "a.example" } },
+      {
+        key: "0",
+        condition: "域名后缀 a.example",
+        target: "DIRECT",
+        simple: { kind: "domain_suffix", value: "a.example" },
+      },
       { key: "1", condition: "规则集 cn", target: "DIRECT", simple: null },
       { key: "final", condition: "其他流量", target: "PROXY", simple: null },
     ] as Rule[],
@@ -197,7 +212,17 @@ function backend() {
     "FileDialog.openFile": () => "/tmp/other.json",
     "FileDialog.saveFile": () => "/tmp/backup.json",
   };
-  return { state, options: { platform: "macos", width: 960, height: 640, modules: { "app-native": native, "nsh/desktop": desktop } } as const };
+  return {
+    state,
+    options: {
+      platform: "macos",
+      // Time moves as the tests move it, so none waits for a timer.
+      clock: {},
+      width: 960,
+      height: 640,
+      modules: { "app-native": native, "nsh/desktop": desktop },
+    } as const,
+  };
 }
 
 /** Without those about the system's proxy, which follow each start and stop. */
@@ -236,7 +261,11 @@ test("starts a kernel that ended again, but not forever", async () => {
 
 test("searches and closes connections", async () => {
   const { state, options } = backend();
-  state.poll = () => ({ upload: 0, download: 0, connections: [connection, { ...connection, id: "c2", host: "b.example:443" }] });
+  state.poll = () => ({
+    upload: 0,
+    download: 0,
+    connections: [connection, { ...connection, id: "c2", host: "b.example:443" }],
+  });
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:page-connections");
   await app.press("id:toggle");
@@ -309,8 +338,7 @@ test("goes back to a backup, exports and imports", async () => {
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:page-settings");
   await app.press("id:restore");
-  await app.waitUntil(() => app.menu() !== null);
-  await app.chooseMenuItem("2026-01-02 03:04  2 条规则，1 个订阅");
+  await app.press("role:menuitem[2026-01-02 03:04  2 条规则，1 个订阅]");
   await app.waitFor("text:已恢复到 2026-01-02 03:04。恢复前的内容也留了备份");
   expect(state.calls).toContain(`restore ${state.backups[0]!.time}`);
   await app.press("id:export");
@@ -326,9 +354,10 @@ test("tells of a node that does not answer, and leaves it", async () => {
   await app.press("id:toggle");
   await app.waitFor("text:运行中");
   state.failing = null;
-  await app.wait(1200);
+  await app.clock!.runFor(5 * 60_000);
   expect(app.texts().some((t) => t.includes("没有响应"))).toBe(false);
   state.failing = ["A / HK"];
+  await app.clock!.runFor(100_000);
   await app.waitFor("text:节点 A / HK 没有响应");
   await app.press("id:leave-node");
   await app.waitUntil(() => !app.texts().includes("节点 A / HK 没有响应"));
@@ -371,7 +400,7 @@ test("lists, searches and adds rules", async () => {
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:page-rules");
   await app.waitFor("text:域名后缀 a.example");
-  expect(app.texts()).toContain("直连 ▾");
+  expect(app.texts()).toContain("直连");
   await app.press("id:kind-process_name");
   await app.type("id:rule-value", "bad name");
   await app.press("id:add-rule");
@@ -393,8 +422,9 @@ test("changes, moves and removes rules, and looks an address up", async () => {
   await app.waitFor("text:域名后缀 a.example");
   const choose = async (rule: string, label: string) => {
     await app.press(`id:more-${rule}`);
-    await app.waitUntil(() => app.menu() !== null);
-    await app.chooseMenuItem(label);
+    await app.press(`role:menuitem[${label}]`);
+    // The menu fades out.
+    await app.clock!.runFor(200);
   };
   await choose("域名后缀 a.example", "下移");
   // Behind the second, which is the last that can move.
@@ -409,7 +439,7 @@ test("changes, moves and removes rules, and looks an address up", async () => {
   await app.press("id:add-rule");
   await app.waitFor("text:domain_suffix b.example");
   expect(app.texts()).toContain("添加");
-  await choose("规则集 cn", "删除规则");
+  await choose("规则集 cn", "删除");
   await app.waitUntil(() => state.rules.length === 2);
 
   await app.press("id:find-way");

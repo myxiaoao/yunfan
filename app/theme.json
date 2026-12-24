@@ -1,0 +1,22 @@
+{
+  "cssVars": {
+    "light": {
+      "primary-hover": "color-mix(in oklab, var(--primary) 88%, var(--background))",
+      "primary-active": "color-mix(in oklab, var(--primary) 76%, var(--background))",
+      "secondary-hover": "color-mix(in oklab, var(--secondary) 95%, var(--foreground))",
+      "secondary-active": "color-mix(in oklab, var(--secondary) 88%, var(--foreground))",
+      "success": "oklch(0.527 0.154 150.069)",
+      "warning": "oklch(0.555 0.163 48.998)",
+      "overlay": "rgb(0 0 0 / 40%)"
+    },
+    "dark": {
+      "primary-hover": "color-mix(in oklab, var(--primary) 88%, var(--background))",
+      "primary-active": "color-mix(in oklab, var(--primary) 76%, var(--background))",
+      "secondary-hover": "color-mix(in oklab, var(--secondary) 92%, var(--foreground))",
+      "secondary-active": "color-mix(in oklab, var(--secondary) 82%, var(--foreground))",
+      "success": "oklch(0.792 0.209 151.711)",
+      "warning": "oklch(0.828 0.189 84.429)",
+      "overlay": "rgb(0 0 0 / 60%)"
+    }
+  }
+}

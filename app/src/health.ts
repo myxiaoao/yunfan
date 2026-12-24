@@ -1,8 +1,9 @@
 // Tells when a node the user chose stops answering, which otherwise only shows as pages that do not load.
-import { cleanup, signal } from "nsh";
+import { cleanup } from "nsh";
 import { Kernel } from "app-native";
 import { message, mode, refreshGroups, status } from "./kernel";
 import { notify } from "./notify";
+import { state } from "./state";
 
 const CHECK_MS = 60_000;
 /** A node that missed one test is asked again sooner. */
@@ -15,23 +16,24 @@ export interface Failure {
   substitute: string | null;
 }
 
-export const failure = signal<Failure | null>(null);
+const [failure, setFailure] = state<Failure | null>(null);
 /** Why the automatic group did not take over. */
-export const failureProblem = signal("");
-export const leaving = signal(false);
+const [failureProblem, setFailureProblem] = state("");
+const [leaving, setLeaving] = state(false);
+export { failure, failureProblem, leaving };
 
 let misses = new Map<string, number>();
 
 /** Tests the nodes in use while the caller lives. */
-export function keepHealthy(checkMs = CHECK_MS, retryMs = RETRY_MS) {
+export function keepHealthy() {
   let timer: ReturnType<typeof setTimeout>;
   let ended = false;
   const look = async () => {
     await check();
     const isUnsure = [...misses.values()].some((n) => n < MAX_MISSES);
-    if (!ended) timer = setTimeout(look, isUnsure ? retryMs : checkMs);
+    if (!ended) timer = setTimeout(look, isUnsure ? RETRY_MS : CHECK_MS);
   };
-  timer = setTimeout(look, checkMs);
+  timer = setTimeout(look, CHECK_MS);
   cleanup(() => {
     ended = true;
     clearTimeout(timer);
@@ -46,11 +48,11 @@ async function check() {
   if (!failing) return;
   misses = new Map(failing.map((node) => [node, (misses.get(node) ?? 0) + 1]));
   const node = failing.find((n) => (misses.get(n) ?? 0) >= MAX_MISSES);
-  if (!node) return failure.set(null);
+  if (!node) return setFailure(null);
   if (node === failure()?.node) return;
   const substitute = await Kernel.substitute(node).catch(() => null);
-  failureProblem.set("");
-  failure.set({ node, substitute });
+  setFailureProblem("");
+  setFailure({ node, substitute });
   notify("节点没有响应", substitute ? `${node}，点击后可以切换到 ${substitute}` : node, "node");
 }
 
@@ -58,16 +60,16 @@ async function check() {
 export async function leave() {
   const node = failure()?.node;
   if (!node || leaving()) return;
-  leaving.set(true);
-  failureProblem.set("");
+  setLeaving(true);
+  setFailureProblem("");
   try {
     await Kernel.leave(node);
     misses.delete(node);
-    failure.set(null);
+    setFailure(null);
   } catch (e) {
-    failureProblem.set(message(e));
+    setFailureProblem(message(e));
   } finally {
     await refreshGroups();
-    leaving.set(false);
+    setLeaving(false);
   }
 }
