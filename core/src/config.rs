@@ -9,6 +9,7 @@
 //!
 //! Both fields are optional: `{}` takes every node.
 
+use crate::delay::{self, TestEntry};
 use crate::subscription::Subscription;
 use anyhow::{Context, Result};
 use fancy_regex::Regex;
@@ -83,6 +84,32 @@ pub fn remove_tun(config: &mut Value) {
     if let Some(rules) = config["dns"]["rules"].as_array_mut() {
         rules.retain(|r| !is_fake(&r["server"]));
     }
+}
+
+const TEST_INBOUND: &str = "delay-test";
+
+/// Lets delay tests reach every node of `built` by its user name, before any rule of the user's.
+pub fn add_delay_test(built: &mut Built, entry: &TestEntry) {
+    let users: Vec<Value> = (0..built.nodes.len())
+        .map(|i| json!({ "username": delay::user(i), "password": entry.password }))
+        .collect();
+    let mut rules: Vec<Value> = built
+        .nodes
+        .iter()
+        .enumerate()
+        .map(|(i, tag)| json!({ "inbound": [TEST_INBOUND], "auth_user": [delay::user(i)], "action": "route", "outbound": tag }))
+        .collect();
+    if rules.is_empty() {
+        return;
+    }
+    let config = &mut built.config;
+    let mut inbounds = config["inbounds"].as_array().cloned().unwrap_or_default();
+    inbounds.push(json!({
+        "type": "http", "tag": TEST_INBOUND, "listen": "127.0.0.1", "listen_port": entry.port, "users": users,
+    }));
+    config["inbounds"] = Value::Array(inbounds);
+    rules.extend(config["route"]["rules"].as_array().cloned().unwrap_or_default());
+    config["route"]["rules"] = Value::Array(rules);
 }
 
 /// Tags always carry the subscription's name: adding another subscription then never renames a

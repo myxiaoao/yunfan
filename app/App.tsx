@@ -2,6 +2,7 @@
 import { effect, mount, signal } from "nsh";
 import { Application, Tray, Window } from "nsh/desktop";
 import { Kernel } from "app-native";
+import { delayText } from "./src/format";
 import { groups, keepFresh, select, status, statusText, toggle } from "./src/kernel";
 import { Main } from "./src/Main";
 import { open } from "./src/settings";
@@ -53,7 +54,7 @@ function groupMenus() {
     .map((g) => ({
       label: g.name,
       submenu: g.members.map((m) => ({
-        label: m.delay == null ? m.name : `${m.name}  ${m.delay} ms`,
+        label: m.delay == null ? m.name : `${m.name}  ${delayText(m.delay)}`,
         checked: m.name === g.now,
         onSelect: () => select(g.name, m.name),
       })),

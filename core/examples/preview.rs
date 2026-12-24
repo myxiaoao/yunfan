@@ -42,7 +42,7 @@ fn main() -> anyhow::Result<()> {
     let dir = tempfile::tempdir()?;
     let binary = std::env::var("SING_BOX")?;
     let path = std::env::var("OUT").map_or_else(|_| dir.path().join("config.json"), Into::into);
-    let (built, skipped) = kernel::write_config(binary.as_ref(), &template, &store.subscriptions, &path)?;
+    let (built, skipped) = kernel::write_config(binary.as_ref(), &template, &store.subscriptions, None, &path)?;
     println!("merged: {} nodes, skipped {skipped:?}", built.nodes.len());
     Ok(())
 }

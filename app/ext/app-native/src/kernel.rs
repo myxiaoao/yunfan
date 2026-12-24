@@ -1,15 +1,17 @@
 //! The one kernel the app runs.
 
-use core_lib::api::{Api, Monitor, Snapshot};
+use core_lib::api::{Api, Group, Monitor, Snapshot, node_behind};
 use core_lib::config::{self, Skipped};
 use anyhow::{Context, bail};
-use core_lib::process::{Process, new_api, stop_leftover};
+use core_lib::delay::{self, TestEntry};
+use core_lib::process::{Process, new_addresses, stop_leftover};
 use core_lib::subscription::Store;
 use crate::settings;
 use serde_json::{Value, json};
+use std::collections::HashMap;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 const START_TIMEOUT: Duration = Duration::from_secs(30);
@@ -20,6 +22,7 @@ pub const STORE_FILE: &str = "subscriptions.json";
 struct Running {
     process: Process,
     api: Api,
+    test: TestEntry,
     /// Once it is ready.
     monitor: Option<Monitor>,
 }
@@ -29,6 +32,11 @@ static KERNEL: Mutex<Option<Running>> = Mutex::new(None);
 static CONFIG: Mutex<()> = Mutex::new(());
 /// The nodes the kernel refused in the last config.
 static SKIPPED: Mutex<Vec<Skipped>> = Mutex::new(vec![]);
+
+/// The nodes of the last config, in its order, which delay tests know them by.
+static NODES: Mutex<Vec<String>> = Mutex::new(vec![]);
+/// The last delay of each tested node; `None` for one that did not answer.
+static DELAYS: LazyLock<Mutex<HashMap<String, Option<u32>>>> = LazyLock::new(Mutex::default);
 
 pub fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
@@ -53,7 +61,8 @@ pub fn apply_template(dir: &Path) -> anyhow::Result<()> {
         return apply(dir);
     }
     let _config = lock(&CONFIG);
-    write_config(dir, &new_api()?)
+    let (api, test) = new_addresses()?;
+    write_config(dir, &api, &test)
 }
 
 /// `Err` when no kernel runs any more. `None` when there is nothing to show.
@@ -75,11 +84,11 @@ pub fn start(dir: &Path) -> anyhow::Result<()> {
         bail!("TUN 需要先在设置中授权内核");
     }
     stop_leftover(&binary(dir), dir)?;
-    let api = new_api()?;
-    write_config(dir, &api)?;
+    let (api, test) = new_addresses()?;
+    write_config(dir, &api, &test)?;
     let process = Process::spawn(&binary(dir), &dir.join(CONFIG_FILE), dir)?;
     // Kept before it is ready, so quitting meanwhile stops it.
-    *kernel() = Some(Running { process, api: api.clone(), monitor: None });
+    *kernel() = Some(Running { process, api: api.clone(), test, monitor: None });
     wait_until_ready(api)
 }
 
@@ -87,9 +96,9 @@ pub fn start(dir: &Path) -> anyhow::Result<()> {
 /// it the open connections, alone.
 pub fn apply(dir: &Path) -> anyhow::Result<()> {
     let _config = lock(&CONFIG);
-    let Ok(api) = api() else { return Ok(()) };
+    let Some((api, test)) = kernel().as_ref().map(|r| (r.api.clone(), r.test.clone())) else { return Ok(()) };
     let before = std::fs::read(dir.join(CONFIG_FILE))?;
-    write_config(dir, &api)?;
+    write_config(dir, &api, &test)?;
     if std::fs::read(dir.join(CONFIG_FILE))? == before {
         return Ok(());
     }
@@ -102,12 +111,14 @@ pub fn apply(dir: &Path) -> anyhow::Result<()> {
     wait_until_ready(api)
 }
 
-fn write_config(dir: &Path, api: &Api) -> anyhow::Result<()> {
+fn write_config(dir: &Path, api: &Api, test: &TestEntry) -> anyhow::Result<()> {
     let store = Store::load(&dir.join(STORE_FILE))?;
     let template = template(dir, api)?;
     let config = dir.join(CONFIG_FILE);
-    let (_, skipped) = core_lib::kernel::write_config(&binary(dir), &template, &store.subscriptions, &config)?;
+    let (built, skipped) =
+        core_lib::kernel::write_config(&binary(dir), &template, &store.subscriptions, Some(test), &config)?;
     *lock(&SKIPPED) = skipped;
+    *lock(&NODES) = built.nodes;
     Ok(())
 }
 
@@ -132,6 +143,30 @@ fn wait_until_ready(api: Api) -> anyhow::Result<()> {
         drop(guard);
         std::thread::sleep(Duration::from_millis(100));
     }
+}
+
+/// Tests the nodes behind the members of a group, or every node. Results show as they come.
+pub fn test(group: Option<&str>) -> anyhow::Result<()> {
+    let entry = kernel().as_ref().map(|r| r.test.clone()).context("内核未运行")?;
+    let nodes = lock(&NODES).clone();
+    let wanted: Vec<usize> = match group {
+        None => (0..nodes.len()).collect(),
+        Some(name) => {
+            let groups = api()?.groups()?;
+            let group = groups.iter().find(|g| g.name == name).context("没有这个策略组")?;
+            let behind: Vec<&str> = group.members.iter().map(|m| node_behind(&groups, m)).collect();
+            (0..nodes.len()).filter(|i| behind.contains(&nodes[*i].as_str())).collect()
+        }
+    };
+    delay::measure_all(&entry, &wanted, |i, delay| {
+        lock(&DELAYS).insert(nodes[i].clone(), delay);
+    });
+    Ok(())
+}
+
+/// The last delay of the node behind a member: 0 when it did not answer, `None` when not tested.
+pub fn delay_of(groups: &[Group], member: &str) -> Option<u32> {
+    lock(&DELAYS).get(node_behind(groups, member)).map(|d| d.unwrap_or(0))
 }
 
 /// Ends what an earlier run of the app left behind.
@@ -207,10 +242,14 @@ mod tests {
         let groups = api().unwrap().groups().unwrap();
         assert_eq!((groups[0].name.as_str(), groups[0].now.as_str()), ("PROXY", "DIRECT"));
         api().unwrap().select("PROXY", "A / n").unwrap();
-        api().unwrap().test("PROXY").unwrap();
         let groups = api().unwrap().groups().unwrap();
         assert_eq!(groups[0].now, "A / n");
-        assert_eq!(groups[0].members[1].delay, Some(42));
+        assert_eq!(delay_of(&groups, "A / n"), None);
+        // The mock has no inbounds: the node does not answer, and DIRECT is no node.
+        test(Some("PROXY")).unwrap();
+        assert_eq!(delay_of(&groups, "A / n"), Some(0));
+        assert_eq!(delay_of(&groups, "PROXY"), Some(0));
+        assert_eq!(delay_of(&groups, "DIRECT"), None);
 
         terminate();
         let deadline = Instant::now() + Duration::from_secs(5);

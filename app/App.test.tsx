@@ -52,9 +52,11 @@ function backend() {
     "Kernel.select": (group: string, now: string) => {
       state.groups = state.groups.map((g) => (g.name === group ? { ...g, now } : g));
     },
-    "Kernel.test": (group: string) => {
+    "Kernel.test": (group: string | null) => {
+      // The one at start finds the nodes silent, a later one finds the second.
+      const delay = (i: number) => (group === null ? 0 : 100 * i);
       state.groups = state.groups.map((g) =>
-        g.name === group ? { ...g, members: g.members.map((m, i) => ({ ...m, delay: 100 + i })) } : g,
+        g.name === (group ?? "NODE") ? { ...g, members: g.members.map((m, i) => ({ ...m, delay: delay(i) })) } : g,
       );
     },
     "Kernel.logs": () => state.logs,
@@ -182,11 +184,12 @@ test("chooses a node and tests delays", async () => {
   const app = await open("./src/Preview.tsx", options);
   expect(app.texts()).toContain("启动内核后可以查看和切换节点");
   await app.press("id:toggle");
-  await app.waitFor("text:A / JP");
+  await app.waitFor("text:超时");
   await app.press("id:member-A / JP");
   expect(state.groups[1]!.now).toBe("A / JP");
   await app.press("id:test-NODE");
-  await app.waitFor("text:101 ms");
+  await app.waitFor("text:100 ms");
+  expect(app.texts().filter((t) => t === "超时").length).toBe(1);
 });
 
 test("shows, adds, disables and removes subscriptions", async () => {

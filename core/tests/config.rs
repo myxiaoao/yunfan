@@ -1,4 +1,5 @@
-use core_lib::config::{build, remove_tun};
+use core_lib::config::{add_delay_test, build, remove_tun};
+use core_lib::delay::TestEntry;
 use core_lib::kernel::write_config;
 use core_lib::parse::parse;
 use core_lib::subscription::{Store, Subscription};
@@ -54,6 +55,21 @@ fn without_tun_no_fake_addresses() {
     assert_eq!(config["dns"]["rules"].as_array().unwrap().len(), 2);
 }
 
+#[test]
+fn delay_tests_reach_each_node_first() {
+    let mut template = template();
+    template["route"] = json!({ "rules": [{ "action": "sniff" }] });
+    let mut built = build(&template, &subscriptions(&[("A", A)]), &[]).unwrap();
+    add_delay_test(&mut built, &TestEntry { port: 19000, password: "p".into() });
+    let rules = built.config["route"]["rules"].as_array().unwrap();
+    assert_eq!(rules.len(), 4);
+    assert_eq!(rules[1]["auth_user"], json!(["node-1"]));
+    assert_eq!(rules[1]["outbound"], json!(built.nodes[1]));
+    assert_eq!(rules[3], json!({ "action": "sniff" }));
+    assert_eq!(built.config["inbounds"][0]["listen"], "127.0.0.1");
+    assert_eq!(built.config["inbounds"][0]["users"].as_array().unwrap().len(), 3);
+}
+
 /// Needs the kernel: `SING_BOX=/path/to/sing-box cargo test -- --ignored`.
 #[test]
 #[ignore]
@@ -63,13 +79,14 @@ fn invalid_node_does_not_break_the_rest() {
     let subs = subscriptions(&[("Bad", bad), ("A", A)]);
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("config.json");
-    let (built, skipped) = write_config(binary.as_ref(), &template(), &subs, &path).unwrap();
+    let entry = TestEntry { port: 19000, password: "p".into() };
+    let (built, skipped) = write_config(binary.as_ref(), &template(), &subs, Some(&entry), &path).unwrap();
     assert_eq!(built.nodes.len(), 3);
     assert_eq!(skipped.iter().map(|s| s.tag.as_str()).collect::<Vec<_>>(), ["Bad / bad", "Bad / key"]);
     assert!(path.exists());
 
     let mut broken = template();
     broken["nope"] = json!(1);
-    assert!(write_config(binary.as_ref(), &broken, &subs, &path).is_err());
+    assert!(write_config(binary.as_ref(), &broken, &subs, None, &path).is_err());
     assert!(path.exists());
 }

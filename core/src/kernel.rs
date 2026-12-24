@@ -1,6 +1,7 @@
 //! Checks generated configs with the sing-box binary.
 
 use crate::config::{self, Built, Skipped};
+use crate::delay::TestEntry;
 use crate::subscription::{Subscription, write_private};
 use anyhow::{Context, Result, bail};
 use fancy_regex::Regex;
@@ -16,12 +17,16 @@ pub fn write_config(
     binary: &Path,
     template: &Value,
     subscriptions: &[Subscription],
+    test: Option<&TestEntry>,
     path: &Path,
 ) -> Result<(Built, Vec<Skipped>)> {
     let candidate = path.with_extension("candidate.json");
     let mut skipped = vec![];
     let result = loop {
-        let built = config::build(template, subscriptions, &skipped)?;
+        let mut built = config::build(template, subscriptions, &skipped)?;
+        if let Some(entry) = test {
+            config::add_delay_test(&mut built, entry);
+        }
         write_private(&candidate, &serde_json::to_vec_pretty(&built.config)?)?;
         let Some(error) = check(binary, &candidate)? else { break Ok(built) };
         match failed_outbound(&error).and_then(|i| built.nodes.get(i)) {

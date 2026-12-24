@@ -10,6 +10,9 @@ export function bytes(n: number): string {
 
 export const rate = (n: number) => (n ? `${bytes(n)}/s` : "–");
 
+/** What a delay test gave: 0 is a node that did not answer. */
+export const delayText = (ms: number) => (ms ? `${ms} ms` : "超时");
+
 const pad = (n: number) => String(n).padStart(2, "0");
 
 export function date(ms: number): string {

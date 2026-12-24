@@ -2,6 +2,7 @@
 
 pub mod api;
 pub mod config;
+pub mod delay;
 pub mod kernel;
 pub mod log;
 pub mod parse;

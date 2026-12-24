@@ -61,7 +61,7 @@ pub struct Group {
 pub struct Member {
     /// A node, with its subscription's name in front, or a group.
     pub name: String,
-    /// Milliseconds in the last test.
+    /// Milliseconds in the last test of the node behind it; 0 when it did not answer.
     pub delay: Option<u32>,
 }
 
@@ -167,14 +167,14 @@ impl Kernel {
     /// The policy groups, in the order of the config.
     pub async fn groups() -> Result<Vec<Group>, String> {
         let groups = attempt(|| kernel::api()?.groups()).await?;
-        let member = |m: core_lib::api::Member| Member { name: m.name, delay: m.delay };
+        let member = |m: &String| Member { name: m.clone(), delay: kernel::delay_of(&groups, m) };
         Ok(groups
-            .into_iter()
+            .iter()
             .map(|g| Group {
-                name: g.name,
+                name: g.name.clone(),
                 selectable: g.selectable,
-                now: g.now,
-                members: g.members.into_iter().map(member).collect(),
+                now: g.now.clone(),
+                members: g.members.iter().map(member).collect(),
             })
             .collect())
     }
@@ -184,9 +184,9 @@ impl Kernel {
         attempt(move || kernel::api()?.select(&group, &member)).await
     }
 
-    /// Tests the delay of a group's members; `groups` has the results.
-    pub async fn test(group: String) -> Result<(), String> {
-        attempt(move || kernel::api()?.test(&group)).await
+    /// Tests the delay of a group's members, or of every node; `groups` has the results as they come.
+    pub async fn test(group: Option<String>) -> Result<(), String> {
+        attempt(move || kernel::test(group.as_deref())).await
     }
 }
 

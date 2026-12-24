@@ -3,10 +3,11 @@ import { Scroll, signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import type { Group, Member } from "app-native";
 import { Action, Empty } from "./controls";
+import { delayText } from "./format";
 import { groups, select, status, test, testing } from "./kernel";
 
-const FAST_MS = 300;
-const SLOW_MS = 800;
+const FAST_MS = 200;
+const SLOW_MS = 500;
 
 /** The groups shown with their members. */
 const open = signal<string[]>(["NODE", "PROXY"]);
@@ -79,13 +80,14 @@ function MemberButton(props: { member: Member; chosen: boolean; disabled: boolea
     >
       <Text class="text-sm text-foreground">{props.member.name}</Text>
       <If when={props.member.delay != null}>
-        <Text class={`text-xs ${delayColor(props.member.delay ?? 0)}`}>{`${props.member.delay} ms`}</Text>
+        <Text class={`text-xs ${delayColor(props.member.delay ?? 0)}`}>{delayText(props.member.delay ?? 0)}</Text>
       </If>
     </Button>
   );
 }
 
 function delayColor(ms: number): string {
+  if (ms === 0) return "text-red-600";
   if (ms < FAST_MS) return "text-green-600";
   return ms < SLOW_MS ? "text-amber-600" : "text-red-600";
 }

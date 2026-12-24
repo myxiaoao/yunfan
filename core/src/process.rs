@@ -1,9 +1,12 @@
 //! The kernel's process.
 
 use crate::api::Api;
+use crate::delay::TestEntry;
 use crate::log;
 use anyhow::{Context, Result, bail};
 use std::fs::{self, File};
+use std::io::Read;
+use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
@@ -113,16 +116,21 @@ impl Drop for Process {
     }
 }
 
-/// An API address of this run's own: a free port and a random secret.
-pub fn new_api() -> Result<Api> {
-    use std::io::Read;
-    let port = std::net::TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
+/// Addresses of this run's own for the API and the delay tests: free ports and random secrets.
+pub fn new_addresses() -> Result<(Api, TestEntry)> {
+    // Both are held until both are known, so they differ.
+    let api = TcpListener::bind("127.0.0.1:0")?;
+    let test = TcpListener::bind("127.0.0.1:0")?;
+    Ok((
+        Api { port: api.local_addr()?.port(), secret: secret()? },
+        TestEntry { port: test.local_addr()?.port(), password: secret()? },
+    ))
+}
+
+fn secret() -> Result<String> {
     let mut bytes = [0u8; 16];
     File::open("/dev/urandom")?.read_exact(&mut bytes)?;
-    if bytes == [0; 16] {
-        bail!("无法生成密钥");
-    }
-    Ok(Api { port, secret: bytes.iter().map(|b| format!("{b:02x}")).collect() })
+    Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
 }
 
 #[cfg(test)]

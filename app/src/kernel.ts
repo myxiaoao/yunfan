@@ -57,6 +57,8 @@ async function start() {
     await Kernel.start();
     status.set({ kind: "running" });
     await refreshGroups();
+    // Not awaited: the nodes page and the tray show the results as they come.
+    void Kernel.test(null).then(refreshGroups, () => {});
   } catch (e) {
     end({ kind: "failed", reason: message(e) });
   }

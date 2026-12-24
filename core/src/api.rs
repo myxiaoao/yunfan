@@ -1,6 +1,6 @@
 //! The running kernel's Clash API.
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result};
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 use serde::Deserialize;
 use serde_json::json;
@@ -69,10 +69,6 @@ struct Metadata {
     process_path: String,
 }
 
-/// How long one node may take in a delay test.
-const TEST_TIMEOUT: Duration = Duration::from_secs(5);
-const TEST_URL: &str = "https://www.gstatic.com/generate_204";
-
 /// A policy group, in the order of the config.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Group {
@@ -80,14 +76,20 @@ pub struct Group {
     /// Whether the user chooses the member; the kernel does in the others.
     pub selectable: bool,
     pub now: String,
-    pub members: Vec<Member>,
+    pub members: Vec<String>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
-pub struct Member {
-    pub name: String,
-    /// Milliseconds in the last test, of the node behind it when it is a group.
-    pub delay: Option<u32>,
+/// The node traffic for `name` uses in the end: groups may hold groups.
+pub fn node_behind<'a>(groups: &'a [Group], name: &'a str) -> &'a str {
+    let mut name = name;
+    // Groups cannot form a loop, as the kernel refuses one; the bound only makes that plain.
+    for _ in 0..groups.len() {
+        match groups.iter().find(|g| g.name == name) {
+            Some(group) => name = &group.now,
+            None => break,
+        }
+    }
+    name
 }
 
 #[derive(Deserialize)]
@@ -96,13 +98,7 @@ struct RawGroups {
 }
 
 #[derive(Deserialize)]
-struct RawProxies {
-    proxies: HashMap<String, RawProxy>,
-}
-
-#[derive(Deserialize)]
 struct RawProxy {
-    #[serde(default)]
     name: String,
     #[serde(rename = "type")]
     kind: String,
@@ -110,13 +106,6 @@ struct RawProxy {
     now: String,
     #[serde(default)]
     all: Vec<String>,
-    #[serde(default)]
-    history: Vec<RawDelay>,
-}
-
-#[derive(Deserialize)]
-struct RawDelay {
-    delay: u32,
 }
 
 impl Api {
@@ -144,22 +133,8 @@ impl Api {
 
     pub fn groups(&self) -> Result<Vec<Group>> {
         let groups: RawGroups = serde_json::from_str(&self.get("/group", REQUEST_TIMEOUT)?)?;
-        let proxies: RawProxies = serde_json::from_str(&self.get("/proxies", REQUEST_TIMEOUT)?)?;
-        let delay = |p: &RawProxy| p.history.last().map(|h| h.delay).filter(|d| *d > 0);
-        // Groups from `/group` win: `/proxies` puts one of its own in place of "GLOBAL".
-        let mut delays: HashMap<&str, Option<u32>> = proxies.proxies.iter().map(|(n, p)| (n.as_str(), delay(p))).collect();
-        delays.extend(groups.proxies.iter().map(|g| (g.name.as_str(), delay(g))));
-        let member = |name: &String| Member { name: name.clone(), delay: delays.get(name.as_str()).copied().flatten() };
-        Ok(groups
-            .proxies
-            .iter()
-            .map(|g| Group {
-                name: g.name.clone(),
-                selectable: g.kind == "Selector",
-                now: g.now.clone(),
-                members: g.all.iter().map(member).collect(),
-            })
-            .collect())
+        let group = |g: RawProxy| Group { name: g.name, selectable: g.kind == "Selector", now: g.now, members: g.all };
+        Ok(groups.proxies.into_iter().map(group).collect())
     }
 
     pub fn select(&self, group: &str, member: &str) -> Result<()> {
@@ -178,15 +153,6 @@ impl Api {
         let path = id.map_or("/connections".into(), |id| format!("/connections/{}", encode(id)));
         let request = Self::agent(REQUEST_TIMEOUT).delete(self.url(&path)).header("Authorization", self.token());
         request.call().context("断开失败")?;
-        Ok(())
-    }
-
-    /// Tests every member of a group; the results show in [`Api::groups`].
-    pub fn test(&self, group: &str) -> Result<()> {
-        let path = format!("/group/{}/delay?timeout={}&url={}", encode(group), TEST_TIMEOUT.as_millis(), encode(TEST_URL));
-        if self.get(&path, TEST_TIMEOUT + REQUEST_TIMEOUT).is_err() {
-            bail!("测速失败");
-        }
         Ok(())
     }
 }
@@ -252,6 +218,15 @@ fn process_name(path: &str) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn follows_groups_to_the_node() {
+        let group = |name: &str, now: &str| Group { name: name.into(), selectable: true, now: now.into(), members: vec![] };
+        let groups = [group("A", "B"), group("B", "node"), group("L", "L")];
+        assert_eq!(node_behind(&groups, "A"), "node");
+        assert_eq!(node_behind(&groups, "node"), "node");
+        assert_eq!(node_behind(&groups, "L"), "L");
+    }
 
     fn raw(connections: &str) -> RawSnapshot {
         serde_json::from_str(&format!(r#"{{"uploadTotal":1,"downloadTotal":2,"connections":{connections}}}"#)).unwrap()

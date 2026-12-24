@@ -8,7 +8,7 @@ if sys.argv[1] == "check":
     sys.exit(0)
 config_path, directory = (sys.argv[sys.argv.index(flag) + 1] for flag in ("-c", "-D"))
 api = json.load(open(config_path))["experimental"]["clash_api"]
-selected, delays = {}, {}
+selected = {}
 
 
 def reload(*_):
@@ -22,12 +22,8 @@ signal.signal(signal.SIGHUP, reload)
 def groups():
     found = [o for o in json.load(open(config_path))["outbounds"] if "outbounds" in o]
     return [{"name": o["tag"], "type": "Selector" if o["type"] == "selector" else "URLTest",
-             "now": selected.get(o["tag"], o["outbounds"][0]), "all": o["outbounds"], "history": []} for o in found]
+             "now": selected.get(o["tag"], o["outbounds"][0]), "all": o["outbounds"]} for o in found]
 
-
-def proxies():
-    tags = [o["tag"] for o in json.load(open(config_path))["outbounds"]]
-    return {t: {"name": t, "type": "Mock", "history": [{"delay": delays[t]}] if t in delays else []} for t in tags}
 
 rng = random.Random(1)
 count, serial, rows = int(os.environ.get("MOCK_CONNECTIONS", "3")), 0, []
@@ -48,12 +44,6 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_error(401)
         if self.path == "/group":
             return self.reply({"proxies": groups()})
-        if self.path == "/proxies":
-            return self.reply({"proxies": proxies()})
-        if self.path.startswith("/group/"):
-            name = unquote(self.path.split("/")[2])
-            delays.update({t: 42 + 90 * i for i, t in enumerate(proxies()) if t in sum((g["all"] for g in groups() if g["name"] == name), [])})
-            return self.reply({})
         if self.path == "/connections":
             del rows[: len(rows) // 50]
             while len(rows) < count:
