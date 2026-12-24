@@ -1,7 +1,8 @@
-import { Text, View } from "nsh";
+import { Text, View, windowSize } from "nsh";
 import { Connections } from "./Connections";
 import { failure, failureProblem, leave, leaving, type Failure } from "./health";
-import { modeLabel, status, statusText, toggle } from "./kernel";
+import { rate } from "./format";
+import { advice, modeLabel, snapshot, status, statusText, toggle } from "./kernel";
 import { Logs } from "./Logs";
 import { modeMenu } from "./menus";
 import { openPage, page, PAGES } from "./navigation";
@@ -11,10 +12,15 @@ import { SettingsPage } from "./SettingsPage";
 import { SubscriptionsPage } from "./SubscriptionsPage";
 import { Button } from "./ui/button";
 import { Tabs } from "./ui/choice";
+import { Icon, type IconName } from "./ui/icon";
 import { Dropdown } from "./ui/menu";
+import { Notice } from "./ui/notice";
 import { TitleBar } from "./ui/title-bar";
 
 const ACTIONS = { stopped: "启动", starting: "启动中…", running: "停止", failed: "启动" };
+
+/** The window's width that holds the speeds beside the pages. */
+const ROOM_FOR_SPEED = 960;
 
 export function Main() {
   return (
@@ -27,19 +33,20 @@ export function Main() {
           value={page()}
           onChange={({ value }) => openPage(value)}
         />
-        <Text class="flex-1 truncate text-right text-sm text-muted-foreground">{statusText()}</Text>
+        <State />
         <If when={status().kind === "running"}>
           <Dropdown testID="mode" label={modeLabel()} accessibilityLabel={`模式：${modeLabel()}`} items={modeMenu()} />
         </If>
         <Button
           testID="toggle"
-          variant="primary"
+          variant={status().kind === "running" ? "secondary" : "primary"}
           label={ACTIONS[status().kind]}
           busy={status().kind === "starting"}
           onPress={toggle}
         />
       </TitleBar>
-      <If when={failure()}>{(f) => <FailureBar of={f()} />}</If>
+      <If when={reason()}>{(text) => <KernelNotice reason={text()} />}</If>
+      <If when={failure()}>{(f) => <NodeNotice of={f()} />}</If>
       <If when={page() === "nodes"}>
         <Nodes />
       </If>
@@ -62,24 +69,65 @@ export function Main() {
   );
 }
 
-/** Says which node does not answer, and offers the automatic group. */
-function FailureBar(props: { of: Failure }) {
+/** Why the kernel does not run, when it should. */
+function reason(): string {
+  const now = status();
+  return now.kind === "failed" ? now.reason : "";
+}
+
+/** Whether it runs, and how much goes through it where there is room to say. */
+function State() {
   return (
-    <View class="mx-4 mb-3 flex-row items-center gap-3 rounded-lg border border-border bg-destructive/10 px-3 py-2">
-      <Text class="flex-1 text-sm text-destructive">
-        {`节点 ${props.of.node} 没有响应${failureProblem() ? `。切换失败：${failureProblem()}` : ""}`}
-      </Text>
-      <If when={props.of.substitute}>
-        {(substitute) => (
-          <Button
-            testID="leave-node"
-            variant="primary"
-            label={leaving() ? "切换中…" : `切换到 ${substitute()}`}
-            busy={leaving()}
-            onPress={leave}
-          />
-        )}
+    <View class="flex-1 flex-row items-center justify-end gap-3">
+      <If when={status().kind === "running" && windowSize().width >= ROOM_FOR_SPEED}>
+        <Speed icon="arrowDown" of={snapshot().downloadRate} label="下载速度" />
+        <Speed icon="arrowUp" of={snapshot().uploadRate} label="上传速度" />
       </If>
+      <Text class="truncate text-sm text-muted-foreground">{statusText()}</Text>
+    </View>
+  );
+}
+
+function Speed(props: { icon: IconName; of: number; label: string }) {
+  return (
+    <View class="w-22 flex-row items-center justify-end gap-1" accessibilityLabel={`${props.label} ${rate(props.of)}`}>
+      <Icon name={props.icon} size="sm" />
+      <Text class="text-xs text-muted-foreground tabular-nums">{rate(props.of)}</Text>
+    </View>
+  );
+}
+
+function KernelNotice(props: { reason: string }) {
+  return (
+    <View class="px-4 pb-3">
+      <Notice tone="danger" text={`内核没有运行。${advice(props.reason)}`} detail={props.reason}>
+        <Button testID="see-log" label="查看日志" onPress={() => openPage("logs")} />
+        <Button testID="retry" label="重试" onPress={toggle} />
+      </Notice>
+    </View>
+  );
+}
+
+/** Says which node does not answer, and offers the automatic group. */
+function NodeNotice(props: { of: Failure }) {
+  return (
+    <View class="px-4 pb-3">
+      <Notice
+        tone="danger"
+        text={`节点 ${props.of.node} 没有响应`}
+        detail={failureProblem() ? `切换失败：${failureProblem()}` : undefined}
+      >
+        <If when={props.of.substitute}>
+          {(substitute) => (
+            <Button
+              testID="leave-node"
+              label={leaving() ? "切换中…" : `切换到 ${substitute()}`}
+              busy={leaving()}
+              onPress={leave}
+            />
+          )}
+        </If>
+      </Notice>
     </View>
   );
 }

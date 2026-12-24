@@ -149,6 +149,7 @@ function backend() {
     "Rules.remove": (key: string) => {
       state.rules = state.rules.filter((r) => r.key !== key);
     },
+    "Rules.putBack": (key: string) => void state.calls.push(`put back ${key}`),
     "Rules.lookup": (text: string) => {
       if (!text) throw new Error("请填写网址、域名或 IP");
       return { condition: "规则集 cn", path: ["DIRECT"] };
@@ -255,7 +256,8 @@ test("starts a kernel that ended again, but not forever", async () => {
   expect(kernelCalls(state.calls)).toEqual(["clean up", "start", "start"]);
 
   ends = 9;
-  await app.waitFor("text:内核出错：端口被占用");
+  await app.waitFor("text:内核出错");
+  expect(app.texts()).toContain("端口被占用");
   expect(kernelCalls(state.calls)).toEqual(["clean up", "start", "start", "start"]);
 });
 
@@ -273,6 +275,11 @@ test("searches and closes connections", async () => {
   await app.type("id:search", "A.EX");
   await app.waitUntil(() => !app.texts().includes("b.example:443"));
   expect(app.texts()).toContain("a.example:443");
+  app.onDialog(() => "取消");
+  await app.press("id:close-all");
+  await app.clock!.runFor(100);
+  expect(state.calls).not.toContain("close all");
+  app.onDialog(() => "全部断开");
   await app.press("id:close-all");
   await app.waitUntil(() => state.calls.includes("close all"));
 });
@@ -289,7 +296,10 @@ test("sorts connections, shows one and keeps those that ended", async () => {
   await app.press("text:a.example:443");
   await app.waitFor("text:PROXY → HK");
   expect(app.texts()).toContain("/usr/bin/curl (me)");
-  await app.press("id:close-details");
+  expect(app.texts()).toContain("这个网站改走");
+  await app.press("id:end-connection");
+  expect(state.calls).toContain("close c1");
+  await app.clock!.runFor(300);
 
   list = [slow];
   state.closed = [{ ...connection, download: 0, end: Date.parse(connection.start) + 7000 }];
@@ -374,6 +384,11 @@ test("changes the kernel's options, and says when one is refused", async () => {
   await app.clear("id:direct-dns");
   await app.press("id:save-kernel");
   await app.waitFor("text:DNS 地址格式错误");
+  // It stands by the button, and what was typed outlives a look at another page.
+  expect(app.layout("text:DNS 地址格式错误")!.y).toBeGreaterThan(app.layout("id:sniff")!.y);
+  await app.press("id:page-logs");
+  await app.press("id:page-settings");
+  expect(app.texts()).toContain("有未保存的修改");
   await app.type("id:direct-dns", "119.29.29.29");
   await app.press("id:sniff");
   await app.press("id:save-kernel");
@@ -400,6 +415,7 @@ test("lists, searches and adds rules", async () => {
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:page-rules");
   await app.waitFor("text:域名后缀 a.example");
+  await app.press("id:open-add");
   expect(app.texts()).toContain("直连");
   await app.press("id:kind-process_name");
   await app.type("id:rule-value", "bad name");
@@ -436,12 +452,17 @@ test("changes, moves and removes rules, and looks an address up", async () => {
   await app.waitFor("text:保存");
   await app.clear("id:rule-value");
   await app.type("id:rule-value", "b.example");
-  await app.press("id:add-rule");
+  await app.press("id:page-logs");
+  await app.press("id:page-rules");
+  await app.press("id:save-rule");
   await app.waitFor("text:domain_suffix b.example");
-  expect(app.texts()).toContain("添加");
   await choose("规则集 cn", "删除");
-  await app.waitUntil(() => state.rules.length === 2);
+  await app.waitFor("text:已删除「规则集 cn」");
+  expect(state.rules.length).toBe(2);
+  await app.press("id:undo-remove");
+  await app.waitUntil(() => state.calls.includes("put back 1"));
 
+  await app.press("id:open-lookup");
   await app.press("id:find-way");
   await app.waitFor("text:请填写网址、域名或 IP");
   await app.type("id:lookup", "a.example");
@@ -476,7 +497,7 @@ test("chooses a node and tests delays", async () => {
   await app.press("id:toggle");
   await app.waitFor("text:超时");
   // Leaving the rules out shows next to the state.
-  expect(app.texts()).toContain("运行中 · 全局");
+  expect(app.texts()).toContain("运行中 · 全局代理");
   state.mode = "rule";
   await app.waitFor("text:运行中");
   await app.press("id:member-A / JP");
@@ -484,6 +505,51 @@ test("chooses a node and tests delays", async () => {
   await app.press("id:test-NODE");
   await app.waitFor("text:100 ms");
   expect(app.texts().filter((t) => t === "超时").length).toBe(1);
+});
+
+test("puts fast nodes first and folds groups that are all alike", async () => {
+  const { state, options } = backend();
+  const member = (name: string, delay: number | null = null) => ({ name, delay });
+  const follower = (name: string) => ({
+    name,
+    selectable: true,
+    now: "NODE",
+    members: [member("NODE"), member("DIRECT")],
+  });
+  state.groups = [
+    {
+      name: "NODE",
+      selectable: true,
+      now: "slow",
+      members: [member("slow", 900), member("dead", 0), member("fast", 90)],
+    },
+    { ...follower("PROXY"), now: "DIRECT" },
+    ...["TV", "AI", "Mail"].map(follower),
+  ];
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:toggle");
+  await app.waitFor("id:member-fast");
+  await app.clock!.runFor(1000);
+  const order = () =>
+    app
+      .texts()
+      .filter((t) => ["slow", "dead", "fast"].includes(t))
+      .slice(-3);
+  // The test at the start keeps the order until it is done; the mock then gives 0, 100 and 200 ms.
+  state.groups = state.groups.map((g) =>
+    g.name === "NODE" ? { ...g, members: [member("slow", 900), member("dead", 0), member("fast", 90)] } : g,
+  );
+  await app.clock!.runFor(2000);
+  expect(order()).toEqual(["fast", "slow", "dead"]);
+  await app.press("id:order-default");
+  expect(order()).toEqual(["slow", "dead", "fast"]);
+
+  expect(app.texts()).toContain("3 个策略组使用默认线路");
+  // One the user changed stands on its own.
+  expect(app.shows("id:group-PROXY")).toBe(true);
+  expect(app.shows("id:group-TV")).toBe(false);
+  await app.press("id:alike");
+  expect(app.shows("id:group-TV")).toBe(true);
 });
 
 test("shows, adds, disables and removes subscriptions", async () => {
@@ -517,8 +583,8 @@ test("shows, adds, disables and removes subscriptions", async () => {
   await app.press("id:enable-机场");
   await app.waitFor("text:b.example");
   expect(state.subscriptions[0]!.enabled).toBe(false);
+  app.onDialog(() => "删除");
   await app.press("id:remove-机场");
-  await app.press("id:confirm-机场");
   await app.waitUntil(() => !app.texts().includes("c.example"));
   expect(state.subscriptions.length).toBe(1);
 });

@@ -10,9 +10,9 @@ export type Status =
 
 /** How the kernel chooses where traffic goes. */
 export const MODES = [
-  { mode: "rule", label: "规则" },
-  { mode: "global", label: "全局" },
-  { mode: "direct", label: "直连" },
+  { mode: "rule", label: "按规则" },
+  { mode: "global", label: "全局代理" },
+  { mode: "direct", label: "全部直连" },
 ];
 
 const REFRESH_MS = 1000;
@@ -25,6 +25,8 @@ const [status, setStatus] = state<Status>({ kind: "stopped" });
 const [snapshot, setSnapshot] = state<Snapshot>(EMPTY);
 const [groups, setGroups] = state<Group[]>([]);
 const [mode, setShownMode] = state("rule");
+/** Stands for all nodes among the groups whose delay test runs. */
+export const ALL = "";
 /** The groups whose delay test runs. */
 const [testing, setTesting] = state<string[]>([]);
 /** Why the system's proxy could not be set. */
@@ -46,8 +48,14 @@ export function statusText(): string {
       // A mode that leaves the rules out is easy to forget.
       return mode() === "rule" ? "运行中" : `运行中 · ${modeLabel()}`;
     case "failed":
-      return `内核出错：${now.reason}`;
+      return "内核出错";
   }
+}
+
+/** What the user can do about a reason the kernel gives in its own words. */
+export function advice(reason: string): string {
+  if (reason.includes("address already in use")) return "端口被其他软件占用。退出其他代理软件后再重试";
+  return "可以在日志中查看经过，或直接重试";
 }
 
 export async function toggle() {
@@ -69,7 +77,7 @@ async function start() {
     setStatus({ kind: "running" });
     await refreshGroups();
     // Not awaited: the nodes page and the tray show the results as they come.
-    void Kernel.test(null).then(refreshGroups, () => {});
+    void test(ALL);
   } catch (e) {
     end({ kind: "failed", reason: message(e) });
   }
@@ -131,7 +139,7 @@ export async function select(group: string, member: string) {
 export async function test(group: string) {
   if (testing().includes(group)) return;
   setTesting([...testing(), group]);
-  await Kernel.test(group).catch(() => {});
+  await Kernel.test(group || null).catch(() => {});
   await refreshGroups();
   setTesting(testing().filter((g) => g !== group));
 }

@@ -5,6 +5,7 @@ import { bytes, date, dateTime } from "./format";
 import { act, busy, problem, subscriptions } from "./subscriptions";
 import { Button } from "./ui/button";
 import { Choices, Switch } from "./ui/choice";
+import { confirm } from "./ui/dialog";
 import { TextField } from "./ui/field";
 import { Empty, Page, Problem } from "./ui/layout";
 
@@ -54,7 +55,7 @@ function AddForm() {
         testID="add-url"
         class="flex-1"
         accessibilityLabel="订阅链接"
-        placeholder="订阅链接"
+        placeholder="https:// 开头的订阅链接"
         value={url()}
         onChange={(e) => url.set(e.value)}
         onSubmit={add}
@@ -66,11 +67,18 @@ function AddForm() {
 
 function Card(props: { of: Subscription }) {
   const open = signal(false);
-  const removing = signal(false);
   const editing = signal(false);
   const id = () => props.of.id;
   const working = () => busy().includes(id());
   const run = (action: () => Promise<unknown>) => void act(id(), action);
+  const remove = async () => {
+    const goOn = await confirm({
+      title: `删除「${props.of.name}」？`,
+      description: `它的 ${props.of.nodes.length} 个节点会从策略组中移除。之后可以在设置的“备份”中恢复。`,
+      action: "删除",
+    });
+    if (goOn) run(() => Subscriptions.remove(id()));
+  };
   return (
     <View class="gap-2 rounded-lg border border-border p-3">
       <View class="flex-row items-center gap-3">
@@ -83,36 +91,19 @@ function Card(props: { of: Subscription }) {
         />
         <Text class="font-medium text-foreground">{props.of.name}</Text>
         <Text class="flex-1 text-sm text-muted-foreground truncate">{props.of.host}</Text>
-        <If when={!removing()}>
-          <Button
-            testID={`update-${props.of.name}`}
-            label={working() ? "处理中…" : "更新"}
-            disabled={working()}
-            onPress={() => run(() => Subscriptions.update(id()))}
-          />
-          <Button
-            testID={`edit-${props.of.name}`}
-            label={editing() ? "取消编辑" : "编辑"}
-            disabled={working()}
-            onPress={() => editing.set(!editing())}
-          />
-          <Button
-            testID={`remove-${props.of.name}`}
-            label="删除"
-            disabled={working()}
-            onPress={() => removing.set(true)}
-          />
-        </If>
-        <If when={removing()}>
-          <Button label="取消" onPress={() => removing.set(false)} />
-          <Button
-            testID={`confirm-${props.of.name}`}
-            variant="danger"
-            label="确认删除"
-            disabled={working()}
-            onPress={() => run(() => Subscriptions.remove(id()))}
-          />
-        </If>
+        <Button
+          testID={`update-${props.of.name}`}
+          label={working() ? "处理中…" : "更新"}
+          disabled={working()}
+          onPress={() => run(() => Subscriptions.update(id()))}
+        />
+        <Button
+          testID={`edit-${props.of.name}`}
+          label={editing() ? "取消编辑" : "编辑"}
+          disabled={working()}
+          onPress={() => editing.set(!editing())}
+        />
+        <Button testID={`remove-${props.of.name}`} label="删除…" disabled={working()} onPress={remove} />
       </View>
       <If when={editing()}>
         <EditForm of={props.of} onDone={() => editing.set(false)} />

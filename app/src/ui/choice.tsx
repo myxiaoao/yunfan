@@ -19,7 +19,7 @@ export function Switch(props: {
       onChange={props.onChange}
       class={`rounded-full disabled:opacity-50 ${FOCUS_RING}`}
       trackClass="w-9 rounded-full bg-input p-0.5 transition-colors checked:bg-primary"
-      thumbClass="size-4 rounded-full bg-background shadow-sm transition-transform checked:translate-x-4"
+      thumbClass="size-4 rounded-full bg-background shadow-sm transition-transform motion-reduce:transition-none checked:translate-x-4"
     />
   );
 }

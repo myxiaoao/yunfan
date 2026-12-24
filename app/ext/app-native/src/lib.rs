@@ -30,7 +30,7 @@ pub struct Connection {
     pub process_path: String,
     /// The node it goes through, then the groups that led to it.
     pub chain: Vec<String>,
-    /// The rule that chose the node.
+    /// The rule that chose the node, in words.
     pub rule: String,
     /// When it was opened, in RFC 3339.
     pub start: String,
@@ -268,7 +268,7 @@ fn connection(c: core_lib::api::Connection) -> Connection {
         process: c.process,
         process_path: c.process_path,
         chain: c.chain,
-        rule: c.rule,
+        rule: core_lib::rules::explain(&c.rule),
         start: c.start,
         end: None,
         source: c.source,
@@ -372,6 +372,11 @@ impl Rules {
     /// Removes one.
     pub async fn remove(key: String) -> Result<(), String> {
         in_dir(move |dir| rules::change(dir, |t| core_lib::rules::remove(t, &key))).await
+    }
+
+    /// Puts back one that was removed, by the key it had.
+    pub async fn put_back(key: String) -> Result<(), String> {
+        in_dir(move |dir| rules::change(dir, |t| core_lib::rules::put_back(t, &key))).await
     }
 
     /// Asks the running kernel where a domain or an address goes.

@@ -1,4 +1,4 @@
-import { resource, signal, Text, View, type JSX } from "nsh";
+import { resource, signal, Text, View, type Accessor, type JSX, type Signal } from "nsh";
 import { Settings, type KernelOptions } from "app-native";
 import { BackupRow } from "./BackupRow";
 import { message, proxyProblem } from "./kernel";
@@ -16,6 +16,7 @@ import {
   setTun,
   settings,
   settingsProblem,
+  type Subject,
 } from "./settings";
 import { Button } from "./ui/button";
 import { Choices, Switch as BaseSwitch } from "./ui/choice";
@@ -28,32 +29,34 @@ const STACKS = ["mixed", "system", "gvisor"].map((value) => ({ value, label: val
 export function SettingsPage() {
   return (
     <Page>
-      <Problem text={settingsProblem()} />
-      <Problem text={proxyProblem()} />
-
+      <ProblemOf subject="page" />
       <Heading title="网络" />
-      <Row title="TUN 模式" detail="接管整台电脑的流量，不用逐个设置软件的代理">
+      <Setting of="tun" title="TUN 模式" detail="接管整台电脑的流量，不用逐个设置软件的代理">
         <Switch id="tun" label="TUN 模式" on={settings().tun} onChange={setTun} />
-      </Row>
-      <Row title="系统代理" detail="让遵循系统设置的软件走代理，不需要管理员权限。内核停止时自动关闭">
+      </Setting>
+      <Setting
+        of="system-proxy"
+        title="系统代理"
+        detail="让遵循系统设置的软件走代理，不需要管理员权限。内核停止时自动关闭"
+      >
         <Switch id="system-proxy" label="系统代理" on={settings().systemProxy} onChange={setSystemProxy} />
-      </Row>
+      </Setting>
       <Bypass />
       <KernelForm />
 
       <Heading title="通用" />
-      <Row title="登录时打开云帆" detail="登录电脑后自动打开，只显示托盘图标">
+      <Setting of="open-at-login" title="登录时打开云帆" detail="登录电脑后自动打开，只显示托盘图标">
         <Switch id="open-at-login" label="登录时打开云帆" on={openAtLogin()} onChange={setOpenAtLogin} />
-      </Row>
-      <Row title="打开云帆时启动内核" detail="打开后直接开始代理">
+      </Setting>
+      <Setting of="auto-start" title="打开云帆时启动内核" detail="打开后直接开始代理">
         <Switch id="auto-start" label="打开云帆时启动内核" on={settings().autoStart} onChange={setAutoStart} />
-      </Row>
-      <Row title="托盘显示网速" detail="在菜单栏图标旁显示下载和上传速度">
+      </Setting>
+      <Setting of="tray-speed" title="托盘显示网速" detail="在菜单栏图标旁显示下载和上传速度">
         <Switch id="tray-speed" label="托盘显示网速" on={settings().traySpeed} onChange={setTraySpeed} />
-      </Row>
-      <Row title="字体" detail="云帆窗口使用的字体">
+      </Setting>
+      <Setting of="font" title="字体" detail="云帆窗口使用的字体">
         <FontField />
-      </Row>
+      </Setting>
       <BackupRow />
 
       <Heading title="内核" />
@@ -79,7 +82,8 @@ export function SettingsPage() {
           />
         </If>
       </Row>
-      <Row
+      <Setting
+        of="authorize"
         title="内核权限"
         detail={
           settings().authorized
@@ -93,9 +97,36 @@ export function SettingsPage() {
         <If when={!settings().authorized}>
           <Button testID="authorize" label="授权" disabled={changing()} onPress={authorize} />
         </If>
-      </Row>
+      </Setting>
       <Verse />
     </Page>
+  );
+}
+
+/** A setting, and below it why changing it failed. */
+function Setting(props: { of: Subject; title: string; detail: string; children?: JSX.Element }) {
+  return (
+    <View class="gap-1">
+      <Row title={props.title} detail={props.detail}>
+        {props.children}
+      </Row>
+      <ProblemOf subject={props.of} />
+    </View>
+  );
+}
+
+function ProblemOf(props: { subject: Subject }) {
+  const text = () => {
+    const problem = settingsProblem();
+    if (problem?.of === props.subject) return problem.text;
+    return props.subject === "system-proxy" ? proxyProblem() : "";
+  };
+  return (
+    <If when={text()}>
+      <View class="px-3">
+        <Problem text={text()} />
+      </View>
+    </If>
   );
 }
 
@@ -161,159 +192,216 @@ function Lines(props: { id: string; title: string; detail: string; value: string
   );
 }
 
-/** A form that opens in place. */
-function Fold(props: { id: string; title: string; detail: string; onOpen: () => void; children?: JSX.Element }) {
-  const open = signal(false);
+interface Draft<T> {
+  open: boolean;
+  /** As it is in use. */
+  saved: T;
+  now: T;
+}
+
+const bypassDraft = signal<Draft<string> | null>(null);
+const kernelDraft = signal<Draft<KernelOptions> | null>(null);
+
+const isChanged = (draft: Draft<unknown> | null) =>
+  !!draft && JSON.stringify(draft.now) !== JSON.stringify(draft.saved);
+
+/** A form that opens in place. What was typed stays until it is saved or given up, also while other
+ * pages show. */
+function Form<T>(props: {
+  id: string;
+  of: Subject;
+  title: string;
+  detail: string;
+  draft: Signal<Draft<T> | null>;
+  /** Reads what is in use. */
+  load: () => Promise<T>;
+  /** Whether it was saved. */
+  save: (now: T) => Promise<boolean>;
+  children: (now: Accessor<T>, set: (next: T) => void) => JSX.Element;
+}) {
+  const draft = () => props.draft();
+  const opened = () => (draft()?.open ? draft() : null);
+  const isSaved = signal(false);
+  const loadProblem = signal("");
+  const start = async () => {
+    loadProblem.set("");
+    try {
+      const saved = await props.load();
+      props.draft.set({ open: true, saved, now: saved });
+    } catch (e) {
+      loadProblem.set(message(e));
+    }
+  };
   const flip = () => {
-    if (!open()) props.onOpen();
-    open.set(!open());
+    const current = draft();
+    if (!current) return void start();
+    // Closing a form with nothing to keep lets the next opening read again.
+    props.draft.set(current.open && !isChanged(current) ? null : { ...current, open: !current.open });
+  };
+  const save = async () => {
+    const current = draft();
+    if (!current || !(await props.save(current.now))) return;
+    await start();
+    isSaved.set(true);
+    setTimeout(() => isSaved.set(false), 2000);
   };
   return (
     <View class="gap-3">
-      <Row title={props.title} detail={props.detail}>
-        <Button testID={props.id} label={open() ? "收起" : "修改"} expanded={open()} onPress={flip} />
+      <Row title={props.title} detail={isChanged(draft()) ? "有未保存的修改" : props.detail}>
+        <Button
+          testID={`edit-${props.id}`}
+          label={draft()?.open ? "收起" : "修改"}
+          expanded={!!draft()?.open}
+          onPress={flip}
+        />
       </Row>
-      <If when={open()}>{props.children}</If>
+      <Problem text={loadProblem()} />
+      <If when={opened()}>
+        {(shown) => (
+          <View class="gap-4 rounded-lg border border-border p-3">
+            {props.children(
+              () => shown().now,
+              (now) => props.draft.update((d) => d && { ...d, now }),
+            )}
+            <View class="flex-row items-center justify-end gap-2">
+              <View class="flex-1">
+                <ProblemOf subject={props.of} />
+              </View>
+              <If when={isChanged(draft())}>
+                <Button testID={`reset-${props.id}`} label="放弃修改" disabled={changing()} onPress={start} />
+              </If>
+              <Button
+                testID={`save-${props.id}`}
+                variant="primary"
+                label={changing() ? "保存中…" : isSaved() ? "已保存" : "保存"}
+                busy={changing()}
+                onPress={save}
+              />
+            </View>
+          </View>
+        )}
+      </If>
     </View>
   );
 }
 
 function Bypass() {
-  const text = signal("");
   return (
-    <Fold
-      id="edit-bypass"
+    <Form
+      id="bypass"
+      of="bypass"
       title="系统代理的例外"
       detail={`${settings().bypass.length} 项不走系统代理`}
-      onOpen={() => text.set(settings().bypass.join("\n"))}
+      draft={bypassDraft}
+      load={async () => settings().bypass.join("\n")}
+      save={(text) => setBypass(lines(text))}
     >
-      <View class="gap-3 rounded-lg border border-border p-3">
+      {(text, set) => (
         <Lines
           id="bypass"
           title="不走代理的地址"
           detail="每行一个，例如 *.local 或 10.0.0.0/8"
           value={text()}
-          onChange={(v) => text.set(v)}
+          onChange={set}
         />
-        <View class="flex-row justify-end">
-          <Button
-            testID="save-bypass"
-            variant="primary"
-            label="保存"
-            busy={changing()}
-            onPress={() => setBypass(lines(text()))}
-          />
-        </View>
-      </View>
-    </Fold>
+      )}
+    </Form>
   );
 }
 
 function KernelForm() {
-  const form = signal<KernelOptions | null>(null);
-  const problem = signal("");
-  const load = () => {
-    problem.set("");
-    Settings.options().then(form.set, (e) => problem.set(message(e)));
-  };
-  const set = (part: Partial<KernelOptions>) => form.update((f) => f && { ...f, ...part });
-  const save = async (f: KernelOptions) => {
-    const wanted = {
+  const save = (f: KernelOptions) =>
+    setOptions({
       ...f,
       realIp: lines(f.realIp.join("\n")),
       tunExclude: f.tunExclude && lines(f.tunExclude.join("\n")),
-    };
-    if (await setOptions(wanted)) load();
-  };
+    });
   return (
-    <Fold id="edit-kernel" title="DNS、嗅探和 TUN" detail="保存后内核会重新加载，现有连接会断开" onOpen={load}>
-      <View class="gap-4 rounded-lg border border-border p-3">
-        <Problem text={problem()} />
-        <If when={form()}>
-          {(f) => (
-            <View class="gap-4">
-              <Field title="直连 DNS" detail="解析直连网站和节点地址，例如 https://223.5.5.5/dns-query 或 223.5.5.5">
+    <Form
+      id="kernel"
+      of="kernel"
+      title="DNS、嗅探和 TUN"
+      detail="保存后内核会重新加载，现有连接会断开"
+      draft={kernelDraft}
+      load={() => Settings.options()}
+      save={save}
+    >
+      {(f, replace) => {
+        const set = (part: Partial<KernelOptions>) => replace({ ...f(), ...part });
+        return (
+          <View class="gap-4">
+            <Field title="直连 DNS" detail="解析直连网站和节点地址，例如 https://223.5.5.5/dns-query 或 223.5.5.5">
+              <TextField
+                testID="direct-dns"
+                accessibilityLabel="直连 DNS"
+                value={f().directDns}
+                onChange={(e) => set({ directDns: e.value })}
+              />
+            </Field>
+            <If when={f().proxyDns != null}>
+              <Field title="代理 DNS" detail="通过节点解析其他网站">
                 <TextField
-                  testID="direct-dns"
-                  accessibilityLabel="直连 DNS"
-                  value={f().directDns}
-                  onChange={(e) => set({ directDns: e.value })}
+                  testID="proxy-dns"
+                  accessibilityLabel="代理 DNS"
+                  value={f().proxyDns ?? ""}
+                  onChange={(e) => set({ proxyDns: e.value })}
                 />
               </Field>
-              <If when={f().proxyDns != null}>
-                <Field title="代理 DNS" detail="通过节点解析其他网站">
-                  <TextField
-                    testID="proxy-dns"
-                    accessibilityLabel="代理 DNS"
-                    value={f().proxyDns ?? ""}
-                    onChange={(e) => set({ proxyDns: e.value })}
+            </If>
+            <Lines
+              id="real-ip"
+              title="不使用假 IP 的域名"
+              detail="每行一个。+.lan 包括所有子域名，* 代表任意文字"
+              value={f().realIp.join("\n")}
+              onChange={(v) => set({ realIp: v.split("\n") })}
+            />
+            <Row title="域名嗅探" detail="从连接内容中识别域名，让规则对直接访问 IP 的软件也有效">
+              <BaseSwitch
+                testID="sniff"
+                accessibilityLabel="域名嗅探"
+                checked={f().sniff}
+                onChange={({ checked }) => set({ sniff: checked })}
+              />
+            </Row>
+            <If when={f().tunStack != null}>
+              <View class="gap-4">
+                <Field title="TUN 协议栈" detail="mixed 兼顾速度和兼容性，遇到问题再换">
+                  <Choices
+                    accessibilityLabel="TUN 协议栈"
+                    of={STACKS}
+                    value={f().tunStack}
+                    onChange={({ value }) => set({ tunStack: value })}
                   />
                 </Field>
-              </If>
-              <Lines
-                id="real-ip"
-                title="不使用假 IP 的域名"
-                detail="每行一个。+.lan 包括所有子域名，* 代表任意文字"
-                value={f().realIp.join("\n")}
-                onChange={(v) => set({ realIp: v.split("\n") })}
-              />
-              <Row title="域名嗅探" detail="从连接内容中识别域名，让规则对直接访问 IP 的软件也有效">
-                <BaseSwitch
-                  testID="sniff"
-                  accessibilityLabel="域名嗅探"
-                  checked={f().sniff}
-                  onChange={({ checked }) => set({ sniff: checked })}
-                />
-              </Row>
-              <If when={f().tunStack != null}>
-                <View class="gap-4">
-                  <Field title="TUN 协议栈" detail="mixed 兼顾速度和兼容性，遇到问题再换">
-                    <Choices
-                      accessibilityLabel="TUN 协议栈"
-                      of={STACKS}
-                      value={f().tunStack}
-                      onChange={({ value }) => set({ tunStack: value })}
-                    />
-                  </Field>
-                  <Field title="MTU">
-                    <TextField
-                      testID="mtu"
-                      class="w-32"
-                      accessibilityLabel="MTU"
-                      value={String(f().tunMtu ?? "")}
-                      onChange={(e) => set({ tunMtu: Number(e.value.replace(/\D/g, "")) })}
-                    />
-                  </Field>
-                  <Row title="严格路由" detail="防止流量绕过 TUN">
-                    <BaseSwitch
-                      testID="strict-route"
-                      accessibilityLabel="严格路由"
-                      checked={f().tunStrictRoute ?? false}
-                      onChange={({ checked }) => set({ tunStrictRoute: checked })}
-                    />
-                  </Row>
-                  <Lines
-                    id="tun-exclude"
-                    title="不经过 TUN 的网段"
-                    detail="每行一个，例如 100.64.0.0/10"
-                    value={f().tunExclude?.join("\n") ?? ""}
-                    onChange={(v) => set({ tunExclude: v.split("\n") })}
+                <Field title="MTU">
+                  <TextField
+                    testID="mtu"
+                    class="w-32"
+                    accessibilityLabel="MTU"
+                    value={String(f().tunMtu ?? "")}
+                    onChange={(e) => set({ tunMtu: Number(e.value.replace(/\D/g, "")) })}
                   />
-                </View>
-              </If>
-              <View class="flex-row justify-end">
-                <Button
-                  testID="save-kernel"
-                  variant="primary"
-                  label={changing() ? "保存中…" : "保存"}
-                  busy={changing()}
-                  onPress={() => save(f())}
+                </Field>
+                <Row title="严格路由" detail="防止流量绕过 TUN">
+                  <BaseSwitch
+                    testID="strict-route"
+                    accessibilityLabel="严格路由"
+                    checked={f().tunStrictRoute ?? false}
+                    onChange={({ checked }) => set({ tunStrictRoute: checked })}
+                  />
+                </Row>
+                <Lines
+                  id="tun-exclude"
+                  title="不经过 TUN 的网段"
+                  detail="每行一个，例如 100.64.0.0/10"
+                  value={f().tunExclude?.join("\n") ?? ""}
+                  onChange={(v) => set({ tunExclude: v.split("\n") })}
                 />
               </View>
-            </View>
-          )}
-        </If>
-      </View>
-    </Fold>
+            </If>
+          </View>
+        );
+      }}
+    </Form>
   );
 }

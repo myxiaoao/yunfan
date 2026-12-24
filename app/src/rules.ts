@@ -15,7 +15,9 @@ const [saving, setSaving] = state(false);
 /** Where the address looked up last goes. */
 const [way, setWay] = state<Way | null>(null);
 const [finding, setFinding] = state(false);
-export { finding, rules, rulesProblem, saving, targets, way };
+/** The last change, for the page to tell; `removed` is the key of a rule that can come back. */
+const [done, setDone] = state<{ text: string; removed?: string } | null>(null);
+export { done, finding, rules, rulesProblem, saving, targets, way };
 
 export const targetName = (target: string) => NAMES[target] ?? target;
 
@@ -23,6 +25,7 @@ export const targetName = (target: string) => NAMES[target] ?? target;
 export function openRules() {
   setRulesProblem("");
   setWay(null);
+  setDone(null);
   void loadRules().catch((e) => setRulesProblem(message(e)));
 }
 
@@ -34,11 +37,20 @@ async function loadRules() {
   });
 }
 
-export const addRule = (kind: Kind, value: string, target: string) => save(() => Rules.add(kind, value, target));
+export async function addRule(kind: Kind, value: string, target: string): Promise<boolean> {
+  const added = await save(() => Rules.add(kind, value, target));
+  if (added) setDone({ text: `已添加「${value}」走 ${targetName(target)}，对新连接生效` });
+  return added;
+}
 export const setTarget = (key: string, target: string) => save(() => Rules.setTarget(key, target));
 export const editRule = (key: string, kind: Kind, value: string) => save(() => Rules.edit(key, kind, value));
 export const moveRule = (key: string, before: string | null) => save(() => Rules.moveBefore(key, before));
-export const removeRule = (key: string) => save(() => Rules.remove(key));
+export async function removeRule(rule: Rule) {
+  if (await save(() => Rules.remove(rule.key))) setDone({ text: `已删除「${rule.condition}」`, removed: rule.key });
+}
+
+/** Puts the removed rule back. */
+export const undoRemove = (key: string) => save(() => Rules.putBack(key));
 
 export async function findWay(text: string) {
   if (finding()) return;
@@ -58,6 +70,7 @@ export async function findWay(text: string) {
 async function save(change: () => Promise<unknown>): Promise<boolean> {
   if (saving()) return false;
   setSaving(true);
+  setDone(null);
   setRulesProblem("");
   try {
     await change();

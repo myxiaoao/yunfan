@@ -139,6 +139,15 @@ pub fn remove(template: &mut Value, key: &str) -> Result<()> {
     Ok(())
 }
 
+/// Puts back a rule that was removed, where its key says it was.
+pub fn put_back(template: &mut Value, key: &str) -> Result<()> {
+    let removed = key.split_once(':').and_then(|(i, rule)| Some((i.parse().ok()?, serde_json::from_str(rule).ok()?)));
+    let (index, rule): (usize, Value) = removed.context("无法撤销")?;
+    let rules = rules_mut(template)?;
+    rules.insert(index.min(rules.len()), rule);
+    Ok(())
+}
+
 pub fn set_target(template: &mut Value, key: &str, target: &str) -> Result<()> {
     if key == FINAL {
         if target == REJECT {
@@ -221,6 +230,21 @@ pub(crate) fn describe(rule: &Value) -> String {
         parts.join(" 且 ")
     };
     if rule["invert"] == true { format!("非（{text}）") } else { text }
+}
+
+/// The rule of a connection, `rule_set=cn => route(DIRECT)` as the kernel writes it, in the words of
+/// [`list`]. One with more to it stays as it is.
+pub fn explain(rule: &str) -> String {
+    let condition = rule.split(" => ").next().unwrap_or(rule);
+    if condition == FINAL {
+        return OTHERS.into();
+    }
+    match condition.split_once('=') {
+        Some((field, value)) if label(field) != field && !value.contains([' ', '(']) => {
+            format!("{} {value}", label(field))
+        }
+        _ => condition.to_owned(),
+    }
 }
 
 fn label(field: &str) -> &str {

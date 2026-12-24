@@ -1,4 +1,4 @@
-use core_lib::rules::{add, add_modes, edit, list, move_before, remove, set_target, targets};
+use core_lib::rules::{add, add_modes, edit, explain, list, move_before, put_back, remove, set_target, targets};
 use serde_json::{Value, json};
 
 fn template() -> Value {
@@ -106,6 +106,26 @@ fn moves_rules_among_those_listed() {
     let mut t = template();
     move_before(&mut t, &keys[0], Some(&keys[2])).unwrap();
     assert_eq!(order(&t)[..3], [start[1].clone(), start[0].clone(), start[2].clone()]);
+}
+
+#[test]
+fn a_removed_rule_goes_back_to_its_place() {
+    let mut t = template();
+    let key = list(&t)[1].key.clone();
+    remove(&mut t, &key).unwrap();
+    assert_eq!(list(&t).len(), 3);
+    put_back(&mut t, &key).unwrap();
+    assert_eq!(t, template());
+    assert!(put_back(&mut t, "final").is_err());
+}
+
+#[test]
+fn explains_a_connections_rule() {
+    assert_eq!(explain("final"), "其他流量");
+    assert_eq!(explain("rule_set=geolocation-!cn => route(PROXY)"), "规则集 geolocation-!cn");
+    assert_eq!(explain("domain_suffix=a.example => route(DIRECT)"), "域名后缀 a.example");
+    assert_eq!(explain("network=udp port=443 => reject"), "network=udp port=443");
+    assert_eq!(explain("new_field=x => route(A)"), "new_field=x");
 }
 
 #[test]

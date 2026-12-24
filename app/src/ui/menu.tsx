@@ -10,11 +10,15 @@ import { Icon } from "./icon";
 export const POPUP = "rounded-lg border border-border bg-popover p-1 shadow-lg";
 export const POPUP_ITEM = "rounded-md px-2 py-1.5 hover:bg-accent focus:bg-accent disabled:opacity-50";
 
+const QUIET = "hover:bg-secondary-hover active:bg-secondary-active aria-expanded:bg-secondary-active";
+
 interface DropdownProps {
   items: MenuItem[];
   /** What the control says; without it, it is an icon and needs `accessibilityLabel`. */
   label?: string;
   accessibilityLabel?: string;
+  /** In a row of many, where a filled control on each would drown what they are about. */
+  quiet?: boolean;
   disabled?: boolean;
   testID?: string;
 }
@@ -33,7 +37,7 @@ export function Dropdown(props: DropdownProps) {
           testID={props.testID}
           accessibilityLabel={props.accessibilityLabel}
           disabled={props.disabled}
-          class={`flex-row items-center gap-1 rounded-md py-1.5 transition-colors duration-100 disabled:opacity-50 ${props.label ? "pr-2 pl-3" : "px-2"} ${SECONDARY} ${FOCUS_RING}`}
+          class={`flex-row items-center gap-1 rounded-md py-1.5 transition-colors duration-100 disabled:opacity-50 ${props.label ? "pr-2 pl-3" : "px-2"} ${props.quiet ? QUIET : SECONDARY} ${FOCUS_RING}`}
         >
           <If when={props.label} else={<Icon name="ellipsis" class="tint-secondary-foreground" />}>
             {(label) => (

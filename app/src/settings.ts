@@ -18,8 +18,20 @@ const [settings, setSettings] = state<SettingsState>({
 });
 /** Whether the system opens the app at login. The user may change it in the system's settings. */
 const [openAtLogin, setShownOpenAtLogin] = state(false);
-/** Why the last change failed. */
-const [settingsProblem, setSettingsProblem] = state("");
+/** What a problem is shown at: a setting, or the page for what went wrong as the app opened. */
+export type Subject =
+  | "page"
+  | "tun"
+  | "system-proxy"
+  | "bypass"
+  | "kernel"
+  | "open-at-login"
+  | "auto-start"
+  | "tray-speed"
+  | "font"
+  | "authorize";
+/** Why the last change failed, and of what. */
+const [settingsProblem, setSettingsProblem] = state<{ of: Subject; text: string } | null>(null);
 const [changing, setChanging] = state(false);
 export { changing, openAtLogin, settings, settingsProblem };
 
@@ -33,12 +45,12 @@ export async function open() {
     if (settings().autoStart) await toggle();
     await askToNotify();
   } catch (e) {
-    setSettingsProblem(message(e));
+    setSettingsProblem({ of: "page", text: message(e) });
   }
 }
 
 export function setTun(on: boolean) {
-  return change(async () => {
+  return change("tun", async () => {
     if (on && !settings().authorized) await Settings.authorize();
     await Settings.setTun(on);
     await restart();
@@ -46,7 +58,7 @@ export function setTun(on: boolean) {
 }
 
 export function authorize() {
-  return change(async () => {
+  return change("authorize", async () => {
     await Settings.authorize();
     // The kernel that runs was started without the permission.
     await restart();
@@ -54,30 +66,30 @@ export function authorize() {
 }
 
 export function setSystemProxy(on: boolean) {
-  return change(async () => {
+  return change("system-proxy", async () => {
     await Settings.setSystemProxy(on);
     await syncProxy();
   });
 }
 
 export function setBypass(hosts: string[]) {
-  return change(async () => {
+  return change("bypass", async () => {
     await Settings.setBypass(hosts);
     await syncProxy();
   });
 }
 
 export function setOptions(options: KernelOptions) {
-  return change(async () => {
+  return change("kernel", async () => {
     await Settings.setOptions(options);
     await refreshGroups();
   });
 }
 
-export const setAutoStart = (on: boolean) => change(() => Settings.setAutoStart(on));
-export const setTraySpeed = (on: boolean) => change(() => Settings.setTraySpeed(on));
-export const setOpenAtLogin = (on: boolean) => change(() => Application.setLaunchAtLogin(on));
-export const setFont = (family: string) => change(() => Settings.setFont(family));
+export const setAutoStart = (on: boolean) => change("auto-start", () => Settings.setAutoStart(on));
+export const setTraySpeed = (on: boolean) => change("tray-speed", () => Settings.setTraySpeed(on));
+export const setOpenAtLogin = (on: boolean) => change("open-at-login", () => Application.setLaunchAtLogin(on));
+export const setFont = (family: string) => change("font", () => Settings.setFont(family));
 
 export async function read() {
   const next = await Settings.get();
@@ -92,15 +104,15 @@ function useFont(family: string) {
 }
 
 /** Whether the change was made. */
-async function change(action: () => Promise<unknown>): Promise<boolean> {
+async function change(of: Subject, action: () => Promise<unknown>): Promise<boolean> {
   if (changing()) return false;
   setChanging(true);
-  setSettingsProblem("");
+  setSettingsProblem(null);
   try {
     await action();
     return true;
   } catch (e) {
-    setSettingsProblem(message(e));
+    setSettingsProblem({ of, text: message(e) });
     return false;
   } finally {
     await read().catch(() => {});

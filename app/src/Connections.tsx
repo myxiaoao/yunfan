@@ -3,23 +3,25 @@ import { cleanup, resource, signal, Text, View, type Resource } from "nsh";
 import { Menu, type MenuItem } from "nsh/desktop";
 import { Kernel, type Connection } from "app-native";
 import { bytes, dateTime, duration, rate } from "./format";
-import { snapshot } from "./kernel";
-import { addRule, rulesProblem, targetName, targets, type Kind } from "./rules";
+import { snapshot, status } from "./kernel";
+import { addRule, done, rulesProblem, targetName, targets, type Kind } from "./rules";
 import { Button } from "./ui/button";
 import { Tabs } from "./ui/choice";
-import { Dialog } from "./ui/dialog";
+import { confirm, Dialog } from "./ui/dialog";
 import { SearchField } from "./ui/field";
 import { Problem } from "./ui/layout";
+import { Dropdown } from "./ui/menu";
+import { Notice } from "./ui/notice";
 import { Table, type DataTableColumn, type DataTableContextMenu, type DataTableSort } from "./ui/table";
 
 const COLUMNS: DataTableColumn[] = [
-  { key: "host", title: "目标", width: 200, grow: 1, sortable: true },
-  { key: "process", title: "进程", width: 120, grow: 1, sortable: true },
-  { key: "node", title: "节点", width: 140, grow: 1, sortable: true },
-  { key: "rule", title: "规则", width: 120, grow: 1, sortable: true },
-  { key: "download", title: "下载", width: 110, align: "end", sortable: true },
-  { key: "upload", title: "上传", width: 110, align: "end", sortable: true },
-  { key: "start", title: "时长", width: 90, align: "end", sortable: true },
+  { key: "host", title: "目标", width: 170, grow: 1, sortable: true },
+  { key: "process", title: "进程", width: 100, grow: 1, sortable: true },
+  { key: "node", title: "节点", width: 110, grow: 1, sortable: true },
+  { key: "rule", title: "规则", width: 100, grow: 1, sortable: true },
+  { key: "download", title: "下载", width: 96, align: "end", sortable: true },
+  { key: "upload", title: "上传", width: 96, align: "end", sortable: true },
+  { key: "start", title: "时长", width: 84, align: "end", sortable: true },
 ];
 
 const REFRESH_MS = 1000;
@@ -33,7 +35,7 @@ const VIEWS = [
   { value: true, label: "已关闭", testID: "show-closed" },
 ];
 
-const node = (c: Connection) => c.chain[0] ?? "";
+const node = (c: Connection) => targetName(c.chain[0] ?? "");
 const opened = (c: Connection) => Date.parse(c.start);
 const age = (c: Connection) => (c.end ?? Date.now()) - opened(c);
 
@@ -96,6 +98,11 @@ export function Connections() {
     upload: showClosed() ? bytes(c.uploadTotal) : rate(c.upload),
     start: duration(age(c)),
   });
+  const nothing = () => {
+    if (search().trim()) return `没有符合「${search().trim()}」的连接`;
+    if (showClosed()) return "还没有已关闭的连接";
+    return status().kind === "running" ? "现在没有连接" : "启动内核后可以查看连接";
+  };
   const openMenu = (e: DataTableContextMenu) => {
     const connection = e.row == null ? undefined : shown()[e.row];
     if (connection) void Menu.popup(menu(connection), { x: e.x, y: e.y });
@@ -114,11 +121,17 @@ export function Connections() {
           placeholder="搜索目标、进程、节点或规则"
           onChange={({ value }) => search.set(value)}
         />
-        <Text class="text-sm text-muted-foreground">
+        <Text class="w-76 text-right text-sm text-muted-foreground tabular-nums">
           {`${shown().length} 个连接 · 下载 ${bytes(snapshot().download)} · 上传 ${bytes(snapshot().upload)}`}
         </Text>
         <If when={!showClosed()}>
-          <Button testID="close-all" label="全部断开" onPress={() => close()} />
+          <Button
+            testID="close-all"
+            variant="danger"
+            label="全部断开"
+            disabled={!snapshot().connections.length}
+            onPress={closeAll}
+          />
         </If>
         <If when={showClosed()}>
           <Button testID="clear-closed" label="清空" onPress={clearClosed} />
@@ -126,14 +139,17 @@ export function Connections() {
       </View>
       <View class="px-4">
         <Problem text={rulesProblem()} />
+        <If when={done()}>{(change) => <Notice text={change().text} />}</If>
       </View>
       <Table
         accessibilityLabel={showClosed() ? "已关闭的连接" : "活动的连接"}
+        empty={nothing()}
         columns={COLUMNS}
         data={shown().map(row)}
         sort={sort()}
         onSortChange={(e) => sort.set(e.sort)}
         onRowPress={(e) => selected.set(shown()[e.row] ?? null)}
+        onRowActivate={(e) => selected.set(shown()[e.row] ?? null)}
         onContextMenu={openMenu}
       />
       <Dialog open={selected() !== null} accessibilityLabel="连接详情" onClose={() => selected.set(null)}>
@@ -154,7 +170,7 @@ function Details(props: { of: Connection; onClose: () => void }) {
     ["进程", c.processPath || "未知"],
     ["规则", c.rule],
     // The kernel lists the node first; people read the way the traffic goes.
-    ["线路", [...c.chain].reverse().join(" → ")],
+    ["线路", [...c.chain].reverse().map(targetName).join(" → ")],
     ["建立时间", dateTime(opened(c))],
     ["时长", duration(age(c))],
     ["流量", `下载 ${bytes(c.downloadTotal)} · 上传 ${bytes(c.uploadTotal)}`],
@@ -169,7 +185,24 @@ function Details(props: { of: Connection; onClose: () => void }) {
           </View>
         )}
       </Each>
-      <View class="flex-row justify-end pt-2">
+      <View class="flex-row items-center gap-2 pt-2">
+        <Each of={subjects(c)} key="index">
+          {(subject) => (
+            <Dropdown label={subject().label} disabled={!targets().length} items={sendTo(subject(), props.onClose)} />
+          )}
+        </Each>
+        <If when={c.end == null}>
+          <Button
+            testID="end-connection"
+            variant="danger"
+            label="断开"
+            onPress={() => {
+              close(c.id);
+              props.onClose();
+            }}
+          />
+        </If>
+        <View class="flex-1" />
         <Button testID="close-details" label="关闭" onPress={props.onClose} />
       </View>
     </View>
@@ -178,17 +211,46 @@ function Details(props: { of: Connection; onClose: () => void }) {
 
 const close = (id?: string) => void Kernel.close(id ?? null).catch(() => {});
 
-function menu(c: Connection): MenuItem[] {
+async function closeAll() {
+  const count = snapshot().connections.length;
+  const goOn = await confirm({
+    title: `断开全部 ${count} 个连接？`,
+    description: "正在进行的下载和远程登录会中断。多数软件会自动重新连接。",
+    action: "全部断开",
+  });
+  if (goOn) close();
+}
+
+interface Subject {
+  label: string;
+  kind: Kind;
+  value: string;
+}
+
+/** What a rule can send elsewhere: where the connection goes, and the program that made it. */
+function subjects(c: Connection): Subject[] {
   const host = c.host.slice(0, c.host.lastIndexOf(":"));
   const isAddress = host.includes(":") || /^[\d.]+$/.test(host);
-  const send = (kind: Kind, value: string): MenuItem => ({
-    label: `${value} 改走`,
-    submenu: targets().map((t) => ({ label: targetName(t), onSelect: () => void addRule(kind, value, t) })),
-  });
   return [
-    send(isAddress ? "ip_cidr" : "domain_suffix", host),
-    ...(c.process ? [send("process_name", c.process)] : []),
+    { label: isAddress ? "这个 IP 改走" : "这个网站改走", kind: isAddress ? "ip_cidr" : "domain_suffix", value: host },
+    ...(c.process ? [{ label: "这个软件改走", kind: "process_name" as const, value: c.process }] : []),
+  ];
+}
+
+function sendTo(subject: Subject, onDone?: () => void): MenuItem[] {
+  return targets().map((t) => ({
+    label: targetName(t),
+    onSelect: () => {
+      void addRule(subject.kind, subject.value, t);
+      onDone?.();
+    },
+  }));
+}
+
+function menu(c: Connection): MenuItem[] {
+  return [
+    ...subjects(c).map((s) => ({ label: s.label, submenu: sendTo(s) })),
     { type: "separator" },
-    { label: "断开连接", disabled: showClosed(), onSelect: () => close(c.id) },
+    { label: "断开连接", disabled: c.end != null, onSelect: () => close(c.id) },
   ];
 }
