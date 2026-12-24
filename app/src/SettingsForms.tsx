@@ -7,7 +7,9 @@ import { changing, setBypass, setDelayTest, setOptions, setPort, settings, type 
 import { Button } from "./ui/button";
 import { Choices, Switch } from "./ui/choice";
 import { Field, TextField } from "./ui/field";
-import { Problem, Row } from "./ui/layout";
+import { Problem } from "./ui/layout";
+import { glide } from "./ui/motion";
+import { Item, Row } from "./ui/surface";
 
 const STACKS = ["mixed", "system", "gvisor"].map((value) => ({ value, label: value }));
 
@@ -24,7 +26,6 @@ function Lines(props: { id: string; title: string; detail: string; value: string
       <TextField
         testID={props.id}
         multiline
-        class="min-h-20"
         accessibilityLabel={props.title}
         value={props.value}
         onChange={(e) => props.onChange(e.value)}
@@ -82,6 +83,7 @@ function Form<T>(props: {
     loadProblem.set("");
     try {
       const saved = await props.load();
+      if (!draft()) glide();
       props.draft.set({ open: true, saved, now: saved });
     } catch (e) {
       loadProblem.set(message(e));
@@ -90,6 +92,7 @@ function Form<T>(props: {
   const flip = () => {
     const current = draft();
     if (!current) return void start();
+    glide();
     // Closing a form with nothing to keep lets the next opening read again.
     props.draft.set(current.open && !isChanged(current) ? null : { ...current, open: !current.open });
   };
@@ -101,11 +104,11 @@ function Form<T>(props: {
     setTimeout(() => isSaved.set(false), 2000);
   };
   return (
-    <View class="gap-3">
+    <Item>
       <Row title={props.title} detail={isChanged(draft()) ? "有未保存的修改" : props.detail}>
         <Button
           testID={`edit-${props.id}`}
-          label={draft()?.open ? "收起" : "修改"}
+          label={draft()?.open ? "收起" : "修改…"}
           expanded={!!draft()?.open}
           onPress={flip}
         />
@@ -113,7 +116,7 @@ function Form<T>(props: {
       <Problem text={loadProblem()} />
       <If when={opened()}>
         {(shown) => (
-          <View class="gap-4 rounded-lg border border-border p-3">
+          <View class="gap-4 pt-1">
             {props.children(
               () => shown().now,
               (now) => props.draft.update((d) => d && { ...d, now }),
@@ -128,7 +131,7 @@ function Form<T>(props: {
               <Button
                 testID={`save-${props.id}`}
                 variant="primary"
-                label={changing() ? "保存中…" : isSaved() ? "已保存" : "保存"}
+                label={isSaved() ? "已保存" : "保存"}
                 busy={changing()}
                 onPress={save}
               />
@@ -136,7 +139,7 @@ function Form<T>(props: {
           </View>
         )}
       </If>
-    </View>
+    </Item>
   );
 }
 
@@ -154,7 +157,7 @@ export function PortRow() {
         <Setting
           of="port"
           title="代理端口"
-          detail={`系统代理，以及自己设置代理的软件，使用 127.0.0.1:${port()}（HTTP 和 SOCKS5）`}
+          detail={`系统代理，以及自己设置代理的软件，使用 127.0.0.1:${port()}（HTTP 和 SOCKS5）。`}
         >
           <TextField
             testID="port"
@@ -179,7 +182,7 @@ export function Bypass() {
       id="bypass"
       of="bypass"
       title="系统代理的例外"
-      detail={`${settings().bypass.length} 项不走系统代理`}
+      detail={`${settings().bypass.length} 项不走系统代理。`}
       draft={bypassDraft}
       load={async () => settings().bypass.join("\n")}
       save={(text) => setBypass(lines(text))}
@@ -188,7 +191,7 @@ export function Bypass() {
         <Lines
           id="bypass"
           title="不走代理的地址"
-          detail="每行一个，例如 *.local 或 10.0.0.0/8"
+          detail="每行一个，例如 *.local 或 10.0.0.0/8。"
           value={text()}
           onChange={set}
         />
@@ -203,7 +206,7 @@ export function DelayTestForm() {
       id="delay-test"
       of="delay-test"
       title="测速"
-      detail="测速使用的网址，以及自动策略组多久测一次"
+      detail="测速使用的网址，以及自动策略组多久测一次。"
       draft={delayTestDraft}
       load={() => Settings.delayTest()}
       save={setDelayTest}
@@ -212,7 +215,7 @@ export function DelayTestForm() {
         const set = (part: Partial<DelayTest>) => replace({ ...f(), ...part });
         return (
           <View class="gap-4">
-            <Field title="测速网址" detail="手动测速和自动策略组都用它，最好选返回内容很少的网址">
+            <Field title="测速网址" detail="手动测速和自动策略组都用它，最好选返回内容很少的网址。">
               <TextField
                 testID="test-url"
                 accessibilityLabel="测速网址"
@@ -220,7 +223,7 @@ export function DelayTestForm() {
                 onChange={({ value }) => set({ url: value })}
               />
             </Field>
-            <Field title="自动测速间隔（秒）" detail="30 到 1800。只影响自动选最快的策略组">
+            <Field title="自动测速间隔（秒）" detail="30 到 1800。只影响自动选最快的策略组。">
               <NumberField
                 id="test-interval"
                 label="自动测速间隔"
@@ -228,7 +231,7 @@ export function DelayTestForm() {
                 onChange={(interval) => set({ interval })}
               />
             </Field>
-            <Field title="切换容差（毫秒）" detail="其他节点至少快这么多时才切换，避免来回跳">
+            <Field title="切换容差（毫秒）" detail="其他节点至少快这么多时才切换，避免来回跳。">
               <NumberField
                 id="test-tolerance"
                 label="切换容差"
@@ -255,7 +258,7 @@ export function KernelForm() {
       id="kernel"
       of="kernel"
       title="DNS、嗅探和 TUN"
-      detail="保存后内核会重新加载，现有连接会断开"
+      detail="保存后内核会重新加载，现有连接会断开。"
       draft={kernelDraft}
       load={() => Settings.options()}
       save={save}
@@ -264,7 +267,7 @@ export function KernelForm() {
         const set = (part: Partial<KernelOptions>) => replace({ ...f(), ...part });
         return (
           <View class="gap-4">
-            <Field title="直连 DNS" detail="解析直连网站和节点地址，例如 https://223.5.5.5/dns-query 或 223.5.5.5">
+            <Field title="直连 DNS" detail="解析直连网站和节点地址，例如 https://223.5.5.5/dns-query 或 223.5.5.5。">
               <TextField
                 testID="direct-dns"
                 accessibilityLabel="直连 DNS"
@@ -273,7 +276,7 @@ export function KernelForm() {
               />
             </Field>
             <If when={f().proxyDns != null}>
-              <Field title="代理 DNS" detail="通过节点解析其他网站">
+              <Field title="代理 DNS" detail="通过节点解析其他网站。">
                 <TextField
                   testID="proxy-dns"
                   accessibilityLabel="代理 DNS"
@@ -285,11 +288,11 @@ export function KernelForm() {
             <Lines
               id="real-ip"
               title="不使用假 IP 的域名"
-              detail="每行一个。+.lan 包括所有子域名，* 代表任意文字"
+              detail="每行一个。+.lan 包括所有子域名，* 代表任意文字。"
               value={f().realIp.join("\n")}
               onChange={(v) => set({ realIp: v.split("\n") })}
             />
-            <Row title="域名嗅探" detail="从连接内容中识别域名，让规则对直接访问 IP 的软件也有效">
+            <Row title="域名嗅探" detail="从连接内容中识别域名，让规则对直接访问 IP 的软件也有效。">
               <Switch
                 testID="sniff"
                 accessibilityLabel="域名嗅探"
@@ -299,7 +302,7 @@ export function KernelForm() {
             </Row>
             <If when={f().tunStack != null}>
               <View class="gap-4">
-                <Field title="TUN 协议栈" detail="mixed 兼顾速度和兼容性，遇到问题再换">
+                <Field title="TUN 协议栈" detail="mixed 兼顾速度和兼容性，遇到问题再换。">
                   <Choices
                     accessibilityLabel="TUN 协议栈"
                     of={STACKS}
@@ -310,7 +313,7 @@ export function KernelForm() {
                 <Field title="MTU">
                   <NumberField id="mtu" label="MTU" value={f().tunMtu ?? 0} onChange={(tunMtu) => set({ tunMtu })} />
                 </Field>
-                <Row title="严格路由" detail="防止流量绕过 TUN">
+                <Row title="严格路由" detail="防止流量绕过 TUN。">
                   <Switch
                     testID="strict-route"
                     accessibilityLabel="严格路由"
@@ -321,7 +324,7 @@ export function KernelForm() {
                 <Lines
                   id="tun-exclude"
                   title="不经过 TUN 的网段"
-                  detail="每行一个，例如 100.64.0.0/10"
+                  detail="每行一个，例如 100.64.0.0/10。"
                   value={f().tunExclude?.join("\n") ?? ""}
                   onChange={(v) => set({ tunExclude: v.split("\n") })}
                 />

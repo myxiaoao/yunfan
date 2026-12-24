@@ -16,7 +16,9 @@ export const PAGES: { value: Page; label: string; icon: IconName }[] = [
 ];
 
 const [page, setPage] = state<Page>("nodes");
-export { page };
+/** Whether the window lists the keys it knows. */
+const [shortcutsShown, setShortcutsShown] = state(false);
+export { page, setShortcutsShown, shortcutsShown };
 
 /** Shows a page, with what may have changed outside the app read again. */
 export function openPage(next: Page) {

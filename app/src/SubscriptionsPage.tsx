@@ -1,5 +1,5 @@
 // Every subscription with its nodes, enabled or not.
-import { signal, Text, View } from "nsh";
+import { signal, View, type Signal } from "nsh";
 import { Subscriptions, type Node, type Subscription } from "app-native";
 import { bytes, date, dateTime } from "./format";
 import { remindersOf } from "./reminders";
@@ -9,8 +9,11 @@ import { Switch, Tabs } from "./ui/choice";
 import { confirm, confirmDiscard } from "./ui/dialog";
 import { TextField } from "./ui/field";
 import { onEscape } from "./ui/keys";
+import { Label } from "./ui/label";
 import { Empty, Page, Problem } from "./ui/layout";
-import { Dropdown } from "./ui/menu";
+import { glide } from "./ui/motion";
+import { Select } from "./ui/select";
+import { Card as Frame } from "./ui/surface";
 
 const INTERVALS: { value: number | null; label: string }[] = [
   { value: null, label: "手动更新" },
@@ -35,7 +38,7 @@ export function SubscriptionsPage() {
       <AddForm />
       <Problem text={problem()} />
       <If when={!subscriptions().length}>
-        <Empty text="还没有节点，在上面填写名称和链接来添加" />
+        <Empty text="还没有节点，在上面填写名称和链接来添加。" />
       </If>
       <Each of={subscriptions()} key={(s: Subscription) => s.id}>
         {(subscription) => <Card of={subscription()} />}
@@ -85,13 +88,7 @@ function AddForm() {
         >
           <LinksField value={links()} onChange={(value) => links.set(value)} />
         </If>
-        <Button
-          testID="add"
-          variant="primary"
-          label={adding() ? "添加中…" : "添加"}
-          disabled={adding()}
-          onPress={add}
-        />
+        <Button testID="add" variant="primary" label="添加" busy={adding()} onPress={add} />
       </View>
     </View>
   );
@@ -103,7 +100,7 @@ function LinksField(props: { value: string; onChange: (value: string) => void })
     <TextField
       testID="node-links"
       multiline
-      class="min-h-20 flex-1"
+      class="flex-1"
       accessibilityLabel="节点链接"
       placeholder="每行一个节点链接，例如 vless://…、trojan://…、ss://…"
       value={props.value}
@@ -123,8 +120,11 @@ function Card(props: { of: Subscription }) {
       .filter((r) => !r.isFailure)
       .map((r) => r.text)
       .join("；");
-  const intervalLabel = () =>
-    INTERVALS.find((i) => i.value === (props.of.interval ?? null))?.label ?? `每 ${props.of.interval} 分钟更新`;
+  /** Opens or closes a part of the card. */
+  const flip = (part: Signal<boolean>) => {
+    glide();
+    part.set(!part());
+  };
   const run = (action: () => Promise<unknown>) => void act(id(), action);
   const remove = async () => {
     const goOn = await confirm({
@@ -135,8 +135,8 @@ function Card(props: { of: Subscription }) {
     if (goOn) run(() => Subscriptions.remove(id()));
   };
   return (
-    <View class="gap-2 rounded-lg border border-border p-3">
-      <View class="flex-row items-center gap-3">
+    <Frame class="gap-2 p-3">
+      <View class="flex-row items-center gap-2">
         <Switch
           testID={`enable-${props.of.name}`}
           accessibilityLabel={`启用 ${props.of.name}`}
@@ -144,31 +144,33 @@ function Card(props: { of: Subscription }) {
           disabled={working()}
           onChange={({ checked }) => run(() => Subscriptions.setEnabled(id(), checked))}
         />
-        <Text class="font-medium text-foreground">{props.of.name}</Text>
-        <Text class="flex-1 text-sm text-muted-foreground truncate">
+        <Label kind="title" class="ps-1">
+          {props.of.name}
+        </Label>
+        <Label kind="detail" class="flex-1 truncate">
           {props.of.manual ? "手动添加的节点" : props.of.host}
-        </Text>
+        </Label>
         <If when={!props.of.manual}>
           <Button
             testID={`update-${props.of.name}`}
-            label={working() ? "处理中…" : "更新"}
-            disabled={working()}
+            label="更新"
+            busy={working()}
             onPress={() => run(() => Subscriptions.update(id()))}
           />
         </If>
         <Button
           testID={`edit-${props.of.name}`}
-          label={editing() ? "取消编辑" : "编辑"}
+          label={editing() ? "取消编辑" : "编辑…"}
           disabled={working()}
-          onPress={() => editing.set(!editing())}
+          onPress={() => flip(editing)}
         />
         <Button testID={`remove-${props.of.name}`} label="删除…" disabled={working()} onPress={remove} />
       </View>
       <If when={editing()}>
-        <EditForm of={props.of} onDone={() => editing.set(false)} />
+        <EditForm of={props.of} onDone={() => flip(editing)} />
       </If>
-      <Text class="text-sm text-muted-foreground">{details(props.of)}</Text>
-      <If when={ending()}>{(text) => <Text class="text-sm text-warning">{text()}</Text>}</If>
+      <Label kind="detail">{details(props.of)}</Label>
+      <If when={ending()}>{(text) => <Label tone="warning">{text()}</Label>}</If>
       <If when={props.of.error}>
         {(error) => (
           <Problem text={`${props.of.nodes.length ? "更新失败，仍在使用上次的节点" : "下载失败"}：${error()}`} />
@@ -176,26 +178,24 @@ function Card(props: { of: Subscription }) {
       </If>
       <View class="flex-row items-center gap-1">
         <If when={!props.of.manual}>
-          <Dropdown
+          <Select
             testID={`interval-${props.of.name}`}
-            label={intervalLabel()}
-            accessibilityLabel={`${props.of.name} 的更新间隔：${intervalLabel()}`}
+            align="start"
+            accessibilityLabel={`${props.of.name} 的更新间隔`}
             disabled={working()}
-            items={INTERVALS.map((i) => ({
-              label: i.label,
-              checked: i.value === (props.of.interval ?? null),
-              onSelect: () => run(() => Subscriptions.setInterval(id(), i.value)),
-            }))}
+            of={INTERVALS}
+            value={props.of.interval ?? null}
+            other={`每 ${props.of.interval} 分钟更新`}
+            onChange={({ value }) => run(() => Subscriptions.setInterval(id(), value))}
           />
         </If>
         <View class="flex-1" />
         <Button
           testID={`nodes-${props.of.name}`}
           variant="ghost"
-          size="sm"
           label={open() ? "收起节点" : "查看节点"}
           expanded={open()}
-          onPress={() => open.set(!open())}
+          onPress={() => flip(open)}
         />
       </View>
       <If when={open()}>
@@ -211,7 +211,7 @@ function Card(props: { of: Subscription }) {
           )}
         </Each>
       </If>
-    </View>
+    </Frame>
   );
 }
 
@@ -258,13 +258,7 @@ function EditForm(props: { of: Subscription; onDone: () => void }) {
       >
         <LinksField value={added()} onChange={(value) => added.set(value)} />
       </If>
-      <Button
-        testID="save-edit"
-        variant="primary"
-        label={working() ? "保存中…" : "保存"}
-        disabled={working()}
-        onPress={save}
-      />
+      <Button testID="save-edit" variant="primary" label="保存" busy={working()} onPress={save} />
     </View>
   );
 }
@@ -272,9 +266,13 @@ function EditForm(props: { of: Subscription; onDone: () => void }) {
 function NodeRow(props: { of: Node; disabled: boolean; onRemove?: () => void }) {
   return (
     <View class="flex-row items-center gap-3">
-      <Text class="flex-1 text-sm text-foreground truncate">{props.of.name}</Text>
-      <Text class="text-xs text-destructive">{props.of.issue ?? ""}</Text>
-      <Text class="w-20 text-right text-xs text-muted-foreground">{props.of.protocol}</Text>
+      <Label class="flex-1 truncate">{props.of.name}</Label>
+      <Label kind="note" tone="danger">
+        {props.of.issue ?? ""}
+      </Label>
+      <Label kind="note" class="w-20 text-end">
+        {props.of.protocol}
+      </Label>
       <If when={props.onRemove}>
         {(remove) => (
           <Button

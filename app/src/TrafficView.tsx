@@ -1,13 +1,15 @@
 // How much went through the kernel in the last days, by node, by program and by day.
-import { cleanup, resource, signal, Text, View } from "nsh";
-import { Tooltip } from "nsh/base";
+import { cleanup, resource, signal, View } from "nsh";
 import { Traffic, type Share } from "app-native";
 import { bytes } from "./format";
 import { targetName } from "./rules";
 import { Button } from "./ui/button";
 import { Tabs } from "./ui/choice";
+import { Hint } from "./ui/clipped";
 import { confirm } from "./ui/dialog";
-import { Empty, Heading, Page } from "./ui/layout";
+import { Label } from "./ui/label";
+import { Empty, Page } from "./ui/layout";
+import { Bar } from "./ui/surface";
 
 const REFRESH_MS = 5000;
 /** The names shown one by one; the others are one line. */
@@ -36,24 +38,26 @@ export function TrafficView() {
     summary.refetch();
   };
   const total = () => ({ upload: summary()?.upload ?? 0, download: summary()?.download ?? 0 });
+  const hasAny = () => total().download + total().upload > 0;
   return (
     <Page>
       <View class="flex-row items-center gap-3">
         <Tabs accessibilityLabel="统计的时间" of={RANGES} value={range()} onChange={({ value }) => range.set(value)} />
-        <Text class="flex-1 text-sm text-muted-foreground tabular-nums">
+        <Label kind="detail" class="flex-1 tabular-nums">
           {`下载 ${bytes(total().download)} · 上传 ${bytes(total().upload)}`}
-        </Text>
+        </Label>
         <Button testID="clear-traffic" label="清空…" onPress={clear} />
       </View>
-      <If when={total().download + total().upload > 0} else={<Empty text="这段时间还没有流量，统计在云帆运行时进行" />}>
+      <If when={summary() && !hasAny()}>
+        <Empty text="这段时间还没有流量，统计在云帆运行时进行。" />
+      </If>
+      <If when={hasAny()}>
         <If when={range() > 1}>
           <Bars title="按日期" of={[...(summary()?.days ?? [])].reverse()} name={(s) => s.name} />
         </If>
         <Bars title="按节点" of={folded(summary()?.nodes ?? [])} name={(s) => targetName(s.name) || "未知"} />
         <Bars title="按软件" of={folded(summary()?.programs ?? [])} name={(s) => s.name || "未知"} />
-        <Text class="text-xs text-muted-foreground">
-          不到一秒的连接只计入总量，不计入节点和软件。数据保留 90 天，只存在这台电脑上
-        </Text>
+        <Label kind="note">不到一秒的连接只计入总量，不计入节点和软件。数据保留 90 天，只存在这台电脑上。</Label>
       </If>
     </Page>
   );
@@ -75,28 +79,19 @@ function Bars(props: { title: string; of: Share[]; name: (share: Share) => strin
   const most = () => Math.max(1, ...props.of.map(sum));
   return (
     <View class="gap-1">
-      <Heading title={props.title} />
+      <Label kind="heading" class="pt-2">
+        {props.title}
+      </Label>
       <Each of={props.of} key={(s: Share) => s.name}>
         {(share) => (
           <View
-            class="flex-row items-center gap-3 rounded-md py-1 hover:bg-muted"
+            class="flex-row items-center gap-3 py-1"
             accessibilityLabel={`${props.name(share())} ${bytes(sum(share()))}`}
-            tooltip={
-              <Tooltip class="rounded-md border border-border bg-popover px-2 py-1 shadow-md">
-                <Text class="text-xs text-popover-foreground">
-                  {`下载 ${bytes(share().download)} · 上传 ${bytes(share().upload)}`}
-                </Text>
-              </Tooltip>
-            }
+            tooltip={<Hint text={`下载 ${bytes(share().download)} · 上传 ${bytes(share().upload)}`} />}
           >
-            <Text class="w-56 truncate text-sm text-foreground">{props.name(share())}</Text>
-            <View class="flex-1">
-              <View
-                class="h-2 min-w-0.5 rounded-r-sm bg-muted-foreground"
-                style={{ width: `${(sum(share()) / most()) * 100}%` }}
-              />
-            </View>
-            <Text class="w-20 text-right text-sm text-foreground tabular-nums">{bytes(sum(share()))}</Text>
+            <Label class="w-56 truncate">{props.name(share())}</Label>
+            <Bar share={sum(share()) / most()} />
+            <Label class="w-20 text-end tabular-nums">{bytes(sum(share()))}</Label>
           </View>
         )}
       </Each>

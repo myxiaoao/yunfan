@@ -1,10 +1,12 @@
 // The kernel's log, newest at the end.
-import { cleanup, Clipboard, List, resource, signal, Text, View, type Resource } from "nsh";
+import { cleanup, Clipboard, resource, signal, View, type Resource } from "nsh";
 import { Kernel, type LogLine } from "app-native";
 import { Button } from "./ui/button";
 import { Tabs } from "./ui/choice";
 import { SearchField } from "./ui/field";
+import { Label, type LabelLook } from "./ui/label";
 import { Empty } from "./ui/layout";
+import { List } from "./ui/list";
 
 const REFRESH_MS = 1000;
 
@@ -61,20 +63,23 @@ export function Logs() {
         <Button label={copied() ? "已复制" : "复制"} onPress={copy} />
       </View>
       <List
-        class="flex-1"
         each={shown()}
         estimatedItemSize={24}
         initialScrollAtEnd
         maintainVisibleContentPosition={{ autoscrollToBottomThreshold: 40 }}
-        empty={<Empty text="没有日志" />}
+        empty={<Empty text={log() ? "没有日志" : ""} />}
       >
         {(line: () => LogLine) => (
           <View class="flex-row gap-3 px-4 py-0.5">
-            <Text class={`text-xs text-muted-foreground ${source() === "problems" ? "w-28" : "w-16"}`}>
+            <Label kind="note" class={`tabular-nums ${source() === "problems" ? "w-28" : "w-16"}`}>
               {source() === "problems" ? `${line().date.slice(5)} ${line().time}` : line().time}
-            </Text>
-            <Text class={`w-12 text-xs ${levelColor(line().level)}`}>{line().level}</Text>
-            <Text class="flex-1 text-xs text-foreground select-text">{line().message}</Text>
+            </Label>
+            <Label kind="note" tone={levelTone(line().level)} class="w-12">
+              {line().level}
+            </Label>
+            <Label kind="note" tone="strong" class="flex-1 select-text">
+              {line().message}
+            </Label>
           </View>
         )}
       </List>
@@ -88,7 +93,7 @@ function mark(lines: LogLine[]): string {
   return last ? `${lines.length} ${last.date} ${last.time} ${last.message}` : "";
 }
 
-function levelColor(level: string): string {
-  if (level === "WARN") return "text-warning";
-  return ["ERROR", "FATAL", "PANIC"].includes(level) ? "text-destructive" : "text-muted-foreground";
+function levelTone(level: string): LabelLook["tone"] {
+  if (level === "WARN") return "warning";
+  return ["ERROR", "FATAL", "PANIC"].includes(level) ? "danger" : "muted";
 }

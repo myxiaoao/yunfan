@@ -4,8 +4,9 @@ import type { Group } from "app-native";
 import { delayText } from "./format";
 import { alikeGroups, shortList } from "./groups";
 import { groups, mode, modeLabel, MODES, select, setMode, status, toggle } from "./kernel";
-import { openPage, page, PAGES } from "./navigation";
-import { changing, setSystemProxy, setTun, settings } from "./settings";
+import { openPage, page, PAGES, setShortcutsShown } from "./navigation";
+import { APPEARANCES, changing, setAppearance, setSystemProxy, setTun, settings } from "./settings";
+import { finder } from "./ui/keys";
 
 const isRunning = () => status().kind === "running";
 
@@ -63,29 +64,64 @@ export function proxyMenu(): MenuItem[] {
   ];
 }
 
-/** The menu bar, which shows while the window has the keyboard. The system adds Edit and Window. */
+/** The menu bar, which shows while the window has the keyboard. It has every command and key of the
+ * window, so it is where people find them. */
 export function applicationMenu(show: () => void): MenuItem[] {
   const go = (next: (typeof PAGES)[number]["value"]) => {
     show();
     openPage(next);
   };
+  const showShortcuts = () => {
+    show();
+    setShortcutsShown(true);
+  };
   return [
     {
       label: "云帆",
       submenu: [
-        { role: "about" },
+        { role: "about", label: "关于云帆" },
         { type: "separator" },
         { label: "设置…", shortcut: "mod+,", onSelect: () => go("settings") },
         { type: "separator" },
-        { role: "hide" },
-        { role: "hideOthers" },
-        { role: "showAll" },
+        { role: "hide", label: "隐藏云帆" },
+        { role: "hideOthers", label: "隐藏其他" },
+        { role: "showAll", label: "全部显示" },
         { type: "separator" },
-        { role: "quit" },
+        { role: "quit", label: "退出云帆" },
+      ],
+    },
+    {
+      label: "编辑",
+      submenu: [
+        { role: "undo", label: "撤销" },
+        { role: "redo", label: "重做" },
+        { type: "separator" },
+        { role: "cut", label: "剪切" },
+        { role: "copy", label: "拷贝" },
+        { role: "paste", label: "粘贴" },
+        { role: "selectAll", label: "全选" },
+        { type: "separator" },
+        { label: "查找", shortcut: "mod+f", disabled: !finder(), onSelect: () => finder()?.find() },
       ],
     },
     {
       label: "显示",
+      submenu: [
+        {
+          label: "外观",
+          submenu: APPEARANCES.map((a) => ({
+            label: a.label,
+            checked: a.value === settings().appearance,
+            disabled: changing(),
+            onSelect: () => void setAppearance(a.value),
+          })),
+        },
+        { type: "separator" },
+        { role: "toggleFullScreen", label: "进入全屏幕" },
+      ],
+    },
+    {
+      label: "前往",
       submenu: PAGES.map((p, i) => ({
         label: p.label,
         shortcut: `mod+${i + 1}`,
@@ -94,5 +130,21 @@ export function applicationMenu(show: () => void): MenuItem[] {
       })),
     },
     { label: "代理", submenu: proxyMenu() },
+    {
+      label: "窗口",
+      submenu: [
+        { role: "minimize", label: "最小化" },
+        { role: "zoom", label: "缩放" },
+        { type: "separator" },
+        { role: "close", label: "关闭窗口" },
+      ],
+    },
+    {
+      label: "帮助",
+      submenu: [
+        { label: "键盘快捷键…", onSelect: showShortcuts },
+        { label: "查看日志", onSelect: () => go("logs") },
+      ],
+    },
   ];
 }

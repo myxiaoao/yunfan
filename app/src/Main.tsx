@@ -1,23 +1,34 @@
-import { Text, View, windowSize } from "nsh";
+import { View, windowSize } from "nsh";
 import { Connections } from "./Connections";
 import { away, failure, failureProblem, leave, leaving, returnTo, type Away, type Failure } from "./health";
 import { rate } from "./format";
-import { advice, dismissFailed, failed, modeLabel, snapshot, status, statusText, toggle } from "./kernel";
+import {
+  advice,
+  dismissFailed,
+  failed,
+  mode,
+  modeLabel,
+  MODES,
+  setMode,
+  snapshot,
+  status,
+  statusText,
+  toggle,
+} from "./kernel";
 import { Logs } from "./Logs";
-import { modeMenu } from "./menus";
 import { openPage, page, PAGES } from "./navigation";
 import { Nodes } from "./Nodes";
 import { RulesPage } from "./RulesPage";
+import { Shortcuts } from "./Shortcuts";
 import { SettingsPage } from "./SettingsPage";
 import { SubscriptionsPage } from "./SubscriptionsPage";
 import { Button } from "./ui/button";
 import { PageTabs } from "./ui/choice";
 import { Icon, type IconName } from "./ui/icon";
-import { Dropdown } from "./ui/menu";
+import { Label } from "./ui/label";
 import { Notice } from "./ui/notice";
+import { Select } from "./ui/select";
 import { TitleBar } from "./ui/title-bar";
-
-const ACTIONS = { stopped: "启动", starting: "启动中…", running: "停止", failed: "启动" };
 
 /** The window's width that holds the speeds beside the pages. */
 const ROOM_FOR_SPEED = 960;
@@ -35,16 +46,25 @@ export function Main() {
           onChange={({ value }) => openPage(value)}
         />
         <State />
-        <If when={status().kind === "running"}>
-          <Dropdown testID="mode" label={modeLabel()} accessibilityLabel={`模式：${modeLabel()}`} items={modeMenu()} />
-        </If>
-        <Button
-          testID="toggle"
-          variant={status().kind === "running" ? "secondary" : "primary"}
-          label={ACTIONS[status().kind]}
-          busy={status().kind === "starting"}
-          onPress={toggle}
-        />
+        <View class="flex-row gap-2">
+          <If when={status().kind === "running"}>
+            <Select
+              testID="mode"
+              accessibilityLabel="模式"
+              of={MODES.map((m) => ({ value: m.mode, label: m.label }))}
+              value={mode()}
+              other={modeLabel()}
+              onChange={({ value }) => void setMode(value)}
+            />
+          </If>
+          <Button
+            testID="toggle"
+            variant={status().kind === "running" ? "secondary" : "primary"}
+            label={status().kind === "running" ? "停止" : "启动"}
+            busy={status().kind === "starting"}
+            onPress={toggle}
+          />
+        </View>
       </TitleBar>
       <If when={reason()}>{(text) => <KernelNotice reason={text()} />}</If>
       <If when={failed()}>
@@ -78,6 +98,7 @@ export function Main() {
       <If when={page() === "settings"}>
         <SettingsPage />
       </If>
+      <Shortcuts />
     </View>
   );
 }
@@ -96,7 +117,9 @@ function State() {
         <Speed icon="arrowDown" of={snapshot().downloadRate} label="下载速度" />
         <Speed icon="arrowUp" of={snapshot().uploadRate} label="上传速度" />
       </If>
-      <Text class="truncate text-sm text-muted-foreground">{statusText()}</Text>
+      <Label kind="detail" class="truncate">
+        {statusText()}
+      </Label>
     </View>
   );
 }
@@ -105,7 +128,9 @@ function Speed(props: { icon: IconName; of: number; label: string }) {
   return (
     <View class="w-22 flex-row items-center justify-end gap-1" accessibilityLabel={`${props.label} ${rate(props.of)}`}>
       <Icon name={props.icon} size="sm" />
-      <Text class="text-xs text-muted-foreground tabular-nums">{rate(props.of)}</Text>
+      <Label kind="note" class="tabular-nums">
+        {rate(props.of)}
+      </Label>
     </View>
   );
 }
@@ -126,7 +151,7 @@ function AwayNotice(props: { of: Away }) {
   const automatic = () => [...new Set(props.of.switches.map((s) => s.to))].join("、");
   return (
     <View class="px-4 pb-3">
-      <Notice text={`节点 ${props.of.node} 没有响应，已自动改用 ${automatic()}，恢复后会切回来`}>
+      <Notice text={`节点 ${props.of.node} 没有响应，已自动改用 ${automatic()}，恢复后会切回来。`}>
         <Button testID="return-to-node" label="现在切回" onPress={() => returnTo(props.of.node)} />
       </Notice>
     </View>
@@ -139,17 +164,12 @@ function NodeNotice(props: { of: Failure }) {
     <View class="px-4 pb-3">
       <Notice
         tone="danger"
-        text={`节点 ${props.of.node} 没有响应`}
+        text={`节点 ${props.of.node} 没有响应。`}
         detail={failureProblem() ? `切换失败：${failureProblem()}` : undefined}
       >
         <If when={props.of.substitute}>
           {(substitute) => (
-            <Button
-              testID="leave-node"
-              label={leaving() ? "切换中…" : `切换到 ${substitute()}`}
-              busy={leaving()}
-              onPress={leave}
-            />
+            <Button testID="leave-node" label={`切换到 ${substitute()}`} busy={leaving()} onPress={leave} />
           )}
         </If>
       </Notice>

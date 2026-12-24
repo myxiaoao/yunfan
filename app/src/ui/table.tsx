@@ -1,9 +1,11 @@
 // Rows to compare, with columns to sort by.
-import { split, Text } from "nsh";
+import { split } from "nsh";
 import { Button, DataTable, type DataTableColumn, type DataTableProps, type DataTableSort } from "nsh/base";
 import { FOCUS_RING } from "./button";
 import { Icon } from "./icon";
+import { Label } from "./label";
 import { Empty } from "./layout";
+import { TINT } from "./motion";
 
 export type { DataTableColumn, DataTableContextMenu, DataTableSort } from "nsh/base";
 
@@ -55,9 +57,11 @@ function SortTitle(props: {
       testID={`sort-${props.column.key}`}
       accessibilityLabel={`按${props.column.title}排序${state()}`}
       onPress={() => props.onChange(next())}
-      class={`h-full flex-1 flex-row items-center gap-1 px-4 hover:bg-muted ${props.column.align === "end" ? "justify-end" : ""} ${FOCUS_RING}`}
+      class={`h-full flex-1 flex-row items-center gap-1 px-4 hover:bg-muted active:bg-secondary-active ${TINT} ${props.column.align === "end" ? "justify-end" : ""} ${FOCUS_RING}`}
     >
-      <Text class={`text-xs ${direction() ? "text-foreground" : "text-muted-foreground"}`}>{props.column.title}</Text>
+      <Label kind="note" tone={direction() ? "strong" : undefined}>
+        {props.column.title}
+      </Label>
       <If when={direction()}>
         <Icon name={direction() === "descending" ? "arrowDown" : "arrowUp"} size="sm" />
       </If>

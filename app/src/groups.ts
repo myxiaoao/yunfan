@@ -42,7 +42,8 @@ const NODE_MARK = " / ";
 export function linesOf(name: string): { title: string; source: string } {
   if (name === "DIRECT") return { title: targetName(name), source: "不经过节点" };
   const node = nodeBehind(name);
-  if (node !== name) return { title: name, source: `→ ${node === "DIRECT" ? targetName(node) : linesOf(node).title}` };
+  if (node !== name)
+    return { title: name, source: `当前：${node === "DIRECT" ? targetName(node) : linesOf(node).title}` };
   const at = name.indexOf(NODE_MARK);
   return at < 0 ? { title: name, source: "" } : { title: name.slice(at + NODE_MARK.length), source: name.slice(0, at) };
 }

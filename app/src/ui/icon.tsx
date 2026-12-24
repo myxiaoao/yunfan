@@ -7,13 +7,15 @@ import check from "./icons/check.svg";
 import chevronDown from "./icons/chevron-down.svg";
 import chevronRight from "./icons/chevron-right.svg";
 import ellipsis from "./icons/ellipsis.svg";
+import loader from "./icons/loader-circle.svg";
 import route from "./icons/route.svg";
 import rss from "./icons/rss.svg";
 import scrollText from "./icons/scroll-text.svg";
 import server from "./icons/server.svg";
 import settings from "./icons/settings-2.svg";
+import { MOVE } from "./motion";
 
-const ICONS = {
+export const ICONS = {
   arrowDown,
   arrowLeftRight,
   arrowUp,
@@ -21,6 +23,7 @@ const ICONS = {
   chevronDown,
   chevronRight,
   ellipsis,
+  loader,
   route,
   rss,
   scrollText,
@@ -32,8 +35,17 @@ const SIZE = { sm: "size-3", md: "size-4" };
 export type IconName = keyof typeof ICONS;
 
 /** Decoration beside a label: the control that holds it has the name. */
-export function Icon(props: { name: IconName; size?: keyof typeof SIZE; class?: string }) {
+export function Icon(props: {
+  name: IconName;
+  size?: keyof typeof SIZE;
+  /** Whether it stands a quarter turn on, as the chevron of something open. */
+  turned?: boolean;
+  class?: string;
+}) {
   return (
-    <Image src={ICONS[props.name]} class={`${SIZE[props.size ?? "md"]} ${props.class ?? "tint-muted-foreground"}`} />
+    <Image
+      src={ICONS[props.name]}
+      class={`${SIZE[props.size ?? "md"]} ${MOVE} ${props.turned ? "rotate-90" : ""} ${props.class ?? "tint-muted-foreground"}`}
+    />
   );
 }

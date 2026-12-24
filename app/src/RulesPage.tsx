@@ -1,6 +1,6 @@
 // The routing rules in their groups: find, add, change, move and remove them, and see which one an
 // address meets.
-import { List, signal, Text, View, windowSize } from "nsh";
+import { signal, View, windowSize } from "nsh";
 import type { MenuItem } from "nsh/desktop";
 import type { Rule } from "app-native";
 import { DoneNotice } from "./DoneNotice";
@@ -25,9 +25,11 @@ import {
 import { Button, Disclosure } from "./ui/button";
 import { Clipped } from "./ui/clipped";
 import { SearchField } from "./ui/field";
-import { Icon } from "./ui/icon";
+import { Label } from "./ui/label";
 import { Empty, Problem } from "./ui/layout";
+import { List, ListTitle } from "./ui/list";
 import { Dropdown } from "./ui/menu";
+import { glide } from "./ui/motion";
 import { Notice } from "./ui/notice";
 
 /** Rules in a row that are in one group. */
@@ -84,7 +86,10 @@ function RuleList() {
     if (wanted()) return `没有符合「${search().trim()}」的规则`;
     return onlyIdle() ? "所有规则都命中过" : "还没有规则";
   };
-  const flip = (next: Panel) => panel.set(panel() === next ? null : next);
+  const flip = (next: Panel) => {
+    glide();
+    panel.set(panel() === next ? null : next);
+  };
   const more = (): MenuItem[] => [
     {
       label: collapsed().length ? "全部展开" : "全部收起",
@@ -105,17 +110,17 @@ function RuleList() {
             placeholder="搜索规则、备注或分组"
             onChange={({ value }) => search.set(value)}
           />
-          <Text class="px-1 text-sm text-muted-foreground tabular-nums">
-            {saving() ? "保存中…" : `${count()} 条${windowSize().width >= ROOM_FOR_ORDER ? "，从上往下匹配" : ""}`}
-          </Text>
+          <Label kind="detail" class="px-1 tabular-nums">
+            {saving() ? "正在保存" : `${count()} 条${windowSize().width >= ROOM_FOR_ORDER ? "，从上往下匹配" : ""}`}
+          </Label>
           <Button
             testID="open-lookup"
-            label="查询走向"
+            label="查询走向…"
             expanded={panel() === "lookup"}
             onPress={() => flip("lookup")}
           />
-          <Button testID="open-add" label="添加规则" expanded={panel() === "add"} onPress={() => flip("add")} />
-          <Dropdown testID="rules-more" accessibilityLabel="规则页的更多操作" quiet items={more()} />
+          <Button testID="open-add" label="添加规则…" expanded={panel() === "add"} onPress={() => flip("add")} />
+          <Dropdown testID="rules-more" accessibilityLabel="规则页的更多操作" items={more()} />
         </View>
         <If when={panel() === "add"}>
           <AddForm />
@@ -126,7 +131,7 @@ function RuleList() {
         <If when={onlyIdle()}>
           <Notice
             text={`从 ${dateTime(hitsSince())} 起没有命中过的规则`}
-            detail="统计时间短的话，平时少用的规则也会在这里，删除前请确认"
+            detail="统计时间短的话，平时少用的规则也会在这里，删除前先核对。"
           >
             <Button testID="show-all-rules" label="显示全部" onPress={() => onlyIdle.set(false)} />
           </Notice>
@@ -134,7 +139,7 @@ function RuleList() {
         <Problem text={rulesProblem()} />
       </View>
       <List
-        class="flex-1"
+        titled
         // The last rows can be scrolled clear of the notice over them.
         contentClass={done()?.removed ? "pb-16" : ""}
         each={items()}
@@ -187,8 +192,8 @@ function GroupTitle(props: { of: Run; open: boolean }) {
   const actions = (): MenuItem[] => {
     const at = ruleGroups().findIndex((g) => g.name === name());
     return [
-      { label: "修改名称和说明", onSelect: () => startEditingGroup(name(), detail()) },
-      { label: "在这里添加规则", onSelect: () => addTo(name()) },
+      { label: "修改名称和说明…", onSelect: () => startEditingGroup(name(), detail()) },
+      { label: "在这里添加规则…", onSelect: () => addTo(name()) },
       { type: "separator" },
       { label: "上移分组", disabled: at <= 0, onSelect: () => void shiftGroup(name(), true) },
       {
@@ -202,26 +207,23 @@ function GroupTitle(props: { of: Run; open: boolean }) {
     <If
       when={isEdited("group", name())}
       else={
-        <View class="flex-row items-center gap-2 border-t border-border bg-background px-3 py-1">
+        <ListTitle menu={name() && !saving() ? actions() : undefined}>
           <Disclosure testID={`rules-${name()}`} expanded={props.open} onPress={flip}>
-            <Icon
-              name="chevronRight"
-              class={`tint-muted-foreground transition-transform duration-150 motion-reduce:transition-none ${props.open ? "rotate-90" : ""}`}
-            />
-            <Text class="text-sm font-medium text-foreground">{name() || "未分组"}</Text>
-            <Clipped class="flex-1 text-xs text-muted-foreground" text={detail()} />
-            <Text class="text-xs text-muted-foreground tabular-nums">{summary()}</Text>
+            <Label kind="heading">{name() || "未分组"}</Label>
+            <Clipped kind="note" class="flex-1" text={detail()} />
+            <Label kind="note" class="tabular-nums">
+              {summary()}
+            </Label>
           </Disclosure>
           <If when={name()}>
             <Dropdown
               testID={`group-more-${name()}`}
               accessibilityLabel={`${name()} 的更多操作`}
-              quiet
               disabled={saving()}
               items={actions()}
             />
           </If>
-        </View>
+        </ListTitle>
       }
     >
       <EditGroupRow />

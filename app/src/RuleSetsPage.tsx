@@ -1,5 +1,6 @@
 // The lists the rules name: how old each is, and downloading them.
-import { List, signal, Text, View } from "nsh";
+import { signal, View } from "nsh";
+import type { MenuItem } from "nsh/desktop";
 import type { RuleSet } from "app-native";
 import { dateTime } from "./format";
 import {
@@ -19,15 +20,18 @@ import { Clipped } from "./ui/clipped";
 import { confirm } from "./ui/dialog";
 import { TextField } from "./ui/field";
 import { onEscape } from "./ui/keys";
+import { Label } from "./ui/label";
 import { Empty, Problem } from "./ui/layout";
+import { List, ListRow } from "./ui/list";
 import { Dropdown } from "./ui/menu";
+import { glide } from "./ui/motion";
+import { Select } from "./ui/select";
 
 const INTERVALS: { value: number | null; label: string }[] = [
   { value: null, label: "手动更新" },
   { value: 1440, label: "每天更新" },
   { value: 10_080, label: "每周更新" },
 ];
-const intervalLabel = () => INTERVALS.find((i) => i.value === (settings().ruleSetMinutes ?? null))?.label ?? "定时更新";
 const VIEWS = [
   { value: false, label: "规则", testID: "show-rules" },
   { value: true, label: "规则集", testID: "show-rule-sets" },
@@ -50,31 +54,32 @@ export function RuleSetsPage() {
       <View class="gap-3 px-4">
         <View class="flex-row items-center gap-2">
           <ViewTabs />
-          <Text class="flex-1 truncate px-1 text-sm text-muted-foreground tabular-nums">
+          <Label kind="detail" class="flex-1 truncate px-1 tabular-nums">
             {`${ruleSets().length} 个规则集`}
-          </Text>
-          <Dropdown
+          </Label>
+          <Select
             testID="sets-interval"
-            label={intervalLabel()}
-            accessibilityLabel={`规则集的更新间隔：${intervalLabel()}`}
+            accessibilityLabel="规则集的更新间隔"
             disabled={changing()}
-            items={INTERVALS.map((i) => ({
-              label: i.label,
-              checked: i.value === (settings().ruleSetMinutes ?? null),
-              onSelect: () => void setRuleSetMinutes(i.value),
-            }))}
+            of={INTERVALS}
+            value={settings().ruleSetMinutes ?? null}
+            other="定时更新"
+            onChange={({ value }) => void setRuleSetMinutes(value)}
           />
           <Button
             testID="update-all-sets"
-            label={isUpdating(ALL_SETS) ? "更新中…" : "全部更新"}
+            label="全部更新"
             busy={isUpdating(ALL_SETS)}
             onPress={() => updateRuleSet(ALL_SETS)}
           />
           <Button
             testID="open-add-set"
-            label="添加规则集"
+            label="添加规则集…"
             expanded={isAdding()}
-            onPress={() => isAdding.set(!isAdding())}
+            onPress={() => {
+              glide();
+              isAdding.set(!isAdding());
+            }}
           />
         </View>
         <If when={isAdding()}>
@@ -83,7 +88,6 @@ export function RuleSetsPage() {
         <Problem text={ruleSetsProblem()} />
       </View>
       <List
-        class="flex-1"
         each={ruleSets()}
         estimatedItemSize={40}
         keyExtractor={(set: RuleSet) => set.name}
@@ -126,17 +130,11 @@ function AddSet() {
           onChange={({ value }) => newSet.set({ ...newSet(), url: value })}
           onSubmit={add}
         />
-        <Button
-          testID="add-set"
-          variant="primary"
-          label={changingSets() ? "添加中…" : "添加"}
-          busy={changingSets()}
-          onPress={add}
-        />
+        <Button testID="add-set" variant="primary" label="添加" busy={changingSets()} onPress={add} />
       </View>
-      <Text class="px-1 text-xs text-muted-foreground">
-        网址留空时，按名称从 MetaCubeX 的域名规则库下载。添加后，在“添加规则”里选择它才会生效
-      </Text>
+      <Label kind="note" class="px-1">
+        网址留空时，按名称从 MetaCubeX 的域名规则库下载。添加后，在“添加规则”里选择它才会生效。
+      </Label>
     </View>
   );
 }
@@ -152,33 +150,36 @@ async function remove(name: string) {
 
 function SetRow(props: { of: RuleSet }) {
   const age = () => {
-    if (isUpdating(props.of.name)) return "更新中…";
+    if (isUpdating(props.of.name)) return "正在更新";
     if (props.of.url == null) return "写在规则里，不需要更新";
     return props.of.updated == null ? "等待第一次更新" : `更新于 ${dateTime(props.of.updated)}`;
   };
+  const isBusy = () => changingSets() || isUpdating(props.of.name);
+  const actions = (): MenuItem[] => [
+    { label: "更新", disabled: props.of.url == null, onSelect: () => void updateRuleSet(props.of.name) },
+    { type: "separator" },
+    { label: "删除…", destructive: true, onSelect: () => void remove(props.of.name) },
+  ];
   return (
-    <View class="border-t border-border px-4 py-1">
-      <View class="flex-row items-center gap-3">
-        <Clipped class="w-48 text-sm text-foreground" text={props.of.name} />
-        <Clipped class="flex-1 text-xs text-muted-foreground" text={props.of.url ?? ""} />
-        <Text class="text-xs text-muted-foreground tabular-nums">{age()}</Text>
+    <View>
+      <ListRow divided menu={isBusy() ? undefined : actions()}>
+        <Clipped class="w-48" text={props.of.name} />
+        <Clipped kind="note" class="flex-1" text={props.of.url ?? ""} />
+        <Label kind="note" class="tabular-nums">
+          {age()}
+        </Label>
         <Dropdown
           testID={`set-more-${props.of.name}`}
           accessibilityLabel={`${props.of.name} 的更多操作`}
-          quiet
-          disabled={changingSets() || isUpdating(props.of.name)}
-          items={[
-            { label: "更新", disabled: props.of.url == null, onSelect: () => void updateRuleSet(props.of.name) },
-            { type: "separator" },
-            { label: "删除…", destructive: true, onSelect: () => void remove(props.of.name) },
-          ]}
+          disabled={isBusy()}
+          items={actions()}
         />
-      </View>
+      </ListRow>
       <If when={props.of.error}>
         {(error) => (
-          <Text class="pb-1 text-xs text-destructive">
+          <Label kind="note" tone="danger" class="px-4 pb-1">
             {`${props.of.updated == null ? "更新失败" : "更新失败，仍在使用之前的版本"}：${error()}`}
-          </Text>
+          </Label>
         )}
       </If>
     </View>

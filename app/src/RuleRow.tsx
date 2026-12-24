@@ -1,54 +1,60 @@
 // A rule in the list: its kind, what it matches, what the user wrote about it, and where it goes.
-import { Text, View } from "nsh";
+import { View } from "nsh";
 import type { MenuItem } from "nsh/desktop";
 import type { Rule } from "app-native";
 import { count, dateTime } from "./format";
 import { startEditingRule, startNewGroup } from "./RuleEditors";
 import { assignRule, moveRule, removeRule, ruleGroups, rules, saving, setTarget, targetName, targets } from "./rules";
 import { Clipped } from "./ui/clipped";
+import { Label } from "./ui/label";
+import { ListRow } from "./ui/list";
 import { Dropdown } from "./ui/menu";
+import { Select } from "./ui/select";
 
 export function RuleRow(props: { of: Rule }) {
   // The last rule takes everything left: it can go elsewhere, but not away.
   const isFinal = () => props.of.key === "final";
-  const choices = () => {
-    const { key, target } = props.of;
-    return targets()
+  const choices = () =>
+    targets()
       .filter((t) => !isFinal() || t !== "REJECT")
-      .map((t) => ({ label: targetName(t), checked: t === target, onSelect: () => void setTarget(key, t) }));
-  };
+      .map((t) => ({ value: t, label: targetName(t) }));
   return (
-    <View class="flex-row items-center gap-3 py-0.5 pr-3 pl-11 hover:bg-muted">
-      <Text class="w-14 text-xs text-muted-foreground">{props.of.label}</Text>
-      <Clipped class="flex-1 text-sm text-foreground" text={props.of.value || "以上都没有命中的流量"} />
-      <If when={props.of.note}>{(note) => <Clipped class="flex-1 text-xs text-muted-foreground" text={note()} />}</If>
+    <ListRow nested menu={saving() || isFinal() ? undefined : actions(props.of)}>
+      <Label kind="note" class="w-14">
+        {props.of.label}
+      </Label>
+      <Clipped class="flex-1" text={props.of.value || "以上都没有命中的流量"} />
+      <If when={props.of.note}>{(note) => <Clipped kind="note" class="flex-1" text={note()} />}</If>
       {/* Lanes of their own keep the notes in line. */}
       <View class="w-16 items-end">
         <If when={props.of.hits > 0}>
           <Clipped
-            class="text-xs text-muted-foreground tabular-nums"
+            kind="note"
+            class="tabular-nums"
             text={`${count(props.of.hits)} 次`}
             detail={`最近一次命中：${dateTime(props.of.lastHit ?? 0)}`}
           />
         </If>
       </View>
       <View class="w-28 items-end">
-        <Dropdown
-          label={targetName(props.of.target)}
-          accessibilityLabel={`${props.of.label} ${props.of.value} 走 ${targetName(props.of.target)}`}
+        <Select
+          testID={`target-${props.of.value}`}
+          accessibilityLabel={`${props.of.label} ${props.of.value} 的去向`}
           quiet
           disabled={saving()}
-          items={choices()}
+          of={choices()}
+          value={props.of.target}
+          other={targetName(props.of.target)}
+          onChange={({ value }) => void setTarget(props.of.key, value)}
         />
       </View>
       <Dropdown
         testID={`more-${props.of.value}`}
         accessibilityLabel={`${props.of.label} ${props.of.value} 的更多操作`}
-        quiet
         disabled={saving() || isFinal()}
         items={actions(props.of)}
       />
-    </View>
+    </ListRow>
   );
 }
 
@@ -59,7 +65,7 @@ function actions(rule: Rule): MenuItem[] {
   const isBeside = (i: number) => all[i]?.group === rule.group;
   const others = ruleGroups().filter((g) => g.name !== rule.group);
   return [
-    { label: rule.simple ? "修改条件和备注" : "修改备注", onSelect: () => startEditingRule(rule) },
+    { label: rule.simple ? "修改条件和备注…" : "修改备注…", onSelect: () => startEditingRule(rule) },
     {
       label: "移到分组",
       submenu: [

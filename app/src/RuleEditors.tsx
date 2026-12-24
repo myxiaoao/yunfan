@@ -1,6 +1,6 @@
 // What stands in a row's place while it changes. One row changes at a time, and what was typed stays
 // while other pages show.
-import { signal, Text, View, type JSX } from "nsh";
+import { signal, View, type JSX } from "nsh";
 import type { Condition, Rule } from "app-native";
 import { ConditionFields } from "./RulePanels";
 import { assignRule, editGroup, editRule, saving } from "./rules";
@@ -8,6 +8,8 @@ import { Button } from "./ui/button";
 import { confirmDiscard } from "./ui/dialog";
 import { TextField } from "./ui/field";
 import { onEscape } from "./ui/keys";
+import { Label } from "./ui/label";
+import { ListEditor } from "./ui/list";
 
 /** `id` is a rule's key, or a group's name. */
 type Editing =
@@ -78,7 +80,7 @@ function Actions(props: { label: string; onSave: () => void }) {
 
 function Editor(props: { children?: JSX.Element }) {
   onEscape(() => void close());
-  return <View class="gap-2 bg-muted px-4 py-2">{props.children}</View>;
+  return <ListEditor>{props.children}</ListEditor>;
 }
 
 export function EditRuleRow() {
@@ -89,10 +91,7 @@ export function EditRuleRow() {
   return (
     <Editor>
       <View class="flex-row items-center gap-2">
-        <If
-          when={current("rule")?.condition}
-          else={<Text class="flex-1 text-sm text-foreground">{current("rule")?.title ?? ""}</Text>}
-        >
+        <If when={current("rule")?.condition} else={<Label class="flex-1">{current("rule")?.title ?? ""}</Label>}>
           {(condition) => (
             <ConditionFields of={condition()} onChange={(next) => change({ condition: next })} onSubmit={save} />
           )}

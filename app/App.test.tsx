@@ -357,6 +357,13 @@ function backend() {
   };
 }
 
+/** What the app puts in the menu bar. */
+interface Menu {
+  label: string;
+  submenu?: Menu[];
+  disabled?: boolean;
+}
+
 /** Without those about the system's proxy, which follow each start and stop. */
 const kernelCalls = (calls: string[]) => calls.filter((c) => !c.endsWith("proxy") && c !== "sets due");
 
@@ -503,10 +510,10 @@ test("goes back to a backup, exports and imports", async () => {
   await app.press("id:settings-general");
   await app.press("id:restore");
   await app.press("role:menuitem[2026-01-02 03:04  2 条规则，1 个订阅]");
-  await app.waitFor("text:已恢复到 2026-01-02 03:04。恢复前的内容也留了备份");
+  await app.waitFor("text:已恢复到 2026-01-02 03:04。恢复前的内容也留了备份。");
   expect(state.calls).toContain(`restore ${state.backups[0]!.time}`);
   await app.press("id:export");
-  await app.waitFor("text:已导出。文件中有订阅链接，不要发给别人");
+  await app.waitFor("text:已导出。文件中有订阅链接，不要发给别人。");
   expect(state.calls).toContain("export /tmp/backup.json");
   await app.press("id:import");
   await app.waitFor("text:这不是云帆的备份文件");
@@ -522,9 +529,9 @@ test("tells of a node that does not answer, and leaves it", async () => {
   expect(app.texts().some((t) => t.includes("没有响应"))).toBe(false);
   state.failing = ["A / HK"];
   await app.clock!.runFor(100_000);
-  await app.waitFor("text:节点 A / HK 没有响应");
+  await app.waitFor("text:节点 A / HK 没有响应。");
   await app.press("id:leave-node");
-  await app.waitUntil(() => !app.texts().includes("节点 A / HK 没有响应"));
+  await app.waitUntil(() => !app.texts().includes("节点 A / HK 没有响应。"));
   expect(state.calls).toContain("leave A / HK");
 });
 
@@ -573,7 +580,7 @@ test("lists, searches and adds rules", async () => {
   await app.press("id:open-add");
   expect(app.texts()).toContain("直连");
   await app.press("id:rule-kind");
-  await app.press("role:menuitemradio[进程]");
+  await app.press("role:option[进程]");
   await app.clock!.runFor(200);
   await app.type("id:rule-value", "bad name");
   await app.press("id:add-rule");
@@ -582,14 +589,14 @@ test("lists, searches and adds rules", async () => {
   await app.type("id:rule-value", "WeChat");
   await app.type("id:new-note", "chat");
   await app.press("id:new-group");
-  await app.press("role:menuitemradio[Own]");
+  await app.press("role:option[Own]");
   await app.clock!.runFor(200);
   await app.press("id:add-rule");
   await app.waitFor("text:WeChat");
   expect(state.rules[0]).toMatchObject({ target: "DIRECT", note: "chat", group: "Own" });
   // The name of a rule set is chosen among those there are.
   await app.press("id:rule-kind");
-  await app.press("role:menuitemradio[规则集]");
+  await app.press("role:option[规则集]");
   await app.clock!.runFor(200);
   await app.type("id:rule-set-search", "ad");
   await app.press("text:ads");
@@ -619,7 +626,7 @@ test("changes, moves and removes rules, and looks an address up", async () => {
   await choose("cn", "上移");
   await app.waitUntil(() => state.calls.includes("move 1 0"));
 
-  await choose("a.example", "修改条件和备注");
+  await choose("a.example", "修改条件和备注…");
   await app.waitFor("text:保存");
   await app.clear("id:rule-value");
   await app.type("id:rule-value", "b.example");
@@ -675,7 +682,7 @@ test("shows rules in groups that collapse, move and change", async () => {
   await app.press("id:save-edit");
   await app.waitUntil(() => state.calls.includes("assign 1 Sites"));
 
-  await choose("group-more-Own", "修改名称和说明");
+  await choose("group-more-Own", "修改名称和说明…");
   await app.clear("id:group-name");
   await app.type("id:group-name", "Mine");
   await app.press("id:save-edit");
@@ -702,7 +709,7 @@ test("shows how old the rule sets are, and updates them", async () => {
   await app.press("id:update-all-sets");
   await app.waitUntil(() => !app.texts().includes("更新于 2026-01-02 03:04"));
   await app.press("id:sets-interval");
-  await app.press("role:menuitemradio[每周更新]");
+  await app.press("role:option[每周更新]");
   await app.clock!.runFor(200);
   await app.waitUntil(() => state.settings.ruleSetMinutes === 10_080);
   await app.press("id:open-add-set");
@@ -730,7 +737,7 @@ test("tells how often rules are met, and which never are", async () => {
     await app.press(`role:${role}[${label}]`);
     await app.clock!.runFor(200);
   };
-  await choose("menuitemradio", "只看没命中过的规则");
+  await choose("menuitemcheckbox", "只看没命中过的规则");
   await app.waitFor("text:从 2026-01-01 08:00 起没有命中过的规则");
   expect(app.texts()).toContain("cn");
   expect(app.texts()).not.toContain("a.example");
@@ -758,7 +765,7 @@ test("sums the traffic by day, node and program", async () => {
   expect(app.texts()).toContain("下载 28.0 KB · 上传 1.0 KB");
   app.onDialog(() => "清空");
   await app.press("id:clear-traffic");
-  await app.waitFor("text:这段时间还没有流量，统计在云帆运行时进行");
+  await app.waitFor("text:这段时间还没有流量，统计在云帆运行时进行。");
   await app.press("id:show-open");
 });
 
@@ -769,7 +776,7 @@ test("leaves a node that does not answer by itself, and comes back", async () =>
   await app.press("id:toggle");
   await app.waitFor("text:运行中");
   state.failing = ["A / HK"];
-  const text = "text:节点 A / HK 没有响应，已自动改用 AUTO，恢复后会切回来";
+  const text = "text:节点 A / HK 没有响应，已自动改用 AUTO，恢复后会切回来。";
   await app.clock!.runFor(3 * 60_000);
   await app.waitFor(text);
   expect(state.calls).toContain("leave A / HK");
@@ -841,7 +848,7 @@ test("makes, changes and removes policy groups", async () => {
     await app.press(`role:menuitem[${label}]`);
     await app.clock!.runFor(200);
   };
-  await choose("香港", "编辑策略组");
+  await choose("香港", "编辑策略组…");
   await app.waitFor("id:policy-keyword");
   await app.clear("id:policy-keyword");
   await app.press("id:region-香港");
@@ -971,14 +978,14 @@ test("asks before typed text is lost, and closes on Escape", async () => {
     await app.clock!.runFor(200);
   };
   // Nothing was changed, so nothing is asked.
-  await edit("a.example", "修改条件和备注");
+  await edit("a.example", "修改条件和备注…");
   await app.keyboard.press("escape");
   await app.waitUntil(() => app.layout("id:edit-note") === null);
   expect(asked.length).toBe(2);
-  await edit("a.example", "修改条件和备注");
+  await edit("a.example", "修改条件和备注…");
   await app.type("id:edit-note", "x");
   answer = "取消";
-  await edit("cn", "修改备注");
+  await edit("cn", "修改备注…");
   expect(asked[2]).toBe("放弃对规则「域名 a.example」的修改？");
   expect(app.layout("id:rule-value")).not.toBeNull();
 });
@@ -1061,7 +1068,7 @@ test("chooses a node and tests delays", async () => {
   // A node says where it is from, and a group where it leads.
   const inside = (id: string) => app.texts(`id:member-${id}`).join();
   expect(inside("A / JP")).toBe("JPA超时");
-  expect(inside("NODE")).toContain("→ HK");
+  expect(inside("NODE")).toContain("当前：HK");
   expect(inside("DIRECT")).toBe("直连不经过节点");
   await app.press("id:member-A / JP");
   expect(state.groups[1]!.now).toBe("A / JP");
@@ -1206,4 +1213,58 @@ test("opens the window from the menus, and again after it was closed", async () 
     await main.pressClose();
     expect(main.state()).toBeNull();
   }
+});
+
+test("moves among nodes with the arrow keys without choosing one", async () => {
+  const { state, options } = backend();
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:toggle");
+  await app.waitFor("id:member-A / JP");
+  // From the search, each group of nodes is one stop: its title, its two buttons, and all its nodes.
+  await app.keyboard.press("mod+f");
+  for (let stop = 0; stop < 10; stop++) await app.keyboard.press("tab");
+  await app.keyboard.press("right");
+  await app.clock!.runFor(300);
+  expect(state.groups[1]!.now).toBe("A / HK");
+  await app.keyboard.press("enter");
+  await app.waitUntil(() => state.groups[1]!.now === "A / JP");
+});
+
+test("draws every control", async () => {
+  const app = await open("./src/Gallery.tsx", backend().options);
+  await app.press("role:button[打开对话框…]");
+  await app.waitFor("role:dialog[对话框]");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => app.layout("role:dialog[对话框]") === null);
+});
+
+test("has its commands and keys in the menu bar", async () => {
+  const { options } = backend();
+  let menus: Menu[] = [];
+  const desktop = {
+    ...options.modules["nsh/desktop"],
+    "Menu.setApplicationMenu": (items: Menu[]) => {
+      menus = items;
+    },
+  };
+  const app = await open("./App.tsx", { ...options, modules: { ...options.modules, "nsh/desktop": desktop } });
+  expect(menus.map((m) => m.label)).toEqual(["云帆", "编辑", "显示", "前往", "代理", "窗口", "帮助"]);
+  // Command F is there while the page in sight has a search.
+  const canFind = () => menus[1]!.submenu!.some((i) => i.label === "查找" && !i.disabled);
+  expect(canFind()).toBe(false);
+  await app.reopen();
+  await app.press("id:page-rules");
+  await app.waitUntil(canFind);
+  await app.press("id:page-settings");
+  await app.waitUntil(() => !canFind());
+});
+
+test("offers at the second button what the menu of a row does", async () => {
+  const { state, options } = backend();
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-rules");
+  await app.waitFor("text:cn");
+  await app.rightClick("text:cn");
+  await app.chooseMenuItem("移到分组 > Rest");
+  await app.waitUntil(() => state.calls.includes("assign 1 Rest"));
 });

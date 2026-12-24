@@ -1,5 +1,5 @@
 // The policy groups, and the choice of a member in each.
-import { computed, signal, Text, View } from "nsh";
+import { computed, signal, View } from "nsh";
 import type { Group, Member } from "app-native";
 import type { MenuItem } from "nsh/desktop";
 import { delayText } from "./format";
@@ -8,15 +8,17 @@ import { alikeGroups, linesOf, rank } from "./groups";
 import { draft, editPolicy, policyProblem, removePolicy, savingPolicy } from "./policies";
 import { PolicyEditor } from "./PolicyEditor";
 import { targetName } from "./rules";
-import { Button, Disclosure, Option } from "./ui/button";
+import { Button, ChosenMark, Disclosure, Option, Options } from "./ui/button";
 import { Tabs } from "./ui/choice";
 import { Clipped } from "./ui/clipped";
 import { confirm } from "./ui/dialog";
 import { SearchField } from "./ui/field";
-import { Icon } from "./ui/icon";
+import { Label, type LabelLook } from "./ui/label";
 import { Empty, Page, Problem } from "./ui/layout";
+import { popup } from "./ui/list";
 import { Dropdown } from "./ui/menu";
 import { glide } from "./ui/motion";
+import { Card } from "./ui/surface";
 
 const FAST_MS = 200;
 const SLOW_MS = 500;
@@ -61,13 +63,8 @@ export function Nodes() {
             }}
           />
           <SearchField value={search()} placeholder="搜索节点" onChange={({ value }) => search.set(value)} />
-          <Button testID="add-policy" label="新建策略组" onPress={() => editPolicy(null)} />
-          <Button
-            testID="test-all"
-            label={isTestingAll() ? "测速中…" : "全部测速"}
-            busy={isTestingAll()}
-            onPress={() => test(ALL)}
-          />
+          <Button testID="add-policy" label="新建策略组…" onPress={() => editPolicy(null)} />
+          <Button testID="test-all" label="全部测速" busy={isTestingAll()} onPress={() => test(ALL)} />
         </View>
         <Problem text={policyProblem() && !policyProblem()!.inDraft ? policyProblem()!.text : ""} />
         <If when={draft()?.old === null}>
@@ -81,19 +78,23 @@ export function Nodes() {
         {(group) => <GroupOrEditor group={group()} />}
       </Each>
       <If when={alike().length}>
-        <View class="rounded-lg border border-border">
-          <View class="flex-row px-3 py-2">
-            <Disclosure testID="alike" expanded={showAlike()} onPress={() => showAlike.set(!showAlike())}>
-              <Text class="font-medium text-foreground">{`${alike().length} 个策略组使用默认线路`}</Text>
-              <Text class="flex-1 text-sm text-muted-foreground truncate">
-                {alike()
-                  .map((g) => g.name)
-                  .join("、")}
-              </Text>
-              <Text class="text-sm text-muted-foreground">{showAlike() ? "收起" : "展开"}</Text>
-            </Disclosure>
-          </View>
-        </View>
+        <Card class="flex-row px-3 py-2">
+          <Disclosure
+            testID="alike"
+            expanded={showAlike()}
+            onPress={() => {
+              glide();
+              showAlike.set(!showAlike());
+            }}
+          >
+            <Label kind="title">{`${alike().length} 个策略组使用默认线路`}</Label>
+            <Label kind="detail" class="flex-1 truncate">
+              {alike()
+                .map((g) => g.name)
+                .join("、")}
+            </Label>
+          </Disclosure>
+        </Card>
         <If when={showAlike()}>
           <Each of={alike()} key={(g: Group) => g.name}>
             {(group) => <GroupOrEditor group={group()} />}
@@ -101,9 +102,9 @@ export function Nodes() {
         </If>
       </If>
       <If when={groups().length}>
-        <Text class="px-1 text-xs text-muted-foreground">
-          切换节点或模式时，经过它的连接会断开，软件一般会自动重新连接
-        </Text>
+        <Label kind="note" class="px-1">
+          切换节点或模式时，经过它的连接会断开，软件一般会自动重新连接。
+        </Label>
       </If>
     </Page>
   );
@@ -131,11 +132,14 @@ function GroupCard(props: { group: Group }) {
   const name = () => props.group.name;
   const isOpen = () => wanted() !== "" || open().includes(name());
   const actions = (): MenuItem[] => [
-    { label: "编辑策略组", onSelect: () => void editPolicy(name()) },
+    { label: "编辑策略组…", onSelect: () => void editPolicy(name()) },
     { type: "separator" },
     { label: "删除…", destructive: true, onSelect: () => void remove(name()) },
   ];
-  const flip = () => open.set(isOpen() ? open().filter((n) => n !== name()) : [...open(), name()]);
+  const flip = () => {
+    glide();
+    open.set(isOpen() ? open().filter((n) => n !== name()) : [...open(), name()]);
+  };
   /** The names in the order shown. It holds still under the pointer: delays also change by themselves,
    * and only a test the user sees, another order or other members sort again. */
   const order = computed((before: { basis: string; names: string[] } | undefined) => {
@@ -160,83 +164,72 @@ function GroupCard(props: { group: Group }) {
     return now && !few.includes(now) ? [now, ...few.slice(0, -1)] : few;
   };
   return (
-    <View class="rounded-lg border border-border">
-      <View class="flex-row items-center gap-3 px-3 py-2">
+    <Card>
+      <View class="flex-row items-center gap-3 px-3 py-2" onContextMenu={popup(actions)}>
         <Disclosure testID={`group-${name()}`} expanded={isOpen()} onPress={flip}>
-          <Text class="w-24 font-medium text-foreground">{name()}</Text>
-          <Text class="flex-1 text-sm text-muted-foreground truncate">
+          <Label kind="title" class="w-24">
+            {name()}
+          </Label>
+          <Label kind="detail" class="flex-1 truncate">
             {targetName(props.group.now) + (props.group.selectable ? "" : "（自动）")}
-          </Text>
-          <Text class="text-sm text-muted-foreground">{isOpen() ? "收起" : `${props.group.members.length} 项`}</Text>
+          </Label>
+          <Label kind="note" class="tabular-nums">
+            {`${props.group.members.length} 项`}
+          </Label>
         </Disclosure>
-        <Button
-          testID={`test-${name()}`}
-          label={isTesting(name()) ? "测速中…" : "测速"}
-          busy={isTesting(name())}
-          onPress={() => test(name())}
-        />
+        <Button testID={`test-${name()}`} label="测速" busy={isTesting(name())} onPress={() => test(name())} />
         <Dropdown
           testID={`policy-more-${name()}`}
           accessibilityLabel={`${name()} 的更多操作`}
-          quiet
           disabled={savingPolicy()}
           items={actions()}
         />
       </View>
       <If when={isOpen()}>
         <View class="gap-2 px-3 pb-3">
-          <View class="grid grid-cols-[repeat(auto-fill,minmax(210px,1fr))] gap-2">
+          <Options cards accessibilityLabel={`${name()} 的线路`} disabled={!props.group.selectable}>
             <Each of={shown()} key={(m: Member) => m.name}>
               {(member) => (
                 <MemberCard
                   member={member()}
                   chosen={member().name === props.group.now}
-                  disabled={!props.group.selectable}
                   onPress={() => select(name(), member().name)}
                 />
               )}
             </Each>
-          </View>
+          </Options>
           <If when={members().length > shown().length}>
             <View class="flex-row">
               <Button
                 testID={`all-${name()}`}
                 label={`显示全部 ${members().length} 个`}
-                onPress={() => showAll.set(true)}
+                onPress={() => {
+                  glide();
+                  showAll.set(true);
+                }}
               />
             </View>
           </If>
         </View>
       </If>
-    </View>
+    </Card>
   );
 }
 
-function MemberCard(props: { member: Member; chosen: boolean; disabled: boolean; onPress: () => void }) {
+function MemberCard(props: { member: Member; chosen: boolean; onPress: () => void }) {
   const lines = () => linesOf(props.member.name);
   return (
-    <Option
-      card
-      testID={`member-${props.member.name}`}
-      selected={props.chosen}
-      disabled={props.disabled}
-      onPress={props.onPress}
-    >
+    <Option card testID={`member-${props.member.name}`} selected={props.chosen} onPress={props.onPress}>
       <View class="flex-row items-center gap-2">
-        <Clipped
-          class={`flex-1 text-sm ${props.member.delay === 0 ? "text-muted-foreground" : "text-foreground"}`}
-          text={lines().title}
-        />
-        <If when={props.chosen}>
-          <Icon name="check" class="tint-foreground" />
-        </If>
+        <Clipped kind={props.member.delay === 0 ? "detail" : "body"} class="flex-1" text={lines().title} />
+        <ChosenMark />
       </View>
       <View class="flex-row items-center gap-2">
-        <Clipped class="flex-1 text-xs text-muted-foreground" text={lines().source} />
+        <Clipped kind="note" class="flex-1" text={lines().source} />
         <If when={props.member.delay != null}>
-          <Text class={`text-xs tabular-nums ${delayColor(props.member.delay ?? 0)}`}>
+          <Label kind="note" tone={delayTone(props.member.delay ?? 0)} class="tabular-nums">
             {delayText(props.member.delay ?? 0)}
-          </Text>
+          </Label>
         </If>
       </View>
     </Option>
@@ -244,8 +237,8 @@ function MemberCard(props: { member: Member; chosen: boolean; disabled: boolean;
 }
 
 /** Red is for a node that does not answer: a slow one still works. */
-function delayColor(ms: number): string {
-  if (ms === 0) return "text-destructive";
-  if (ms < FAST_MS) return "text-success";
-  return ms < SLOW_MS ? "text-muted-foreground" : "text-warning";
+function delayTone(ms: number): LabelLook["tone"] {
+  if (ms === 0) return "danger";
+  if (ms < FAST_MS) return "success";
+  return ms < SLOW_MS ? "muted" : "warning";
 }

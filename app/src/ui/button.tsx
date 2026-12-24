@@ -1,17 +1,19 @@
 // What people press.
-import { Text, type JSX } from "nsh";
-import { Button as BaseButton } from "nsh/base";
+import { createMotion, effect, Text, View, type JSX } from "nsh";
+import { Button as BaseButton, Toggle, ToggleGroup } from "nsh/base";
+import { Icon } from "./icon";
+import { PRESS, SWAP, TINT } from "./motion";
 
 /** The ring the keyboard's focus shows, the same on every control. */
 export const FOCUS_RING = "focus-visible:ring-2 focus-visible:ring-ring";
-export const SECONDARY =
-  "bg-secondary hover:bg-secondary-hover active:bg-secondary-active aria-expanded:bg-secondary-active";
+/** The washes of a control that has no surface of its own at rest. */
+export const QUIET = "hover:bg-secondary-hover active:bg-secondary-active aria-expanded:bg-secondary-active";
 
-const SURFACE = {
+export const SURFACE = {
   primary: "bg-primary hover:bg-primary-hover active:bg-primary-active",
-  secondary: SECONDARY,
+  secondary: "bg-secondary hover:bg-secondary-hover active:bg-secondary-active aria-expanded:bg-secondary-active",
   danger: "bg-destructive/10 hover:bg-destructive/20 active:bg-destructive/30",
-  ghost: "hover:bg-secondary-hover active:bg-secondary-active",
+  ghost: QUIET,
 };
 const LABEL = {
   primary: "text-primary-foreground",
@@ -19,7 +21,14 @@ const LABEL = {
   danger: "text-destructive",
   ghost: "text-foreground",
 };
-const SIZE = { sm: "px-2 py-1", md: "px-3 py-1.5" };
+const SPINNER = {
+  primary: "tint-primary-foreground",
+  secondary: "tint-secondary-foreground",
+  danger: "tint-destructive",
+  ghost: "tint-foreground",
+};
+/** The height, the padding and the corners of every control of a size. They grow with the text. */
+export const SIZE = { sm: "min-h-6 rounded-md px-2", md: "min-h-8 rounded-md px-3" };
 const TEXT = { sm: "text-xs", md: "text-sm" };
 
 export interface ButtonProps {
@@ -27,7 +36,7 @@ export interface ButtonProps {
   variant?: keyof typeof SURFACE;
   size?: keyof typeof SIZE;
   disabled?: boolean;
-  /** Its action runs: it takes no presses until that is done. */
+  /** Its action runs: it turns, keeps its size, and takes no presses until that is done. */
   busy?: boolean;
   /** For a button that shows something in place: whether it does now. */
   expanded?: boolean;
@@ -41,14 +50,38 @@ export function Button(props: ButtonProps) {
   return (
     <BaseButton
       testID={props.testID}
+      accessibilityLabel={props.label}
       disabled={props.disabled || props.busy}
       busy={props.busy}
       expanded={props.expanded}
       onPress={props.onPress}
-      class={`rounded-md transition-colors duration-100 disabled:opacity-50 ${FOCUS_RING} ${SURFACE[variant()]} ${SIZE[size()]}`}
+      class={`items-center justify-center disabled:opacity-50 ${PRESS} ${FOCUS_RING} ${SURFACE[variant()]} ${SIZE[size()]}`}
     >
-      <Text class={`${TEXT[size()]} ${LABEL[variant()]}`}>{props.label}</Text>
+      <View class={props.busy ? "opacity-0" : ""}>
+        <Changing text={props.label} class={`${TEXT[size()]} ${LABEL[variant()]}`} />
+      </View>
+      <If when={props.busy}>
+        <View class="absolute inset-0 items-center justify-center">
+          <Icon name="loader" class={`animate-spin motion-reduce:animate-none ${SPINNER[variant()]}`} />
+        </View>
+      </If>
     </BaseButton>
+  );
+}
+
+/** A word that comes up into place when it takes that of another. */
+function Changing(props: { text: string; class: string }) {
+  const motion = createMotion();
+  let shown = "";
+  effect(() => {
+    const next = props.text;
+    if (shown && shown !== next) void motion.play(SWAP);
+    shown = next;
+  });
+  return (
+    <Text class={props.class} style={motion.style}>
+      {props.text}
+    </Text>
   );
 }
 
@@ -59,10 +92,30 @@ export function Disclosure(props: { expanded: boolean; testID?: string; children
       testID={props.testID}
       expanded={props.expanded}
       onPress={props.onPress}
-      class={`flex-1 flex-row items-center gap-3 rounded-md px-1 py-0.5 transition-colors duration-100 hover:bg-secondary-hover active:bg-secondary-active ${FOCUS_RING}`}
+      class={`min-h-6 flex-1 flex-row items-center gap-3 rounded-md px-1 hover:bg-secondary-hover active:bg-secondary-active ${TINT} ${FOCUS_RING}`}
     >
+      <Icon name="chevronRight" turned={props.expanded} />
       {props.children}
     </BaseButton>
+  );
+}
+
+/** Holds the `Option`s of one choice: the keyboard gets to them in one step, and the arrow keys move
+ * among them. `cards` lays them out in a grid. */
+export function Options(props: {
+  accessibilityLabel: string;
+  disabled?: boolean;
+  cards?: boolean;
+  children?: JSX.Element;
+}) {
+  return (
+    <ToggleGroup
+      accessibilityLabel={props.accessibilityLabel}
+      disabled={props.disabled}
+      class={props.cards ? "grid grid-cols-[repeat(auto-fill,minmax(210px,1fr))] gap-2" : "flex-row flex-wrap gap-2"}
+    >
+      {props.children}
+    </ToggleGroup>
   );
 }
 
@@ -77,14 +130,19 @@ export function Option(props: {
   onPress: () => void;
 }) {
   return (
-    <BaseButton
+    <Toggle
       testID={props.testID}
-      selected={props.selected}
+      pressed={props.selected}
       disabled={props.disabled}
-      onPress={props.onPress}
-      class={`${props.card ? "min-w-0 gap-1 rounded-lg px-3 py-2" : "flex-row items-center gap-3 rounded-md px-3 py-1.5"} border border-border transition-colors duration-100 hover:bg-secondary-hover active:bg-secondary-active selected:border-primary selected:bg-secondary disabled:border-transparent ${FOCUS_RING}`}
+      onChange={props.onPress}
+      class={`group rounded-md border border-border px-3 hover:bg-secondary-hover active:bg-secondary-active aria-pressed:border-primary aria-pressed:bg-secondary disabled:border-transparent ${props.card ? "min-w-0 gap-1 py-2" : "min-h-8 flex-row items-center gap-3"} ${TINT} ${FOCUS_RING}`}
     >
       {props.children}
-    </BaseButton>
+    </Toggle>
   );
+}
+
+/** The mark of the `Option` that is chosen. It keeps its place in the others. */
+export function ChosenMark() {
+  return <Icon name="check" class={`tint-foreground opacity-0 group-aria-pressed:opacity-100`} />;
 }

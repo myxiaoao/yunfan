@@ -1,5 +1,5 @@
 // The live table of connections, and those that ended.
-import { cleanup, resource, signal, Text, View, type Resource } from "nsh";
+import { cleanup, resource, signal, View, type Resource } from "nsh";
 import { Menu, type MenuItem } from "nsh/desktop";
 import { Kernel, type Connection } from "app-native";
 import { bytes, dateTime, duration, rate } from "./format";
@@ -11,6 +11,7 @@ import { Button } from "./ui/button";
 import { Tabs } from "./ui/choice";
 import { confirm, Dialog } from "./ui/dialog";
 import { SearchField } from "./ui/field";
+import { Label } from "./ui/label";
 import { Problem } from "./ui/layout";
 import { Dropdown } from "./ui/menu";
 import { Table, type DataTableColumn, type DataTableContextMenu, type DataTableSort } from "./ui/table";
@@ -121,7 +122,7 @@ function ConnectionTable() {
   });
   const nothing = () => {
     if (search().trim()) return `没有符合「${search().trim()}」的连接`;
-    if (showClosed()) return "还没有已关闭的连接";
+    if (showClosed()) return closed() ? "还没有已关闭的连接" : "";
     return status().kind === "running" ? "现在没有连接" : "启动内核后可以查看连接";
   };
   const more = (): MenuItem[] =>
@@ -148,10 +149,10 @@ function ConnectionTable() {
           placeholder="搜索目标、进程、节点或规则"
           onChange={({ value }) => search.set(value)}
         />
-        <Text class="w-76 text-right text-sm text-muted-foreground tabular-nums">
+        <Label kind="detail" class="w-76 text-end tabular-nums">
           {`${shown().length} 个连接 · 下载 ${bytes(snapshot().download)} · 上传 ${bytes(snapshot().upload)}`}
-        </Text>
-        <Dropdown testID="connections-more" accessibilityLabel="连接页的更多操作" quiet items={more()} />
+        </Label>
+        <Dropdown testID="connections-more" accessibilityLabel="连接页的更多操作" items={more()} />
       </View>
       <View class="px-4">
         <Problem text={rulesProblem()} />
@@ -192,16 +193,20 @@ function Details(props: { of: Connection; onClose: () => void }) {
     ["流量", `下载 ${bytes(c.downloadTotal)} · 上传 ${bytes(c.uploadTotal)}`],
   ];
   return (
-    <View class="gap-2">
-      <Each of={facts}>
-        {(fact) => (
-          <View class="flex-row gap-3">
-            <Text class="w-20 text-sm text-muted-foreground">{fact()[0]}</Text>
-            <Text class="flex-1 text-sm text-foreground select-text">{fact()[1]}</Text>
-          </View>
-        )}
-      </Each>
-      <View class="flex-row items-center gap-2 pt-2">
+    <>
+      <View class="gap-2">
+        <Each of={facts}>
+          {(fact) => (
+            <View class="flex-row gap-3">
+              <Label kind="detail" class="w-20">
+                {fact()[0]}
+              </Label>
+              <Label class="flex-1 select-text">{fact()[1]}</Label>
+            </View>
+          )}
+        </Each>
+      </View>
+      <View class="flex-row items-center gap-2">
         <Each of={subjects(c)} key="index">
           {(subject) => (
             <Dropdown label={subject().label} disabled={!targets().length} items={sendTo(subject(), props.onClose)} />
@@ -221,7 +226,7 @@ function Details(props: { of: Connection; onClose: () => void }) {
         <View class="flex-1" />
         <Button testID="close-details" label="关闭" onPress={props.onClose} />
       </View>
-    </View>
+    </>
   );
 }
 

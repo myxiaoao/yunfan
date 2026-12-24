@@ -1,5 +1,5 @@
 // Copies of the rules, the subscriptions and the settings: going back to one, and files to keep elsewhere.
-import { resource, signal, Text, View } from "nsh";
+import { resource, signal } from "nsh";
 import { FileDialog } from "nsh/desktop";
 import { Backups, type BackupEntry } from "app-native";
 import { date, dateTime } from "./format";
@@ -7,8 +7,9 @@ import { message, refreshGroups, syncProxy } from "./kernel";
 import { read } from "./settings";
 import { load } from "./subscriptions";
 import { Button } from "./ui/button";
-import { Row } from "./ui/layout";
+import { Label } from "./ui/label";
 import { Dropdown } from "./ui/menu";
+import { Item, Row } from "./ui/surface";
 
 const FILTERS = [{ name: "云帆备份", extensions: ["json"] }];
 
@@ -42,21 +43,21 @@ export function BackupRow() {
   const restore = (entry: BackupEntry) =>
     run(async () => {
       await Backups.restore(entry.time);
-      return `已恢复到 ${dateTime(entry.time)}。恢复前的内容也留了备份`;
+      return `已恢复到 ${dateTime(entry.time)}。恢复前的内容也留了备份。`;
     });
   const importFile = () =>
     run(async () => {
       const path = await FileDialog.openFile({ filters: FILTERS });
       if (!path) return null;
       await Backups.importFrom(path);
-      return "已导入。导入前的内容也留了备份";
+      return "已导入。导入前的内容也留了备份。";
     });
   const exportFile = () =>
     run(async () => {
       const path = await FileDialog.saveFile({ fileName: `云帆备份 ${date(Date.now())}.json`, filters: FILTERS });
       if (!path) return null;
       await Backups.exportTo(path);
-      return "已导出。文件中有订阅链接，不要发给别人";
+      return "已导出。文件中有订阅链接，不要发给别人。";
     });
   const choices = () =>
     entries().map((e) => ({
@@ -64,13 +65,13 @@ export function BackupRow() {
       onSelect: () => void restore(e),
     }));
   return (
-    <View class="gap-1">
+    <Item>
       <Row
         title="备份"
         detail={
           entries().length
-            ? "每次修改规则或订阅前自动备份，这里的设置也在其中"
-            : "修改规则或订阅前会自动备份，现在还没有"
+            ? "每次修改规则或订阅前自动备份，这里的设置也在其中。"
+            : "修改规则或订阅前会自动备份，现在还没有。"
         }
       >
         <Dropdown testID="restore" label="恢复到" disabled={busy() || !entries().length} items={choices()} />
@@ -78,8 +79,10 @@ export function BackupRow() {
         <Button testID="export" label="导出…" disabled={busy()} onPress={exportFile} />
       </Row>
       <If when={note() !== ""}>
-        <Text class={`px-3 text-sm ${failed() ? "text-destructive" : "text-muted-foreground"}`}>{note()}</Text>
+        <Label kind="detail" tone={failed() ? "danger" : undefined}>
+          {note()}
+        </Label>
       </If>
-    </View>
+    </Item>
   );
 }

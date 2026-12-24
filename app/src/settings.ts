@@ -22,6 +22,11 @@ const [settings, setSettings] = state<SettingsState>({
 });
 /** What the window looks like: as the system does, or always the same. */
 export type Appearance = Parameters<typeof setColorScheme>[0];
+export const APPEARANCES: { value: Appearance; label: string; testID: string }[] = [
+  { value: "system", label: "跟随系统", testID: "appearance-system" },
+  { value: "light", label: "浅色", testID: "appearance-light" },
+  { value: "dark", label: "深色", testID: "appearance-dark" },
+];
 /** Whether the system opens the app at login. The user may change it in the system's settings. */
 const [openAtLogin, setShownOpenAtLogin] = state(false);
 /** What a problem is shown at: a setting, or the page for what went wrong as the app opened. */

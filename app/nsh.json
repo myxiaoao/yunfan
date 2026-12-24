@@ -8,6 +8,7 @@
   "icon": "icon.svg",
   "theme": "theme.json",
   "appearance": "system",
+  "tailwind": { "ease": { "soft": [0.22, 1, 0.36, 1] } },
   "application": { "quitMode": "explicit" },
   "dependencies": {
     "app-native": { "path": "ext/app-native" }

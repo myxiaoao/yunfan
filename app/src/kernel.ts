@@ -61,8 +61,8 @@ export function statusText(): string {
 /** What the user can do about a reason the kernel gives in its own words. */
 export function advice(reason: string): string {
   if (reason.includes("address already in use"))
-    return "端口被其他软件占用。可以在设置中换一个代理端口，或退出占用它的软件后重试";
-  return "可以在日志中查看经过，或直接重试";
+    return "端口被其他软件占用。可以在设置中换一个代理端口，或退出占用它的软件后重试。";
+  return "可以在日志中查看经过，或直接重试。";
 }
 
 export async function toggle() {

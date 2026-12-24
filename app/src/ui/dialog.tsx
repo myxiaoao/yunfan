@@ -1,6 +1,7 @@
 // A card over the window, and the system's own question.
-import type { JSX } from "nsh";
+import { createMotion, effect, type JSX } from "nsh";
 import { AlertDialog, Dialog as BaseDialog } from "nsh/base";
+import { RISE } from "./motion";
 
 export function Dialog(props: {
   open: boolean;
@@ -8,13 +9,19 @@ export function Dialog(props: {
   children?: JSX.Element;
   onClose: () => void;
 }) {
+  const motion = createMotion();
+  effect(() => {
+    if (props.open) void motion.play(RISE);
+  });
   return (
     <BaseDialog
       open={props.open}
+      animation="fade"
       accessibilityLabel={props.accessibilityLabel}
       onOpenChange={({ open }) => !open && props.onClose()}
       backdropClass="bg-overlay"
-      class="m-auto max-h-full w-140 shrink gap-2 rounded-xl border border-border bg-background p-5"
+      class="m-auto max-h-full w-140 shrink gap-4 rounded-xl border border-border bg-background p-5"
+      style={motion.style}
     >
       {props.children}
     </BaseDialog>

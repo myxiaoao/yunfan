@@ -37,10 +37,13 @@ let doneTimer: ReturnType<typeof setTimeout> | undefined;
 function tell(change: { text: string; removed?: string } | null) {
   clearTimeout(doneTimer);
   setDone(change);
-  if (change && !change.removed) doneTimer = setTimeout(() => setDone(null), DONE_MS);
+  if (change && !change.removed) doneTimer = setTimeout(dismissDone, DONE_MS);
 }
 
-export const dismissDone = () => tell(null);
+export function dismissDone() {
+  glide();
+  tell(null);
+}
 
 /** For a page as it opens: what went wrong or was found before is no longer news. */
 export function openRules() {
@@ -78,6 +81,7 @@ export async function clearHits() {
 
 /** Shows the groups of these names by their title alone. */
 export function collapse(names: string[]) {
+  glide();
   setCollapsed(names);
   Storage.setItem(COLLAPSED, JSON.stringify(names)).catch(() => {});
 }
