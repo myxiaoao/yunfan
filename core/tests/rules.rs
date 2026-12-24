@@ -73,7 +73,10 @@ fn edits_a_rule_in_its_place() {
     assert_eq!(listed[0].simple, Some(("ip_cidr".into(), "10.0.0.0/8".into())));
     assert!(listed[1..].iter().all(|r| r.simple.is_none()));
     edit(&mut t, &listed[0].key, "domain_suffix", "https://a.example/").unwrap();
-    assert_eq!(t["route"]["rules"][1], json!({ "domain_suffix": ["a.example"], "action": "route", "outbound": "DIRECT" }));
+    assert_eq!(
+        t["route"]["rules"][1],
+        json!({ "domain_suffix": ["a.example"], "action": "route", "outbound": "DIRECT" })
+    );
     assert!(edit(&mut t, &listed[2].key, "ip_cidr", "1.1.1.1").is_err());
     add(&mut t, "process_name", "curl", "REJECT").unwrap();
     let key = list(&t)[0].key.clone();

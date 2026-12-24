@@ -1,13 +1,13 @@
 //! The one kernel the app runs.
 
+use crate::settings;
+use anyhow::{Context, bail};
 use core_lib::api::{Api, Connection, Group, Monitor, Snapshot, node_behind, path};
 use core_lib::config::{self, Skipped};
-use anyhow::{Context, bail};
 use core_lib::delay::{self, TestEntry};
 use core_lib::process::{Process, new_addresses, stop_leftover};
 use core_lib::subscription::Store;
 use core_lib::{health, lookup, rules};
-use crate::settings;
 use serde_json::{Value, json};
 use std::collections::{HashMap, VecDeque};
 use std::io::ErrorKind;
@@ -98,7 +98,8 @@ pub fn poll(dir: &Path) -> Result<Option<Snapshot>, String> {
     if let Some(snapshot) = &snapshot {
         let mut closed = lock(&CLOSED);
         for connection in &snapshot.ended {
-            closed.push_front((Connection { upload_rate: 0, download_rate: 0, ..connection.clone() }, SystemTime::now()));
+            closed
+                .push_front((Connection { upload_rate: 0, download_rate: 0, ..connection.clone() }, SystemTime::now()));
         }
         closed.truncate(MAX_CLOSED);
     }
@@ -332,7 +333,8 @@ mod tests {
         apply(dir.path()).unwrap();
         assert_eq!(reloads(), 0);
         let mut store = Store::default();
-        store.add("A", "https://a.example").unwrap().nodes = core_lib::parse::parse("trojan://p@a.example:443#n").unwrap();
+        store.add("A", "https://a.example").unwrap().nodes =
+            core_lib::parse::parse("trojan://p@a.example:443#n").unwrap();
         store.save(&dir.path().join(STORE_FILE)).unwrap();
         apply(dir.path()).unwrap();
         assert_eq!(reloads(), 1);

@@ -126,7 +126,8 @@ fn keep_problems(dir: &Path) -> Result<()> {
 /// has read its config.
 pub fn parse(line: &str) -> Line {
     static PATTERN: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"^(?:\S+ (\S+) (\d\d:\d\d:\d\d) )?([A-Z]{4,5})(?:\[\d+\])? (?:\[\d+ [^\]]*\] )?(.*)$").expect("valid pattern")
+        Regex::new(r"^(?:\S+ (\S+) (\d\d:\d\d:\d\d) )?([A-Z]{4,5})(?:\[\d+\])? (?:\[\d+ [^\]]*\] )?(.*)$")
+            .expect("valid pattern")
     });
     let Ok(Some(found)) = PATTERN.captures(line) else {
         return Line { date: String::new(), time: String::new(), level: String::new(), message: line.to_owned() };
@@ -143,7 +144,10 @@ mod tests {
     fn parses_both_formats() {
         let line = parse("+0800 2026-01-02 03:04:05 INFO [123 4.5s] router: match");
         assert_eq!(line.date, "2026-01-02");
-        assert_eq!((line.time.as_str(), line.level.as_str(), line.message.as_str()), ("03:04:05", "INFO", "router: match"));
+        assert_eq!(
+            (line.time.as_str(), line.level.as_str(), line.message.as_str()),
+            ("03:04:05", "INFO", "router: match")
+        );
         let line = parse("FATAL[0000] start service: port in use");
         assert_eq!((line.level.as_str(), line.message.as_str()), ("FATAL", "start service: port in use"));
         assert_eq!(parse("goroutine 1 [running]:").message, "goroutine 1 [running]:");

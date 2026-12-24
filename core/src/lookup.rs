@@ -118,9 +118,16 @@ mod tests {
     fn follows_one_connection() {
         assert_eq!(outcome(&lines(&[]), 400), None);
         assert_eq!(outcome(&lines(&[]), 40), None);
-        assert_eq!(outcome(&lines(&["[2 3ms] router: match[12] rule_set=cn => route(DIRECT)"]), 400), Some(Outcome::Rule(12)));
-        assert_eq!(outcome(&lines(&["[2 3ms] router: match[7] domain_regex=a=> => reject(drop)"]), 400), Some(Outcome::Rule(7)));
-        let resolved = ["[2 3ms] router: match[8] => resolve", "[2 4ms] outbound/direct[DIRECT]: outbound connection to a:443"];
+        assert_eq!(
+            outcome(&lines(&["[2 3ms] router: match[12] rule_set=cn => route(DIRECT)"]), 400),
+            Some(Outcome::Rule(12))
+        );
+        assert_eq!(
+            outcome(&lines(&["[2 3ms] router: match[7] domain_regex=a=> => reject(drop)"]), 400),
+            Some(Outcome::Rule(7))
+        );
+        let resolved =
+            ["[2 3ms] router: match[8] => resolve", "[2 4ms] outbound/direct[DIRECT]: outbound connection to a:443"];
         assert_eq!(outcome(&lines(&resolved), 400), Some(Outcome::Final));
     }
 

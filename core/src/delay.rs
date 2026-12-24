@@ -106,7 +106,9 @@ mod tests {
     fn reports_every_node_when_none_answers() {
         let free = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
         let seen = std::sync::Mutex::new(vec![]);
-        measure_all(&TestEntry { port: free, password: "p".into() }, &[0, 3, 5], |i, d| seen.lock().unwrap().push((i, d)));
+        measure_all(&TestEntry { port: free, password: "p".into() }, &[0, 3, 5], |i, d| {
+            seen.lock().unwrap().push((i, d))
+        });
         let mut seen = seen.into_inner().unwrap();
         seen.sort();
         assert_eq!(seen, [(0, None), (3, None), (5, None)]);

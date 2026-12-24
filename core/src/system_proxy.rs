@@ -41,7 +41,12 @@ pub fn disable_detached() {
             for k in {}; do {TOOL} "-set${{k}}state" "$s" off; done; done"#,
         KINDS.join(" ")
     );
-    let quiet = Command::new("/bin/sh").args(["-c", &script]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
+    let quiet = Command::new("/bin/sh")
+        .args(["-c", &script])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn();
     drop(quiet);
 }
 

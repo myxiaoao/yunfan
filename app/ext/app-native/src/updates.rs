@@ -22,7 +22,9 @@ fn replace(dir: &Path, folder: &Path, release: &Release) -> anyhow::Result<()> {
     let current = binary(dir);
     let new = update::download(release, folder)?;
     let config = dir.join(CONFIG_FILE);
-    if config.exists() && let Some(error) = core_lib::kernel::check(&new, &config)? {
+    if config.exists()
+        && let Some(error) = core_lib::kernel::check(&new, &config)?
+    {
         bail!("新内核不接受当前配置，没有更新：{error}");
     }
     if is_authorized(dir) {

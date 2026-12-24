@@ -192,7 +192,8 @@ impl Api {
 
     /// The log from now on with every detail, a JSON object to a line, for a few seconds.
     pub fn log(&self) -> Result<impl BufRead + use<>> {
-        let request = Self::agent(LONG_TIMEOUT).get(self.url("/logs?level=debug")).header("Authorization", self.token());
+        let request =
+            Self::agent(LONG_TIMEOUT).get(self.url("/logs?level=debug")).header("Authorization", self.token());
         Ok(BufReader::new(request.call().context("无法读取内核日志")?.into_body().into_reader()))
     }
 
@@ -249,7 +250,8 @@ impl Monitor {
         let test_rule = format!("inbound={TEST_INBOUND} ");
         raw_connections.retain(|c| !c.rule.starts_with(&test_rule));
         raw_connections.sort_by(|a, b| (&a.start, &a.id).cmp(&(&b.start, &b.id)));
-        let rate = |now: u64, before: u64| (now.saturating_sub(before) as f64 / elapsed.as_secs_f64().max(0.001)) as u64;
+        let rate =
+            |now: u64, before: u64| (now.saturating_sub(before) as f64 / elapsed.as_secs_f64().max(0.001)) as u64;
         let mut before: HashMap<String, Connection> = self.previous.drain(..).map(|c| (c.id.clone(), c)).collect();
         let connections: Vec<Connection> = raw_connections
             .into_iter()
@@ -303,7 +305,8 @@ mod tests {
 
     #[test]
     fn follows_groups_to_the_node() {
-        let group = |name: &str, now: &str| Group { name: name.into(), selectable: true, now: now.into(), members: vec![] };
+        let group =
+            |name: &str, now: &str| Group { name: name.into(), selectable: true, now: now.into(), members: vec![] };
         let groups = [group("A", "B"), group("B", "node"), group("L", "L")];
         assert_eq!(node_behind(&groups, "A"), "node");
         assert_eq!(node_behind(&groups, "node"), "node");

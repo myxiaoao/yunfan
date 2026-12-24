@@ -33,7 +33,8 @@ struct RawAsset {
 
 /// The latest stable release for this Mac.
 pub fn latest() -> Result<Release> {
-    let text = agent(Duration::from_secs(20)).get(LATEST).call().context("检查更新失败")?.body_mut().read_to_string()?;
+    let text =
+        agent(Duration::from_secs(20)).get(LATEST).call().context("检查更新失败")?.body_mut().read_to_string()?;
     parse(serde_json::from_str(&text)?)
 }
 

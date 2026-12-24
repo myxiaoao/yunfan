@@ -97,9 +97,8 @@ pub fn add_delay_test(built: &mut Built, entry: &TestEntry) {
     let outbounds = built.config["outbounds"].as_array().into_iter().flatten();
     let direct = outbounds.filter(|o| o["type"] == "direct").find_map(|o| o["tag"].as_str().map(str::to_owned));
     let tags: Vec<String> = built.nodes.iter().cloned().chain(direct).collect();
-    let users: Vec<Value> = (0..tags.len())
-        .map(|i| json!({ "username": delay::user(i), "password": entry.password }))
-        .collect();
+    let users: Vec<Value> =
+        (0..tags.len()).map(|i| json!({ "username": delay::user(i), "password": entry.password })).collect();
     let mut rules: Vec<Value> = tags
         .iter()
         .enumerate()

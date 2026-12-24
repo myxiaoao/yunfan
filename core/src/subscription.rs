@@ -202,7 +202,10 @@ mod tests {
         assert_eq!(store.subscriptions[0].name, "A");
         store.edit(&id, "A", Some("https://c.example")).unwrap();
         store.edit(&id, " C ", None).unwrap();
-        assert_eq!((store.subscriptions[0].name.as_str(), store.subscriptions[0].url.as_str()), ("C", "https://c.example"));
+        assert_eq!(
+            (store.subscriptions[0].name.as_str(), store.subscriptions[0].url.as_str()),
+            ("C", "https://c.example")
+        );
     }
 
     #[test]
@@ -217,7 +220,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("subscriptions.json");
         let mut store = Store::default();
-        store.add("A", "https://example.com").unwrap().nodes = parse::parse("ssr://x\ntrojan://p@h.example:443#n").unwrap();
+        store.add("A", "https://example.com").unwrap().nodes =
+            parse::parse("ssr://x\ntrojan://p@h.example:443#n").unwrap();
         store.save(&path).unwrap();
         store.save(&path).unwrap();
         assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
