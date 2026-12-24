@@ -6,6 +6,7 @@ import {
   authorize,
   changing,
   openAtLogin,
+  setAppearance,
   setAutoStart,
   setBypass,
   setFont,
@@ -16,6 +17,7 @@ import {
   setTun,
   settings,
   settingsProblem,
+  type Appearance,
   type Subject,
 } from "./settings";
 import { Button } from "./ui/button";
@@ -24,6 +26,11 @@ import { Combobox, Field, TextField } from "./ui/field";
 import { Heading, Page, Problem, Row } from "./ui/layout";
 import { available, check, install, installed, updateNote, updating } from "./updates";
 
+const APPEARANCES: { value: Appearance; label: string; testID: string }[] = [
+  { value: "system", label: "跟随系统", testID: "appearance-system" },
+  { value: "light", label: "浅色", testID: "appearance-light" },
+  { value: "dark", label: "深色", testID: "appearance-dark" },
+];
 const STACKS = ["mixed", "system", "gvisor"].map((value) => ({ value, label: value }));
 
 export function SettingsPage() {
@@ -53,6 +60,14 @@ export function SettingsPage() {
       </Setting>
       <Setting of="tray-speed" title="托盘显示网速" detail="在菜单栏图标旁显示下载和上传速度">
         <Switch id="tray-speed" label="托盘显示网速" on={settings().traySpeed} onChange={setTraySpeed} />
+      </Setting>
+      <Setting of="appearance" title="外观" detail="跟随系统时，浅色和深色随系统自动切换">
+        <Choices
+          accessibilityLabel="外观"
+          of={APPEARANCES}
+          value={settings().appearance as Appearance}
+          onChange={({ value }) => void setAppearance(value)}
+        />
       </Setting>
       <Setting of="font" title="字体" detail="云帆窗口使用的字体">
         <FontField />

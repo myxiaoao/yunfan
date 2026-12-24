@@ -62,6 +62,7 @@ function backend() {
       systemProxy: false,
       bypass: ["localhost"],
       font: "",
+      appearance: "system",
       authorized: false,
     } as SettingsState,
     options: {
@@ -184,6 +185,9 @@ function backend() {
     "Settings.fonts": () => ["Menlo", "Songti SC"],
     "Settings.setFont": (family: string) => {
       state.settings.font = family;
+    },
+    "Settings.setAppearance": (appearance: string) => {
+      state.settings.appearance = appearance;
     },
     "Settings.syncProxy": () => void state.calls.push(state.settings.systemProxy ? "proxy" : "no proxy"),
     "Settings.options": () => state.options,
@@ -358,6 +362,16 @@ test("finds a font by typing", async () => {
   expect(app.texts()).not.toContain("Menlo");
   await app.press("text:Songti SC");
   await app.waitUntil(() => state.settings.font === "Songti SC");
+});
+
+test("stays light or dark, or follows the system", async () => {
+  const { state, options } = backend();
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-settings");
+  for (const appearance of ["dark", "light", "system"]) {
+    await app.press(`id:appearance-${appearance}`);
+    await app.waitUntil(() => state.settings.appearance === appearance);
+  }
 });
 
 test("goes back to a backup, exports and imports", async () => {

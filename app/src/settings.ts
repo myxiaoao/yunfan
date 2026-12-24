@@ -1,5 +1,5 @@
 // The settings as the window shows them.
-import { setTheme } from "nsh";
+import { setColorScheme, setTheme } from "nsh";
 import { Application } from "nsh/desktop";
 import { Kernel, Settings, type KernelOptions, type SettingsState } from "app-native";
 import { message, refreshGroups, restart, syncProxy, toggle } from "./kernel";
@@ -14,8 +14,11 @@ const [settings, setSettings] = state<SettingsState>({
   systemProxy: false,
   bypass: [],
   font: "",
+  appearance: "system",
   authorized: false,
 });
+/** What the window looks like: as the system does, or always the same. */
+export type Appearance = Parameters<typeof setColorScheme>[0];
 /** Whether the system opens the app at login. The user may change it in the system's settings. */
 const [openAtLogin, setShownOpenAtLogin] = state(false);
 /** What a problem is shown at: a setting, or the page for what went wrong as the app opened. */
@@ -29,6 +32,7 @@ export type Subject =
   | "auto-start"
   | "tray-speed"
   | "font"
+  | "appearance"
   | "authorize";
 /** Why the last change failed, and of what. */
 const [settingsProblem, setSettingsProblem] = state<{ of: Subject; text: string } | null>(null);
@@ -90,10 +94,12 @@ export const setAutoStart = (on: boolean) => change("auto-start", () => Settings
 export const setTraySpeed = (on: boolean) => change("tray-speed", () => Settings.setTraySpeed(on));
 export const setOpenAtLogin = (on: boolean) => change("open-at-login", () => Application.setLaunchAtLogin(on));
 export const setFont = (family: string) => change("font", () => Settings.setFont(family));
+export const setAppearance = (appearance: Appearance) => change("appearance", () => Settings.setAppearance(appearance));
 
 export async function read() {
   const next = await Settings.get();
   if (next.font !== settings().font) useFont(next.font);
+  if (next.appearance !== settings().appearance) setColorScheme(next.appearance as Appearance);
   setSettings(next);
   setShownOpenAtLogin(await Application.launchAtLogin());
 }

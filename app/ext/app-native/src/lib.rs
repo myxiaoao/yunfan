@@ -549,6 +549,8 @@ pub struct SettingsState {
     pub bypass: Vec<String>,
     /// A font family, or empty for the system's.
     pub font: String,
+    /// `system`, `light` or `dark`.
+    pub appearance: String,
     /// Whether the kernel may run as root, which a TUN needs.
     pub authorized: bool,
 }
@@ -570,6 +572,7 @@ impl Settings {
                 system_proxy: settings.system_proxy,
                 bypass: settings.bypass,
                 font: settings.font,
+                appearance: settings.appearance,
                 authorized: settings::is_authorized(dir),
             })
         })
@@ -609,6 +612,11 @@ impl Settings {
     /// Sets the font family; empty for the system's.
     pub async fn set_font(family: String) -> Result<(), String> {
         in_dir(move |dir| settings::change(dir, |s| s.font = family)).await
+    }
+
+    /// Shows the app light or dark, or as the system is.
+    pub async fn set_appearance(appearance: String) -> Result<(), String> {
+        in_dir(move |dir| settings::change(dir, |s| s.appearance = appearance)).await
     }
 
     /// The font families of this Mac, sorted.

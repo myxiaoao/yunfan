@@ -32,6 +32,8 @@ pub struct Settings {
     pub bypass: Vec<String>,
     /// A font family, or empty for the system's.
     pub font: String,
+    /// `system`, `light` or `dark`.
+    pub appearance: String,
 }
 
 impl Default for Settings {
@@ -44,6 +46,7 @@ impl Default for Settings {
             system_proxy: false,
             bypass: bypass.map(str::to_owned).to_vec(),
             font: String::new(),
+            appearance: "system".to_owned(),
         }
     }
 }
