@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#17375e"/>
+      <stop offset="0.55" stop-color="#3f7fa6"/>
+      <stop offset="1" stop-color="#a9d3dc"/>
+    </linearGradient>
+    <linearGradient id="main" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#d9e9ef"/>
+    </linearGradient>
+    <clipPath id="shape"><rect width="1024" height="1024" rx="230"/></clipPath>
+  </defs>
+  <!-- macOS artwork: 824 of 1024 points, on a transparent canvas -->
+  <g transform="translate(100 100) scale(0.8047)" clip-path="url(#shape)">
+    <rect width="1024" height="1024" fill="url(#sky)"/>
+    <circle cx="742" cy="270" r="78" fill="#ffe9c4"/>
+    <path d="M500 168C640 300 716 468 724 660H500Z" fill="url(#main)"/>
+    <path d="M464 268C396 392 330 520 292 660H464Z" fill="#f4fafb" fill-opacity="0.86"/>
+    <path d="M262 700H770C742 768 690 802 618 802H410C338 802 288 768 262 700Z" fill="#17375e"/>
+    <path d="M0 800C90 742 176 742 256 790C330 728 440 728 520 790C606 730 716 734 790 792C866 748 950 748 1024 796V1024H0Z" fill="#f6fafc"/>
+    <path d="M0 892C120 836 226 846 330 892C444 834 572 838 676 894C790 842 912 846 1024 888V1024H0Z" fill="#d5e8ed"/>
+  </g>
+</svg>

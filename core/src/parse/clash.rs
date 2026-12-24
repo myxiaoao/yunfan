@@ -1,0 +1,267 @@
+use super::Node;
+use serde_json::{Map, Value, json};
+
+type Convert<T> = Result<T, String>;
+
+pub fn parse(doc: &Value) -> Vec<Node> {
+    doc["proxies"].as_array().map(Vec::as_slice).unwrap_or_default().iter().map(node).collect()
+}
+
+/// Converts one Clash proxy. Share links are first turned into this shape too.
+pub fn node(p: &Value) -> Node {
+    let protocol = text(p, "type").unwrap_or_default();
+    Node { name: text(p, "name").unwrap_or_else(|| protocol.clone()), outbound: outbound(p, &protocol), protocol }
+}
+
+fn outbound(p: &Value, protocol: &str) -> Convert<Value> {
+    let mut o = Map::new();
+    let kind = match protocol {
+        "ss" => "shadowsocks",
+        "socks5" => "socks",
+        "vmess" | "vless" | "trojan" | "hysteria2" | "tuic" | "anytls" | "http" => protocol,
+        other => return Err(format!("不支持 {other} 协议")),
+    };
+    o.insert("type".into(), json!(kind));
+    o.insert("server".into(), json!(need(p, "server")?));
+    o.insert("server_port".into(), json!(number(p, "port").filter(|n| (1..=65535).contains(n)).ok_or("端口无效")?));
+
+    match protocol {
+        "ss" => shadowsocks(p, &mut o)?,
+        "vmess" => {
+            o.insert("uuid".into(), json!(need(p, "uuid")?));
+            o.insert("security".into(), json!(text(p, "cipher").unwrap_or("auto".into())));
+            o.insert("alter_id".into(), json!(number(p, "alterId").unwrap_or(0)));
+        }
+        "vless" => vless(p, &mut o)?,
+        "trojan" | "anytls" => {
+            o.insert("password".into(), json!(need(p, "password")?));
+        }
+        "hysteria2" => hysteria2(p, &mut o)?,
+        "tuic" => tuic(p, &mut o)?,
+        _ => {
+            put(&mut o, "username", text(p, "username"));
+            put(&mut o, "password", text(p, "password"));
+        }
+    }
+    if protocol == "anytls" {
+        put(&mut o, "idle_session_check_interval", seconds(p, "idle-session-check-interval"));
+        put(&mut o, "idle_session_timeout", seconds(p, "idle-session-timeout"));
+        put(&mut o, "min_idle_session", number(p, "min-idle-session"));
+    }
+    if matches!(protocol, "vmess" | "vless") {
+        put(&mut o, "packet_encoding", text(p, "packet-encoding"));
+    }
+    if matches!(protocol, "vmess" | "vless" | "trojan") {
+        put(&mut o, "transport", transport(p)?);
+    }
+    put(&mut o, "tls", tls(p, protocol)?);
+    put(&mut o, "multiplex", multiplex(p));
+    Ok(Value::Object(o))
+}
+
+fn shadowsocks(p: &Value, o: &mut Map<String, Value>) -> Convert<()> {
+    let cipher = need(p, "cipher")?.to_lowercase();
+    let method = if cipher == "chacha20-poly1305" { "chacha20-ietf-poly1305".into() } else { cipher };
+    o.insert("method".into(), json!(method));
+    o.insert("password".into(), json!(need(p, "password")?));
+    if flag(p, "udp-over-tcp") {
+        o.insert("udp_over_tcp".into(), json!(true));
+    }
+    let Some(plugin) = text(p, "plugin") else { return Ok(()) };
+    let opts = &p["plugin-opts"];
+    let mode = text(opts, "mode").unwrap_or_default();
+    let host = text(opts, "host").unwrap_or_default();
+    let (name, options) = match plugin.as_str() {
+        "obfs" => ("obfs-local", format!("obfs={mode};obfs-host={host}")),
+        "v2ray-plugin" => {
+            let path = text(opts, "path").unwrap_or("/".into());
+            let tls = if flag(opts, "tls") { ";tls" } else { "" };
+            ("v2ray-plugin", format!("mode={mode};host={host};path={path}{tls}"))
+        }
+        other => return Err(format!("不支持 {other} 插件")),
+    };
+    o.insert("plugin".into(), json!(name));
+    o.insert("plugin_opts".into(), json!(options));
+    Ok(())
+}
+
+fn vless(p: &Value, o: &mut Map<String, Value>) -> Convert<()> {
+    if text(p, "encryption").is_some_and(|e| e != "none") {
+        return Err("不支持 VLESS Encryption".into());
+    }
+    o.insert("uuid".into(), json!(need(p, "uuid")?));
+    match text(p, "flow") {
+        Some(flow) if flow != "xtls-rprx-vision" => return Err(format!("不支持 flow {flow}")),
+        flow => put(o, "flow", flow),
+    }
+    Ok(())
+}
+
+fn hysteria2(p: &Value, o: &mut Map<String, Value>) -> Convert<()> {
+    o.insert("password".into(), json!(need(p, "password")?));
+    if let Some(ports) = text(p, "ports") {
+        let ranges: Vec<String> = ports
+            .split([',', '/'])
+            .map(|r| r.trim())
+            .map(|r| if r.contains('-') { r.replace('-', ":") } else { format!("{r}:{r}") })
+            .collect();
+        o.shift_remove("server_port");
+        o.insert("server_ports".into(), json!(ranges));
+        put(o, "hop_interval", seconds(p, "hop-interval"));
+    }
+    put(o, "up_mbps", mbps(p, "up"));
+    put(o, "down_mbps", mbps(p, "down"));
+    if let Some(kind) = text(p, "obfs") {
+        o.insert("obfs".into(), json!({ "type": kind, "password": need(p, "obfs-password")? }));
+    }
+    Ok(())
+}
+
+fn tuic(p: &Value, o: &mut Map<String, Value>) -> Convert<()> {
+    if text(p, "token").is_some() {
+        return Err("不支持 TUIC v4".into());
+    }
+    o.insert("uuid".into(), json!(need(p, "uuid")?));
+    put(o, "password", text(p, "password"));
+    put(o, "congestion_control", text(p, "congestion-controller"));
+    put(o, "udp_relay_mode", text(p, "udp-relay-mode"));
+    put(o, "zero_rtt_handshake", flag(p, "reduce-rtt").then_some(true));
+    put(o, "heartbeat", number(p, "heartbeat-interval").map(|ms| format!("{ms}ms")));
+    Ok(())
+}
+
+fn tls(p: &Value, protocol: &str) -> Convert<Option<Value>> {
+    let always = matches!(protocol, "trojan" | "hysteria2" | "tuic" | "anytls");
+    if matches!(protocol, "ss" | "socks5") || !(always || flag(p, "tls")) {
+        return Ok(None);
+    }
+    // Dropping either of these silently would weaken the connection the provider asked for.
+    if text(p, "fingerprint").is_some() {
+        return Err("暂不支持证书指纹校验".into());
+    }
+    if flag(&p["ech-opts"], "enable") {
+        return Err("暂不支持 ECH".into());
+    }
+    let mut t = Map::new();
+    t.insert("enabled".into(), json!(true));
+    put(&mut t, "server_name", text(p, "sni").or_else(|| text(p, "servername")));
+    put(&mut t, "insecure", flag(p, "skip-cert-verify").then_some(true));
+    put(&mut t, "disable_sni", flag(p, "disable-sni").then_some(true));
+    put(&mut t, "alpn", p.get("alpn").filter(|a| a.as_array().is_some_and(|a| !a.is_empty())).cloned());
+
+    let reality = &p["reality-opts"];
+    let mut utls = text(p, "client-fingerprint").filter(|f| f != "none");
+    if let Some(key) = text(reality, "public-key") {
+        let short_id = text(reality, "short-id").unwrap_or_default();
+        t.insert("reality".into(), json!({ "enabled": true, "public_key": key, "short_id": short_id }));
+        utls = utls.or(Some("chrome".into()));
+    }
+    // uTLS does not apply to QUIC.
+    if !matches!(protocol, "hysteria2" | "tuic") {
+        put(&mut t, "utls", utls.map(|f| json!({ "enabled": true, "fingerprint": f })));
+    }
+    Ok(Some(Value::Object(t)))
+}
+
+fn transport(p: &Value) -> Convert<Option<Value>> {
+    let network = text(p, "network").unwrap_or("tcp".into());
+    let mut t = Map::new();
+    match network.as_str() {
+        "tcp" => return Ok(None),
+        "ws" => {
+            let opts = &p["ws-opts"];
+            let (path, early_data) = split_early_data(&text(opts, "path").unwrap_or("/".into()));
+            if flag(opts, "v2ray-http-upgrade") {
+                t.insert("type".into(), json!("httpupgrade"));
+                put(&mut t, "host", header(opts, "Host"));
+                t.insert("path".into(), json!(path));
+            } else {
+                t.insert("type".into(), json!("ws"));
+                t.insert("path".into(), json!(path));
+                put(&mut t, "headers", opts.get("headers").filter(|h| h.is_object()).cloned());
+                if let Some(size) = number(opts, "max-early-data").or(early_data) {
+                    let name = text(opts, "early-data-header-name").unwrap_or("Sec-WebSocket-Protocol".into());
+                    t.insert("max_early_data".into(), json!(size));
+                    t.insert("early_data_header_name".into(), json!(name));
+                }
+            }
+        }
+        "grpc" => {
+            t.insert("type".into(), json!("grpc"));
+            put(&mut t, "service_name", text(&p["grpc-opts"], "grpc-service-name"));
+        }
+        "h2" | "http" => {
+            let opts = &p[if network == "h2" { "h2-opts" } else { "http-opts" }];
+            t.insert("type".into(), json!("http"));
+            put(&mut t, "host", opts.get("host").cloned().or_else(|| header(opts, "Host").map(Value::from)));
+            put(&mut t, "path", text(opts, "path").or_else(|| text(&opts["path"], 0)));
+        }
+        other => return Err(format!("不支持 {other} 传输")),
+    }
+    Ok(Some(Value::Object(t)))
+}
+
+/// `/path?ed=2048` is how providers write WebSocket early data.
+fn split_early_data(path: &str) -> (String, Option<u64>) {
+    let Some((base, query)) = path.split_once('?') else { return (path.into(), None) };
+    let (ed, rest): (Vec<&str>, Vec<&str>) = query.split('&').partition(|q| q.starts_with("ed="));
+    let size = ed.first().and_then(|q| q[3..].parse().ok());
+    if size.is_none() {
+        return (path.into(), None);
+    }
+    (if rest.is_empty() { base.into() } else { format!("{base}?{}", rest.join("&")) }, size)
+}
+
+fn multiplex(p: &Value) -> Option<Value> {
+    let smux = p.get("smux").filter(|s| flag(s, "enabled"))?;
+    let mut m = Map::new();
+    m.insert("enabled".into(), json!(true));
+    put(&mut m, "protocol", text(smux, "protocol"));
+    put(&mut m, "max_connections", number(smux, "max-connections"));
+    put(&mut m, "min_streams", number(smux, "min-streams"));
+    put(&mut m, "max_streams", number(smux, "max-streams"));
+    put(&mut m, "padding", flag(smux, "padding").then_some(true));
+    Some(Value::Object(m))
+}
+
+fn put<T: Into<Value>>(map: &mut Map<String, Value>, key: &str, value: Option<T>) {
+    if let Some(value) = value {
+        map.insert(key.into(), value.into());
+    }
+}
+
+/// YAML leaves unquoted passwords and ids as numbers, so scalars are read as text. Empty is absent.
+fn text(v: &Value, key: impl serde_json::value::Index) -> Option<String> {
+    match v.get(key)? {
+        Value::String(s) if !s.is_empty() => Some(s.clone()),
+        Value::Number(n) => Some(n.to_string()),
+        _ => None,
+    }
+}
+
+fn need(v: &Value, key: &str) -> Convert<String> {
+    text(v, key).ok_or_else(|| format!("缺少 {key}"))
+}
+
+fn number(v: &Value, key: &str) -> Option<u64> {
+    let v = v.get(key)?;
+    v.as_u64().or_else(|| v.as_str()?.trim().parse().ok())
+}
+
+fn flag(v: &Value, key: &str) -> bool {
+    v.get(key).is_some_and(|f| f.as_bool() == Some(true) || f.as_str() == Some("true"))
+}
+
+fn seconds(v: &Value, key: &str) -> Option<String> {
+    number(v, key).map(|s| format!("{s}s"))
+}
+
+/// `30`, `"30"` and `"30 Mbps"`.
+fn mbps(v: &Value, key: &str) -> Option<u64> {
+    number(v, key).or_else(|| text(v, key)?.to_lowercase().strip_suffix("mbps")?.trim().parse().ok())
+}
+
+fn header(opts: &Value, name: &str) -> Option<String> {
+    let (_, value) = opts["headers"].as_object()?.iter().find(|(k, _)| k.eq_ignore_ascii_case(name))?;
+    value.as_str().or_else(|| value.get(0)?.as_str()).map(str::to_owned)
+}

@@ -1,0 +1,13 @@
+{
+  "name": "云帆",
+  "id": "local.yunfan",
+  "version": "0.1.0",
+  "build": 1,
+  "icon": "icon.svg",
+  "appearance": "system",
+  "application": { "quitMode": "explicit" },
+  "dependencies": {
+    "app-native": { "path": "ext/app-native" }
+  },
+  "macos": { "activationPolicy": "accessory" }
+}

@@ -1,0 +1,127 @@
+//! Share links (`vless://…`). Each becomes a Clash proxy, so the conversion rules live in one place.
+
+use super::{Node, clash, decode_base64};
+use percent_encoding::percent_decode_str;
+use serde_json::{Value, json};
+use std::collections::HashMap;
+use url::Url;
+
+pub fn parse(text: &str) -> Vec<Node> {
+    text.lines().map(str::trim).filter(|l| l.contains("://") && !l.starts_with('#')).map(node).collect()
+}
+
+fn node(link: &str) -> Node {
+    let scheme = link.split("://").next().unwrap_or_default().to_lowercase();
+    let proxy = match scheme.as_str() {
+        "vmess" => vmess(link),
+        "ss" => shadowsocks(link),
+        "vless" | "trojan" | "anytls" | "tuic" | "hysteria2" | "hy2" => standard(link, &scheme),
+        _ => return broken(link, &scheme, format!("不支持 {scheme} 协议")),
+    };
+    proxy.map(|p| clash::node(&p)).unwrap_or_else(|| broken(link, &scheme, "链接格式错误".into()))
+}
+
+/// Never quotes the link itself: it holds the credentials.
+fn broken(link: &str, scheme: &str, reason: String) -> Node {
+    let name = link.split_once('#').map(|(_, n)| decode(n)).filter(|n| !n.is_empty());
+    Node { name: name.unwrap_or_else(|| scheme.into()), protocol: scheme.into(), outbound: Err(reason) }
+}
+
+fn decode(s: &str) -> String {
+    percent_decode_str(s).decode_utf8_lossy().into_owned()
+}
+
+fn host(url: &Url) -> Option<String> {
+    Some(url.host_str()?.trim_matches(['[', ']']).to_owned())
+}
+
+fn standard(link: &str, scheme: &str) -> Option<Value> {
+    let url = Url::parse(link).ok()?;
+    let q: HashMap<String, String> = url.query_pairs().into_owned().collect();
+    let get = |keys: &[&str]| keys.iter().find_map(|k| q.get(*k)).filter(|v| !v.is_empty()).cloned();
+    let on = |keys: &[&str]| get(keys).is_some_and(|v| v == "1" || v == "true");
+
+    let user = decode(url.username());
+    let pass = url.password().map(decode);
+    let kind = if scheme == "hy2" { "hysteria2" } else { scheme };
+    let (uuid, password) = match kind {
+        "vless" => (Some(user), None),
+        "tuic" => (Some(user), pass),
+        _ => (None, Some(pass.map(|p| format!("{user}:{p}")).unwrap_or(user))),
+    };
+    let server = host(&url)?;
+    let name = url.fragment().map(decode).filter(|n| !n.is_empty()).unwrap_or_else(|| server.clone());
+    let security = get(&["security"]).unwrap_or_default();
+    let ws_host = get(&["host"]);
+    let network = get(&["type"]).map(|t| if t == "raw" { "tcp".into() } else { t });
+    let upgrade = network.as_deref() == Some("httpupgrade");
+    let path = get(&["path"]);
+
+    Some(json!({
+        "name": name, "type": kind, "server": server, "port": url.port().unwrap_or(443),
+        "uuid": uuid, "password": password,
+        "flow": get(&["flow"]), "encryption": get(&["encryption"]),
+        "tls": security == "tls" || security == "reality",
+        "sni": get(&["sni", "peer"]), "skip-cert-verify": on(&["allowInsecure", "insecure", "allow_insecure"]),
+        "alpn": get(&["alpn"]).map(|a| a.split(',').map(str::to_owned).collect::<Vec<_>>()),
+        "client-fingerprint": get(&["fp"]), "fingerprint": get(&["pinSHA256"]),
+        "reality-opts": { "public-key": get(&["pbk"]), "short-id": get(&["sid"]) },
+        "network": if upgrade { Some("ws".into()) } else { network },
+        "ws-opts": { "path": path, "headers": ws_host.as_ref().map(|h| json!({ "Host": h })), "v2ray-http-upgrade": upgrade },
+        "h2-opts": { "path": path, "host": ws_host.as_ref().map(|h| vec![h]) },
+        "http-opts": { "path": path, "headers": ws_host.as_ref().map(|h| json!({ "Host": h })) },
+        "grpc-opts": { "grpc-service-name": get(&["serviceName"]) },
+        "ports": get(&["mport"]), "obfs": get(&["obfs"]).filter(|o| o != "none"), "obfs-password": get(&["obfs-password"]),
+        "congestion-controller": get(&["congestion_control"]), "udp-relay-mode": get(&["udp_relay_mode"]),
+    }))
+}
+
+/// The v2rayN format: base64 of a JSON object.
+fn vmess(link: &str) -> Option<Value> {
+    let v: Value = serde_json::from_str(&decode_base64(link.split_once("://")?.1)?).ok()?;
+    let host = v["host"].as_str().filter(|h| !h.is_empty());
+    let headers = host.map(|h| json!({ "Host": h }));
+    let network = v["net"].as_str().filter(|n| !n.is_empty()).unwrap_or("tcp");
+    let network = if network == "tcp" && v["type"] == "http" { "http" } else { network };
+    let upgrade = network == "httpupgrade";
+    Some(json!({
+        "name": v["ps"], "type": "vmess", "server": v["add"], "port": v["port"],
+        "uuid": v["id"], "alterId": v["aid"], "cipher": v["scy"],
+        "tls": v["tls"] == "tls", "sni": v["sni"].as_str().filter(|s| !s.is_empty()).or(host),
+        "alpn": v["alpn"].as_str().filter(|a| !a.is_empty()).map(|a| a.split(',').collect::<Vec<_>>()),
+        "client-fingerprint": v["fp"],
+        "network": if upgrade { "ws" } else { network },
+        "ws-opts": { "path": v["path"], "headers": headers, "v2ray-http-upgrade": upgrade },
+        "h2-opts": { "path": v["path"], "host": host.map(|h| vec![h]) },
+        "http-opts": { "path": v["path"], "headers": headers },
+        "grpc-opts": { "grpc-service-name": v["path"] },
+    }))
+}
+
+/// `ss://base64(method:password)@host:port`, the same unencoded, or everything in base64.
+fn shadowsocks(link: &str) -> Option<Value> {
+    let (body, name) = link.split_once('#').unwrap_or((link, ""));
+    let body = body.split_once("://")?.1;
+    let full = if body.contains('@') { body.to_owned() } else { decode_base64(body)? };
+    let (user, address) = full.rsplit_once('@')?;
+    let user = decode(user);
+    let user = if user.contains(':') { user } else { decode_base64(&user)? };
+    let (cipher, password) = user.split_once(':')?;
+    let url = Url::parse(&format!("ss://{address}")).ok()?;
+    let server = host(&url)?;
+
+    let plugin = url.query_pairs().find(|(k, _)| k == "plugin").map(|(_, v)| v.into_owned()).unwrap_or_default();
+    let mut parts = plugin.split(';');
+    let plugin = parts.next().unwrap_or_default().to_owned();
+    let opts: HashMap<&str, &str> = parts.map(|o| o.split_once('=').unwrap_or((o, "true"))).collect();
+    let plugin = if plugin == "obfs-local" || plugin == "simple-obfs" { "obfs".into() } else { plugin };
+    Some(json!({
+        "name": if name.is_empty() { server.clone() } else { decode(name) },
+        "type": "ss", "server": server, "port": url.port()?, "cipher": cipher, "password": password,
+        "plugin": plugin,
+        "plugin-opts": {
+            "mode": opts.get("obfs").or(opts.get("mode")), "path": opts.get("path"),
+            "host": opts.get("obfs-host").or(opts.get("host")), "tls": opts.contains_key("tls"),
+        },
+    }))
+}

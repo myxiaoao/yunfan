@@ -1,0 +1,58 @@
+//! Turns a subscription body of any supported format into nodes.
+
+mod clash;
+mod link;
+mod singbox;
+
+use anyhow::{Result, bail};
+use base64::Engine;
+use base64::alphabet;
+use base64::engine::{DecodePaddingMode, GeneralPurpose, GeneralPurposeConfig};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Node {
+    pub name: String,
+    pub protocol: String,
+    /// The sing-box outbound (without its tag), or why the node cannot be used.
+    pub outbound: std::result::Result<Value, String>,
+}
+
+pub fn parse(body: &str) -> Result<Vec<Node>> {
+    let body = body.trim_start_matches('\u{feff}').trim();
+    let nodes = if body.starts_with('{') {
+        let doc: Value = serde_json::from_str(body)?;
+        if doc.get("outbounds").is_some() { singbox::parse(&doc) } else { clash::parse(&doc) }
+    } else if body.lines().any(|l| l.starts_with("proxies:")) {
+        let mut doc: serde_yaml_ng::Value = serde_yaml_ng::from_str(body)?;
+        doc.apply_merge()?;
+        clash::parse(&serde_json::to_value(doc)?)
+    } else if body.contains("://") && !body.starts_with('<') {
+        link::parse(body)
+    } else if let Some(text) = decode_base64(body).filter(|t| t.contains("://")) {
+        link::parse(&text)
+    } else {
+        bail!("无法识别的订阅格式");
+    };
+    if nodes.is_empty() {
+        bail!("订阅中没有节点");
+    }
+    Ok(nodes)
+}
+
+/// Accepts both alphabets, with or without padding, and wrapped lines.
+fn decode_base64(text: &str) -> Option<String> {
+    let text: String = text
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .map(|c| match c {
+            '-' => '+',
+            '_' => '/',
+            c => c,
+        })
+        .collect();
+    let config = GeneralPurposeConfig::new().with_decode_padding_mode(DecodePaddingMode::Indifferent);
+    let bytes = GeneralPurpose::new(&alphabet::STANDARD, config).decode(text).ok()?;
+    String::from_utf8(bytes).ok()
+}

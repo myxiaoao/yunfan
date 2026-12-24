@@ -1,0 +1,104 @@
+{
+  "log": {
+    "level": "warn"
+  },
+  "dns": {
+    "servers": [
+      {
+        "type": "https",
+        "tag": "cn",
+        "server": "223.5.5.5"
+      },
+      {
+        "type": "fakeip",
+        "tag": "fake",
+        "inet4_range": "198.19.0.0/16"
+      }
+    ],
+    "strategy": "ipv4_only",
+    "rules": [
+      {
+        "domain_suffix": [
+          "lan",
+          "local"
+        ],
+        "server": "cn"
+      },
+      {
+        "query_type": [
+          "HTTPS",
+          "SVCB"
+        ],
+        "action": "predefined"
+      },
+      {
+        "query_type": [
+          "A"
+        ],
+        "server": "fake",
+        "rewrite_ttl": 1
+      }
+    ]
+  },
+  "inbounds": [
+    {
+      "type": "mixed",
+      "tag": "mixed",
+      "listen": "127.0.0.1",
+      "listen_port": 7890
+    },
+    {
+      "type": "tun",
+      "tag": "tun",
+      "address": [
+        "198.18.0.1/30"
+      ],
+      "mtu": 1500,
+      "auto_route": true,
+      "strict_route": true,
+      "stack": "mixed"
+    }
+  ],
+  "outbounds": [
+    {
+      "type": "direct",
+      "tag": "DIRECT"
+    },
+    {
+      "type": "selector",
+      "tag": "PROXY",
+      "outbounds": [
+        "DIRECT"
+      ],
+      "nodes": {}
+    }
+  ],
+  "route": {
+    "final": "PROXY",
+    "default_domain_resolver": "cn",
+    "find_process": true,
+    "rules": [
+      {
+        "action": "sniff"
+      },
+      {
+        "type": "logical",
+        "mode": "or",
+        "rules": [
+          {
+            "protocol": [
+              "dns"
+            ]
+          },
+          {
+            "port": [
+              53
+            ]
+          }
+        ],
+        "action": "hijack-dns"
+      }
+    ],
+    "auto_detect_interface": true
+  }
+}

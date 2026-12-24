@@ -1,0 +1,58 @@
+import { Text, View } from "nsh";
+import { Tab, Tabs } from "nsh/base";
+import { Connections } from "./Connections";
+import { Action } from "./controls";
+import { page, status, statusText, toggle, type Page } from "./kernel";
+import { Nodes } from "./Nodes";
+import { SettingsPage } from "./SettingsPage";
+import { SubscriptionsPage } from "./SubscriptionsPage";
+
+const ACTIONS = { stopped: "启动", starting: "启动中…", running: "停止", failed: "启动" };
+
+export function Main() {
+  return (
+    <View class="flex-1 bg-background">
+      <View class="flex-row items-center gap-4 px-4 py-3">
+        <Tabs class="flex-row gap-1 rounded-lg bg-muted p-1" indicatorClass="inset-y-1 rounded-md bg-background">
+          <PageTab value="nodes" label="节点" />
+          <PageTab value="connections" label="连接" />
+          <PageTab value="subscriptions" label="订阅" />
+          <PageTab value="settings" label="设置" />
+        </Tabs>
+        <Text class="flex-1 text-right text-sm text-muted-foreground">{statusText()}</Text>
+        <Action
+          testID="toggle"
+          kind="primary"
+          label={ACTIONS[status().kind]}
+          disabled={status().kind === "starting"}
+          onPress={toggle}
+        />
+      </View>
+      <If when={page() === "nodes"}>
+        <Nodes />
+      </If>
+      <If when={page() === "connections"}>
+        <Connections />
+      </If>
+      <If when={page() === "subscriptions"}>
+        <SubscriptionsPage />
+      </If>
+      <If when={page() === "settings"}>
+        <SettingsPage />
+      </If>
+    </View>
+  );
+}
+
+function PageTab(props: { value: Page; label: string }) {
+  return (
+    <Tab
+      testID={`page-${props.value}`}
+      selected={page() === props.value}
+      onPress={() => page.set(props.value)}
+      class="group rounded-md px-4 py-1.5"
+    >
+      <Text class="text-sm text-muted-foreground group-selected:text-foreground">{props.label}</Text>
+    </Tab>
+  );
+}

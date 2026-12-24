@@ -1,0 +1,129 @@
+//! Merges the nodes of all enabled subscriptions into the user's own sing-box config.
+//!
+//! The template is a normal sing-box config whose groups may also have a `nodes` key:
+//!
+//! ```json
+//! { "type": "selector", "tag": "HK", "outbounds": ["DIRECT"],
+//!   "nodes": { "filter": "(?i)hk", "subscriptions": ["Airport"] } }
+//! ```
+//!
+//! Both fields are optional: `{}` takes every node.
+
+use crate::subscription::Subscription;
+use anyhow::{Context, Result};
+use fancy_regex::Regex;
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::collections::HashSet;
+
+/// What a group without members holds, so its traffic is refused rather than sent directly.
+const EMPTY_GROUP: &str = "NO-NODE";
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Skipped {
+    pub tag: String,
+    pub reason: String,
+}
+
+pub struct Built {
+    pub config: Value,
+    /// Tags of the nodes, which are the first outbounds of the config in this order.
+    pub nodes: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct Selection {
+    filter: Option<String>,
+    subscriptions: Option<Vec<String>>,
+}
+
+struct Entry<'a> {
+    tag: String,
+    name: &'a str,
+    subscription: &'a str,
+    outbound: Value,
+}
+
+/// `skipped` holds nodes the kernel refused in an earlier attempt.
+pub fn build(template: &Value, subscriptions: &[Subscription], skipped: &[Skipped]) -> Result<Built> {
+    let entries = entries(subscriptions, skipped);
+    let mut config = template.clone();
+    let mut outbounds: Vec<Value> = entries.iter().map(|e| e.outbound.clone()).collect();
+    let mut needs_block = false;
+
+    let own = config["outbounds"].as_array().context("模板缺少 outbounds")?.clone();
+    for mut group in own {
+        if let Some(selection) = group.as_object_mut().and_then(|g| g.shift_remove("nodes")) {
+            let tag = group["tag"].as_str().unwrap_or_default().to_owned();
+            let mut members = group["outbounds"].as_array().cloned().unwrap_or_default();
+            members.extend(select(&selection, &entries).with_context(|| format!("策略组 {tag}"))?);
+            if members.is_empty() {
+                needs_block = true;
+                members.push(json!(EMPTY_GROUP));
+            }
+            group["outbounds"] = Value::Array(members);
+        }
+        outbounds.push(group);
+    }
+    if needs_block {
+        outbounds.push(json!({ "type": "block", "tag": EMPTY_GROUP }));
+    }
+    config["outbounds"] = Value::Array(outbounds);
+    Ok(Built { config, nodes: entries.into_iter().map(|e| e.tag).collect() })
+}
+
+/// Takes out what only a TUN needs: its inbound, and the fake addresses, which mean nothing to
+/// programs that connect without it.
+pub fn remove_tun(config: &mut Value) {
+    if let Some(inbounds) = config["inbounds"].as_array_mut() {
+        inbounds.retain(|i| i["type"] != "tun");
+    }
+    let servers = config["dns"]["servers"].as_array().cloned().unwrap_or_default();
+    let is_fake = |tag: &Value| servers.iter().any(|s| s["type"] == "fakeip" && s["tag"] == *tag);
+    if let Some(rules) = config["dns"]["rules"].as_array_mut() {
+        rules.retain(|r| !is_fake(&r["server"]));
+    }
+}
+
+/// Tags always carry the subscription's name: adding another subscription then never renames a
+/// node, and the kernel keeps the user's selections, which it remembers by tag.
+fn entries<'a>(subscriptions: &'a [Subscription], skipped: &[Skipped]) -> Vec<Entry<'a>> {
+    let mut used = HashSet::new();
+    let mut entries = vec![];
+    for sub in subscriptions.iter().filter(|s| s.enabled) {
+        for node in &sub.nodes {
+            let Ok(outbound) = &node.outbound else { continue };
+            let base = format!("{} / {}", sub.name, node.name);
+            let mut tag = base.clone();
+            let mut n = 2;
+            while !used.insert(tag.clone()) {
+                tag = format!("{base} #{n}");
+                n += 1;
+            }
+            if skipped.iter().any(|s| s.tag == tag) {
+                continue;
+            }
+            let mut outbound = outbound.clone();
+            outbound["tag"] = json!(tag);
+            entries.push(Entry { tag, name: &node.name, subscription: &sub.name, outbound });
+        }
+    }
+    entries
+}
+
+fn select(selection: &Value, entries: &[Entry]) -> Result<Vec<Value>> {
+    let selection = Selection::deserialize(selection)?;
+    let filter = selection.filter.as_deref().map(Regex::new).transpose()?;
+    let mut tags = vec![];
+    for e in entries {
+        let wanted = selection.subscriptions.as_ref().is_none_or(|s| s.iter().any(|n| n == e.subscription));
+        let matches = match &filter {
+            Some(f) => f.is_match(e.name)?,
+            None => true,
+        };
+        if wanted && matches {
+            tags.push(json!(e.tag));
+        }
+    }
+    Ok(tags)
+}

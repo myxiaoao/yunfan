@@ -1,0 +1,4 @@
+/target
+.sc/
+.nsh/
+__pycache__/

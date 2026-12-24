@@ -1,0 +1,13 @@
+// The window's content on its own, for tests: the app itself starts hidden in the tray.
+import { mount } from "nsh";
+import { keepFresh } from "./kernel";
+import { Main } from "./Main";
+import { open } from "./settings";
+import { load } from "./subscriptions";
+
+mount(() => {
+  void load();
+  void open();
+  keepFresh(() => true);
+  return <Main />;
+});
