@@ -1,5 +1,6 @@
 {
-  "name": "云帆",
+  "name": "Yunfan",
+  "localizedNames": { "zh-Hans": "云帆", "zh-Hant": "雲帆" },
   "id": "local.yunfan",
   "version": "0.1.0",
   "build": 1,
