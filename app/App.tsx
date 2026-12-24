@@ -10,6 +10,7 @@ import { page } from "./src/navigation";
 import { settings } from "./src/settings";
 import { start } from "./src/start";
 import { keepUpdated } from "./src/subscriptions";
+import { TITLE_BAR } from "./src/ui/title-bar";
 import { keepChecking } from "./src/updates";
 import icon from "./tray.svg";
 
@@ -56,6 +57,7 @@ function App() {
       title="云帆"
       defaultSize={{ width: 960, height: 640 }}
       minSize={{ width: 760, height: 420 }}
+      titleBar={TITLE_BAR}
       restoreBounds
       open={shown()}
       onOpenChange={(e) => shown.set(e.open)}

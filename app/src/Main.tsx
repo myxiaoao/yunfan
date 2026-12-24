@@ -12,13 +12,14 @@ import { SubscriptionsPage } from "./SubscriptionsPage";
 import { Button } from "./ui/button";
 import { Tabs } from "./ui/choice";
 import { Dropdown } from "./ui/menu";
+import { TitleBar } from "./ui/title-bar";
 
 const ACTIONS = { stopped: "启动", starting: "启动中…", running: "停止", failed: "启动" };
 
 export function Main() {
   return (
     <View class="flex-1 bg-background">
-      <View class="flex-row items-center gap-4 px-4 py-3">
+      <TitleBar>
         <Tabs
           accessibilityLabel="页面"
           size="lg"
@@ -26,7 +27,7 @@ export function Main() {
           value={page()}
           onChange={({ value }) => openPage(value)}
         />
-        <Text class="flex-1 text-right text-sm text-muted-foreground">{statusText()}</Text>
+        <Text class="flex-1 truncate text-right text-sm text-muted-foreground">{statusText()}</Text>
         <If when={status().kind === "running"}>
           <Dropdown testID="mode" label={modeLabel()} accessibilityLabel={`模式：${modeLabel()}`} items={modeMenu()} />
         </If>
@@ -37,7 +38,7 @@ export function Main() {
           busy={status().kind === "starting"}
           onPress={toggle}
         />
-      </View>
+      </TitleBar>
       <If when={failure()}>{(f) => <FailureBar of={f()} />}</If>
       <If when={page() === "nodes"}>
         <Nodes />
