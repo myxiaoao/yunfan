@@ -1,0 +1,72 @@
+//! The policy groups.
+
+use super::in_dir;
+use crate::{groups, kernel, rules, subscriptions};
+use nsh_core::prelude::*;
+
+/// Which nodes a policy group holds.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct NodeFilter {
+    /// A regular expression for their names, or empty for all.
+    pub pattern: String,
+    /// The names of their subscriptions, or empty for all.
+    pub subscriptions: Vec<String>,
+}
+
+/// What a policy group is made of.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct Policy {
+    /// Its name.
+    pub name: String,
+    /// Whether the kernel chooses the fastest member, rather than the user.
+    pub automatic: bool,
+    /// Other groups and `DIRECT`, which come before the nodes.
+    pub members: Vec<String>,
+    /// The nodes it holds, or `null` for none.
+    pub nodes: Option<NodeFilter>,
+}
+
+fn nodes(filter: NodeFilter) -> core_lib::groups::Nodes {
+    core_lib::groups::Nodes { filter: filter.pattern.trim().to_owned(), subscriptions: filter.subscriptions }
+}
+
+/// How the policy groups are made. A change is checked, and undone when the kernel refuses it.
+#[module]
+pub struct Policies;
+
+#[module]
+impl Policies {
+    /// All groups, in their order.
+    pub async fn list() -> Result<Vec<Policy>, String> {
+        let policy = |g: core_lib::groups::Group| Policy {
+            name: g.name,
+            automatic: g.automatic,
+            members: g.members,
+            nodes: g.nodes.map(|n| NodeFilter { pattern: n.filter, subscriptions: n.subscriptions }),
+        };
+        let groups = in_dir(|dir| Ok(core_lib::groups::list(&kernel::load_template(dir)?))).await?;
+        Ok(groups.into_iter().map(policy).collect())
+    }
+
+    /// Puts one in the place of that named `old`, or adds it without `old`. Rules and groups that
+    /// used the old name use the new one.
+    pub async fn save(old: Option<String>, policy: Policy) -> Result<(), String> {
+        let group = core_lib::groups::Group {
+            name: policy.name,
+            automatic: policy.automatic,
+            members: policy.members,
+            nodes: policy.nodes.map(nodes),
+        };
+        in_dir(move |dir| groups::save(dir, old.as_deref(), &group)).await
+    }
+
+    /// Removes one that nothing uses.
+    pub async fn remove(name: String) -> Result<(), String> {
+        in_dir(move |dir| rules::change(dir, |t| core_lib::groups::remove(t, &name))).await
+    }
+
+    /// The nodes a filter picks now.
+    pub async fn preview(filter: NodeFilter) -> Result<Vec<String>, String> {
+        in_dir(move |dir| core_lib::groups::preview(&subscriptions::load(dir)?, &nodes(filter))).await
+    }
+}

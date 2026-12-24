@@ -4,7 +4,7 @@ import json, os, random, signal, sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote
 
-if sys.argv[1] == "check":
+if sys.argv[1] in ("check", "rule-set"):
     sys.exit(0)
 config_path, directory = (sys.argv[sys.argv.index(flag) + 1] for flag in ("-c", "-D"))
 api = json.load(open(config_path))["experimental"]["clash_api"]

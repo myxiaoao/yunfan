@@ -3,6 +3,7 @@
 use core_lib::delay;
 use core_lib::lookup::{Found, find};
 use core_lib::process::{Process, new_addresses};
+use core_lib::slots::Slots;
 use core_lib::subscription::write_private;
 use serde_json::json;
 use std::net::TcpListener;
@@ -43,9 +44,9 @@ fn the_kernel_tells_the_rule() {
         std::thread::sleep(Duration::from_millis(50));
     }
 
-    let ask = |text: &str| find(&api, &config, port, text).unwrap();
+    let ask = |text: &str| find(&api, &config, &Slots::default(), port, text).unwrap();
     let found = |condition: &str, target: &str| Found { condition: condition.into(), target: target.into() };
-    assert_eq!(ask("https://a.blocked.example/x"), found("域名后缀 blocked.example", "REJECT"));
+    assert_eq!(ask("https://a.blocked.example/x"), found("域名 blocked.example", "REJECT"));
     assert_eq!(ask("127.0.0.1"), found("IP 127.0.0.0/8", "OTHER"));
     assert_eq!(ask("www.baidu.com"), found("其他流量", "AUTO"));
     api.retest("AUTO").unwrap();

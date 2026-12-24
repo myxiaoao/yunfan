@@ -13,7 +13,9 @@ const [ruleSets, setRuleSets] = state<RuleSet[]>([]);
 const [updating, setUpdating] = state<string[]>([]);
 /** Why the sets could not be read or asked for. A failed download is in its set. */
 const [ruleSetsProblem, setRuleSetsProblem] = state("");
-export { ruleSets, ruleSetsProblem, updating };
+/** Whether one is added or removed now. */
+const [changingSets, setChangingSets] = state(false);
+export { changingSets, ruleSets, ruleSetsProblem, updating };
 
 export async function loadRuleSets() {
   try {
@@ -35,6 +37,29 @@ export async function updateRuleSet(name: string) {
   } finally {
     await loadRuleSets();
     setUpdating(updating().filter((n) => n !== name));
+  }
+}
+
+/** Downloads and adds one; whether it could. */
+export async function addRuleSet(name: string, url: string): Promise<boolean> {
+  return act(() => RuleSets.add(name, url));
+}
+
+export const removeRuleSet = (name: string) => act(() => RuleSets.remove(name));
+
+async function act(action: () => Promise<unknown>): Promise<boolean> {
+  if (changingSets()) return false;
+  setChangingSets(true);
+  setRuleSetsProblem("");
+  try {
+    await action();
+    return true;
+  } catch (e) {
+    setRuleSetsProblem(message(e));
+    return false;
+  } finally {
+    await loadRuleSets();
+    setChangingSets(false);
   }
 }
 

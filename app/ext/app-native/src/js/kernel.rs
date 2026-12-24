@@ -1,0 +1,270 @@
+//! The kernel, and the traffic through it.
+
+use super::{attempt, in_dir, run};
+use crate::{kernel, records, settings};
+use nsh_core::prelude::*;
+use std::path::PathBuf;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+/// A connection through the kernel.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct Connection {
+    /// Its key.
+    pub id: String,
+    /// The destination, with its port.
+    pub host: String,
+    /// The program that opened it, when the system tells.
+    pub process: String,
+    /// The program's file and its user.
+    pub process_path: String,
+    /// The node it goes through, then the groups that led to it.
+    pub chain: Vec<String>,
+    /// The rule that chose the node, in words.
+    pub rule: String,
+    /// When it was opened, in RFC 3339.
+    pub start: String,
+    /// Unix milliseconds of its end, or `null` while it is open.
+    pub end: Option<f64>,
+    /// The program's end of it.
+    pub source: String,
+    /// The address behind `host`, or empty.
+    pub address: String,
+    /// `tcp` or `udp`.
+    pub network: String,
+    /// Bytes so far.
+    pub upload_total: f64,
+    /// Bytes so far.
+    pub download_total: f64,
+    /// Bytes per second.
+    pub upload: f64,
+    /// Bytes per second.
+    pub download: f64,
+}
+
+/// The kernel's traffic at one moment.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct Snapshot {
+    /// Bytes since the kernel started.
+    pub upload: f64,
+    /// Bytes since the kernel started.
+    pub download: f64,
+    /// Bytes per second.
+    pub upload_rate: f64,
+    /// Bytes per second.
+    pub download_rate: f64,
+    /// The open connections, oldest first.
+    pub connections: Vec<Connection>,
+}
+
+/// A policy group.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct Group {
+    /// Its name.
+    pub name: String,
+    /// Whether the user chooses the member; the kernel does in the others.
+    pub selectable: bool,
+    /// The member in use.
+    pub now: String,
+    /// Nodes and other groups.
+    pub members: Vec<Member>,
+}
+
+/// A member of a group.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct Member {
+    /// A node, with its subscription's name in front, or a group.
+    pub name: String,
+    /// Milliseconds in the last test of the node behind it; 0 when it did not answer.
+    pub delay: Option<u32>,
+}
+
+/// A group that was given over to an automatic one.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct Switch {
+    /// The group.
+    pub group: String,
+    /// What it used before.
+    pub from: String,
+    /// The automatic group it uses now.
+    pub to: String,
+}
+
+/// The one sing-box process the app runs.
+#[module]
+pub struct Kernel;
+
+#[module]
+impl Kernel {
+    /// Starts it with the enabled subscriptions; resolves once it serves traffic.
+    pub async fn start() -> Result<(), String> {
+        in_dir(kernel::start).await
+    }
+
+    /// Ends a kernel left running by an app that was killed.
+    pub async fn clean_up() -> Result<(), String> {
+        in_dir(kernel::clean_up).await
+    }
+
+    /// Stops it; resolves once it ended.
+    pub async fn stop() -> Result<(), String> {
+        run(kernel::stop).await
+    }
+
+    /// Asks it to end without waiting, for when the app quits.
+    pub fn terminate() {
+        if let Some(dir) = nsh_core::data_dir() {
+            settings::release_proxy(&dir);
+            records::save(&dir);
+        }
+        kernel::terminate();
+    }
+
+    /// Rejects with the reason when it ended by itself. Gives `null` when it cannot be read now, and
+    /// lists the connections with `connections`. Those that ended between two calls go to `closed`.
+    pub async fn poll(connections: bool) -> Result<Option<Snapshot>, String> {
+        let dir: PathBuf = nsh_core::data_dir().ok_or("没有数据目录")?;
+        let snapshot = run(move || kernel::poll(&dir)).await??;
+        Ok(snapshot.map(|s| Snapshot {
+            upload: s.upload_total as f64,
+            download: s.download_total as f64,
+            upload_rate: s.upload_rate as f64,
+            download_rate: s.download_rate as f64,
+            connections: s.connections.into_iter().filter(|_| connections).map(connection).collect(),
+        }))
+    }
+
+    /// The last connections that ended, newest first.
+    pub async fn closed() -> Result<Vec<Connection>, String> {
+        let ended = |(c, end): (core_lib::api::Connection, SystemTime)| {
+            let end = end.duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as f64;
+            Connection { end: Some(end), ..connection(c) }
+        };
+        run(move || kernel::closed().into_iter().map(ended).collect()).await
+    }
+
+    /// Forgets those.
+    pub fn clear_closed() {
+        kernel::clear_closed();
+    }
+
+    /// Tests the nodes in use, and gives those that do not answer; `null` when the network is down.
+    pub async fn failing_nodes() -> Result<Option<Vec<String>>, String> {
+        in_dir(kernel::failing_nodes).await
+    }
+
+    /// The automatic group that can take over from a node, when there is one.
+    pub async fn substitute(node: String) -> Result<Option<String>, String> {
+        in_dir(move |dir| Ok(kernel::substitutes(dir, &node)?.into_iter().next().map(|(_, automatic)| automatic))).await
+    }
+
+    /// Lets automatic groups take over from a node.
+    pub async fn leave(node: String) -> Result<Vec<Switch>, String> {
+        let switches = in_dir(move |dir| kernel::leave(dir, &node)).await?;
+        Ok(switches.into_iter().map(|s| Switch { group: s.group, from: s.from, to: s.to }).collect())
+    }
+
+    /// Undoes what `leave` did, but for groups the user changed since.
+    pub async fn come_back(switches: Vec<Switch>) -> Result<(), String> {
+        let switch = |s: Switch| kernel::Switch { group: s.group, from: s.from, to: s.to };
+        attempt(move || kernel::come_back(switches.into_iter().map(switch).collect())).await
+    }
+
+    /// Whether a node answers now.
+    pub async fn answers(node: String) -> Result<bool, String> {
+        in_dir(move |dir| kernel::answers(dir, &node)).await
+    }
+
+    /// `rule`, `global` or `direct`.
+    pub async fn mode() -> Result<String, String> {
+        attempt(|| kernel::api()?.mode()).await
+    }
+
+    /// Switches the mode, and closes the connections made under the one before.
+    pub async fn set_mode(mode: String) -> Result<(), String> {
+        attempt(move || {
+            let api = kernel::api()?;
+            api.set_mode(&mode)?;
+            api.close(None)
+        })
+        .await
+    }
+
+    /// Closes one connection, or all without an `id`.
+    pub async fn close(id: Option<String>) -> Result<(), String> {
+        attempt(move || kernel::api()?.close(id.as_deref())).await
+    }
+
+    /// The last lines of its log, oldest first.
+    pub async fn logs() -> Result<Vec<LogLine>, String> {
+        Ok(in_dir(|dir| core_lib::log::tail(dir, LOG_LINES)).await?.into_iter().map(log_line).collect())
+    }
+
+    /// The last warnings and errors, those of the weeks before included, oldest first.
+    pub async fn problems() -> Result<Vec<LogLine>, String> {
+        Ok(in_dir(|dir| core_lib::log::problems(dir, LOG_LINES)).await?.into_iter().map(log_line).collect())
+    }
+
+    /// The policy groups, in the order of the config.
+    pub async fn groups() -> Result<Vec<Group>, String> {
+        let groups = attempt(|| kernel::api()?.groups()).await?;
+        let member = |m: &String| Member { name: m.clone(), delay: kernel::delay_of(&groups, m) };
+        Ok(groups
+            .iter()
+            .map(|g| Group {
+                name: g.name.clone(),
+                selectable: g.selectable,
+                now: g.now.clone(),
+                members: g.members.iter().map(member).collect(),
+            })
+            .collect())
+    }
+
+    /// Chooses the member a group uses.
+    pub async fn select(group: String, member: String) -> Result<(), String> {
+        attempt(move || kernel::api()?.select(&group, &member)).await
+    }
+
+    /// Tests the delay of a group's members, or of every node; `groups` has the results as they come.
+    pub async fn test(group: Option<String>) -> Result<(), String> {
+        in_dir(move |dir| kernel::test(dir, group.as_deref())).await
+    }
+}
+
+const LOG_LINES: usize = 1000;
+
+fn log_line(l: core_lib::log::Line) -> LogLine {
+    LogLine { date: l.date, time: l.time, level: l.level, message: l.message }
+}
+
+fn connection(c: core_lib::api::Connection) -> Connection {
+    Connection {
+        rule: kernel::explain(&c),
+        id: c.id,
+        host: c.host,
+        process: c.process,
+        process_path: c.process_path,
+        chain: c.chain,
+        start: c.start,
+        end: None,
+        source: c.source,
+        address: c.address,
+        network: c.network,
+        upload_total: c.upload as f64,
+        download_total: c.download as f64,
+        upload: c.upload_rate as f64,
+        download: c.download_rate as f64,
+    }
+}
+
+/// A line of the kernel's log.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct LogLine {
+    /// `YYYY-MM-DD`, or empty.
+    pub date: String,
+    /// `HH:MM:SS`, or empty.
+    pub time: String,
+    /// `INFO`, `WARN`, `ERROR` and so on, or empty.
+    pub level: String,
+    /// What happened.
+    pub message: String,
+}

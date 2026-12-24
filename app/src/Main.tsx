@@ -1,6 +1,6 @@
 import { Text, View, windowSize } from "nsh";
 import { Connections } from "./Connections";
-import { failure, failureProblem, leave, leaving, type Failure } from "./health";
+import { away, failure, failureProblem, leave, leaving, returnTo, type Away, type Failure } from "./health";
 import { rate } from "./format";
 import { advice, modeLabel, snapshot, status, statusText, toggle } from "./kernel";
 import { Logs } from "./Logs";
@@ -47,6 +47,9 @@ export function Main() {
       </TitleBar>
       <If when={reason()}>{(text) => <KernelNotice reason={text()} />}</If>
       <If when={failure()}>{(f) => <NodeNotice of={f()} />}</If>
+      <Each of={away()} key={(a: Away) => a.node}>
+        {(left) => <AwayNotice of={left()} />}
+      </Each>
       <If when={page() === "nodes"}>
         <Nodes />
       </If>
@@ -103,6 +106,18 @@ function KernelNotice(props: { reason: string }) {
       <Notice tone="danger" text={`内核没有运行。${advice(props.reason)}`} detail={props.reason}>
         <Button testID="see-log" label="查看日志" onPress={() => openPage("logs")} />
         <Button testID="retry" label="重试" onPress={toggle} />
+      </Notice>
+    </View>
+  );
+}
+
+/** Says which node was left without asking. */
+function AwayNotice(props: { of: Away }) {
+  const automatic = () => [...new Set(props.of.switches.map((s) => s.to))].join("、");
+  return (
+    <View class="px-4 pb-3">
+      <Notice text={`节点 ${props.of.node} 没有响应，已自动改用 ${automatic()}，恢复后会切回来`}>
+        <Button testID="return-to-node" label="现在切回" onPress={() => returnTo(props.of.node)} />
       </Notice>
     </View>
   );

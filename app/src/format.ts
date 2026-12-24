@@ -25,6 +25,9 @@ export function dateTime(ms: number): string {
   return `${date(ms)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+/** A count in few letters: `123`, `1.2 万`. */
+export const count = (n: number) => (n < 10_000 ? String(n) : `${(n / 10_000).toFixed(1)} 万`);
+
 /** A length of time: `5 秒`, `3 分钟`, `2 小时`. */
 export function duration(ms: number): string {
   const seconds = Math.max(0, Math.round(ms / 1000));

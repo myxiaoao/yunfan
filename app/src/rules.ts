@@ -10,6 +10,8 @@ const COLLAPSED = "rules.collapsed";
 const NAMES: Record<string, string> = { DIRECT: "直连", REJECT: "拦截" };
 
 const [rules, setRules] = state<Rule[]>([]);
+/** Since when the connections of each rule are counted, in unix milliseconds. */
+const [hitsSince, setHitsSince] = state(0);
 /** What the user says about the groups the rules are in. */
 const [ruleGroups, setRuleGroups] = state<RuleGroup[]>([]);
 /** The names of the groups that show their title alone. */
@@ -22,7 +24,7 @@ const [way, setWay] = state<Way | null>(null);
 const [finding, setFinding] = state(false);
 /** The last change, for the page to tell; `removed` is the key of a rule that can come back. */
 const [done, setDone] = state<{ text: string; removed?: string } | null>(null);
-export { collapsed, done, finding, ruleGroups, rules, rulesProblem, saving, targets, way };
+export { collapsed, done, finding, hitsSince, ruleGroups, rules, rulesProblem, saving, targets, way };
 
 export const targetName = (target: string) => NAMES[target] ?? target;
 
@@ -36,10 +38,11 @@ export function openRules() {
 }
 
 async function loadRules() {
-  const [nextRules, nextGroups, nextTargets, folded] = await Promise.all([
+  const [nextRules, nextGroups, nextTargets, since, folded] = await Promise.all([
     Rules.list(),
     Rules.groups(),
     Rules.targets(),
+    Rules.hitsSince(),
     Storage.getItem(COLLAPSED),
   ]);
   batch(() => {
@@ -47,7 +50,14 @@ async function loadRules() {
     setRules(nextRules);
     setRuleGroups(nextGroups);
     setTargets(nextTargets);
+    setHitsSince(since);
   });
+}
+
+/** Counts the connections of each rule anew. */
+export async function clearHits() {
+  await Rules.clearHits().catch((e) => setRulesProblem(message(e)));
+  await loadRules().catch(() => {});
 }
 
 /** Shows the groups of these names by their title alone. */

@@ -2,11 +2,13 @@
 //! the rule, and nothing has to match rule sets a second time.
 
 use crate::api::Api;
+use crate::destination::Destination;
+use crate::hits;
 use crate::rules;
+use crate::slots::Slots;
 use anyhow::{Context, Result, bail};
-use serde::Deserialize;
 use serde_json::Value;
-use std::io::{BufRead, Write};
+use std::io::Write;
 use std::net::{Ipv6Addr, TcpStream};
 use std::sync::OnceLock;
 use std::time::Duration;
@@ -17,14 +19,10 @@ const HEAD_START: Duration = Duration::from_millis(200);
 
 #[derive(Debug, PartialEq)]
 pub struct Found {
+    /// What the rule matches, in words.
     pub condition: String,
     /// An outbound's tag, or [`rules::REJECT`].
     pub target: String,
-}
-
-#[derive(Deserialize)]
-struct Entry {
-    payload: String,
 }
 
 #[derive(Debug, PartialEq)]
@@ -34,8 +32,8 @@ enum Outcome {
     Final,
 }
 
-/// `config` is the one the kernel runs, and `port` its inbound for programs.
-pub fn find(api: &Api, config: &Value, port: u16, text: &str) -> Result<Found> {
+/// `config` is the one the kernel runs with its `slots`, and `port` its inbound for programs.
+pub fn find(api: &Api, config: &Value, slots: &Slots, port: u16, text: &str) -> Result<Found> {
     let host = host(text)?;
     let local = OnceLock::new();
     let outcome = std::thread::scope(|scope| {
@@ -48,43 +46,42 @@ pub fn find(api: &Api, config: &Value, port: u16, text: &str) -> Result<Found> {
             Ok(stream)
         });
         let mut seen = vec![];
-        for line in api.log().ok()?.lines() {
-            let Ok(entry) = serde_json::from_str::<Entry>(&line.ok()?) else { continue };
-            seen.push(entry.payload);
-            if let Some(outcome) = local.get().and_then(|port| outcome(&seen, *port)) {
-                return Some(outcome);
+        for line in api.log().ok()? {
+            seen.push(line);
+            if let Some((outcome, to)) = local.get().and_then(|port| outcome(&seen, *port)) {
+                return Some((outcome, to));
             }
         }
         None
     });
     match outcome.context("内核没有回应，请重试")? {
-        Outcome::Final => Ok(Found {
+        (Outcome::Final, _) => Ok(Found {
             condition: rules::OTHERS.into(),
             target: config["route"]["final"].as_str().context("配置缺少 route.final")?.into(),
         }),
-        Outcome::Rule(index) => {
+        (Outcome::Rule(index), to) => {
             let rule = &config["route"]["rules"][index];
             let target = rules::target(rule).context("规则已变化，请重试")?;
-            Ok(Found { condition: rules::describe(rule), target })
+            let own = slots.behind(rule, &to).context("规则已变化，请重试")?;
+            Ok(Found { condition: rules::describe(own), target })
         }
     }
 }
 
-/// What became of the connection from `port`, in lines such as `[12 3ms] router: match[4] … => …`.
-fn outcome(lines: &[String], port: u16) -> Option<Outcome> {
+/// What became of the connection from `port`, and where it goes.
+fn outcome(lines: &[String], port: u16) -> Option<(Outcome, Destination)> {
     let from = format!("inbound connection from 127.0.0.1:{port}");
     let first = lines.iter().position(|l| l.ends_with(&from))?;
     let id = format!("{} ", lines[first].split(' ').next()?);
-    lines[first..].iter().filter(|l| l.starts_with(&id)).find_map(|line| {
+    let mut to = Destination::default();
+    let outcome = lines[first..].iter().filter(|l| l.starts_with(&id)).find_map(|line| {
         if line.contains("] outbound/") {
             return Some(Outcome::Final);
         }
-        let (index, rest) = line.split_once("router: match[")?.1.split_once(']')?;
-        let action = rest.rsplit_once("=> ")?.1;
-        // The others, such as `sniff`, are steps on the way.
-        let is_last = action.starts_with("route(") || action.starts_with("reject");
-        is_last.then(|| index.parse().ok().map(Outcome::Rule))?
-    })
+        to.learn(line);
+        hits::met(line).map(Outcome::Rule)
+    })?;
+    Some((outcome, to))
 }
 
 fn host(text: &str) -> Result<String> {
@@ -116,6 +113,7 @@ mod tests {
 
     #[test]
     fn follows_one_connection() {
+        let outcome = |lines: &[String], port: u16| outcome(lines, port).map(|(outcome, _)| outcome);
         assert_eq!(outcome(&lines(&[]), 400), None);
         assert_eq!(outcome(&lines(&[]), 40), None);
         assert_eq!(

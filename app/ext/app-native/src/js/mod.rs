@@ -1,0 +1,25 @@
+//! What the TSX imports from `app-native`. Each call works off the UI thread.
+
+pub mod backups;
+pub mod kernel;
+pub mod policies;
+pub mod rules;
+pub mod settings;
+pub mod subscriptions;
+pub mod traffic;
+
+use nsh_core::prelude::*;
+use std::path::{Path, PathBuf};
+
+async fn in_dir<R: Send + 'static>(f: impl FnOnce(&Path) -> anyhow::Result<R> + Send + 'static) -> Result<R, String> {
+    let dir: PathBuf = nsh_core::data_dir().ok_or("没有数据目录")?;
+    attempt(move || f(&dir)).await
+}
+
+async fn attempt<R: Send + 'static>(f: impl FnOnce() -> anyhow::Result<R> + Send + 'static) -> Result<R, String> {
+    run(f).await?.map_err(|e| format!("{e:#}"))
+}
+
+async fn run<R: Send + 'static>(f: impl FnOnce() -> R + Send + 'static) -> Result<R, String> {
+    blocking(f).await.map_err(|e| e.to_string())
+}

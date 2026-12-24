@@ -1,6 +1,7 @@
 //! The running kernel's Clash API.
 
 use crate::config::TEST_INBOUND;
+use crate::traffic::Moved;
 use anyhow::{Context, Result};
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 use serde::Deserialize;
@@ -32,6 +33,10 @@ pub struct Snapshot {
     pub connections: Vec<Connection>,
     /// Those that ended since the previous snapshot, as it had them.
     pub ended: Vec<Connection>,
+    /// Since the previous snapshot.
+    pub moved: Moved,
+    /// The same by node and program. Connections too short to be seen are only in `moved`.
+    pub moved_by: Vec<(String, String, Moved)>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -190,11 +195,25 @@ impl Api {
         Ok(())
     }
 
-    /// The log from now on with every detail, a JSON object to a line, for a few seconds.
-    pub fn log(&self) -> Result<impl BufRead + use<>> {
-        let request =
-            Self::agent(LONG_TIMEOUT).get(self.url("/logs?level=debug")).header("Authorization", self.token());
-        Ok(BufReader::new(request.call().context("无法读取内核日志")?.into_body().into_reader()))
+    /// The log from now on with every detail, for a few seconds.
+    pub fn log(&self) -> Result<impl Iterator<Item = String> + use<>> {
+        self.read_log(Self::agent(LONG_TIMEOUT))
+    }
+
+    /// The same until the kernel ends or reloads.
+    pub fn follow_log(&self) -> Result<impl Iterator<Item = String> + use<>> {
+        self.read_log(ureq::Agent::config_builder().proxy(None).build().into())
+    }
+
+    fn read_log(&self, agent: ureq::Agent) -> Result<impl Iterator<Item = String> + use<>> {
+        #[derive(Deserialize)]
+        struct Entry {
+            payload: String,
+        }
+        let request = agent.get(self.url("/logs?level=debug")).header("Authorization", self.token());
+        let reader = BufReader::new(request.call().context("无法读取内核日志")?.into_body().into_reader());
+        let payload = |line: String| serde_json::from_str::<Entry>(&line).ok().map(|e| e.payload);
+        Ok(reader.lines().map_while(std::result::Result::ok).filter_map(payload))
     }
 
     /// `rule`, `global` or `direct`.
@@ -253,10 +272,18 @@ impl Monitor {
         let rate =
             |now: u64, before: u64| (now.saturating_sub(before) as f64 / elapsed.as_secs_f64().max(0.001)) as u64;
         let mut before: HashMap<String, Connection> = self.previous.drain(..).map(|c| (c.id.clone(), c)).collect();
+        let mut moved_by = vec![];
         let connections: Vec<Connection> = raw_connections
             .into_iter()
             .map(|c| {
-                let (up, down) = before.remove(&c.id).map_or((c.upload, c.download), |b| (b.upload, b.download));
+                let before = before.remove(&c.id).map(|b| (b.upload, b.download));
+                let (up, down) = before.unwrap_or((c.upload, c.download));
+                let (old_up, old_down) = before.unwrap_or_default();
+                let moved = Moved(c.upload.saturating_sub(old_up), c.download.saturating_sub(old_down));
+                if moved != Moved::default() {
+                    let node = c.chains.first().cloned().unwrap_or_default();
+                    moved_by.push((node, process_name(&c.metadata.process_path).to_owned(), moved));
+                }
                 let m = c.metadata;
                 let host = if m.host.is_empty() { &m.destination_ip } else { &m.host };
                 Connection {
@@ -281,7 +308,10 @@ impl Monitor {
         let mut ended: Vec<Connection> = before.into_values().collect();
         ended.sort_by(|a, b| (&a.start, &a.id).cmp(&(&b.start, &b.id)));
         let total = (raw.upload_total, raw.download_total);
-        let (upload, download) = self.previous_total.replace(total).unwrap_or(total);
+        let previous = self.previous_total.replace(total);
+        let (upload, download) = previous.unwrap_or(total);
+        // The kernel counts from its start, which is that of the monitor.
+        let (old_up, old_down) = previous.unwrap_or_default();
         Snapshot {
             upload_total: total.0,
             download_total: total.1,
@@ -289,6 +319,8 @@ impl Monitor {
             download_rate: rate(total.1, download),
             connections,
             ended,
+            moved: Moved(total.0.saturating_sub(old_up), total.1.saturating_sub(old_down)),
+            moved_by,
         }
     }
 }
@@ -334,10 +366,13 @@ mod tests {
         assert_eq!(first.connections[0].download_rate, 0);
         assert_eq!(first.connections[0].host, "1.2.3.4:443");
         assert_eq!(first.connections[0].process, "b c (Renderer)");
+        assert_eq!((first.moved, &first.moved_by[0].2), (Moved(0, 0), &Moved(0, 1000)));
         let both = format!("[{},{}]", connection("b", "2", 5000), connection("a", "1", 9));
         let next = monitor.advance(raw(&both), second);
         assert_eq!(next.connections.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), ["a", "b"]);
         assert_eq!(next.connections[1].download_rate, 2000);
+        let moved: Vec<u64> = next.moved_by.iter().map(|(_, _, m)| m.1).collect();
+        assert_eq!(moved, [9, 4000]);
         assert_eq!((next.download_total, next.download_rate), (2, 0));
         assert!(next.ended.is_empty());
         let test = connection("t", "3", 1).replace(r#""r""#, r#""inbound=delay-test auth_user=node-1 => route(n)""#);
@@ -346,7 +381,7 @@ mod tests {
         let mut later = raw("[]");
         later.download_total = 4002;
         let last = monitor.advance(later, second);
-        assert_eq!(last.download_rate, 2000);
+        assert_eq!((last.download_rate, last.moved), (2000, Moved(0, 4000)));
         assert_eq!(last.ended.iter().map(|c| (c.id.as_str(), c.download)).collect::<Vec<_>>(), [("a", 9), ("b", 5000)]);
         assert!(monitor.advance(raw("[]"), second).ended.is_empty());
     }

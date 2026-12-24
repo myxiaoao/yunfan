@@ -30,6 +30,8 @@ pub struct Rule {
     pub note: String,
     /// The group it is in, or empty.
     pub group: String,
+    /// What it matches as the config has it, which stays the same in another place.
+    pub condition: String,
     /// What [`edit`] can change: the kind and the value of a rule as [`add`] makes them.
     pub simple: Option<(String, String)>,
 }
@@ -41,9 +43,19 @@ pub fn list(template: &Value) -> Vec<Rule> {
         .enumerate()
         .filter_map(|(i, rule)| {
             let (label, value) = parts(rule);
+            let condition = condition_of(rule);
             let text = |key: &str| rule[key].as_str().unwrap_or_default().to_owned();
             let (note, group) = (text(NOTE), text(GROUP));
-            Some(Rule { key: key(i, rule), label, value, target: target(rule)?, note, group, simple: simple(rule) })
+            Some(Rule {
+                key: key(i, rule),
+                label,
+                value,
+                target: target(rule)?,
+                note,
+                group,
+                condition,
+                simple: simple(rule),
+            })
         })
         .collect();
     if let Some(target) = template["route"]["final"].as_str() {
@@ -55,6 +67,7 @@ pub fn list(template: &Value) -> Vec<Rule> {
             note: String::new(),
             // It ends the last group: what that leaves is what it takes.
             group: rules.last().map(|r| r.group.clone()).unwrap_or_default(),
+            condition: String::new(),
             simple: None,
         });
     }
@@ -150,8 +163,13 @@ fn has_condition(rule: &Value, condition: &Value) -> bool {
     target(rule).is_some() && bare(rule) == *condition
 }
 
+/// What a rule matches, as a text to know it by.
+pub fn condition_of(rule: &Value) -> String {
+    bare(rule).to_string()
+}
+
 /// What a rule matches, without its target and what the app adds.
-fn bare(rule: &Value) -> Value {
+pub(crate) fn bare(rule: &Value) -> Value {
     let mut rule = rule.clone();
     clear_target(&mut rule);
     write(&mut rule, NOTE, "");
@@ -282,7 +300,7 @@ pub(crate) fn domain(text: &str) -> &str {
 }
 
 /// The rule in words: `域名 a.example`.
-pub(crate) fn describe(rule: &Value) -> String {
+pub fn describe(rule: &Value) -> String {
     let (label, value) = parts(rule);
     if value.is_empty() { label } else { format!("{label} {value}") }
 }

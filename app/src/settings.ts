@@ -17,6 +17,7 @@ const [settings, setSettings] = state<SettingsState>({
   appearance: "system",
   port: null,
   ruleSetMinutes: null,
+  autoSwitch: false,
   authorized: false,
 });
 /** What the window looks like: as the system does, or always the same. */
@@ -32,6 +33,7 @@ export type Subject =
   | "port"
   | "delay-test"
   | "rule-sets"
+  | "auto-switch"
   | "kernel"
   | "open-at-login"
   | "auto-start"
@@ -112,6 +114,7 @@ export function setOptions(options: KernelOptions) {
 
 export const setRuleSetMinutes = (minutes: number | null) =>
   change("rule-sets", () => Settings.setRuleSetMinutes(minutes));
+export const setAutoSwitch = (on: boolean) => change("auto-switch", () => Settings.setAutoSwitch(on));
 export const setAutoStart = (on: boolean) => change("auto-start", () => Settings.setAutoStart(on));
 export const setTraySpeed = (on: boolean) => change("tray-speed", () => Settings.setTraySpeed(on));
 export const setOpenAtLogin = (on: boolean) => change("open-at-login", () => Application.setLaunchAtLogin(on));

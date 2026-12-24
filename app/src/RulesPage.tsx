@@ -3,14 +3,17 @@
 import { List, signal, Text, View, windowSize } from "nsh";
 import type { MenuItem } from "nsh/desktop";
 import type { Rule } from "app-native";
+import { dateTime } from "./format";
 import { EditGroupRow, EditRuleRow, isEdited, NewGroupRow, startEditingGroup } from "./RuleEditors";
 import { AddForm, addTo, Lookup, panel, type Panel } from "./RulePanels";
 import { RuleRow } from "./RuleRow";
 import { RuleSetsPage, showSets, ViewTabs } from "./RuleSetsPage";
 import {
+  clearHits,
   collapse,
   collapsed,
   done,
+  hitsSince,
   ruleGroups,
   rules,
   rulesProblem,
@@ -37,6 +40,7 @@ type Item = { run: Run; rule?: undefined } | { rule: Rule; run?: undefined };
 
 /** Kept while other pages show. */
 const search = signal("");
+const onlyIdle = signal(false);
 
 function runsOf(list: Rule[]): Run[] {
   const runs: Run[] = [];
@@ -64,9 +68,11 @@ export function RulesPage() {
 
 function RuleList() {
   const wanted = () => search().trim().toLowerCase();
-  const runs = () => runsOf(rules().filter((r) => text(r).includes(wanted())));
+  // The last rule is not counted: no line of the kernel's log names it.
+  const isShown = (r: Rule) => text(r).includes(wanted()) && (!onlyIdle() || (r.hits === 0 && r.key !== "final"));
+  const runs = () => runsOf(rules().filter(isShown));
   /** Whether a run shows its rules: a search shows what it found. */
-  const isOpen = (run: Run) => wanted() !== "" || !collapsed().includes(run.name);
+  const isOpen = (run: Run) => wanted() !== "" || onlyIdle() || !collapsed().includes(run.name);
   const items = (): Item[] => {
     // Without any group, titles would only repeat that there is none.
     if (!ruleGroups().length) return runs().flatMap((run) => run.rules.map((rule) => ({ rule })));
@@ -74,8 +80,21 @@ function RuleList() {
   };
   const titles = () => items().flatMap((item, i) => (item.run ? [i] : []));
   const count = () => runs().reduce((sum, run) => sum + run.rules.length, 0);
+  const nothing = () => {
+    if (wanted()) return `没有符合「${search().trim()}」的规则`;
+    return onlyIdle() ? "所有规则都命中过" : "还没有规则";
+  };
   const flip = (next: Panel) => panel.set(panel() === next ? null : next);
-  const flipAll = () => collapse(collapsed().length ? [] : runs().map((r) => r.name));
+  const more = (): MenuItem[] => [
+    {
+      label: collapsed().length ? "全部展开" : "全部收起",
+      disabled: !ruleGroups().length || onlyIdle() || !!wanted(),
+      onSelect: () => collapse(collapsed().length ? [] : runs().map((r) => r.name)),
+    },
+    { type: "separator" },
+    { label: "只看没命中过的规则", checked: onlyIdle(), onSelect: () => onlyIdle.set(!onlyIdle()) },
+    { label: "重新开始统计命中", onSelect: () => void clearHits() },
+  ];
   return (
     <View class="flex-1 gap-3">
       <View class="gap-3 px-4">
@@ -89,9 +108,6 @@ function RuleList() {
           <Text class="px-1 text-sm text-muted-foreground tabular-nums">
             {saving() ? "保存中…" : `${count()} 条${windowSize().width >= ROOM_FOR_ORDER ? "，从上往下匹配" : ""}`}
           </Text>
-          <If when={ruleGroups().length > 0 && !wanted()}>
-            <Button testID="flip-all" label={collapsed().length ? "全部展开" : "全部收起"} onPress={flipAll} />
-          </If>
           <Button
             testID="open-lookup"
             label="查询走向"
@@ -99,12 +115,21 @@ function RuleList() {
             onPress={() => flip("lookup")}
           />
           <Button testID="open-add" label="添加规则" expanded={panel() === "add"} onPress={() => flip("add")} />
+          <Dropdown testID="rules-more" accessibilityLabel="规则页的更多操作" quiet items={more()} />
         </View>
         <If when={panel() === "add"}>
           <AddForm />
         </If>
         <If when={panel() === "lookup"}>
           <Lookup />
+        </If>
+        <If when={onlyIdle()}>
+          <Notice
+            text={`从 ${dateTime(hitsSince())} 起没有命中过的规则`}
+            detail="统计时间短的话，平时少用的规则也会在这里，删除前请确认"
+          >
+            <Button testID="show-all-rules" label="显示全部" onPress={() => onlyIdle.set(false)} />
+          </Notice>
         </If>
         <Problem text={rulesProblem()} />
         <If when={done()}>
@@ -123,7 +148,7 @@ function RuleList() {
         estimatedItemSize={36}
         keyExtractor={(item: Item) => item.rule?.key ?? `group ${item.run?.rules[0]?.key}`}
         stickyHeaderIndices={titles()}
-        empty={<Empty text={wanted() ? `没有符合「${search().trim()}」的规则` : "还没有规则"} />}
+        empty={<Empty text={nothing()} />}
       >
         {(item: () => Item) => (
           <If when={item().run} else={<If when={item().rule}>{(rule) => <RuleItem of={rule()} />}</If>}>

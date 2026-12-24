@@ -1,0 +1,199 @@
+//! The subscriptions with their nodes.
+
+use super::in_dir;
+use crate::{backups, kernel, rules, subscriptions};
+use nsh_core::prelude::*;
+
+/// A subscription and its nodes.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct Subscription {
+    /// Its key.
+    pub id: String,
+    /// The name the user gave it.
+    pub name: String,
+    /// The host it is downloaded from. The full address is a secret.
+    pub host: String,
+    /// Whether its nodes were put in by hand, so there is nothing to download.
+    pub manual: bool,
+    /// Whether its nodes are in the groups.
+    pub enabled: bool,
+    /// Minutes between updates; `null` updates by hand only.
+    pub interval: Option<u32>,
+    /// Unix milliseconds of the last success.
+    pub updated: Option<f64>,
+    /// Why the last update failed; the nodes are then older.
+    pub error: Option<String>,
+    /// Failed downloads since the last success.
+    pub failures: u32,
+    /// Bytes used, when the provider tells.
+    pub used: Option<f64>,
+    /// Bytes allowed, when the provider tells.
+    pub total: Option<f64>,
+    /// Unix milliseconds of its end, when the provider tells.
+    pub expire: Option<f64>,
+    /// All its nodes, the unusable ones too.
+    pub nodes: Vec<Node>,
+}
+
+/// A node of a subscription.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct Node {
+    /// Its name.
+    pub name: String,
+    /// Its protocol.
+    pub protocol: String,
+    /// Why it cannot be used.
+    pub issue: Option<String>,
+}
+
+/// The user's subscriptions. A change reaches a running kernel before the call resolves.
+#[module]
+pub struct Subscriptions;
+
+#[module]
+impl Subscriptions {
+    /// All of them, in the order they were added.
+    pub async fn list() -> Result<Vec<Subscription>, String> {
+        let subscriptions = in_dir(subscriptions::load).await?;
+        let skipped = kernel::skipped();
+        Ok(subscriptions.into_iter().map(|s| describe(s, &skipped)).collect())
+    }
+
+    /// Adds one and downloads it.
+    pub async fn add(name: String, url: String) -> Result<(), String> {
+        in_dir(move |dir| {
+            backups::keep(dir)?;
+            let id = subscriptions::change(dir, |store| Ok(store.add(&name, url.trim())?.id.clone()))?;
+            subscriptions::update(dir, |s| s.id == id)?;
+            kernel::apply(dir)
+        })
+        .await
+    }
+
+    /// Adds nodes from share links, one to a line, that no address gives.
+    pub async fn add_manual(name: String, links: String) -> Result<(), String> {
+        change_nodes(move |store| store.add_manual(&name, &links)).await
+    }
+
+    /// Adds more nodes to those put in by hand.
+    pub async fn add_nodes(id: String, links: String) -> Result<(), String> {
+        change_nodes(move |store| store.add_nodes(&id, &links)).await
+    }
+
+    /// Removes the node at `index` of those put in by hand, whose name is `name`.
+    pub async fn remove_node(id: String, index: u32, name: String) -> Result<(), String> {
+        change_nodes(move |store| store.remove_node(&id, index as usize, &name)).await
+    }
+
+    /// Changes the name, and with `url` the address, which is then downloaded.
+    pub async fn edit(id: String, name: String, url: Option<String>) -> Result<(), String> {
+        in_dir(move |dir| {
+            let url = url.as_deref().map(str::trim).filter(|u| !u.is_empty());
+            backups::keep(dir)?;
+            let (old, new) = subscriptions::change(dir, |store| {
+                let name_of = |store: &core_lib::subscription::Store| {
+                    store.subscriptions.iter().find(|s| s.id == id).map(|s| s.name.clone()).unwrap_or_default()
+                };
+                let old = name_of(store);
+                store.edit(&id, &name, url)?;
+                Ok((old, name_of(store)))
+            })?;
+            if old != new {
+                rules::follow_subscription(dir, &old, &new)?;
+                kernel::apply_renamed(dir, &old, &new)?;
+            }
+            if url.is_some() {
+                subscriptions::update(dir, |s| s.id == id)?;
+                kernel::apply(dir)?;
+            }
+            Ok(())
+        })
+        .await
+    }
+
+    /// Removes one with its nodes.
+    pub async fn remove(id: String) -> Result<(), String> {
+        in_dir(move |dir| {
+            backups::keep(dir)?;
+            subscriptions::change(dir, |store| {
+                store.subscriptions.retain(|s| s.id != id);
+                Ok(())
+            })?;
+            kernel::apply(dir)
+        })
+        .await
+    }
+
+    /// Puts its nodes in the groups, or takes them out.
+    pub async fn set_enabled(id: String, enabled: bool) -> Result<(), String> {
+        in_dir(move |dir| {
+            subscriptions::edit(dir, &id, |s| s.enabled = enabled)?;
+            kernel::apply(dir)
+        })
+        .await
+    }
+
+    /// Sets the minutes between updates; `null` for by hand only.
+    pub async fn set_interval(id: String, minutes: Option<u32>) -> Result<(), String> {
+        in_dir(move |dir| subscriptions::edit(dir, &id, |s| s.interval = minutes.map(u64::from))).await
+    }
+
+    /// Downloads one now. A failed download is in its `error`.
+    pub async fn update(id: String) -> Result<(), String> {
+        in_dir(move |dir| {
+            subscriptions::update(dir, |s| s.id == id)?;
+            kernel::apply(dir)
+        })
+        .await
+    }
+
+    /// Downloads those whose interval is over; whether there were any.
+    pub async fn update_due() -> Result<bool, String> {
+        in_dir(|dir| {
+            let any = subscriptions::update(dir, |s| s.is_due())?;
+            if any {
+                kernel::apply(dir)?;
+            }
+            Ok(any)
+        })
+        .await
+    }
+}
+
+/// Changes nodes put in by hand, and puts them to use.
+async fn change_nodes(
+    f: impl FnOnce(&mut core_lib::subscription::Store) -> anyhow::Result<()> + Send + 'static,
+) -> Result<(), String> {
+    in_dir(move |dir| {
+        backups::keep(dir)?;
+        subscriptions::change(dir, f)?;
+        kernel::apply(dir)
+    })
+    .await
+}
+
+fn describe(s: core_lib::subscription::Subscription, skipped: &[core_lib::config::Skipped]) -> Subscription {
+    let millis = |seconds: u64| seconds as f64 * 1000.0;
+    let host = s.url.split('/').nth(2).unwrap_or_default().rsplit('@').next().unwrap_or_default();
+    let manual = s.is_manual();
+    let nodes = s.nodes.into_iter().map(|n| {
+        let tag = format!("{}{}", core_lib::config::tag_prefix(&s.name), n.name);
+        let refused = skipped.iter().find(|k| k.tag == tag).map(|k| k.reason.clone());
+        Node { name: n.name, protocol: n.protocol, issue: n.outbound.err().or(refused) }
+    });
+    Subscription {
+        nodes: nodes.collect(),
+        host: host.to_owned(),
+        manual,
+        failures: s.failures,
+        enabled: s.enabled,
+        interval: s.interval.map(|m| m as u32),
+        updated: s.updated.map(millis),
+        error: s.error,
+        used: s.usage.as_ref().map(|u| (u.upload + u.download) as f64),
+        total: s.usage.as_ref().and_then(|u| u.total).map(|n| n as f64),
+        expire: s.usage.as_ref().and_then(|u| u.expire).map(millis),
+        name: s.name,
+        id: s.id,
+    }
+}

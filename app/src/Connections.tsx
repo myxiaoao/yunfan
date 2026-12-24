@@ -5,6 +5,7 @@ import { Kernel, type Connection } from "app-native";
 import { bytes, dateTime, duration, rate } from "./format";
 import { snapshot, status } from "./kernel";
 import { addRule, done, rulesProblem, targetName, targets } from "./rules";
+import { TrafficView } from "./TrafficView";
 import { Button } from "./ui/button";
 import { Tabs } from "./ui/choice";
 import { confirm, Dialog } from "./ui/dialog";
@@ -28,11 +29,14 @@ const REFRESH_MS = 1000;
 
 const search = signal("");
 const sort = signal<DataTableSort | null>(null);
-const showClosed = signal(false);
+type Shown = "open" | "closed" | "traffic";
+const view = signal<Shown>("open");
+const showClosed = () => view() === "closed";
 
-const VIEWS = [
-  { value: false, label: "活动", testID: "show-open" },
-  { value: true, label: "已关闭", testID: "show-closed" },
+const VIEWS: { value: Shown; label: string; testID: string }[] = [
+  { value: "open", label: "活动", testID: "show-open" },
+  { value: "closed", label: "已关闭", testID: "show-closed" },
+  { value: "traffic", label: "流量", testID: "show-traffic" },
 ];
 
 const node = (c: Connection) => targetName(c.chain[0] ?? "");
@@ -68,7 +72,24 @@ function sorted(connections: Connection[]): Connection[] {
   return keyed.map((k) => k.c);
 }
 
+function ViewTabs() {
+  return <Tabs accessibilityLabel="连接页内容" of={VIEWS} value={view()} onChange={({ value }) => view.set(value)} />;
+}
+
 export function Connections() {
+  return (
+    <If when={view() === "traffic"} else={<ConnectionTable />}>
+      <View class="flex-1 gap-2">
+        <View class="flex-row px-4">
+          <ViewTabs />
+        </View>
+        <TrafficView />
+      </View>
+    </If>
+  );
+}
+
+function ConnectionTable() {
   const selected = signal<Connection | null>(null);
   /** Those that ended, newest first. */
   const closed: Resource<Connection[]> = resource(showClosed, async () => {
@@ -110,12 +131,7 @@ export function Connections() {
   return (
     <View class="flex-1 gap-2">
       <View class="flex-row items-center gap-2 px-4">
-        <Tabs
-          accessibilityLabel="连接范围"
-          of={VIEWS}
-          value={showClosed()}
-          onChange={({ value }) => showClosed.set(value)}
-        />
+        <ViewTabs />
         <SearchField
           value={search()}
           placeholder="搜索目标、进程、节点或规则"

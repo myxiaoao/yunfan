@@ -1,17 +1,20 @@
 //! The one kernel the app runs.
 
-use crate::settings;
+use crate::{records, settings};
 use anyhow::{Context, bail};
 use core_lib::api::{Api, Connection, Group, Monitor, Snapshot, node_behind, path};
 use core_lib::config::{self, Skipped};
 use core_lib::delay::{self, TestEntry};
+use core_lib::destination::Destination;
+use core_lib::hits::Follower;
 use core_lib::process::{Process, new_addresses, stop_leftover};
+use core_lib::slots::{self, Slots};
 use core_lib::subscription::Store;
 use core_lib::{health, lookup, options, rule_sets, rules};
 use serde_json::{Value, json};
 use std::collections::{HashMap, VecDeque};
 use std::io::ErrorKind;
-use std::net::TcpListener;
+use std::net::{IpAddr, TcpListener};
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
@@ -39,6 +42,9 @@ static SKIPPED: Mutex<Vec<Skipped>> = Mutex::new(vec![]);
 
 /// The nodes of the last config, in its order, which delay tests know them by.
 static NODES: Mutex<Vec<String>> = Mutex::new(vec![]);
+/// The rules of the last config, which its log names by their index, and what is behind each.
+static RULES: Mutex<(Vec<Value>, Slots)> = Mutex::new((vec![], Slots::EMPTY));
+
 /// The last delay of each tested node; `None` for one that did not answer.
 static DELAYS: LazyLock<Mutex<HashMap<String, Option<u32>>>> = LazyLock::new(Mutex::default);
 
@@ -97,6 +103,7 @@ pub fn poll(dir: &Path) -> Result<Option<Snapshot>, String> {
     }
     let snapshot = running.monitor.as_mut().and_then(|m| m.poll().ok());
     if let Some(snapshot) = &snapshot {
+        records::add(dir, snapshot);
         let mut closed = lock(&CLOSED);
         for connection in &snapshot.ended {
             closed
@@ -122,16 +129,21 @@ pub fn start(dir: &Path) -> anyhow::Result<()> {
         bail!("TUN 需要先在设置中授权内核");
     }
     stop_leftover(&binary(dir), dir)?;
+    // No kernel reads the files of earlier configs any more.
+    let _ = std::fs::remove_dir_all(dir.join(slots::FOLDER));
     let (api, test) = new_addresses()?;
     write_config(dir, &api, &test)?;
     let process = Process::spawn(&binary(dir), &dir.join(CONFIG_FILE), dir)?;
     // Kept before it is ready, so quitting meanwhile stops it.
     *kernel() = Some(Running { process, api: api.clone(), test, monitor: None });
-    wait_until_ready(api)
+    wait_until_ready(api.clone())?;
+    let dir = dir.to_owned();
+    std::thread::spawn(move || count_hits(&dir, &api));
+    Ok(())
 }
 
-/// Puts changed subscriptions to use. A config that comes out the same leaves the kernel, and with
-/// it the open connections, alone.
+/// Puts what changed to use. A config that comes out the same leaves the kernel, and with it the
+/// open connections, alone: the kernel reads changed rules by itself.
 pub fn apply(dir: &Path) -> anyhow::Result<()> {
     let _config = lock(&CONFIG);
     let Some((api, test)) = kernel().as_ref().map(|r| (r.api.clone(), r.test.clone())) else { return Ok(()) };
@@ -151,12 +163,19 @@ pub fn apply(dir: &Path) -> anyhow::Result<()> {
 
 fn write_config(dir: &Path, api: &Api, test: &TestEntry) -> anyhow::Result<()> {
     let store = Store::load(&dir.join(STORE_FILE))?;
-    let template = template(dir, api)?;
+    let mut template = template(dir, api)?;
     let config = dir.join(CONFIG_FILE);
+    let in_use = kernel().is_some().then(|| std::fs::read(&config).ok()).flatten();
+    let in_use: Option<Value> = in_use.and_then(|bytes| serde_json::from_slice(&bytes).ok());
+    let slots = slots::arrange(&mut template, dir, in_use.as_ref())?;
+    slots.check(dir, &binary(dir))?;
+    slots.prepare(dir)?;
     let (built, skipped) =
         core_lib::kernel::write_config(&binary(dir), &template, &store.subscriptions, Some(test), &config)?;
+    slots.publish(dir)?;
     *lock(&SKIPPED) = skipped;
     *lock(&NODES) = built.nodes;
+    *lock(&RULES) = (built.config["route"]["rules"].as_array().cloned().unwrap_or_default(), slots);
     Ok(())
 }
 
@@ -180,6 +199,40 @@ fn wait_until_ready(api: Api) -> anyhow::Result<()> {
         }
         drop(guard);
         std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+/// Counts the rules connections meet, as long as the kernel with this API runs.
+fn count_hits(dir: &Path, api: &Api) {
+    let runs = || kernel().as_ref().is_some_and(|r| r.api.secret == api.secret);
+    while runs() {
+        let mut follower = Follower::default();
+        for line in api.follow_log().into_iter().flatten() {
+            let Some((index, to)) = follower.read(&line) else { continue };
+            let rules = lock(&RULES);
+            // The app's own tests have rules too.
+            let rule = rules.0.get(index).filter(|r| r.get("auth_user").is_none());
+            let condition = rule.and_then(|r| rules.1.behind(r, &to)).map(rules::condition_of);
+            drop(rules);
+            if let Some(condition) = condition {
+                records::with(dir, |r| r.hits.count(condition));
+            }
+        }
+        // It ends when the kernel reloads.
+        std::thread::sleep(Duration::from_secs(1));
+    }
+}
+
+/// The user's rule a connection met, in words.
+pub fn explain(connection: &Connection) -> String {
+    let mut to = Destination::from_pair(&connection.host);
+    to.addresses.extend(connection.address.parse::<IpAddr>().ok());
+    let path = &connection.process_path;
+    to.process_path = path.rsplit_once(" (").map_or(path.as_str(), |(path, _)| path).to_owned();
+    match lock(&RULES).1.explain(&connection.rule, &to) {
+        Some(Some(rule)) => rules::describe(rule),
+        Some(None) => "已修改的规则".into(),
+        None => rules::explain(&connection.rule),
     }
 }
 
@@ -229,18 +282,49 @@ pub fn substitutes(dir: &Path, node: &str) -> anyhow::Result<Vec<(String, String
     Ok(health::rescue(&api()?.groups()?, &targets(dir)?, node))
 }
 
+/// A group that was given over to an automatic one, and what it used before.
+pub struct Switch {
+    pub group: String,
+    pub from: String,
+    pub to: String,
+}
+
 /// Gives the groups that use `node` over to an automatic one.
-pub fn leave(dir: &Path, node: &str) -> anyhow::Result<()> {
+pub fn leave(dir: &Path, node: &str) -> anyhow::Result<Vec<Switch>> {
     let api = api()?;
+    let mut switches = vec![];
     for (group, automatic) in substitutes(dir, node)? {
         // Its last test may be from before the node failed.
         api.retest(&automatic)?;
         if node_behind(&api.groups()?, &automatic) == node {
             bail!("{automatic} 中没有其他可用的节点");
         }
+        let from = api.groups()?.into_iter().find(|g| g.name == group).map(|g| g.now).unwrap_or_default();
         api.select(&group, &automatic)?;
+        switches.push(Switch { group, from, to: automatic });
     }
-    Ok(())
+    Ok(switches)
+}
+
+/// Gives groups back what they used, but for those the user changed since.
+pub fn come_back(switches: Vec<Switch>) -> anyhow::Result<()> {
+    let api = api()?;
+    let groups = api.groups()?;
+    let is_as_left = |s: &Switch| groups.iter().any(|g| g.name == s.group && g.now == s.to);
+    switches.iter().filter(|s| is_as_left(s)).try_for_each(|s| api.select(&s.group, &s.from))
+}
+
+/// Whether a node answers, as a delay test asks it.
+pub fn answers(dir: &Path, node: &str) -> anyhow::Result<bool> {
+    let entry = kernel().as_ref().map(|r| r.test.clone()).context("内核未运行")?;
+    let index = lock(&NODES).iter().position(|n| n == node).context("没有这个节点")?;
+    let url = options::read_test(&load_template(dir)?).url;
+    let does = Mutex::new(false);
+    delay::measure_all(&entry, &url, &[index], |_, delay| {
+        lock(&DELAYS).insert(node.to_owned(), delay);
+        *lock(&does) = delay.is_some();
+    });
+    Ok(*lock(&does))
 }
 
 /// Where the rules send traffic.
@@ -252,7 +336,8 @@ fn targets(dir: &Path) -> anyhow::Result<Vec<String>> {
 pub fn lookup(dir: &Path, text: &str) -> anyhow::Result<(String, Vec<String>)> {
     let api = api()?;
     let config = serde_json::from_slice(&std::fs::read(dir.join(CONFIG_FILE))?)?;
-    let found = lookup::find(&api, &config, port(dir)?, text)?;
+    let slots = lock(&RULES).1.clone();
+    let found = lookup::find(&api, &config, &slots, port(dir)?, text)?;
     let groups = api.groups()?;
     let way = path(&groups, &found.target).into_iter().map(str::to_owned).collect();
     Ok((found.condition, way))
@@ -416,6 +501,7 @@ mod tests {
         assert_eq!(delay_of(&groups, "A / n"), Some(0));
         assert_eq!(delay_of(&groups, "PROXY"), Some(0));
         assert_eq!(delay_of(&groups, "DIRECT"), None);
+        assert!(!answers(dir.path(), "A / n").unwrap());
 
         terminate();
         let deadline = Instant::now() + Duration::from_secs(5);
@@ -494,7 +580,8 @@ mod tests {
         let mut template = load_template(dir).unwrap();
         options::set_port(&mut template, free()).unwrap();
         template["route"]["final"] = json!("DIRECT");
-        template["route"]["rule_set"] = json!([{ "type": "remote", "tag": "set", "format": "binary", "url": url }]);
+        template["route"]["rule_set"] =
+            json!([{ "type": "remote", "tag": "set", "format": "binary", "url": url.clone() }]);
         std::fs::write(dir.join(TEMPLATE_FILE), template.to_string()).unwrap();
         start(dir).unwrap();
 
@@ -505,13 +592,54 @@ mod tests {
             crate::rules::change(dir, |t| rules::add(t, kind, value, "REJECT", "", "")).unwrap();
         }
         assert!(crate::rules::change(dir, |t| rules::add(t, "rule_set", "none", "REJECT", "", "")).is_err());
+        // The kernel sees changed rules a moment later.
+        let moment = Duration::from_millis(1500);
+        std::thread::sleep(moment);
         let way = |address: &str| lookup(dir, address).unwrap().0;
         assert_eq!((way("a.one.example"), way("two.example")), ("规则集 set".into(), "其他流量".into()));
 
+        // A connection outlives changes of plain rules, which are in use all the same.
+        let echo = TcpListener::bind("127.0.0.1:0").unwrap();
+        let through = |port: u16| {
+            let mut stream = std::net::TcpStream::connect(("127.0.0.1", super::port(dir).unwrap())).unwrap();
+            stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+            write!(stream, "CONNECT 127.0.0.1:{port} HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").unwrap();
+            let read = stream.read(&mut [0; 1024]);
+            read.is_ok_and(|n| n > 0).then_some(stream)
+        };
+        let echo_port = echo.local_addr().unwrap().port();
+        let mut program = through(echo_port).unwrap();
+        let (mut server, _) = echo.accept().unwrap();
+        let config = || std::fs::read_to_string(dir.join(CONFIG_FILE)).unwrap();
+        let before = config();
+        let refuse = |t: &mut Value| rules::add(t, "port", &echo_port.to_string(), "REJECT", "", "");
+        crate::rules::change(dir, refuse).unwrap();
+        crate::rules::change(dir, |t| rules::add(t, "domain", "c.example", "PROXY", "", "")).unwrap();
+        std::thread::sleep(moment);
+        assert_eq!((way("c.example"), config() == before), ("完整域名 c.example".into(), true));
+        // The kernel answers before it looks at the rules, so only the server tells.
+        let _refused = through(echo_port);
+        std::thread::sleep(Duration::from_millis(300));
+        echo.set_nonblocking(true).unwrap();
+        assert!(echo.accept().is_err());
+        program.write_all(b"still").unwrap();
+        let mut heard = [0; 5];
+        server.read_exact(&mut heard).unwrap();
+        assert_eq!(&heard, b"still");
+        // What the kernel could not read is refused, and changes nothing.
+        let wrong = crate::rules::change(dir, |t| rules::add(t, "ip_cidr", "1.2.3", "REJECT", "", ""));
+        assert!(wrong.unwrap_err().to_string().contains("配置无效"));
+        assert_eq!((way("c.example"), config() == before), ("完整域名 c.example".into(), true));
+        // Each was counted, the refused one too.
+        let hits = |label: &str| {
+            let rule = rules::list(&load_template(dir).unwrap()).into_iter().find(|r| r.label == label).unwrap();
+            records::with(dir, |r| r.hits.of(&rule.condition).count)
+        };
+        assert_eq!((hits("完整域名"), hits("端口")), (2, 1));
+
         // The sets come from files, and a new one is used without a reload.
         assert!(crate::rule_sets::update(dir, |_| true).unwrap());
-        let config = || std::fs::read_to_string(dir.join(CONFIG_FILE)).unwrap();
-        assert!(config().contains(r#""type": "local""#));
+        assert!(config().contains("rule-sets"));
         let before = config();
         set("two.example");
         crate::rule_sets::update(dir, |_| true).unwrap();
@@ -546,6 +674,12 @@ mod tests {
         assert_eq!(port(dir).unwrap(), new);
         assert!(std::net::TcpStream::connect(("127.0.0.1", new)).is_ok());
         assert_eq!(way("b.example"), "完整域名 b.example");
+
+        // A set that is there is added, and one that is not is not.
+        assert!(crate::rule_sets::add(dir, "gone", "http://127.0.0.1:1/x.srs").is_err());
+        crate::rule_sets::add(dir, "more", &url).unwrap();
+        crate::rules::change(dir, |t| rules::add(t, "rule_set", "more", "PROXY", "", "")).unwrap();
+        assert_eq!(way("two.example"), "规则集 more");
         stop();
     }
 }

@@ -3,6 +3,7 @@
 //!
 //! A set without a file stays as the template has it, and the kernel downloads it by itself.
 
+use crate::kernel;
 use crate::subscription::{RETRY_SECONDS, now, write_private};
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
@@ -17,6 +18,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 const FOLDER: &str = "rule-sets";
+/// Where the common sets are.
+const COMMON: &str = "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite/{name}.srs";
 const STATE_FILE: &str = "state.json";
 /// GitHub, where most sets come from, turns away who asks for many at once.
 const WORKERS: usize = 3;
@@ -69,9 +72,55 @@ pub fn list(template: &Value, dir: &Path) -> Vec<RuleSet> {
     .collect()
 }
 
+/// Adds one to download. Without an address it is one of the common sets, by its name there.
+pub fn add(template: &mut Value, name: &str, url: &str) -> Result<()> {
+    let (name, url) = (name.trim(), url.trim());
+    if name.is_empty() || name.contains(char::is_whitespace) {
+        bail!("请填写规则集名称，不能有空格");
+    }
+    let url = if url.is_empty() { COMMON.replace("{name}", name) } else { url.to_owned() };
+    if !url.starts_with("https://") && !url.starts_with("http://") {
+        bail!("网址应以 http:// 或 https:// 开头");
+    }
+    let route = template["route"].as_object_mut().context("模板缺少 route")?;
+    let sets = route.entry("rule_set").or_insert_with(|| json!([]));
+    let sets = sets.as_array_mut().context("模板的 route.rule_set 格式错误")?;
+    if sets.iter().any(|s| s["tag"] == name) {
+        bail!("已有同名规则集：{name}");
+    }
+    let mut set = json!({ "type": "remote", "tag": name, "url": url, "update_interval": "1d" });
+    set["format"] = json!(format(&set));
+    sets.push(set);
+    Ok(())
+}
+
+/// Removes one that no rule names.
+pub fn remove(template: &mut Value, name: &str) -> Result<()> {
+    let count = [&template["route"]["rules"], &template["dns"]["rules"]]
+        .map(|rules| rules.as_array().into_iter().flatten().filter(|r| names_set(r, name)).count());
+    if count[0] > 0 {
+        bail!("还有 {} 条规则在使用「{name}」，删除这些规则后才能删除", count[0]);
+    }
+    if count[1] > 0 {
+        bail!("DNS 分流在使用「{name}」，不能删除");
+    }
+    let sets = template["route"]["rule_set"].as_array_mut().context("没有这个规则集")?;
+    let index = sets.iter().position(|s| s["tag"] == name).context("没有这个规则集")?;
+    sets.remove(index);
+    Ok(())
+}
+
+fn names_set(rule: &Value, name: &str) -> bool {
+    let sets = &rule["rule_set"];
+    let has_it = *sets == name || sets.as_array().is_some_and(|all| all.iter().any(|s| s == name));
+    has_it || rule["rules"].as_array().is_some_and(|rules| rules.iter().any(|r| names_set(r, name)))
+}
+
 /// Lets the kernel read the sets that were downloaded from their files.
 pub fn use_files(config: &mut Value, dir: &Path) {
-    for set in config["route"]["rule_set"].as_array_mut().into_iter().flatten() {
+    // Asking by index would put a `null` where there are none.
+    let sets = config.pointer_mut("/route/rule_set").and_then(Value::as_array_mut);
+    for set in sets.into_iter().flatten() {
         let Some(path) = remote_url(set).map(|url| file(dir, &url)).filter(|p| p.exists()) else { continue };
         *set = json!({ "type": "local", "tag": set["tag"], "format": format(set), "path": path });
     }
@@ -142,7 +191,8 @@ fn download(
     // Another name than `write_private` uses for its own.
     let new = path.with_extension("new");
     write_private(&new, &bytes)?;
-    let result = check(binary, &new, format).and_then(|()| Ok(fs::rename(&new, path)?));
+    let result =
+        check(binary, &new, format).context("下载的不是有效的规则集").and_then(|()| Ok(fs::rename(&new, path)?));
     if result.is_err() {
         let _ = fs::remove_file(&new);
     }
@@ -158,21 +208,23 @@ fn ask(agent: &ureq::Agent, url: &str, etag: Option<&str>) -> Result<ureq::http:
         }
         match request.call() {
             Err(ureq::Error::StatusCode(429 | 500..)) if let Some(wait) = waits.next() => std::thread::sleep(*wait),
+            Err(ureq::Error::StatusCode(404)) => bail!("没有找到这个规则集，请检查名称或网址"),
             Err(ureq::Error::StatusCode(429)) => bail!("服务器限制了下载次数，稍后会自动重试"),
             result => return result.context("下载失败"),
         }
     }
 }
 
-fn check(binary: &Path, file: &Path, format: &str) -> Result<()> {
+/// Fails with the kernel's words when it cannot read a file of rules.
+pub(crate) fn check(binary: &Path, file: &Path, format: &str) -> Result<()> {
     let action = if format == "source" { "compile" } else { "decompile" };
     let output = Command::new(binary)
-        .args(["rule-set", action, "-o", "/dev/null"])
+        .args(["rule-set", action, "--disable-color", "-o", "/dev/null"])
         .arg(file)
         .output()
         .context("无法运行 sing-box")?;
     if !output.status.success() {
-        bail!("下载的不是有效的规则集");
+        bail!(kernel::fatal(&output.stderr));
     }
     Ok(())
 }

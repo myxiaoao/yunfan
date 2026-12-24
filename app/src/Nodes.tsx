@@ -4,6 +4,7 @@ import type { Group, Member } from "app-native";
 import type { MenuItem } from "nsh/desktop";
 import { delayText } from "./format";
 import { ALL, groups, select, status, test, testing } from "./kernel";
+import { alikeGroups, rank } from "./groups";
 import { draft, editPolicy, policyProblem, removePolicy, savingPolicy } from "./policies";
 import { PolicyEditor } from "./PolicyEditor";
 import { targetName } from "./rules";
@@ -16,8 +17,8 @@ import { Dropdown } from "./ui/menu";
 
 const FAST_MS = 200;
 const SLOW_MS = 500;
-/** Fewer groups than this show one by one, though they are all alike. */
-const MIN_FOLDED = 3;
+/** The members a group shows until all are asked for. */
+const FEW = 60;
 
 const ORDERS = [
   { value: false, label: "默认顺序", testID: "order-default" },
@@ -36,20 +37,9 @@ const isWanted = (member: Member) => `${member.name} ${targetName(member.name)}`
 const isTestingAll = () => testing().includes(ALL);
 const isTesting = (group: string) => isTestingAll() || testing().includes(group);
 
-/** Whether a group is as it came, with its first choice, which is another group: nothing to look at.
- * One that others follow is the place to choose, so it stays. */
-function isAlike(group: Group): boolean {
-  const followed = groups().some((g) => g.selectable && g.now === group.name);
-  const leadsOn = groups().some((g) => g.name === group.now);
-  return group.selectable && !followed && leadsOn && group.now === group.members[0]?.name;
-}
-
 export function Nodes() {
-  const alike = () => {
-    // A search is about members, which these would hide.
-    const found = wanted() ? [] : groups().filter(isAlike);
-    return found.length >= MIN_FOLDED ? found : [];
-  };
+  // A search is about members, which these would hide.
+  const alike = () => (wanted() ? [] : alikeGroups());
   const others = () => groups().filter((g) => !alike().includes(g) && (!wanted() || g.members.some(isWanted)));
   return (
     <Page>
@@ -142,10 +132,20 @@ function GroupCard(props: { group: Group }) {
     const sorted = byDelay() ? [...members].sort((a, b) => rank(a) - rank(b)) : members;
     return sorted.map((m) => m.name);
   });
-  const members = () =>
-    order()
-      .flatMap((n) => props.group.members.find((m) => m.name === n) ?? [])
+  const members = computed(() => {
+    const byName = new Map(props.group.members.map((m) => [m.name, m]));
+    return order()
+      .flatMap((n) => byName.get(n) ?? [])
       .filter(isWanted);
+  });
+  const showAll = signal(false);
+  /** The one in use is always among them. */
+  const shown = () => {
+    if (showAll() || members().length <= FEW) return members();
+    const few = members().slice(0, FEW);
+    const now = members().find((m) => m.name === props.group.now);
+    return now && !few.includes(now) ? [now, ...few.slice(0, -1)] : few;
+  };
   return (
     <View class="rounded-lg border border-border">
       <View class="flex-row items-center gap-3 px-3 py-2">
@@ -172,7 +172,7 @@ function GroupCard(props: { group: Group }) {
       </View>
       <If when={isOpen()}>
         <View class="flex-row flex-wrap gap-2 px-3 pb-3">
-          <Each of={members()} key={(m: Member) => m.name}>
+          <Each of={shown()} key={(m: Member) => m.name}>
             {(member) => (
               <MemberButton
                 member={member()}
@@ -182,6 +182,13 @@ function GroupCard(props: { group: Group }) {
               />
             )}
           </Each>
+          <If when={members().length > shown().length}>
+            <Button
+              testID={`all-${name()}`}
+              label={`显示全部 ${members().length} 个`}
+              onPress={() => showAll.set(true)}
+            />
+          </If>
         </View>
       </If>
     </View>
@@ -204,12 +211,6 @@ function MemberButton(props: { member: Member; chosen: boolean; disabled: boolea
       </If>
     </Option>
   );
-}
-
-/** The fastest first, then those that do not answer, then those that are not tested. */
-function rank(member: Member): number {
-  if (member.delay == null) return Infinity;
-  return member.delay || Number.MAX_SAFE_INTEGER;
 }
 
 function delayColor(ms: number): string {

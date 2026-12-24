@@ -14,6 +14,8 @@ import type {
   RuleSet,
   SettingsState,
   Subscription,
+  Switch,
+  TrafficSummary,
   UpdateState,
 } from "app-native";
 import { expect, open, test } from "nsh/test";
@@ -71,6 +73,7 @@ function backend() {
       appearance: "system",
       port: 7890,
       ruleSetMinutes: 1440,
+      autoSwitch: false,
       authorized: false,
     } as SettingsState,
     options: {
@@ -105,6 +108,15 @@ function backend() {
     closed: [] as Connection[],
     /** The nodes that do not answer; `null` without a network. */
     failing: [] as string[] | null,
+    /** Whether the nodes that were left answer again. */
+    answers: false,
+    traffic: (days: number): TrafficSummary => ({
+      upload: 1024,
+      download: 4096 * days,
+      nodes: [{ name: "A / HK", upload: 1024, download: 4096 }],
+      programs: Array.from({ length: 14 }, (_, i) => ({ name: `app${i}`, upload: 0, download: 2048 - i })),
+      days: [{ name: "2026-01-02", upload: 1024, download: 4096 }],
+    }),
     backups: [{ time: Date.parse("2026-01-02T03:04:00"), rules: 2, subscriptions: 1 }] as BackupEntry[],
     rules: [
       {
@@ -114,10 +126,12 @@ function backend() {
         target: "DIRECT",
         note: "the office",
         group: "Own",
+        hits: 12_345,
+        lastHit: Date.parse("2026-01-02T03:04:00"),
         simple: { kind: "domain_suffix", value: "a.example" },
       },
-      { key: "1", label: "规则集", value: "cn", target: "DIRECT", note: "", group: "Own", simple: null },
-      { key: "final", label: "其他流量", value: "", target: "PROXY", note: "", group: "Rest", simple: null },
+      { key: "1", label: "规则集", value: "cn", target: "DIRECT", note: "", group: "Own", hits: 0, simple: null },
+      { key: "final", label: "其他流量", value: "", target: "PROXY", note: "", group: "Rest", hits: 0, simple: null },
     ] as Rule[],
     ruleGroups: [
       { name: "Own", detail: "my machines" },
@@ -156,6 +170,28 @@ function backend() {
     "Kernel.leave": (node: string) => {
       state.calls.push(`leave ${node}`);
       state.failing = [];
+      return [{ group: "PROXY", from: "NODE", to: "AUTO" }];
+    },
+    "Kernel.answers": () => state.answers,
+    "Kernel.comeBack": (switches: Switch[]) => void state.calls.push(`back ${switches.map((s) => s.from)}`),
+    "Rules.hitsSince": () => Date.parse("2026-01-01T08:00:00"),
+    "Rules.clearHits": () => {
+      state.rules = state.rules.map((r) => ({ ...r, hits: 0 }));
+    },
+    "RuleSets.add": (name: string, url: string) => {
+      if (!name) throw new Error("请填写规则集名称，不能有空格");
+      state.ruleSets = [...state.ruleSets, { name, url: url || "https://common.example", updated: 1, failures: 0 }];
+    },
+    "RuleSets.remove": (name: string) => {
+      if (name === "cn") throw new Error("还有 1 条规则在使用「cn」");
+      state.ruleSets = state.ruleSets.filter((s) => s.name !== name);
+    },
+    "Traffic.summary": (days: number) => state.traffic(days),
+    "Traffic.clear": () => {
+      state.traffic = () => ({ upload: 0, download: 0, nodes: [], programs: [], days: [] });
+    },
+    "Settings.setAutoSwitch": (on: boolean) => {
+      state.settings.autoSwitch = on;
     },
     "Backups.list": () => state.backups,
     "Backups.restore": (time: number) => void state.calls.push(`restore ${time}`),
@@ -170,7 +206,10 @@ function backend() {
     "Rules.add": (condition: Condition, target: string, note: string, group: string) => {
       const { value } = condition;
       if (value.includes(" ")) throw new Error("配置无效");
-      state.rules = [{ key: "new", label: "进程", value, target, note, group, simple: condition }, ...state.rules];
+      state.rules = [
+        { key: "new", label: "进程", value, target, note, group, hits: 0, simple: condition },
+        ...state.rules,
+      ];
     },
     "Rules.edit": (key: string, condition: Condition | null, note: string) => {
       state.rules = state.rules.map((r) => (r.key === key ? { ...r, value: condition?.value ?? r.value, note } : r));
@@ -427,6 +466,7 @@ test("finds a font by typing", async () => {
   const { state, options } = backend();
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:page-settings");
+  await app.press("id:settings-general");
   await app.type("id:font-search", "song");
   await app.waitFor("text:Songti SC");
   expect(app.texts()).not.toContain("Menlo");
@@ -438,6 +478,7 @@ test("stays light or dark, or follows the system", async () => {
   const { state, options } = backend();
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:page-settings");
+  await app.press("id:settings-general");
   for (const appearance of ["dark", "light", "system"]) {
     await app.press(`id:appearance-${appearance}`);
     await app.waitUntil(() => state.settings.appearance === appearance);
@@ -448,6 +489,7 @@ test("goes back to a backup, exports and imports", async () => {
   const { state, options } = backend();
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:page-settings");
+  await app.press("id:settings-general");
   await app.press("id:restore");
   await app.press("role:menuitem[2026-01-02 03:04  2 条规则，1 个订阅]");
   await app.waitFor("text:已恢复到 2026-01-02 03:04。恢复前的内容也留了备份");
@@ -502,6 +544,7 @@ test("finds and installs a new kernel", async () => {
   const { state, options } = backend();
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:page-settings");
+  await app.press("id:settings-kernel");
   await app.press("id:check-update");
   await app.waitFor("text:已是最新版本");
   state.update = { installed: "1.0.0", latest: "1.0.1", newer: true };
@@ -606,7 +649,9 @@ test("shows rules in groups that collapse, move and change", async () => {
   await app.type("id:search", "a.example");
   await app.waitFor("text:the office");
   await app.clear("id:search");
-  await app.press("id:flip-all");
+  await app.press("id:rules-more");
+  await app.press("role:menuitem[全部展开]");
+  await app.clock!.runFor(200);
   await app.waitFor("text:a.example");
 
   await choose("group-more-Own", "下移分组");
@@ -634,15 +679,125 @@ test("shows how old the rule sets are, and updates them", async () => {
   await app.waitFor("text:更新于 2026-01-02 03:04");
   expect(app.texts()).toContain("更新失败：下载失败");
   expect(app.texts()).toContain("写在规则里，不需要更新");
-  await app.press("id:update-set-ads");
+  const choose = async (set: string, label: string) => {
+    await app.press(`id:set-more-${set}`);
+    await app.press(`role:menuitem[${label}]`);
+    await app.clock!.runFor(200);
+  };
+  await choose("ads", "更新");
   await app.waitFor("text:更新于 2026-02-03 04:05");
   expect(app.texts()).toContain("更新于 2026-01-02 03:04");
   await app.press("id:update-all-sets");
   await app.waitUntil(() => !app.texts().includes("更新于 2026-01-02 03:04"));
   await app.press("id:sets-weekly");
   await app.waitUntil(() => state.settings.ruleSetMinutes === 10_080);
+  await app.press("id:open-add-set");
+  await app.press("id:add-set");
+  await app.waitFor("text:请填写规则集名称，不能有空格");
+  await app.type("id:set-name", "spotify");
+  await app.press("id:add-set");
+  await app.waitFor("text:spotify");
+  app.onDialog(() => "删除");
+  await choose("cn", "删除…");
+  await app.waitFor("text:还有 1 条规则在使用「cn」");
+  await choose("spotify", "删除…");
+  await app.waitUntil(() => state.ruleSets.length === 3);
   await app.press("id:show-rules");
   await app.waitFor("text:a.example");
+});
+
+test("tells how often rules are met, and which never are", async () => {
+  const { options } = backend();
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-rules");
+  await app.waitFor("text:1.2 万 次");
+  const choose = async (role: string, label: string) => {
+    await app.press("id:rules-more");
+    await app.press(`role:${role}[${label}]`);
+    await app.clock!.runFor(200);
+  };
+  await choose("menuitemradio", "只看没命中过的规则");
+  await app.waitFor("text:从 2026-01-01 08:00 起没有命中过的规则");
+  expect(app.texts()).toContain("cn");
+  expect(app.texts()).not.toContain("a.example");
+  // The last rule is not counted, so it does not look idle.
+  expect(app.texts()).not.toContain("以上都没有命中的流量");
+  await choose("menuitem", "重新开始统计命中");
+  await app.waitFor("text:a.example");
+  await app.press("id:show-all-rules");
+  await app.waitFor("text:以上都没有命中的流量");
+});
+
+test("sums the traffic by day, node and program", async () => {
+  const { options } = backend();
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-connections");
+  await app.press("id:show-traffic");
+  await app.waitFor("text:下载 4.0 KB · 上传 1.0 KB");
+  expect(app.texts()).toContain("A / HK");
+  expect(app.texts()).toContain("app9");
+  expect(app.texts()).not.toContain("app10");
+  expect(app.texts()).toContain("其他 4 个");
+  expect(app.texts()).not.toContain("按日期");
+  await app.press("id:traffic-7");
+  await app.waitFor("text:2026-01-02");
+  expect(app.texts()).toContain("下载 28.0 KB · 上传 1.0 KB");
+  app.onDialog(() => "清空");
+  await app.press("id:clear-traffic");
+  await app.waitFor("text:这段时间还没有流量，统计在云帆运行时进行");
+  await app.press("id:show-open");
+});
+
+test("leaves a node that does not answer by itself, and comes back", async () => {
+  const { state, options } = backend();
+  state.settings.autoSwitch = true;
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:toggle");
+  await app.waitFor("text:运行中");
+  state.failing = ["A / HK"];
+  const text = "text:节点 A / HK 没有响应，已自动改用 AUTO，恢复后会切回来";
+  await app.clock!.runFor(3 * 60_000);
+  await app.waitFor(text);
+  expect(state.calls).toContain("leave A / HK");
+  await app.clock!.runFor(5 * 60_000);
+  expect(state.calls).not.toContain("back NODE");
+  state.answers = true;
+  await app.clock!.runFor(4 * 60_000);
+  await app.waitUntil(() => state.calls.includes("back NODE"));
+  expect(app.layout(text)).toBeNull();
+});
+
+test("stays quick with hundreds of nodes", async () => {
+  const { state, options } = backend();
+  const nodes = Array.from({ length: 300 }, (_, i) => ({ name: `Air / Node ${i}`, delay: 1000 - i }));
+  const group = (name: string, now: string, first: string[]) => ({
+    name,
+    selectable: true,
+    now,
+    members: [...first.map((n) => ({ name: n })), ...nodes],
+  });
+  state.groups = [
+    group("NODE", "Air / Node 0", []),
+    group("PROXY", "NODE", ["NODE"]),
+    ...Array.from({ length: 14 }, (_, i) => group(`Site ${i}`, "NODE", ["NODE"])),
+  ];
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:toggle");
+  await app.waitFor("id:all-NODE");
+  // The one in use shows though it is the slowest.
+  expect(app.layout("id:member-Air / Node 0")).not.toBeNull();
+  // Every delay changes every second, as in a test of all nodes.
+  for (let round = 1; round <= 10; round++) {
+    const members = (g: Group) => g.members.map((m, i) => ({ ...m, delay: m.delay && 100 + ((i * round) % 700) }));
+    state.groups = state.groups.map((g) => ({ ...g, members: members(g) }));
+    await app.clock!.runFor(1000);
+  }
+  await app.type("id:search", "node 299");
+  await app.waitUntil(() => app.layout("id:all-NODE") === null);
+  await app.clear("id:search");
+  await app.press("id:all-NODE");
+  await app.waitFor("id:member-Air / Node 1");
+  expect(app.layout("id:all-NODE")).toBeNull();
 });
 
 test("makes, changes and removes policy groups", async () => {
@@ -711,6 +866,7 @@ test("changes the port and the delay test", async () => {
   await app.waitUntil(() => state.settings.port === 8081);
   // The system's proxy names the port, so it follows.
   await app.waitUntil(() => state.calls.at(-1) === "no proxy");
+  await app.press("id:settings-nodes");
   await app.press("id:edit-delay-test");
   await app.waitFor("id:test-interval");
   await app.clear("id:test-interval");
@@ -753,19 +909,19 @@ test("tells once of what needs the user, and again when it comes back", async ()
   const app = await open("./src/Preview.tsx", { ...options, modules: { ...options.modules, nsh } });
   const subscription = state.subscriptions[0]!;
   const hours = (n: number) => app.clock!.runFor(n * 60 * 60_000);
-  await hours(2);
+  await hours(0.1);
   expect(told).toEqual([]);
   Object.assign(subscription, { failures: 3, used: 2000 });
   state.ruleSets[1]!.failures = 5;
-  await hours(3);
+  await hours(1);
   expect(told).toEqual([
     "订阅「A」 连续 3 次更新失败；流量还剩 48 B",
     "规则集没有更新 1 个规则集连续更新失败，仍在使用之前的版本",
   ]);
   subscription.failures = 0;
-  await hours(2);
+  await hours(1);
   subscription.failures = 4;
-  await hours(2);
+  await hours(1);
   expect(told.slice(2)).toEqual(["订阅「A」 连续 4 次更新失败"]);
 });
 
@@ -902,6 +1058,7 @@ test("turning the TUN on asks for permission first", async () => {
 
   state.denied = false;
   await app.press("id:tun");
+  await app.press("id:settings-kernel");
   await app.waitFor("text:已授权");
   await app.waitUntil(() => kernelCalls(state.calls).length === 4);
   expect(kernelCalls(state.calls)).toEqual(["clean up", "start", "stop", "start tun"]);
@@ -919,6 +1076,7 @@ test("opens at login when set so", async () => {
   const { state, options } = backend();
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:page-settings");
+  await app.press("id:settings-general");
   await app.press("id:open-at-login");
   await app.waitUntil(() => state.openAtLogin);
 });

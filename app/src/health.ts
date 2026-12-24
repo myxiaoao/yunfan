@@ -1,14 +1,19 @@
 // Tells when a node the user chose stops answering, which otherwise only shows as pages that do not load.
-import { cleanup } from "nsh";
-import { Kernel } from "app-native";
+import { cleanup, Storage } from "nsh";
+import { Kernel, type Switch } from "app-native";
 import { message, mode, refreshGroups, status } from "./kernel";
 import { notify } from "./notify";
+import { settings } from "./settings";
 import { state } from "./state";
 
 const CHECK_MS = 60_000;
 /** A node that missed one test is asked again sooner. */
 const RETRY_MS = 10_000;
 const MAX_MISSES = 3;
+/** One that just came back may soon be gone again. */
+const MIN_ANSWERS = 3;
+/** Where the nodes that were left are stored. */
+const AWAY = "health.away";
 
 export interface Failure {
   node: string;
@@ -16,13 +21,22 @@ export interface Failure {
   substitute: string | null;
 }
 
+/** A node that was left without asking, and the groups that used it. */
+export interface Away {
+  node: string;
+  switches: Switch[];
+}
+
+const [away, setAway] = state<Away[]>([]);
 const [failure, setFailure] = state<Failure | null>(null);
 /** Why the automatic group did not take over. */
 const [failureProblem, setFailureProblem] = state("");
 const [leaving, setLeaving] = state(false);
-export { failure, failureProblem, leaving };
+export { away, failure, failureProblem, leaving };
 
 let misses = new Map<string, number>();
+/** How often in a row the nodes that were left answered. */
+const answered = new Map<string, number>();
 
 /** Tests the nodes in use while the caller lives. */
 export function keepHealthy() {
@@ -33,6 +47,10 @@ export function keepHealthy() {
     const isUnsure = [...misses.values()].some((n) => n < MAX_MISSES);
     if (!ended) timer = setTimeout(look, isUnsure ? RETRY_MS : CHECK_MS);
   };
+  void Storage.getItem(AWAY).then(
+    (stored) => stored && setAway(JSON.parse(stored) as Away[]),
+    () => {},
+  );
   timer = setTimeout(look, CHECK_MS);
   cleanup(() => {
     ended = true;
@@ -46,14 +64,57 @@ async function check() {
   const failing = applies ? await Kernel.failingNodes().catch(() => null) : [];
   // Without a network the nodes are not to blame.
   if (!failing) return;
+  if (applies) await comeBack();
   misses = new Map(failing.map((node) => [node, (misses.get(node) ?? 0) + 1]));
   const node = failing.find((n) => (misses.get(n) ?? 0) >= MAX_MISSES);
   if (!node) return setFailure(null);
   if (node === failure()?.node) return;
   const substitute = await Kernel.substitute(node).catch(() => null);
+  if (substitute && settings().autoSwitch && (await switchFrom(node, substitute))) return;
   setFailureProblem("");
   setFailure({ node, substitute });
   notify("节点没有响应", substitute ? `${node}，点击后可以切换到 ${substitute}` : node, "node");
+}
+
+/** Lets the automatic group take over without asking; whether it could. */
+async function switchFrom(node: string, substitute: string): Promise<boolean> {
+  const switches = await Kernel.leave(node).catch(() => []);
+  if (!switches.length) return false;
+  misses.delete(node);
+  await remember([...away().filter((a) => a.node !== node), { node, switches }]);
+  setFailure(null);
+  await refreshGroups();
+  notify("已自动切换节点", `${node} 没有响应，改用 ${substitute}`, "node");
+  return true;
+}
+
+/** Goes back to the nodes that answer again, unless the user does not want it any more. */
+async function comeBack() {
+  for (const { node } of away()) {
+    // A node that is gone answers no more.
+    const answers = await Kernel.answers(node).catch(() => null);
+    const count = answers ? (answered.get(node) ?? 0) + 1 : 0;
+    answered.set(node, count);
+    if (answers === null || !settings().autoSwitch) await remember(away().filter((a) => a.node !== node));
+    else if (count >= MIN_ANSWERS) await returnTo(node);
+  }
+}
+
+/** Gives the groups the node back that failed. */
+export async function returnTo(node: string) {
+  const left = away().find((a) => a.node === node);
+  if (!left) return;
+  await Kernel.comeBack(left.switches).catch(() => {});
+  answered.delete(node);
+  await remember(away().filter((a) => a.node !== node));
+  await refreshGroups();
+  notify("已切回原来的节点", node, "node");
+}
+
+/** Keeps them over a restart, after which the kernel still uses the automatic groups. */
+async function remember(next: Away[]) {
+  setAway(next);
+  await Storage.setItem(AWAY, JSON.stringify(next)).catch(() => {});
 }
 
 /** Lets the automatic group take over from the node that fails. */

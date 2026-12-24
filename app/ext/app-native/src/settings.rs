@@ -37,6 +37,8 @@ pub struct Settings {
     pub appearance: String,
     /// Minutes between the downloads of the rule sets; `None` downloads by hand only.
     pub rule_set_minutes: Option<u64>,
+    /// Whether an automatic group takes over from a node that does not answer.
+    pub auto_switch: bool,
 }
 
 impl Default for Settings {
@@ -51,6 +53,7 @@ impl Default for Settings {
             font: String::new(),
             appearance: "system".to_owned(),
             rule_set_minutes: Some(24 * 60),
+            auto_switch: false,
         }
     }
 }

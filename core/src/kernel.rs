@@ -56,9 +56,14 @@ pub fn check(binary: &Path, config: &Path) -> Result<Option<String>> {
     if output.status.success() {
         return Ok(None);
     }
-    let stderr = String::from_utf8_lossy(&output.stderr);
+    Ok(Some(fatal(&output.stderr)))
+}
+
+/// Why the kernel ended, from what it wrote.
+pub(crate) fn fatal(stderr: &[u8]) -> String {
+    let stderr = String::from_utf8_lossy(stderr);
     let line = stderr.lines().rfind(|l| l.contains("FATAL")).or(stderr.lines().last()).unwrap_or("未知错误");
-    Ok(Some(line.split_once("] ").map_or(line, |(_, message)| message).to_owned()))
+    line.split_once("] ").map_or(line, |(_, message)| message).to_owned()
 }
 
 fn failed_outbound(error: &str) -> Option<usize> {

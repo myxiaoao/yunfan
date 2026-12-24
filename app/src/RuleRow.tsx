@@ -2,6 +2,7 @@
 import { Text, View } from "nsh";
 import type { MenuItem } from "nsh/desktop";
 import type { Rule } from "app-native";
+import { count, dateTime } from "./format";
 import { startEditingRule, startNewGroup } from "./RuleEditors";
 import { assignRule, moveRule, removeRule, ruleGroups, rules, saving, setTarget, targetName, targets } from "./rules";
 import { Clipped } from "./ui/clipped";
@@ -21,6 +22,13 @@ export function RuleRow(props: { of: Rule }) {
       <Text class="w-14 text-xs text-muted-foreground">{props.of.label}</Text>
       <Clipped class="flex-1 text-sm text-foreground" text={props.of.value || "以上都没有命中的流量"} />
       <If when={props.of.note}>{(note) => <Clipped class="flex-1 text-xs text-muted-foreground" text={note()} />}</If>
+      <If when={props.of.hits > 0}>
+        <Clipped
+          class="text-xs text-muted-foreground tabular-nums"
+          text={`${count(props.of.hits)} 次`}
+          detail={`最近一次命中：${dateTime(props.of.lastHit ?? 0)}`}
+        />
+      </If>
       <Dropdown
         label={targetName(props.of.target)}
         accessibilityLabel={`${props.of.label} ${props.of.value} 走 ${targetName(props.of.target)}`}

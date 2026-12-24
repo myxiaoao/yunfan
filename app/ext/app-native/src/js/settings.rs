@@ -1,0 +1,256 @@
+//! The settings, and updates of the kernel.
+
+use super::{in_dir, run};
+use crate::{kernel, rules, settings, updates};
+use anyhow::Context as _;
+use nsh_core::prelude::*;
+
+/// How the delay of nodes is tested.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct DelayTest {
+    /// What is asked for.
+    pub url: String,
+    /// Seconds between the tests of the automatic groups.
+    pub interval: u32,
+    /// Milliseconds another node must be faster by before an automatic group changes to it.
+    pub tolerance: u32,
+}
+
+/// What the settings page changes of the kernel's config.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct KernelOptions {
+    /// Resolves what goes out directly: `https://223.5.5.5/dns-query` or an address alone.
+    pub direct_dns: String,
+    /// Resolves the rest, when the template has such a server.
+    pub proxy_dns: Option<String>,
+    /// Domains that get real addresses under a TUN.
+    pub real_ip: Vec<String>,
+    /// Whether the kernel looks into connections for their domain.
+    pub sniff: bool,
+    /// `system`, `gvisor` or `mixed`; absent when the template has no TUN.
+    pub tun_stack: Option<String>,
+    /// The TUN's packet size.
+    pub tun_mtu: Option<u32>,
+    /// Whether the TUN keeps to strict routing.
+    pub tun_strict_route: Option<bool>,
+    /// Networks the TUN leaves alone.
+    pub tun_exclude: Option<Vec<String>>,
+}
+
+/// The kernel's version and the latest one.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct UpdateState {
+    /// The version in use.
+    pub installed: String,
+    /// The latest stable release.
+    pub latest: String,
+    /// Whether the latest is newer.
+    pub newer: bool,
+}
+
+/// Updates of the kernel.
+#[module]
+pub struct Updates;
+
+#[module]
+impl Updates {
+    /// The version in use.
+    pub async fn installed() -> Result<String, String> {
+        in_dir(|dir| core_lib::update::installed(&kernel::binary(dir))).await
+    }
+
+    /// Asks GitHub for the latest release.
+    pub async fn check() -> Result<UpdateState, String> {
+        in_dir(|dir| {
+            let installed = core_lib::update::installed(&kernel::binary(dir))?;
+            let latest = core_lib::update::latest()?.version;
+            Ok(UpdateState { newer: core_lib::update::is_newer(&latest, &installed), installed, latest })
+        })
+        .await
+    }
+
+    /// Downloads and installs the latest release, asking for the password when the kernel runs as root.
+    pub async fn install() -> Result<(), String> {
+        in_dir(updates::install).await
+    }
+}
+
+/// The app's settings.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct SettingsState {
+    /// Whether the kernel takes the whole system's traffic.
+    pub tun: bool,
+    /// Whether the kernel starts with the app.
+    pub auto_start: bool,
+    /// Whether the tray shows the speed.
+    pub tray_speed: bool,
+    /// Whether the system's proxy is set to the kernel while it runs.
+    pub system_proxy: bool,
+    /// Hosts that programs reach without the system proxy.
+    pub bypass: Vec<String>,
+    /// A font family, or empty for the system's.
+    pub font: String,
+    /// `system`, `light` or `dark`.
+    pub appearance: String,
+    /// The port programs connect to, when the config has one.
+    pub port: Option<u32>,
+    /// Minutes between the downloads of the rule sets; `null` downloads by hand only.
+    pub rule_set_minutes: Option<u32>,
+    /// Whether an automatic group takes over from a node that does not answer.
+    pub auto_switch: bool,
+    /// Whether the kernel may run as root, which a TUN needs.
+    pub authorized: bool,
+}
+
+/// The app's settings. The kernel follows them when it starts.
+#[module]
+pub struct Settings;
+
+#[module]
+impl Settings {
+    /// What they are now.
+    pub async fn get() -> Result<SettingsState, String> {
+        in_dir(|dir| {
+            let settings = settings::load(dir)?;
+            Ok(SettingsState {
+                tun: settings.tun,
+                auto_start: settings.auto_start,
+                tray_speed: settings.tray_speed,
+                system_proxy: settings.system_proxy,
+                bypass: settings.bypass,
+                font: settings.font,
+                appearance: settings.appearance,
+                port: kernel::port(dir).ok().map(u32::from),
+                rule_set_minutes: settings.rule_set_minutes.map(|m| m as u32),
+                auto_switch: settings.auto_switch,
+                authorized: settings::is_authorized(dir),
+            })
+        })
+        .await
+    }
+
+    /// Turns the TUN on or off.
+    pub async fn set_tun(on: bool) -> Result<(), String> {
+        in_dir(move |dir| settings::change(dir, |s| s.tun = on)).await
+    }
+
+    /// Starts the kernel with the app, or not.
+    pub async fn set_auto_start(on: bool) -> Result<(), String> {
+        in_dir(move |dir| settings::change(dir, |s| s.auto_start = on)).await
+    }
+
+    /// Shows the speed in the tray, or not.
+    pub async fn set_tray_speed(on: bool) -> Result<(), String> {
+        in_dir(move |dir| settings::change(dir, |s| s.tray_speed = on)).await
+    }
+
+    /// Sets the system's proxy while the kernel runs, or not. `sync_proxy` puts it to use.
+    pub async fn set_system_proxy(on: bool) -> Result<(), String> {
+        in_dir(move |dir| settings::change(dir, |s| s.system_proxy = on)).await
+    }
+
+    /// Sets the hosts that go around the system proxy. `sync_proxy` puts them to use.
+    pub async fn set_bypass(hosts: Vec<String>) -> Result<(), String> {
+        in_dir(move |dir| settings::change(dir, |s| s.bypass = hosts)).await
+    }
+
+    /// Makes the system's proxy follow the setting and whether the kernel runs.
+    pub async fn sync_proxy() -> Result<(), String> {
+        in_dir(settings::sync_proxy).await
+    }
+
+    /// Sets the font family; empty for the system's.
+    pub async fn set_font(family: String) -> Result<(), String> {
+        in_dir(move |dir| settings::change(dir, |s| s.font = family)).await
+    }
+
+    /// Shows the app light or dark, or as the system is.
+    pub async fn set_appearance(appearance: String) -> Result<(), String> {
+        in_dir(move |dir| settings::change(dir, |s| s.appearance = appearance)).await
+    }
+
+    /// Sets the port programs connect to. `sync_proxy` lets the system's proxy follow.
+    pub async fn set_port(port: u32) -> Result<(), String> {
+        in_dir(move |dir| {
+            let port = u16::try_from(port).ok().context("端口应在 1024 到 65535 之间")?;
+            kernel::check_port(dir, port)?;
+            rules::change(dir, |t| core_lib::options::set_port(t, port))
+        })
+        .await
+    }
+
+    /// Sets the minutes between the downloads of the rule sets; `null` for by hand only.
+    pub async fn set_rule_set_minutes(minutes: Option<u32>) -> Result<(), String> {
+        in_dir(move |dir| settings::change(dir, |s| s.rule_set_minutes = minutes.map(u64::from))).await
+    }
+
+    /// Lets an automatic group take over from a node that does not answer, or not.
+    pub async fn set_auto_switch(on: bool) -> Result<(), String> {
+        in_dir(move |dir| settings::change(dir, |s| s.auto_switch = on)).await
+    }
+
+    /// How the delay of nodes is tested.
+    pub async fn delay_test() -> Result<DelayTest, String> {
+        let test = in_dir(|dir| Ok(core_lib::options::read_test(&kernel::load_template(dir)?))).await?;
+        Ok(DelayTest { url: test.url, interval: test.interval as u32, tolerance: test.tolerance as u32 })
+    }
+
+    /// Changes how the delay of nodes is tested.
+    pub async fn set_delay_test(test: DelayTest) -> Result<(), String> {
+        let test =
+            core_lib::options::Test { url: test.url, interval: test.interval.into(), tolerance: test.tolerance.into() };
+        in_dir(move |dir| rules::change(dir, |t| core_lib::options::write_test(t, &test))).await
+    }
+
+    /// The font families of this Mac, sorted.
+    pub async fn fonts() -> Result<Vec<String>, String> {
+        run(|| {
+            let names = core_text::font_manager::copy_available_font_family_names();
+            // Names with a dot in front are the system's own.
+            let mut names: Vec<String> = names.iter().map(|n| n.to_string()).filter(|n| !n.starts_with('.')).collect();
+            names.sort_by_key(|n| n.to_lowercase());
+            names
+        })
+        .await
+    }
+
+    /// What can be changed of the kernel's config.
+    pub async fn options() -> Result<KernelOptions, String> {
+        let o = in_dir(|dir| core_lib::options::read(&kernel::load_template(dir)?)).await?;
+        let tun = o.tun.as_ref();
+        Ok(KernelOptions {
+            direct_dns: o.direct_dns,
+            proxy_dns: o.proxy_dns,
+            real_ip: o.real_ip,
+            sniff: o.sniff,
+            tun_stack: tun.map(|t| t.stack.clone()),
+            tun_mtu: tun.map(|t| t.mtu),
+            tun_strict_route: tun.map(|t| t.strict_route),
+            tun_exclude: tun.map(|t| t.exclude.clone()),
+        })
+    }
+
+    /// Changes them. A config the kernel refuses is undone.
+    pub async fn set_options(options: KernelOptions) -> Result<(), String> {
+        let o = options;
+        let tun = o.tun_stack.map(|stack| core_lib::options::Tun {
+            stack,
+            mtu: o.tun_mtu.unwrap_or(1500),
+            strict_route: o.tun_strict_route.unwrap_or(true),
+            exclude: o.tun_exclude.unwrap_or_default(),
+        });
+        let wanted = core_lib::options::Options {
+            direct_dns: o.direct_dns,
+            proxy_dns: o.proxy_dns,
+            real_ip: o.real_ip,
+            sniff: o.sniff,
+            tun,
+        };
+        in_dir(move |dir| rules::change(dir, |t| core_lib::options::write(t, &wanted))).await
+    }
+
+    /// Asks for an administrator's password, in the system's own dialog, to let the kernel run as root.
+    pub async fn authorize() -> Result<(), String> {
+        in_dir(settings::authorize).await
+    }
+}

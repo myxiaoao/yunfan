@@ -1,6 +1,8 @@
 // Menus the tray, the menu bar and the window share.
 import type { MenuItem } from "nsh/desktop";
+import type { Group } from "app-native";
 import { delayText } from "./format";
+import { alikeGroups, shortList } from "./groups";
 import { groups, mode, modeLabel, MODES, select, setMode, status, toggle } from "./kernel";
 import { openPage, page, PAGES } from "./navigation";
 import { changing, setSystemProxy, setTun, settings } from "./settings";
@@ -11,17 +13,33 @@ export function modeMenu(): MenuItem[] {
   return MODES.map((m) => ({ label: m.label, checked: m.mode === mode(), onSelect: () => void setMode(m.mode) }));
 }
 
-function groupMenus(): MenuItem[] {
-  return groups()
-    .filter((g) => g.selectable)
-    .map((g) => ({
-      label: g.name,
-      submenu: g.members.map((m) => ({
+/** The members a menu can hold and still be read. */
+const MAX_IN_MENU = 20;
+
+function groupMenu(g: Group): MenuItem {
+  const members = shortList(g, MAX_IN_MENU);
+  const left = g.members.length - members.length;
+  return {
+    label: g.name,
+    submenu: [
+      ...members.map((m) => ({
         label: m.delay == null ? m.name : `${m.name}  ${delayText(m.delay)}`,
         checked: m.name === g.now,
         onSelect: () => void select(g.name, m.name),
       })),
-    }));
+      ...(left ? [{ type: "separator" as const }, { label: `其余 ${left} 个在窗口中选择`, disabled: true }] : []),
+    ],
+  };
+}
+
+/** The groups there is something to choose in, and the others behind one item. */
+function groupMenus(): MenuItem[] {
+  const alike = alikeGroups();
+  const own = groups().filter((g) => g.selectable && !alike.includes(g));
+  const others = alike.length
+    ? [{ type: "separator" as const }, { label: "使用默认线路的策略组", submenu: alike.map(groupMenu) }]
+    : [];
+  return [...own.map(groupMenu), ...others];
 }
 
 /** All that is done with the proxy without the window. */
