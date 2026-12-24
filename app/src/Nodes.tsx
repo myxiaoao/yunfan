@@ -3,9 +3,10 @@ import { computed, signal, View } from "nsh";
 import type { Group, Member } from "app-native";
 import type { MenuItem } from "nsh/desktop";
 import { delayText } from "./format";
-import { ALL, groups, select, status, test, tested, testing } from "./kernel";
+import { ALL, groups, select, status, test, tested, testing, toggle } from "./kernel";
 import { alikeGroups, linesOf, rank } from "./groups";
 import { draft, editPolicy, policyProblem, removePolicy, savingPolicy } from "./policies";
+import { PageBar } from "./PageBar";
 import { PolicyEditor } from "./PolicyEditor";
 import { targetName } from "./rules";
 import { Button, ChosenMark, Disclosure, Option, Options } from "./ui/button";
@@ -47,12 +48,9 @@ export function Nodes() {
   const alike = () => (wanted() ? [] : alikeGroups());
   const others = () => groups().filter((g) => !alike().includes(g) && (!wanted() || g.members.some(isWanted)));
   return (
-    <Page>
-      <If
-        when={groups().length}
-        else={<Empty text={status().kind === "running" ? "正在读取策略组" : "启动内核后可以查看和切换节点"} />}
-      >
-        <View class="flex-row items-center gap-2">
+    <View class="flex-1">
+      <PageBar>
+        <If when={groups().length}>
           <Tabs
             accessibilityLabel="节点顺序"
             of={ORDERS}
@@ -65,48 +63,62 @@ export function Nodes() {
           <SearchField value={search()} placeholder="搜索节点" onChange={({ value }) => search.set(value)} />
           <Button testID="add-policy" label="新建策略组…" onPress={() => editPolicy(null)} />
           <Button testID="test-all" label="全部测速" busy={isTestingAll()} onPress={() => test(ALL)} />
-        </View>
-        <Problem text={policyProblem() && !policyProblem()!.inDraft ? policyProblem()!.text : ""} />
-        <If when={draft()?.old === null}>
-          <PolicyEditor />
         </If>
-        <If when={!others().length && wanted()}>
-          <Empty text={`没有符合「${search().trim()}」的节点`} />
+      </PageBar>
+      <Page>
+        <If when={groups().length} else={<NoNodes />}>
+          <Problem text={policyProblem() && !policyProblem()!.inDraft ? policyProblem()!.text : ""} />
+          <If when={draft()?.old === null}>
+            <PolicyEditor />
+          </If>
+          <If when={!others().length && wanted()}>
+            <Empty text={`没有符合「${search().trim()}」的节点`} />
+          </If>
         </If>
-      </If>
-      <Each of={others()} key={(g: Group) => g.name}>
-        {(group) => <GroupOrEditor group={group()} />}
-      </Each>
-      <If when={alike().length}>
-        <Card class="flex-row px-3 py-2">
-          <Disclosure
-            testID="alike"
-            expanded={showAlike()}
-            onPress={() => {
-              glide();
-              showAlike.set(!showAlike());
-            }}
-          >
-            <Label kind="title">{`${alike().length} 个策略组使用默认线路`}</Label>
-            <Label kind="detail" class="flex-1 truncate">
-              {alike()
-                .map((g) => g.name)
-                .join("、")}
-            </Label>
-          </Disclosure>
-        </Card>
-        <If when={showAlike()}>
-          <Each of={alike()} key={(g: Group) => g.name}>
-            {(group) => <GroupOrEditor group={group()} />}
-          </Each>
+        <Each of={others()} key={(g: Group) => g.name}>
+          {(group) => <GroupOrEditor group={group()} />}
+        </Each>
+        <If when={alike().length}>
+          <Card class="flex-row px-3 py-2">
+            <Disclosure
+              testID="alike"
+              expanded={showAlike()}
+              onPress={() => {
+                glide();
+                showAlike.set(!showAlike());
+              }}
+            >
+              <Label kind="title">{`${alike().length} 个策略组使用默认线路`}</Label>
+              <Label kind="detail" class="flex-1 truncate">
+                {alike()
+                  .map((g) => g.name)
+                  .join("、")}
+              </Label>
+            </Disclosure>
+          </Card>
+          <If when={showAlike()}>
+            <Each of={alike()} key={(g: Group) => g.name}>
+              {(group) => <GroupOrEditor group={group()} />}
+            </Each>
+          </If>
         </If>
-      </If>
-      <If when={groups().length}>
-        <Label kind="note" class="px-1">
-          切换节点或模式时，经过它的连接会断开，软件一般会自动重新连接。
-        </Label>
-      </If>
-    </Page>
+        <If when={groups().length}>
+          <Label kind="note" class="px-1">
+            切换节点或模式时，经过它的连接会断开，软件一般会自动重新连接。
+          </Label>
+        </If>
+      </Page>
+    </View>
+  );
+}
+
+function NoNodes() {
+  return (
+    <If when={status().kind === "stopped" || status().kind === "failed"} else={<Empty text="正在读取策略组" />}>
+      <Empty text="启动内核后可以查看和切换节点。">
+        <Button testID="start" variant="primary" label="启动" onPress={toggle} />
+      </Empty>
+    </If>
   );
 }
 

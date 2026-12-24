@@ -183,7 +183,8 @@ export function keepFresh(shown: () => Page | null) {
       const next = await Kernel.poll(shown() === "connections");
       // The user may have stopped it meanwhile.
       if (next && isRunning()) setSnapshot(next);
-      if (shown() === "nodes") await refreshGroups();
+      // The sidebar names the node in use on every page.
+      if (shown()) await refreshGroups();
     } catch (e) {
       if (isRunning()) await recover(message(e));
     } finally {

@@ -374,7 +374,7 @@ test("starts, shows connections, stops", async () => {
   await app.waitFor("text:a.example:443");
   expect(app.texts()).toContain("运行中");
   expect(app.texts()).toContain("2.0 KB/s");
-  expect(app.texts()).toContain("1 个连接 · 下载 4.0 KB · 上传 10 B");
+  expect(app.texts()).toContain("1 个连接");
   await app.press("id:toggle");
   await app.waitFor("text:未运行");
   expect(app.texts()).not.toContain("a.example:443");
@@ -605,7 +605,7 @@ test("lists, searches and adds rules", async () => {
   expect(state.rules[0]!.value).toBe("ads");
   await app.keyboard.press("mod+f");
   for (const key of "office") await app.keyboard.press(key);
-  await app.waitFor("text:1 条，从上往下匹配");
+  await app.waitFor("text:1 条");
   await app.clear("id:search");
 });
 
@@ -754,15 +754,17 @@ test("sums the traffic by day, node and program", async () => {
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:page-connections");
   await app.press("id:show-traffic");
-  await app.waitFor("text:下载 4.0 KB · 上传 1.0 KB");
+  await app.waitFor("text:按软件");
+  expect(app.texts()).toContain("4.0 KB");
   expect(app.texts()).toContain("A / HK");
   expect(app.texts()).toContain("app9");
   expect(app.texts()).not.toContain("app10");
   expect(app.texts()).toContain("其他 4 个");
   expect(app.texts()).not.toContain("按日期");
-  await app.press("id:traffic-7");
+  await app.press("id:traffic-range");
+  await app.press("role:option[最近 7 天]");
   await app.waitFor("text:2026-01-02");
-  expect(app.texts()).toContain("下载 28.0 KB · 上传 1.0 KB");
+  expect(app.texts()).toContain("28.0 KB");
   app.onDialog(() => "清空");
   await app.press("id:clear-traffic");
   await app.waitFor("text:这段时间还没有流量，统计在云帆运行时进行。");
@@ -903,6 +905,7 @@ test("takes nodes put in by hand, and tells what a subscription needs", async ()
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:page-subscriptions");
   await app.waitFor("text:已在 2020-01-01 到期；流量还剩 48 B");
+  await app.press("id:open-add-subscription");
   await app.press("id:by-hand");
   await app.type("id:add-name", "Own");
   await app.press("id:add");
@@ -912,8 +915,9 @@ test("takes nodes put in by hand, and tells what a subscription needs", async ()
   await app.waitFor("text:手动添加的节点");
   // There is nothing to download again.
   expect(app.layout("id:update-Own")).toBeNull();
-  await app.press("id:edit-Own");
-  await app.press("id:by-url");
+  await app.press("id:subscription-more-Own");
+  await app.press("role:menuitem[编辑…]");
+  await app.clock!.runFor(300);
   await app.type("id:node-links", "trojan://p@h.example:443#two");
   await app.press("id:save-edit");
   await app.waitUntil(() => state.subscriptions[1]!.nodes.length === 2);
@@ -1058,7 +1062,7 @@ test("chooses a node and tests delays", async () => {
   const { state, options } = backend();
   state.mode = "global";
   const app = await open("./src/Preview.tsx", options);
-  expect(app.texts()).toContain("启动内核后可以查看和切换节点");
+  expect(app.texts()).toContain("启动内核后可以查看和切换节点。");
   await app.press("id:toggle");
   await app.waitFor("text:超时");
   // Leaving the rules out shows next to the state.
@@ -1133,6 +1137,7 @@ test("shows, adds, disables and removes subscriptions", async () => {
   await app.press("id:nodes-A");
   await app.waitFor("text:不支持 ssr 协议");
 
+  await app.press("id:open-add-subscription");
   await app.type("id:add-name", "B");
   await app.type("id:add-url", "b.example");
   await app.press("id:add");
@@ -1142,7 +1147,12 @@ test("shows, adds, disables and removes subscriptions", async () => {
   await app.press("id:add");
   await app.waitFor("text:下载失败：连接超时");
 
-  await app.press("id:edit-A");
+  const choose = async (name: string, label: string) => {
+    await app.press(`id:subscription-more-${name}`);
+    await app.press(`role:menuitem[${label}]`);
+    await app.clock!.runFor(300);
+  };
+  await choose("A", "编辑…");
   await app.clear("id:edit-name");
   await app.press("id:save-edit");
   await app.waitFor("text:请填写订阅名称");
@@ -1157,7 +1167,7 @@ test("shows, adds, disables and removes subscriptions", async () => {
   await app.waitFor("text:b.example");
   expect(state.subscriptions[0]!.enabled).toBe(false);
   app.onDialog(() => "删除");
-  await app.press("id:remove-机场");
+  await choose("机场", "删除…");
   await app.waitUntil(() => !app.texts().includes("c.example"));
   expect(state.subscriptions.length).toBe(1);
 });
@@ -1267,4 +1277,18 @@ test("offers at the second button what the menu of a row does", async () => {
   await app.rightClick("text:cn");
   await app.chooseMenuItem("移到分组 > Rest");
   await app.waitUntil(() => state.calls.includes("assign 1 Rest"));
+});
+
+test("names the node in use beside every page", async () => {
+  const { state, options } = backend();
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-settings");
+  expect(app.texts()).toContain("软件直接上网，不经过节点");
+  await app.press("id:toggle");
+  // PROXY leads to NODE, and that to the node.
+  await app.waitFor("text:HK");
+  state.groups = state.groups.map((g) => (g.name === "NODE" ? { ...g, now: "A / JP" } : g));
+  await app.waitFor("text:JP");
+  state.mode = "direct";
+  await app.waitFor("text:直连");
 });

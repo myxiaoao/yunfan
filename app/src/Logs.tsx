@@ -1,6 +1,7 @@
 // The kernel's log, newest at the end.
 import { cleanup, Clipboard, resource, signal, View, type Resource } from "nsh";
 import { Kernel, type LogLine } from "app-native";
+import { PageBar } from "./PageBar";
 import { Button } from "./ui/button";
 import { Tabs } from "./ui/choice";
 import { SearchField } from "./ui/field";
@@ -47,9 +48,8 @@ export function Logs() {
     setTimeout(() => copied.set(false), 1500);
   };
   return (
-    <View class="flex-1 gap-2">
-      <View class="flex-row items-center gap-2 px-4">
-        <SearchField value={search()} placeholder="搜索日志" onChange={({ value }) => search.set(value)} />
+    <View class="flex-1">
+      <PageBar>
         <Tabs
           accessibilityLabel="日志范围"
           of={SOURCES}
@@ -59,9 +59,10 @@ export function Logs() {
             paused.set(false);
           }}
         />
+        <SearchField value={search()} placeholder="搜索日志" onChange={({ value }) => search.set(value)} />
         <Button testID="log-pause" label={paused() ? "继续" : "暂停"} onPress={() => paused.set(!paused())} />
         <Button label={copied() ? "已复制" : "复制"} onPress={copy} />
-      </View>
+      </PageBar>
       <List
         each={shown()}
         estimatedItemSize={24}

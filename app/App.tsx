@@ -61,9 +61,10 @@ function App() {
     <Window
       id="main"
       title="云帆"
-      defaultSize={{ width: 960, height: 640 }}
+      defaultSize={{ width: 1080, height: 700 }}
       minSize={{ width: 760, height: 420 }}
       titleBar={TITLE_BAR}
+      backdrop="sidebar"
       restoreBounds
       open={shown()}
       onOpenChange={(e) => shown.set(e.open)}

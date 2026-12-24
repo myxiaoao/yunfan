@@ -22,6 +22,8 @@ interface Reminder {
   isFailure?: boolean;
 }
 
+export const isNearlyUsed = (s: Subscription) => !!s.total && s.used != null && s.used >= s.total * NEARLY_USED;
+
 /** What the user should know about a subscription in use. */
 export function remindersOf(s: Subscription): Reminder[] {
   if (!s.enabled) return [];
@@ -32,8 +34,8 @@ export function remindersOf(s: Subscription): Reminder[] {
     found.push({ key: `ended ${s.id} ${s.expire}`, text: `已在 ${date(s.expire)} 到期` });
   else if (s.expire != null && s.expire - Date.now() <= EXPIRES_SOON_MS)
     found.push({ key: `ends ${s.id} ${s.expire}`, text: `${date(s.expire)} 到期` });
-  if (s.total && s.used != null && s.used >= s.total * NEARLY_USED)
-    found.push({ key: `used ${s.id} ${s.total}`, text: `流量还剩 ${bytes(Math.max(0, s.total - s.used))}` });
+  if (isNearlyUsed(s))
+    found.push({ key: `used ${s.id} ${s.total}`, text: `流量还剩 ${bytes(Math.max(0, s.total! - s.used!))}` });
   return found;
 }
 

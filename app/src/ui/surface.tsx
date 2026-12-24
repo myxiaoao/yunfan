@@ -1,5 +1,6 @@
 // What holds things together: cards, and groups of settings.
 import { View, type JSX, type ViewProps } from "nsh";
+import { Progress } from "nsh/base";
 import { Label } from "./label";
 
 /** A frame around what belongs together. `editor` is one that changes something in its place. */
@@ -13,6 +14,15 @@ export function Card(props: {
     <View class={`rounded-lg border border-border ${props.editor ? "bg-muted/40" : ""} ${props.class ?? ""}`}>
       {props.children}
     </View>
+  );
+}
+
+/** What opens under the first row of a page, to put something in. */
+export function OpenForm(props: { children?: JSX.Element }) {
+  return (
+    <Card editor class="p-3">
+      {props.children}
+    </Card>
   );
 }
 
@@ -36,6 +46,18 @@ export function Row(props: { title: string; detail?: string; children?: JSX.Elem
       </View>
       <View class="flex-row items-center gap-2">{props.children}</View>
     </View>
+  );
+}
+
+/** How much of an allowance is used, from 0 to 1. `short` when little is left. */
+export function Meter(props: { accessibilityLabel: string; share: number; short: boolean }) {
+  return (
+    <Progress
+      accessibilityLabel={props.accessibilityLabel}
+      value={props.share * 100}
+      trackClass="h-1.5 overflow-hidden rounded-full bg-track"
+      indicatorClass={`h-full rounded-full ${props.short ? "bg-warning" : "bg-muted-foreground"}`}
+    />
   );
 }
 

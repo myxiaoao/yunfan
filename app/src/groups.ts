@@ -1,6 +1,6 @@
 // What lists of groups leave out, so what there is to choose stays in sight.
 import type { Group, Member } from "app-native";
-import { groups } from "./kernel";
+import { groups, mode } from "./kernel";
 import { targetName } from "./rules";
 
 /** Fewer groups than this show one by one, though they are all alike. */
@@ -58,4 +58,20 @@ function nodeBehind(name: string): string {
     at = next;
   }
   return at;
+}
+
+/** The group that takes what no rule sends elsewhere by name. */
+const MAIN = "PROXY";
+
+/** The node most of the traffic goes through, with its delay; none while no group is known. */
+export function currentNode(): Member | null {
+  if (!groups().length) return null;
+  if (mode() === "direct") return { name: "DIRECT" };
+  const main = groups().find((g) => g.name === MAIN) ?? groups()[0]!;
+  const name = nodeBehind(main.name);
+  return (
+    groups()
+      .flatMap((g) => g.members)
+      .find((m) => m.name === name) ?? { name }
+  );
 }

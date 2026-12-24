@@ -5,6 +5,7 @@ import type { MenuItem } from "nsh/desktop";
 import type { Rule } from "app-native";
 import { DoneNotice } from "./DoneNotice";
 import { dateTime } from "./format";
+import { PageBar } from "./PageBar";
 import { EditGroupRow, EditRuleRow, isEdited, NewGroupRow, startEditingGroup } from "./RuleEditors";
 import { AddForm, addTo, Lookup, panel, type Panel } from "./RulePanels";
 import { RuleRow } from "./RuleRow";
@@ -26,11 +27,12 @@ import { Button, Disclosure } from "./ui/button";
 import { Clipped } from "./ui/clipped";
 import { SearchField } from "./ui/field";
 import { Label } from "./ui/label";
-import { Empty, Problem } from "./ui/layout";
+import { Above, Empty, Problem } from "./ui/layout";
 import { List, ListTitle } from "./ui/list";
 import { Dropdown } from "./ui/menu";
 import { glide } from "./ui/motion";
 import { Notice } from "./ui/notice";
+import { OpenForm } from "./ui/surface";
 
 /** Rules in a row that are in one group. */
 interface Run {
@@ -58,7 +60,7 @@ const text = (r: Rule) =>
   `${r.label} ${r.value} ${r.note} ${r.group} ${targetName(r.target)} ${r.target}`.toLowerCase();
 
 /** The window's width that holds how the rules work beside their number. */
-const ROOM_FOR_ORDER = 960;
+const ROOM_FOR_ORDER = 1100;
 
 export function RulesPage() {
   return (
@@ -101,32 +103,27 @@ function RuleList() {
     { label: "重新开始统计命中", onSelect: () => void clearHits() },
   ];
   return (
-    <View class="flex-1 gap-3">
-      <View class="gap-3 px-4">
-        <View class="flex-row items-center gap-2">
-          <ViewTabs />
-          <SearchField
-            value={search()}
-            placeholder="搜索规则、备注或分组"
-            onChange={({ value }) => search.set(value)}
-          />
-          <Label kind="detail" class="px-1 tabular-nums">
-            {saving() ? "正在保存" : `${count()} 条${windowSize().width >= ROOM_FOR_ORDER ? "，从上往下匹配" : ""}`}
-          </Label>
-          <Button
-            testID="open-lookup"
-            label="查询走向…"
-            expanded={panel() === "lookup"}
-            onPress={() => flip("lookup")}
-          />
-          <Button testID="open-add" label="添加规则…" expanded={panel() === "add"} onPress={() => flip("add")} />
-          <Dropdown testID="rules-more" accessibilityLabel="规则页的更多操作" items={more()} />
-        </View>
+    <View class="flex-1">
+      <PageBar>
+        <ViewTabs />
+        <SearchField value={search()} placeholder="搜索规则、备注或分组" onChange={({ value }) => search.set(value)} />
+        <Label kind="detail" class="px-1 tabular-nums">
+          {saving() ? "正在保存" : `${count()} 条${windowSize().width >= ROOM_FOR_ORDER ? "，从上往下匹配" : ""}`}
+        </Label>
+        <Button testID="open-lookup" label="查询走向…" expanded={panel() === "lookup"} onPress={() => flip("lookup")} />
+        <Button testID="open-add" label="添加规则…" expanded={panel() === "add"} onPress={() => flip("add")} />
+        <Dropdown testID="rules-more" accessibilityLabel="规则页的更多操作" items={more()} />
+      </PageBar>
+      <Above when={panel() !== null || onlyIdle() || rulesProblem() !== ""}>
         <If when={panel() === "add"}>
-          <AddForm />
+          <OpenForm>
+            <AddForm />
+          </OpenForm>
         </If>
         <If when={panel() === "lookup"}>
-          <Lookup />
+          <OpenForm>
+            <Lookup />
+          </OpenForm>
         </If>
         <If when={onlyIdle()}>
           <Notice
@@ -137,7 +134,7 @@ function RuleList() {
           </Notice>
         </If>
         <Problem text={rulesProblem()} />
-      </View>
+      </Above>
       <List
         titled
         // The last rows can be scrolled clear of the notice over them.

@@ -5,6 +5,7 @@ import { Kernel, type Connection } from "app-native";
 import { bytes, dateTime, duration, rate } from "./format";
 import { DoneNotice } from "./DoneNotice";
 import { disconnect, snapshot, status } from "./kernel";
+import { PageBar } from "./PageBar";
 import { addRule, rulesProblem, targetName, targets } from "./rules";
 import { TrafficView } from "./TrafficView";
 import { Button } from "./ui/button";
@@ -12,18 +13,18 @@ import { Tabs } from "./ui/choice";
 import { confirm, Dialog } from "./ui/dialog";
 import { SearchField } from "./ui/field";
 import { Label } from "./ui/label";
-import { Problem } from "./ui/layout";
+import { Above, Problem } from "./ui/layout";
 import { Dropdown } from "./ui/menu";
 import { Table, type DataTableColumn, type DataTableContextMenu, type DataTableSort } from "./ui/table";
 
 const COLUMNS: DataTableColumn[] = [
-  { key: "host", title: "目标", width: 170, grow: 1, sortable: true },
-  { key: "process", title: "进程", width: 100, grow: 1, sortable: true },
-  { key: "node", title: "节点", width: 110, grow: 1, sortable: true },
-  { key: "rule", title: "规则", width: 100, grow: 1, sortable: true },
-  { key: "download", title: "下载", width: 96, align: "end", sortable: true },
-  { key: "upload", title: "上传", width: 96, align: "end", sortable: true },
-  { key: "start", title: "时长", width: 84, align: "end", sortable: true },
+  { key: "host", title: "目标", width: 140, grow: 1, sortable: true },
+  { key: "process", title: "进程", width: 84, grow: 1, sortable: true },
+  { key: "node", title: "节点", width: 96, grow: 1, sortable: true },
+  { key: "rule", title: "规则", width: 84, grow: 1, sortable: true },
+  { key: "download", title: "下载", width: 90, align: "end", sortable: true },
+  { key: "upload", title: "上传", width: 90, align: "end", sortable: true },
+  { key: "start", title: "时长", width: 80, align: "end", sortable: true },
 ];
 
 const REFRESH_MS = 1000;
@@ -80,12 +81,7 @@ function ViewTabs() {
 export function Connections() {
   return (
     <If when={view() === "traffic"} else={<ConnectionTable />}>
-      <View class="flex-1 gap-2">
-        <View class="flex-row px-4">
-          <ViewTabs />
-        </View>
-        <TrafficView />
-      </View>
+      <TrafficView tabs={<ViewTabs />} />
     </If>
   );
 }
@@ -141,22 +137,22 @@ function ConnectionTable() {
     if (connection) void Menu.popup(menu(connection), { x: e.x, y: e.y });
   };
   return (
-    <View class="flex-1 gap-2">
-      <View class="flex-row items-center gap-2 px-4">
+    <View class="flex-1">
+      <PageBar>
         <ViewTabs />
         <SearchField
           value={search()}
           placeholder="搜索目标、进程、节点或规则"
           onChange={({ value }) => search.set(value)}
         />
-        <Label kind="detail" class="w-76 text-end tabular-nums">
-          {`${shown().length} 个连接 · 下载 ${bytes(snapshot().download)} · 上传 ${bytes(snapshot().upload)}`}
+        <Label kind="detail" class="px-1 tabular-nums">
+          {`${shown().length} 个连接`}
         </Label>
         <Dropdown testID="connections-more" accessibilityLabel="连接页的更多操作" items={more()} />
-      </View>
-      <View class="px-4">
+      </PageBar>
+      <Above when={rulesProblem() !== ""}>
         <Problem text={rulesProblem()} />
-      </View>
+      </Above>
       <Table
         accessibilityLabel={showClosed() ? "已关闭的连接" : "活动的连接"}
         empty={nothing()}

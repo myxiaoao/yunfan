@@ -1,8 +1,10 @@
 // Every subscription with its nodes, enabled or not.
 import { signal, View, type Signal } from "nsh";
 import { Subscriptions, type Node, type Subscription } from "app-native";
+import type { MenuItem } from "nsh/desktop";
 import { bytes, date, dateTime } from "./format";
-import { remindersOf } from "./reminders";
+import { PageBar } from "./PageBar";
+import { isNearlyUsed, remindersOf } from "./reminders";
 import { act, busy, problem, subscriptions } from "./subscriptions";
 import { Button } from "./ui/button";
 import { Switch, Tabs } from "./ui/choice";
@@ -12,8 +14,9 @@ import { onEscape } from "./ui/keys";
 import { Label } from "./ui/label";
 import { Empty, Page, Problem } from "./ui/layout";
 import { glide } from "./ui/motion";
+import { Dropdown } from "./ui/menu";
 import { Select } from "./ui/select";
-import { Card as Frame } from "./ui/surface";
+import { Card as Frame, Meter, OpenForm } from "./ui/surface";
 
 const INTERVALS: { value: number | null; label: string }[] = [
   { value: null, label: "手动更新" },
@@ -27,27 +30,48 @@ const SOURCES = [
   { value: true, label: "节点链接", testID: "by-hand" },
 ];
 
+const isAdding = signal(false);
 /** What was typed stays while other pages show. */
 const byHand = signal(false);
 const url = signal("");
 const links = signal("");
 
 export function SubscriptionsPage() {
+  const nodes = () => subscriptions().reduce((sum, s) => sum + s.nodes.length, 0);
+  const flip = () => {
+    glide();
+    isAdding.set(!isAdding());
+  };
   return (
-    <Page narrow>
-      <AddForm />
-      <Problem text={problem()} />
-      <If when={!subscriptions().length}>
-        <Empty text="还没有节点，在上面填写名称和链接来添加。" />
-      </If>
-      <Each of={subscriptions()} key={(s: Subscription) => s.id}>
-        {(subscription) => <Card of={subscription()} />}
-      </Each>
-    </Page>
+    <View class="flex-1">
+      <PageBar narrow>
+        <Label kind="detail" class="flex-1 truncate px-1 tabular-nums">
+          {subscriptions().length ? `${subscriptions().length} 个来源，共 ${nodes()} 个节点` : ""}
+        </Label>
+        <Button testID="open-add-subscription" label="添加订阅…" expanded={isAdding()} onPress={flip} />
+      </PageBar>
+      <Page narrow>
+        <If when={isAdding()}>
+          <OpenForm>
+            <AddForm />
+          </OpenForm>
+        </If>
+        <Problem text={problem()} />
+        <If when={!subscriptions().length && !isAdding()}>
+          <Empty text="还没有节点。添加订阅链接，或直接粘贴节点链接。">
+            <Button variant="primary" label="添加订阅…" onPress={flip} />
+          </Empty>
+        </If>
+        <Each of={subscriptions()} key={(s: Subscription) => s.id}>
+          {(subscription) => <Card of={subscription()} />}
+        </Each>
+      </Page>
+    </View>
   );
 }
 
 function AddForm() {
+  onEscape(() => isAdding.set(false));
   const name = signal("");
   const adding = () => busy().includes("add");
   const add = async () => {
@@ -56,6 +80,8 @@ function AddForm() {
       isLink ? Subscriptions.add(name(), url()) : Subscriptions.addManual(name(), links()),
     );
     if (!added) return;
+    glide();
+    isAdding.set(false);
     name.set("");
     if (isLink) url.set("");
     else links.set("");
@@ -69,6 +95,7 @@ function AddForm() {
           class="w-40"
           accessibilityLabel="名称"
           placeholder="名称"
+          autoFocus
           value={name()}
           onChange={(e) => name.set(e.value)}
         />
@@ -134,8 +161,13 @@ function Card(props: { of: Subscription }) {
     });
     if (goOn) run(() => Subscriptions.remove(id()));
   };
+  const actions = (): MenuItem[] => [
+    { label: "编辑…", disabled: editing(), onSelect: () => flip(editing) },
+    { type: "separator" },
+    { label: "删除…", destructive: true, onSelect: () => void remove() },
+  ];
   return (
-    <Frame class="gap-2 p-3">
+    <Frame class="gap-3 p-3">
       <View class="flex-row items-center gap-2">
         <Switch
           testID={`enable-${props.of.name}`}
@@ -158,18 +190,28 @@ function Card(props: { of: Subscription }) {
             onPress={() => run(() => Subscriptions.update(id()))}
           />
         </If>
-        <Button
-          testID={`edit-${props.of.name}`}
-          label={editing() ? "取消编辑" : "编辑…"}
+        <Dropdown
+          testID={`subscription-more-${props.of.name}`}
+          accessibilityLabel={`${props.of.name} 的更多操作`}
           disabled={working()}
-          onPress={() => flip(editing)}
+          items={actions()}
         />
-        <Button testID={`remove-${props.of.name}`} label="删除…" disabled={working()} onPress={remove} />
       </View>
       <If when={editing()}>
         <EditForm of={props.of} onDone={() => flip(editing)} />
       </If>
-      <Label kind="detail">{details(props.of)}</Label>
+      <View class="gap-2">
+        <Label kind="detail">{details(props.of)}</Label>
+        <If when={props.of.total}>
+          {(total) => (
+            <Meter
+              accessibilityLabel={`${props.of.name} 已用的流量`}
+              share={(props.of.used ?? 0) / total()}
+              short={isNearlyUsed(props.of)}
+            />
+          )}
+        </If>
+      </View>
       <If when={ending()}>{(text) => <Label tone="warning">{text()}</Label>}</If>
       <If when={props.of.error}>
         {(error) => (
@@ -258,6 +300,7 @@ function EditForm(props: { of: Subscription; onDone: () => void }) {
       >
         <LinksField value={added()} onChange={(value) => added.set(value)} />
       </If>
+      <Button testID="cancel-edit" label="取消" disabled={working()} onPress={props.onDone} />
       <Button testID="save-edit" variant="primary" label="保存" busy={working()} onPress={save} />
     </View>
   );

@@ -104,19 +104,20 @@ export function Tabs<T>(props: {
   );
 }
 
-/** The pages of the window: a bar with the one in sight raised from it. */
-export function PageTabs<T>(props: {
+/** The pages of the window, down its side. `compact` has the names under the icons. */
+export function NavTabs<T>(props: {
   of: (Choice<T> & { icon: IconName })[];
   value: T;
-  /** Whether there is room for more than the names. */
-  icons: boolean;
+  compact: boolean;
+  accessibilityLabel: string;
   onChange: (e: { value: T }) => void;
 }) {
   return (
     <BaseTabs
-      accessibilityLabel="页面"
-      class="min-h-8 flex-row gap-0.5 rounded-lg bg-track p-0.5"
-      indicatorClass="inset-y-0.5 rounded-md bg-raised shadow-sm"
+      accessibilityLabel={props.accessibilityLabel}
+      orientation="vertical"
+      class="gap-0.5"
+      indicatorClass="inset-x-0 rounded-md bg-foreground/10"
     >
       <Each of={props.of} key="index">
         {(tab) => (
@@ -124,15 +125,12 @@ export function PageTabs<T>(props: {
             testID={tab().testID}
             selected={props.value === tab().value}
             onPress={() => props.onChange({ value: tab().value })}
-            class={`gap-1.5 rounded-md px-3 ${TAB}`}
+            class={`group items-center rounded-md px-2 hover:bg-foreground/5 active:bg-foreground/15 ${props.compact ? "gap-0.5 py-1.5" : "min-h-8 flex-row gap-2"} ${TINT} ${FOCUS_RING}`}
           >
-            <If when={props.icons}>
-              <Icon
-                name={tab().icon}
-                class="tint-muted-foreground group-hover:tint-foreground group-selected:tint-foreground"
-              />
-            </If>
-            <Text class={`group-selected:text-foreground ${LABEL}`}>{tab().label}</Text>
+            <Icon name={tab().icon} class="tint-muted-foreground group-selected:tint-foreground" />
+            <Text class={`text-foreground ${props.compact ? "text-xs" : "text-sm"} group-selected:font-medium`}>
+              {tab().label}
+            </Text>
           </Tab>
         )}
       </Each>

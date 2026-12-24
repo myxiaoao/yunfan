@@ -11,6 +11,8 @@ const KIND = {
   detail: "text-sm text-muted-foreground",
   /** Small print: sources, times and counts. */
   note: "text-xs text-muted-foreground",
+  /** A number a page is about. */
+  figure: "text-xl font-medium text-foreground tabular-nums",
 };
 const TONE = {
   strong: "text-foreground",

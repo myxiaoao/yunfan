@@ -3,6 +3,7 @@ import { signal, View } from "nsh";
 import type { MenuItem } from "nsh/desktop";
 import type { RuleSet } from "app-native";
 import { dateTime } from "./format";
+import { PageBar } from "./PageBar";
 import {
   addRuleSet,
   ALL_SETS,
@@ -21,11 +22,12 @@ import { confirm } from "./ui/dialog";
 import { TextField } from "./ui/field";
 import { onEscape } from "./ui/keys";
 import { Label } from "./ui/label";
-import { Empty, Problem } from "./ui/layout";
+import { Above, Empty, Problem } from "./ui/layout";
 import { List, ListRow } from "./ui/list";
 import { Dropdown } from "./ui/menu";
 import { glide } from "./ui/motion";
 import { Select } from "./ui/select";
+import { OpenForm } from "./ui/surface";
 
 const INTERVALS: { value: number | null; label: string }[] = [
   { value: null, label: "手动更新" },
@@ -50,43 +52,45 @@ const isUpdating = (name: string) => updating().includes(ALL_SETS) || updating()
 
 export function RuleSetsPage() {
   return (
-    <View class="flex-1 gap-3">
-      <View class="gap-3 px-4">
-        <View class="flex-row items-center gap-2">
-          <ViewTabs />
-          <Label kind="detail" class="flex-1 truncate px-1 tabular-nums">
-            {`${ruleSets().length} 个规则集`}
-          </Label>
-          <Select
-            testID="sets-interval"
-            accessibilityLabel="规则集的更新间隔"
-            disabled={changing()}
-            of={INTERVALS}
-            value={settings().ruleSetMinutes ?? null}
-            other="定时更新"
-            onChange={({ value }) => void setRuleSetMinutes(value)}
-          />
-          <Button
-            testID="update-all-sets"
-            label="全部更新"
-            busy={isUpdating(ALL_SETS)}
-            onPress={() => updateRuleSet(ALL_SETS)}
-          />
-          <Button
-            testID="open-add-set"
-            label="添加规则集…"
-            expanded={isAdding()}
-            onPress={() => {
-              glide();
-              isAdding.set(!isAdding());
-            }}
-          />
-        </View>
+    <View class="flex-1">
+      <PageBar>
+        <ViewTabs />
+        <Label kind="detail" class="flex-1 truncate px-1 tabular-nums">
+          {`${ruleSets().length} 个规则集`}
+        </Label>
+        <Select
+          testID="sets-interval"
+          accessibilityLabel="规则集的更新间隔"
+          disabled={changing()}
+          of={INTERVALS}
+          value={settings().ruleSetMinutes ?? null}
+          other="定时更新"
+          onChange={({ value }) => void setRuleSetMinutes(value)}
+        />
+        <Button
+          testID="update-all-sets"
+          label="全部更新"
+          busy={isUpdating(ALL_SETS)}
+          onPress={() => updateRuleSet(ALL_SETS)}
+        />
+        <Button
+          testID="open-add-set"
+          label="添加规则集…"
+          expanded={isAdding()}
+          onPress={() => {
+            glide();
+            isAdding.set(!isAdding());
+          }}
+        />
+      </PageBar>
+      <Above when={isAdding() || ruleSetsProblem() !== ""}>
         <If when={isAdding()}>
-          <AddSet />
+          <OpenForm>
+            <AddSet />
+          </OpenForm>
         </If>
         <Problem text={ruleSetsProblem()} />
-      </View>
+      </Above>
       <List
         each={ruleSets()}
         estimatedItemSize={40}

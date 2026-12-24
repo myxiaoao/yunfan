@@ -2,7 +2,7 @@
 // part of the app: `nsh dev src/Gallery.tsx` shows it.
 import { mount, setColorScheme, signal, View, type JSX } from "nsh";
 import { Button, ChosenMark, Disclosure, Option, Options } from "./ui/button";
-import { Choices, PageTabs, Switch, Tabs } from "./ui/choice";
+import { Choices, NavTabs, Switch, Tabs } from "./ui/choice";
 import { Clipped } from "./ui/clipped";
 import { Dialog } from "./ui/dialog";
 import { Field, TextField } from "./ui/field";
@@ -13,7 +13,7 @@ import { ListRow, ListTitle } from "./ui/list";
 import { Dropdown } from "./ui/menu";
 import { Notice, Toast } from "./ui/notice";
 import { Combobox, Select } from "./ui/select";
-import { Bar, Card, Group, Item, Row } from "./ui/surface";
+import { Bar, Card, Group, Item, Meter, OpenForm, Row } from "./ui/surface";
 
 const VARIANTS = ["primary", "secondary", "danger", "ghost"] as const;
 const KINDS = ["title", "heading", "body", "detail", "note"] as const;
@@ -90,9 +90,8 @@ function Gallery() {
           <TextField accessibilityLabel="输入" value={text()} onChange={({ value }) => text.set(value)} />
           <TextField accessibilityLabel="空的输入" placeholder="占位文字" value="" />
         </Section>
-        <Section title="Tabs、PageTabs、Choices、Switch">
+        <Section title="Tabs、Choices、Switch">
           <Tabs accessibilityLabel="视图" of={THREE} value={at()} onChange={choose} />
-          <PageTabs icons of={THREE.map((t) => ({ ...t, icon: "server" as const }))} value={at()} onChange={choose} />
           <Choices accessibilityLabel="设置" of={THREE} value={at()} onChange={choose} />
           <Switch accessibilityLabel="开关" checked={on()} onChange={({ checked }) => on.set(checked)} />
           <Switch accessibilityLabel="不可用" disabled checked={on()} onChange={() => {}} />
@@ -124,6 +123,7 @@ function Gallery() {
         </View>
         <Section title="Label">
           <Each of={KINDS}>{(kind) => <Label kind={kind()}>{kind()}</Label>}</Each>
+          <Label kind="figure">12.3 GB</Label>
           <Label tone="success">success</Label>
           <Label tone="warning">warning</Label>
           <Label tone="danger">danger</Label>
@@ -170,7 +170,29 @@ function Gallery() {
             <Bar share={0.6} />
           </ListRow>
         </View>
-        <Empty text="没有内容时。" />
+        <OpenForm>
+          <Label>从工具栏打开的表单</Label>
+        </OpenForm>
+        <Meter accessibilityLabel="用量" share={0.4} short={false} />
+        <Meter accessibilityLabel="快用完" share={0.95} short />
+        <View class="flex-row gap-6">
+          <Each of={[false, true]}>
+            {(compact) => (
+              <View class={compact() ? "w-18" : "w-50"}>
+                <NavTabs
+                  compact={compact()}
+                  accessibilityLabel="页面"
+                  of={THREE.map((t) => ({ ...t, icon: "server" as const }))}
+                  value={at()}
+                  onChange={choose}
+                />
+              </View>
+            )}
+          </Each>
+        </View>
+        <Empty text="没有内容时。">
+          <Button variant="primary" label="添加…" onPress={() => {}} />
+        </Empty>
         <Section title="Dialog">
           <Button label="打开对话框…" onPress={() => shown.set(true)} />
         </Section>

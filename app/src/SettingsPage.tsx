@@ -2,6 +2,7 @@
 import { resource, signal, View } from "nsh";
 import { Settings } from "app-native";
 import { BackupRow } from "./BackupRow";
+import { PageBar } from "./PageBar";
 import { ProblemOf, Setting, Switch } from "./SettingRow";
 import { Bypass, DelayTestForm, KernelForm, PortRow } from "./SettingsForms";
 import {
@@ -40,27 +41,31 @@ const section = signal<Section>("network");
 
 export function SettingsPage() {
   return (
-    <Page narrow>
-      <Tabs
-        accessibilityLabel="设置分类"
-        of={SECTIONS}
-        value={section()}
-        onChange={({ value }) => section.set(value)}
-      />
-      <ProblemOf subject="page" />
-      <If when={section() === "network"}>
-        <Network />
-      </If>
-      <If when={section() === "nodes"}>
-        <NodeSettings />
-      </If>
-      <If when={section() === "general"}>
-        <General />
-      </If>
-      <If when={section() === "kernel"}>
-        <KernelSettings />
-      </If>
-    </Page>
+    <View class="flex-1">
+      <PageBar narrow>
+        <Tabs
+          accessibilityLabel="设置分类"
+          of={SECTIONS}
+          value={section()}
+          onChange={({ value }) => section.set(value)}
+        />
+      </PageBar>
+      <Page narrow>
+        <ProblemOf subject="page" />
+        <If when={section() === "network"}>
+          <Network />
+        </If>
+        <If when={section() === "nodes"}>
+          <NodeSettings />
+        </If>
+        <If when={section() === "general"}>
+          <General />
+        </If>
+        <If when={section() === "kernel"}>
+          <KernelSettings />
+        </If>
+      </Page>
+    </View>
   );
 }
 

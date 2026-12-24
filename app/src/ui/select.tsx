@@ -44,7 +44,7 @@ export function Select<T>(props: {
           testID={props.testID}
           class={`flex-row items-center gap-1 disabled:opacity-50 ${props.quiet ? SURFACE.ghost : SURFACE.secondary} ${SIZE.md} pe-2 ${PRESS} ${FOCUS_RING}`}
         >
-          <Text class="text-sm text-secondary-foreground">{label()}</Text>
+          <Text class="grow text-sm text-secondary-foreground">{label()}</Text>
           <Icon name="chevronDown" />
         </View>
       }

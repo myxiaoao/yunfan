@@ -1,5 +1,5 @@
 // What pages are laid out with.
-import { Scroll, type JSX } from "nsh";
+import { Scroll, View, type JSX } from "nsh";
 import { Label } from "./label";
 
 /** How far what scrolls fades out where no line marks its edge. */
@@ -11,11 +11,20 @@ export function Page(props: { narrow?: boolean; children?: JSX.Element }) {
   return (
     <Scroll
       class="flex-1"
-      contentClass={`gap-3 px-4 pb-4 ${props.narrow ? "mx-auto w-full max-w-4xl" : ""}`}
+      contentClass={`gap-3 px-4 pb-4 ${props.narrow ? "mx-auto w-full max-w-2xl" : ""}`}
       fadingEdgeLength={FADE}
     >
       {props.children}
     </Scroll>
+  );
+}
+
+/** What stands between the first row of a page and a list, `when` there is any. */
+export function Above(props: { when: boolean; children?: JSX.Element }) {
+  return (
+    <If when={props.when}>
+      <View class="gap-3 px-4 pb-3">{props.children}</View>
+    </If>
   );
 }
 
@@ -32,11 +41,14 @@ export function Problem(props: { text: string }) {
   );
 }
 
-/** What a page shows when it has nothing. */
-export function Empty(props: { text: string }) {
+/** What a page shows when it has nothing, and what to do about it. */
+export function Empty(props: { text: string; children?: JSX.Element }) {
   return (
-    <Label kind="detail" class="p-8 text-center">
-      {props.text}
-    </Label>
+    <View class="items-center gap-3 p-8">
+      <Label kind="detail" class="text-center">
+        {props.text}
+      </Label>
+      {props.children}
+    </View>
   );
 }
