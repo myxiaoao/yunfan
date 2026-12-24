@@ -19,6 +19,9 @@ pub struct Api {
 pub struct Snapshot {
     pub upload_total: u64,
     pub download_total: u64,
+    /// Bytes per second since the previous snapshot, connections that ended included.
+    pub upload_rate: u64,
+    pub download_rate: u64,
     /// Oldest first.
     pub connections: Vec<Connection>,
 }
@@ -28,8 +31,16 @@ pub struct Connection {
     pub id: String,
     pub host: String,
     pub process: String,
-    pub node: String,
+    pub process_path: String,
+    /// The node first, then the groups that led to it.
+    pub chain: Vec<String>,
     pub rule: String,
+    /// As the kernel writes it, in RFC 3339.
+    pub start: String,
+    pub source: String,
+    /// The address behind `host`, when the kernel resolved one.
+    pub address: String,
+    pub network: String,
     pub upload: u64,
     pub download: u64,
     /// Bytes per second since the previous snapshot.
@@ -67,6 +78,12 @@ struct Metadata {
     destination_port: String,
     #[serde(default)]
     process_path: String,
+    #[serde(default, rename = "sourceIP")]
+    source_ip: String,
+    #[serde(default)]
+    source_port: String,
+    #[serde(default)]
+    network: String,
 }
 
 /// A policy group, in the order of the config.
@@ -90,6 +107,11 @@ pub fn node_behind<'a>(groups: &'a [Group], name: &'a str) -> &'a str {
         }
     }
     name
+}
+
+#[derive(Deserialize)]
+struct RawConfig {
+    mode: String,
 }
 
 #[derive(Deserialize)]
@@ -148,6 +170,20 @@ impl Api {
         Ok(())
     }
 
+    /// `rule`, `global` or `direct`.
+    pub fn mode(&self) -> Result<String> {
+        let config: RawConfig = serde_json::from_str(&self.get("/configs", REQUEST_TIMEOUT)?)?;
+        Ok(config.mode.to_lowercase())
+    }
+
+    /// The kernel remembers the mode over restarts.
+    pub fn set_mode(&self, mode: &str) -> Result<()> {
+        let body = json!({ "mode": mode }).to_string();
+        let request = Self::agent(REQUEST_TIMEOUT).patch(self.url("/configs")).header("Authorization", self.token());
+        request.send(body).context("切换模式失败")?;
+        Ok(())
+    }
+
     /// Closes one connection, or all.
     pub fn close(&self, id: Option<&str>) -> Result<()> {
         let path = id.map_or("/connections".into(), |id| format!("/connections/{}", encode(id)));
@@ -165,12 +201,13 @@ fn encode(text: &str) -> String {
 pub struct Monitor {
     api: Api,
     previous: HashMap<String, (u64, u64)>,
+    previous_total: Option<(u64, u64)>,
     at: Instant,
 }
 
 impl Monitor {
     pub fn new(api: Api) -> Self {
-        Self { api, previous: HashMap::new(), at: Instant::now() }
+        Self { api, previous: HashMap::new(), previous_total: None, at: Instant::now() }
     }
 
     pub fn poll(&mut self) -> Result<Snapshot> {
@@ -190,12 +227,18 @@ impl Monitor {
             .map(|c| {
                 let (up, down) = self.previous.get(&c.id).copied().unwrap_or((c.upload, c.download));
                 current.insert(c.id.clone(), (c.upload, c.download));
-                let host = if c.metadata.host.is_empty() { c.metadata.destination_ip } else { c.metadata.host };
+                let m = c.metadata;
+                let host = if m.host.is_empty() { &m.destination_ip } else { &m.host };
                 Connection {
-                    host: format!("{host}:{}", c.metadata.destination_port),
-                    process: process_name(&c.metadata.process_path).to_owned(),
-                    node: c.chains.into_iter().next().unwrap_or_default(),
+                    host: format!("{host}:{}", m.destination_port),
+                    process: process_name(&m.process_path).to_owned(),
+                    process_path: m.process_path,
+                    chain: c.chains,
                     rule: c.rule,
+                    start: c.start,
+                    source: format!("{}:{}", m.source_ip, m.source_port),
+                    address: m.destination_ip,
+                    network: m.network,
                     upload_rate: rate(c.upload, up),
                     download_rate: rate(c.download, down),
                     upload: c.upload,
@@ -205,7 +248,15 @@ impl Monitor {
             })
             .collect();
         self.previous = current;
-        Snapshot { upload_total: raw.upload_total, download_total: raw.download_total, connections }
+        let total = (raw.upload_total, raw.download_total);
+        let (upload, download) = self.previous_total.replace(total).unwrap_or(total);
+        Snapshot {
+            upload_total: total.0,
+            download_total: total.1,
+            upload_rate: rate(total.0, upload),
+            download_rate: rate(total.1, download),
+            connections,
+        }
     }
 }
 
@@ -252,5 +303,9 @@ mod tests {
         let next = monitor.advance(raw(&both), second);
         assert_eq!(next.connections.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), ["a", "b"]);
         assert_eq!(next.connections[1].download_rate, 2000);
+        assert_eq!((next.download_total, next.download_rate), (2, 0));
+        let mut later = raw("[]");
+        later.download_total = 4002;
+        assert_eq!(monitor.advance(later, second).download_rate, 2000);
     }
 }

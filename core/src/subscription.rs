@@ -113,20 +113,12 @@ impl Store {
 
     /// Names are unique because they tell the nodes of different subscriptions apart.
     pub fn add(&mut self, name: &str, url: &str) -> Result<&mut Subscription> {
-        let name = name.trim();
-        if name.is_empty() {
-            bail!("请填写订阅名称");
-        }
-        if self.subscriptions.iter().any(|s| s.name == name) {
-            bail!("已有同名订阅：{name}");
-        }
-        if !url.starts_with("https://") && !url.starts_with("http://") {
-            bail!("订阅链接应以 http:// 或 https:// 开头");
-        }
+        let name = self.free_name(name, None)?;
+        check_url(url)?;
         let millis = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis();
         self.subscriptions.push(Subscription {
             id: format!("{millis:x}-{}", self.subscriptions.len()),
-            name: name.into(),
+            name,
             url: url.into(),
             enabled: true,
             interval: Some(24 * 60),
@@ -138,6 +130,38 @@ impl Store {
         });
         Ok(self.subscriptions.last_mut().expect("just pushed"))
     }
+
+    /// Changes the name, and the address when one is given. The nodes stay until the next update.
+    pub fn edit(&mut self, id: &str, name: &str, url: Option<&str>) -> Result<()> {
+        let name = self.free_name(name, Some(id))?;
+        if let Some(url) = url {
+            check_url(url)?;
+        }
+        let subscription = self.subscriptions.iter_mut().find(|s| s.id == id).context("没有这个订阅")?;
+        subscription.name = name;
+        if let Some(url) = url {
+            subscription.url = url.into();
+        }
+        Ok(())
+    }
+
+    fn free_name(&self, name: &str, own_id: Option<&str>) -> Result<String> {
+        let name = name.trim();
+        if name.is_empty() {
+            bail!("请填写订阅名称");
+        }
+        if self.subscriptions.iter().any(|s| s.name == name && Some(s.id.as_str()) != own_id) {
+            bail!("已有同名订阅：{name}");
+        }
+        Ok(name.into())
+    }
+}
+
+fn check_url(url: &str) -> Result<()> {
+    if !url.starts_with("https://") && !url.starts_with("http://") {
+        bail!("订阅链接应以 http:// 或 https:// 开头");
+    }
+    Ok(())
 }
 
 pub fn write_private(path: &Path, bytes: &[u8]) -> Result<()> {
@@ -166,6 +190,19 @@ mod tests {
         assert_eq!(sub.nodes.len(), 1);
         assert_eq!(sub.error.as_deref(), Some("下载失败"));
         assert!(store.add("A", "https://other.example").is_err());
+    }
+
+    #[test]
+    fn edits_name_and_address() {
+        let mut store = Store::default();
+        let id = store.add("A", "https://a.example").unwrap().id.clone();
+        store.add("B", "https://b.example").unwrap();
+        assert!(store.edit(&id, "B", None).is_err());
+        assert!(store.edit(&id, "C", Some("a.example")).is_err());
+        assert_eq!(store.subscriptions[0].name, "A");
+        store.edit(&id, "A", Some("https://c.example")).unwrap();
+        store.edit(&id, " C ", None).unwrap();
+        assert_eq!((store.subscriptions[0].name.as_str(), store.subscriptions[0].url.as_str()), ("C", "https://c.example"));
     }
 
     #[test]

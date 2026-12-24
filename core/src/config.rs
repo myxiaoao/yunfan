@@ -112,6 +112,11 @@ pub fn add_delay_test(built: &mut Built, entry: &TestEntry) {
     config["route"]["rules"] = Value::Array(rules);
 }
 
+/// What the tags of a subscription's nodes begin with.
+pub fn tag_prefix(subscription: &str) -> String {
+    format!("{subscription} / ")
+}
+
 /// Tags always carry the subscription's name: adding another subscription then never renames a
 /// node, and the kernel keeps the user's selections, which it remembers by tag.
 fn entries<'a>(subscriptions: &'a [Subscription], skipped: &[Skipped]) -> Vec<Entry<'a>> {
@@ -120,7 +125,7 @@ fn entries<'a>(subscriptions: &'a [Subscription], skipped: &[Skipped]) -> Vec<En
     for sub in subscriptions.iter().filter(|s| s.enabled) {
         for node in &sub.nodes {
             let Ok(outbound) = &node.outbound else { continue };
-            let base = format!("{} / {}", sub.name, node.name);
+            let base = format!("{}{}", tag_prefix(&sub.name), node.name);
             let mut tag = base.clone();
             let mut n = 2;
             while !used.insert(tag.clone()) {

@@ -1,9 +1,11 @@
 import { Text, View } from "nsh";
 import { Tab, Tabs } from "nsh/base";
+import { Menu } from "nsh/desktop";
 import { Connections } from "./Connections";
-import { Action } from "./controls";
-import { page, status, statusText, toggle, type Page } from "./kernel";
+import { Action, MenuButton } from "./controls";
+import { modeLabel, page, status, statusText, toggle, type Page } from "./kernel";
 import { Logs } from "./Logs";
+import { modeMenu } from "./menus";
 import { Nodes } from "./Nodes";
 import { RulesPage } from "./RulesPage";
 import { SettingsPage } from "./SettingsPage";
@@ -24,6 +26,9 @@ export function Main() {
           <PageTab value="settings" label="设置" />
         </Tabs>
         <Text class="flex-1 text-right text-sm text-muted-foreground">{statusText()}</Text>
+        <If when={status().kind === "running"}>
+          <MenuButton testID="mode" label={modeLabel()} onPress={() => void Menu.popup(modeMenu())} />
+        </If>
         <Action
           testID="toggle"
           kind="primary"

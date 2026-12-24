@@ -1,8 +1,9 @@
 //! The app's settings, and the permission a TUN needs.
 
-use crate::kernel::{binary, lock};
+use crate::kernel::{self, binary, lock};
 use anyhow::{Context, bail};
 use core_lib::subscription::write_private;
+use core_lib::system_proxy;
 use serde::{Deserialize, Serialize};
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
@@ -20,11 +21,31 @@ end run"#;
 
 static SETTINGS: Mutex<()> = Mutex::new(());
 
-#[derive(Debug, Default, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
     pub tun: bool,
     pub auto_start: bool,
+    pub tray_speed: bool,
+    pub system_proxy: bool,
+    /// Hosts that programs reach without the system proxy.
+    pub bypass: Vec<String>,
+    /// A font family, or empty for the system's.
+    pub font: String,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        let bypass = ["127.0.0.1/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "localhost", "*.local"];
+        Self {
+            tun: false,
+            auto_start: false,
+            tray_speed: false,
+            system_proxy: false,
+            bypass: bypass.map(str::to_owned).to_vec(),
+            font: String::new(),
+        }
+    }
 }
 
 pub fn load(dir: &Path) -> anyhow::Result<Settings> {
@@ -43,17 +64,51 @@ pub fn change(dir: &Path, f: impl FnOnce(&mut Settings)) -> anyhow::Result<()> {
     write_private(&dir.join(FILE), &serde_json::to_vec_pretty(&settings)?)
 }
 
+/// Holds the port while the system's proxy is ours, so an app that was killed can undo it later.
+const PROXY_FILE: &str = "system-proxy";
+
+/// Makes the system's proxy follow the setting and whether the kernel runs.
+pub fn sync_proxy(dir: &Path) -> anyhow::Result<()> {
+    let _settings = lock(&SETTINGS);
+    let settings = load(dir)?;
+    let file = dir.join(PROXY_FILE);
+    if settings.system_proxy && kernel::api().is_ok() {
+        let port = kernel::port(dir)?;
+        write_private(&file, port.to_string().as_bytes())?;
+        return system_proxy::enable(port, &settings.bypass);
+    }
+    if let Some(port) = std::fs::read_to_string(&file).ok().and_then(|t| t.parse().ok()) {
+        system_proxy::disable(port)?;
+        std::fs::remove_file(&file)?;
+    }
+    Ok(())
+}
+
+/// For quitting, which waits for nothing.
+pub fn release_proxy(dir: &Path) {
+    if std::fs::remove_file(dir.join(PROXY_FILE)).is_ok() {
+        system_proxy::disable_detached();
+    }
+}
+
 pub fn is_authorized(dir: &Path) -> bool {
-    std::fs::metadata(binary(dir)).is_ok_and(|m| m.uid() == 0 && m.mode() & SETUID != 0)
+    is_authorized_file(&binary(dir))
+}
+
+fn is_authorized_file(kernel: &Path) -> bool {
+    std::fs::metadata(kernel).is_ok_and(|m| m.uid() == 0 && m.mode() & SETUID != 0)
 }
 
 pub fn authorize(dir: &Path) -> anyhow::Result<()> {
-    let kernel = binary(dir);
+    authorize_file(&binary(dir))
+}
+
+pub fn authorize_file(kernel: &Path) -> anyhow::Result<()> {
     if !kernel.exists() {
         bail!("没有找到内核：{}", kernel.display());
     }
-    let output = Command::new("/usr/bin/osascript").args(["-e", AUTHORIZE]).arg(&kernel).output()?;
-    if !is_authorized(dir) {
+    let output = Command::new("/usr/bin/osascript").args(["-e", AUTHORIZE]).arg(kernel).output()?;
+    if !is_authorized_file(kernel) {
         let error = String::from_utf8_lossy(&output.stderr);
         // -128 is the user's Cancel.
         if error.contains("-128") {

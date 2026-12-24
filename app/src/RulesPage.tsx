@@ -1,9 +1,9 @@
 // The routing rules: the first one that matches decides.
 import { List, signal, Text, View } from "nsh";
-import { Button, Input } from "nsh/base";
+import { Input } from "nsh/base";
 import { Menu } from "nsh/desktop";
 import type { Rule } from "app-native";
-import { Action, Choice, Empty, FIELD, Search } from "./controls";
+import { Action, Choice, Empty, FIELD, MenuButton, Search } from "./controls";
 import {
   addRule,
   openRules,
@@ -78,8 +78,9 @@ function AddForm() {
         onChange={(e) => value.set(e.value)}
         onSubmit={add}
       />
-      <TargetButton
-        target={target()}
+      <MenuButton
+        label={targetName(target())}
+        disabled={saving()}
         onPress={() => Menu.popup(targets().map((t) => ({ label: targetName(t), checked: t === target(), onSelect: () => target.set(t) })))}
       />
       <Action testID="add-rule" kind="primary" label="添加" disabled={saving()} onPress={add} />
@@ -102,15 +103,7 @@ function RuleRow(props: { of: Rule }) {
   return (
     <View class="flex-row items-center gap-3 px-4 py-1">
       <Text class="flex-1 truncate text-sm text-foreground">{props.of.condition}</Text>
-      <TargetButton target={props.of.target} onPress={choose} />
+      <MenuButton label={targetName(props.of.target)} disabled={saving()} onPress={choose} />
     </View>
-  );
-}
-
-function TargetButton(props: { target: string; onPress: () => void }) {
-  return (
-    <Button disabled={saving()} onPress={props.onPress} class="rounded-md bg-secondary px-3 py-1.5 active:opacity-70 disabled:opacity-50">
-      <Text class="text-sm text-secondary-foreground">{`${targetName(props.target)} ▾`}</Text>
-    </Button>
   );
 }

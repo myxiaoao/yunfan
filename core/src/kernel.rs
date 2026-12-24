@@ -47,7 +47,7 @@ pub fn write_config(
 }
 
 /// `None` when the config is valid.
-fn check(binary: &Path, config: &Path) -> Result<Option<String>> {
+pub fn check(binary: &Path, config: &Path) -> Result<Option<String>> {
     let output = Command::new(binary)
         .args(["check", "--disable-color", "-c"])
         .arg(config)

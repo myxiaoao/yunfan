@@ -1,4 +1,4 @@
-use core_lib::rules::{add, list, remove, set_target, targets};
+use core_lib::rules::{add, add_modes, list, remove, set_target, targets};
 use serde_json::{Value, json};
 
 fn template() -> Value {
@@ -64,4 +64,20 @@ fn changes_need_the_rules_as_they_were_listed() {
     set_target(&mut t, "final", "DIRECT").unwrap();
     assert!(set_target(&mut t, "final", "REJECT").is_err());
     assert_eq!(shown(&t).last().unwrap().1, "DIRECT");
+}
+
+#[test]
+fn modes_come_before_the_rules() {
+    let mut t = template();
+    add_modes(&mut t).unwrap();
+    let rules = t["route"]["rules"].as_array().unwrap();
+    assert_eq!(rules[0], json!({ "action": "sniff" }));
+    assert_eq!(rules[1], json!({ "clash_mode": "direct", "action": "route", "outbound": "DIRECT" }));
+    assert_eq!(rules[2], json!({ "clash_mode": "global", "action": "route", "outbound": "PROXY" }));
+    assert_eq!(rules.len(), 7);
+
+    let mut t = template();
+    t["outbounds"].as_array_mut().unwrap().push(json!({ "type": "selector", "tag": "GLOBAL" }));
+    add_modes(&mut t).unwrap();
+    assert_eq!(t["route"]["rules"][2]["outbound"], "GLOBAL");
 }

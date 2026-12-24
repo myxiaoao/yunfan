@@ -8,7 +8,7 @@ if sys.argv[1] == "check":
     sys.exit(0)
 config_path, directory = (sys.argv[sys.argv.index(flag) + 1] for flag in ("-c", "-D"))
 api = json.load(open(config_path))["experimental"]["clash_api"]
-selected = {}
+selected, mode = {}, {"mode": "rule"}
 
 
 def reload(*_):
@@ -42,6 +42,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.headers["Authorization"] != f"Bearer {api['secret']}":
             return self.send_error(401)
+        if self.path == "/configs":
+            return self.reply(mode)
         if self.path == "/group":
             return self.reply({"proxies": groups()})
         if self.path == "/connections":
@@ -53,8 +55,15 @@ class Handler(BaseHTTPRequestHandler):
                     row["download"] += rng.randrange(500_000)
         self.reply({"uploadTotal": 0, "downloadTotal": sum(r["download"] for r in rows), "connections": rows})
 
+    def body(self):
+        return json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+
+    def do_PATCH(self):
+        mode.update(self.body())
+        self.reply({})
+
     def do_PUT(self):
-        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        body = self.body()
         selected[unquote(self.path.split("/")[2])] = body["name"]
         self.reply({})
 

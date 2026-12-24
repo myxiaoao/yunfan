@@ -15,7 +15,7 @@ use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 const START_TIMEOUT: Duration = Duration::from_secs(30);
-const CONFIG_FILE: &str = "config.json";
+pub const CONFIG_FILE: &str = "config.json";
 pub const TEMPLATE_FILE: &str = "template.json";
 pub const STORE_FILE: &str = "subscriptions.json";
 
@@ -55,6 +55,20 @@ pub fn api() -> anyhow::Result<Api> {
     kernel().as_ref().map(|r| r.api.clone()).context("内核未运行")
 }
 
+/// Puts a renamed subscription to use. Its nodes get new tags, by which the kernel remembers what
+/// each group uses, so the choices are made again.
+pub fn apply_renamed(dir: &Path, old: &str, new: &str) -> anyhow::Result<()> {
+    let (old, new) = (config::tag_prefix(old), config::tag_prefix(new));
+    let groups = api().and_then(|a| a.groups()).unwrap_or_default();
+    apply(dir)?;
+    for group in groups.iter().filter(|g| g.selectable) {
+        if let Some(node) = group.now.strip_prefix(&old) {
+            api()?.select(&group.name, &format!("{new}{node}"))?;
+        }
+    }
+    Ok(())
+}
+
 /// Checks and uses a changed template. The caller restores the old one after an error.
 pub fn apply_template(dir: &Path) -> anyhow::Result<()> {
     if api().is_ok() {
@@ -65,8 +79,8 @@ pub fn apply_template(dir: &Path) -> anyhow::Result<()> {
     write_config(dir, &api, &test)
 }
 
-/// `Err` when no kernel runs any more. `None` when there is nothing to show.
-pub fn poll(dir: &Path, connections: bool) -> Result<Option<Snapshot>, String> {
+/// `Err` when no kernel runs any more. `None` when there is nothing to show, or `read` is off.
+pub fn poll(dir: &Path, read: bool) -> Result<Option<Snapshot>, String> {
     let _ = core_lib::log::trim(dir);
     let mut guard = kernel();
     let Some(running) = guard.as_mut() else { return Err("内核已停止".into()) };
@@ -74,7 +88,7 @@ pub fn poll(dir: &Path, connections: bool) -> Result<Option<Snapshot>, String> {
         *guard = None;
         return Err(reason);
     }
-    Ok(running.monitor.as_mut().filter(|_| connections).and_then(|m| m.poll().ok()))
+    Ok(running.monitor.as_mut().filter(|_| read).and_then(|m| m.poll().ok()))
 }
 
 pub fn start(dir: &Path) -> anyhow::Result<()> {
@@ -175,6 +189,14 @@ pub fn clean_up(dir: &Path) -> anyhow::Result<()> {
     if kernel().is_none() { stop_leftover(&binary(dir), dir) } else { Ok(()) }
 }
 
+/// The port programs connect to, from the template's `mixed` inbound.
+pub fn port(dir: &Path) -> anyhow::Result<u16> {
+    let template = load_template(dir)?;
+    let mixed = template["inbounds"].as_array().into_iter().flatten().find(|i| i["type"] == "mixed");
+    let port = mixed.and_then(|i| i["listen_port"].as_u64()).and_then(|p| p.try_into().ok());
+    port.context("模板中没有 mixed 入站")
+}
+
 pub fn binary(dir: &Path) -> PathBuf {
     std::env::var_os("SING_BOX").map_or_else(|| dir.join("sing-box"), PathBuf::from)
 }
@@ -204,6 +226,7 @@ fn template(dir: &Path, api: &Api) -> anyhow::Result<Value> {
     let mut template = load_template(dir)?;
     // The log page needs the times, and what each connection matched.
     template["log"] = json!({ "level": "info", "timestamp": true });
+    core_lib::rules::add_modes(&mut template)?;
     if !settings::load(dir)?.tun {
         config::remove_tun(&mut template);
     }
@@ -245,6 +268,19 @@ mod tests {
         let groups = api().unwrap().groups().unwrap();
         assert_eq!(groups[0].now, "A / n");
         assert_eq!(delay_of(&groups, "A / n"), None);
+        assert_eq!(api().unwrap().mode().unwrap(), "rule");
+        api().unwrap().set_mode("global").unwrap();
+        assert_eq!(api().unwrap().mode().unwrap(), "global");
+
+        let id = store.subscriptions[0].id.clone();
+        store.edit(&id, "B", None).unwrap();
+        store.save(&dir.path().join(STORE_FILE)).unwrap();
+        apply_renamed(dir.path(), "A", "B").unwrap();
+        assert_eq!(api().unwrap().groups().unwrap()[0].now, "B / n");
+        store.edit(&id, "A", None).unwrap();
+        store.save(&dir.path().join(STORE_FILE)).unwrap();
+        apply_renamed(dir.path(), "B", "A").unwrap();
+
         // The mock has no inbounds: the node does not answer, and DIRECT is no node.
         test(Some("PROXY")).unwrap();
         assert_eq!(delay_of(&groups, "A / n"), Some(0));

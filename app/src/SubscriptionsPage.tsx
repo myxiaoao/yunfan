@@ -61,6 +61,7 @@ function AddForm() {
 function Card(props: { of: Subscription }) {
   const open = signal(false);
   const removing = signal(false);
+  const editing = signal(false);
   const id = () => props.of.id;
   const working = () => busy().includes(id());
   const run = (action: () => Promise<unknown>) => void act(id(), action);
@@ -87,6 +88,12 @@ function Card(props: { of: Subscription }) {
             disabled={working()}
             onPress={() => run(() => Subscriptions.update(id()))}
           />
+          <Action
+            testID={`edit-${props.of.name}`}
+            label={editing() ? "取消编辑" : "编辑"}
+            disabled={working()}
+            onPress={() => editing.set(!editing())}
+          />
           <Action testID={`remove-${props.of.name}`} label="删除" disabled={working()} onPress={() => removing.set(true)} />
         </If>
         <If when={removing()}>
@@ -100,6 +107,9 @@ function Card(props: { of: Subscription }) {
           />
         </If>
       </View>
+      <If when={editing()}>
+        <EditForm of={props.of} onDone={() => editing.set(false)} />
+      </If>
       <Text class="text-sm text-muted-foreground">{details(props.of)}</Text>
       <If when={props.of.error != null}>
         <Text class="text-sm text-destructive">{`${props.of.nodes.length ? "更新失败，仍在使用上次的节点" : "下载失败"}：${props.of.error}`}</Text>
@@ -122,6 +132,29 @@ function Card(props: { of: Subscription }) {
       <If when={open()}>
         <Each of={props.of.nodes}>{(node) => <NodeRow of={node()} />}</Each>
       </If>
+    </View>
+  );
+}
+
+function EditForm(props: { of: Subscription; onDone: () => void }) {
+  const name = signal(props.of.name);
+  const url = signal("");
+  const working = () => busy().includes(props.of.id);
+  const save = async () => {
+    if (await act(props.of.id, () => Subscriptions.edit(props.of.id, name(), url() || null))) props.onDone();
+  };
+  return (
+    <View class="flex-row items-center gap-2">
+      <Input testID="edit-name" class={`w-40 ${FIELD}`} placeholder="名称" value={name()} onChange={(e) => name.set(e.value)} />
+      <Input
+        testID="edit-url"
+        class={`flex-1 ${FIELD}`}
+        placeholder="新的订阅链接，留空则不修改"
+        value={url()}
+        onChange={(e) => url.set(e.value)}
+        onSubmit={save}
+      />
+      <Action testID="save-edit" kind="primary" label={working() ? "保存中…" : "保存"} disabled={working()} onPress={save} />
     </View>
   );
 }

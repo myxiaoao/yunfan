@@ -4,6 +4,8 @@ use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 
 pub const REJECT: &str = "REJECT";
+/// The group that global mode uses, when the template has it.
+const GLOBAL: &str = "GLOBAL";
 /// The key of the last rule, which takes what no other matched.
 const FINAL: &str = "final";
 
@@ -58,8 +60,28 @@ pub fn add(template: &mut Value, kind: &str, value: &str, target: &str) -> Resul
     let rules = rules_mut(template)?;
     rules.retain(|r| !same(r));
     set(&mut rule, target);
-    let first = rules.iter().position(|r| self::target(r).is_some()).unwrap_or(rules.len());
-    rules.insert(first, rule);
+    rules.insert(first(rules), rule);
+    Ok(())
+}
+
+/// Where the rules that send traffic somewhere begin, after the kernel's own steps.
+fn first(rules: &[Value]) -> usize {
+    rules.iter().position(|r| target(r).is_some()).unwrap_or(rules.len())
+}
+
+/// Lets the kernel's mode decide before the rules: `direct` and `global` leave them out.
+pub fn add_modes(config: &mut Value) -> Result<()> {
+    let outbounds = config["outbounds"].as_array().context("模板缺少 outbounds")?;
+    let direct = outbounds.iter().find(|o| o["type"] == "direct").map(|o| o["tag"].clone());
+    let has_global = outbounds.iter().any(|o| o["tag"] == GLOBAL);
+    let global = if has_global { json!(GLOBAL) } else { config["route"]["final"].clone() };
+    let rules = rules_mut(config)?;
+    let at = first(rules);
+    for (mode, target) in [("global", Some(global)), ("direct", direct)] {
+        if let Some(target) = target.filter(Value::is_string) {
+            rules.insert(at, json!({ "clash_mode": mode, "action": "route", "outbound": target }));
+        }
+    }
     Ok(())
 }
 

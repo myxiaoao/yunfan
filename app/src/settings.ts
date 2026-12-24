@@ -1,11 +1,19 @@
 // The settings as the window shows them.
-import { signal } from "nsh";
+import { setTheme, signal } from "nsh";
 import { Application } from "nsh/desktop";
-import { Kernel, Settings, type SettingsState } from "app-native";
-import { message, restart, toggle } from "./kernel";
+import { Kernel, Settings, type KernelOptions, type SettingsState } from "app-native";
+import { message, refreshGroups, restart, syncProxy, toggle } from "./kernel";
 import { askToNotify } from "./notify";
 
-export const settings = signal<SettingsState>({ tun: false, autoStart: false, authorized: false });
+export const settings = signal<SettingsState>({
+  tun: false,
+  autoStart: false,
+  traySpeed: false,
+  systemProxy: false,
+  bypass: [],
+  font: "",
+  authorized: false,
+});
 /** Whether the system opens the app at login. The user may change it in the system's settings. */
 export const openAtLogin = signal(false);
 /** Why the last change failed. */
@@ -17,6 +25,8 @@ export async function open() {
   try {
     await Kernel.cleanUp();
     await read();
+    // A proxy left by an app that was killed points to no kernel until one starts.
+    await syncProxy();
     if (settings().autoStart) await toggle();
     await askToNotify();
   } catch (e) {
@@ -40,23 +50,54 @@ export function authorize() {
   });
 }
 
-export const setAutoStart = (on: boolean) => change(() => Settings.setAutoStart(on));
+export function setSystemProxy(on: boolean) {
+  return change(async () => {
+    await Settings.setSystemProxy(on);
+    await syncProxy();
+  });
+}
 
+export function setBypass(hosts: string[]) {
+  return change(async () => {
+    await Settings.setBypass(hosts);
+    await syncProxy();
+  });
+}
+
+export function setOptions(options: KernelOptions) {
+  return change(async () => {
+    await Settings.setOptions(options);
+    await refreshGroups();
+  });
+}
+
+export const setAutoStart = (on: boolean) => change(() => Settings.setAutoStart(on));
+export const setTraySpeed = (on: boolean) => change(() => Settings.setTraySpeed(on));
 export const setOpenAtLogin = (on: boolean) => change(() => Application.setLaunchAtLogin(on));
+export const setFont = (family: string) => change(() => Settings.setFont(family));
 
 export async function read() {
-  settings.set(await Settings.get());
+  const next = await Settings.get();
+  if (next.font !== settings().font) useFont(next.font);
+  settings.set(next);
   openAtLogin.set(await Application.launchAtLogin());
 }
 
-async function change(action: () => Promise<unknown>) {
-  if (changing()) return;
+function useFont(family: string) {
+  setTheme(family ? { cssVars: { theme: { "font-sans": `"${family}", sans-serif` } } } : null);
+}
+
+/** Whether the change was made. */
+async function change(action: () => Promise<unknown>): Promise<boolean> {
+  if (changing()) return false;
   changing.set(true);
   settingsProblem.set("");
   try {
     await action();
+    return true;
   } catch (e) {
     settingsProblem.set(message(e));
+    return false;
   } finally {
     await read().catch(() => {});
     changing.set(false);

@@ -8,6 +8,9 @@ import { load } from "./subscriptions";
 mount(() => {
   void load();
   void open();
-  keepFresh(() => true);
+  keepFresh(
+    () => true,
+    () => false,
+  );
   return <Main />;
 });
