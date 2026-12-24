@@ -21,6 +21,10 @@ export function Dialog(props: {
   );
 }
 
+/** Asks before what was typed is lost; whether it may be. */
+export const confirmDiscard = (what: string) =>
+  confirm({ title: `放弃对${what}的修改？`, description: "已经填写的内容还没有保存。", action: "放弃修改" });
+
 /** Asks before something that takes other things away; whether to go on. `action` names it. */
 export async function confirm(question: { title: string; description: string; action: string }): Promise<boolean> {
   const answer = await AlertDialog.show({

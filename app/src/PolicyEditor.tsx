@@ -7,6 +7,7 @@ import {
   changeDraft,
   closeDraft,
   draft,
+  leaveDraft,
   patternOf,
   policyProblem,
   REGIONS,
@@ -19,6 +20,7 @@ import { subscriptions } from "./subscriptions";
 import { Button, Option } from "./ui/button";
 import { Choices, Switch } from "./ui/choice";
 import { Field, TextField } from "./ui/field";
+import { onEscape } from "./ui/keys";
 import { Problem } from "./ui/layout";
 
 const WAYS = [
@@ -35,6 +37,7 @@ export function PolicyEditor() {
 }
 
 function Editor(props: { of: Draft }) {
+  onEscape(() => void leaveDraft());
   return (
     <View class="gap-4 rounded-lg border border-border bg-muted/40 p-3">
       <View class="flex-row items-center gap-2">

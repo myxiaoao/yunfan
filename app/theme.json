@@ -14,6 +14,8 @@
       "overlay": "rgb(0 0 0 / 40%)"
     },
     "dark": {
+      "muted-foreground": "oklch(0.708 0 0)",
+      "destructive": "oklch(0.704 0.191 22.216)",
       "input": "oklch(1 0 0 / 35%)",
       "ring": "oklch(0.6 0 0)",
       "primary-hover": "color-mix(in oklab, var(--primary) 88%, var(--background))",

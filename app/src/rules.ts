@@ -4,6 +4,7 @@ import { Rules, type Condition, type Rule, type RuleGroup, type Way } from "app-
 import { message, refreshGroups } from "./kernel";
 import { loadRuleSets } from "./rule-sets";
 import { state } from "./state";
+import { glide } from "./ui/motion";
 
 /** Where the collapsed groups are stored. */
 const COLLAPSED = "rules.collapsed";
@@ -28,16 +29,30 @@ export { collapsed, done, finding, hitsSince, ruleGroups, rules, rulesProblem, s
 
 export const targetName = (target: string) => NAMES[target] ?? target;
 
+/** How long the page tells of a change that needs no answer. */
+const DONE_MS = 5000;
+let doneTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** Tells of a change: for a moment, or until it is closed when it can be undone. */
+function tell(change: { text: string; removed?: string } | null) {
+  clearTimeout(doneTimer);
+  setDone(change);
+  if (change && !change.removed) doneTimer = setTimeout(() => setDone(null), DONE_MS);
+}
+
+export const dismissDone = () => tell(null);
+
 /** For a page as it opens: what went wrong or was found before is no longer news. */
 export function openRules() {
   setRulesProblem("");
   setWay(null);
-  setDone(null);
+  tell(null);
   void loadRuleSets();
   void loadRules().catch((e) => setRulesProblem(message(e)));
 }
 
-async function loadRules() {
+/** `moves` when the rules in sight are about to go to other places. */
+async function loadRules(moves = false) {
   const [nextRules, nextGroups, nextTargets, since, folded] = await Promise.all([
     Rules.list(),
     Rules.groups(),
@@ -45,6 +60,7 @@ async function loadRules() {
     Rules.hitsSince(),
     Storage.getItem(COLLAPSED),
   ]);
+  if (moves) glide();
   batch(() => {
     setCollapsed(folded ? (JSON.parse(folded) as string[]) : []);
     setRules(nextRules);
@@ -76,7 +92,7 @@ export interface NewRule {
 
 export async function addRule({ condition, target, note = "", group = "" }: NewRule): Promise<boolean> {
   const added = await save(() => Rules.add(condition, target, note, group));
-  if (added) setDone({ text: `已添加「${condition.value}」走 ${targetName(target)}，对新连接生效` });
+  if (added) tell({ text: `已添加「${condition.value}」走 ${targetName(target)}，对新连接生效` });
   return added;
 }
 
@@ -94,7 +110,7 @@ export async function editGroup(name: string, newName: string, detail: string): 
 }
 
 export async function removeRule(rule: Rule) {
-  if (await save(() => Rules.remove(rule.key))) setDone({ text: `已删除「${rule.value}」`, removed: rule.key });
+  if (await save(() => Rules.remove(rule.key))) tell({ text: `已删除「${rule.value}」`, removed: rule.key });
 }
 
 /** Puts the removed rule back. */
@@ -118,7 +134,7 @@ export async function findWay(text: string) {
 async function save(change: () => Promise<unknown>): Promise<boolean> {
   if (saving()) return false;
   setSaving(true);
-  setDone(null);
+  tell(null);
   setRulesProblem("");
   try {
     await change();
@@ -127,7 +143,7 @@ async function save(change: () => Promise<unknown>): Promise<boolean> {
     setRulesProblem(message(e));
     return false;
   } finally {
-    await loadRules().catch((e) => setRulesProblem(message(e)));
+    await loadRules(true).catch((e) => setRulesProblem(message(e)));
     await refreshGroups();
     setSaving(false);
   }

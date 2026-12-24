@@ -2,7 +2,7 @@ import { Text, View, windowSize } from "nsh";
 import { Connections } from "./Connections";
 import { away, failure, failureProblem, leave, leaving, returnTo, type Away, type Failure } from "./health";
 import { rate } from "./format";
-import { advice, modeLabel, snapshot, status, statusText, toggle } from "./kernel";
+import { advice, dismissFailed, failed, modeLabel, snapshot, status, statusText, toggle } from "./kernel";
 import { Logs } from "./Logs";
 import { modeMenu } from "./menus";
 import { openPage, page, PAGES } from "./navigation";
@@ -46,6 +46,15 @@ export function Main() {
         />
       </TitleBar>
       <If when={reason()}>{(text) => <KernelNotice reason={text()} />}</If>
+      <If when={failed()}>
+        {(f) => (
+          <View class="px-4 pb-3">
+            <Notice tone="danger" text={f().what} detail={f().reason}>
+              <Button testID="dismiss-failed" label="关闭" onPress={dismissFailed} />
+            </Notice>
+          </View>
+        )}
+      </If>
       <If when={failure()}>{(f) => <NodeNotice of={f()} />}</If>
       <Each of={away()} key={(a: Away) => a.node}>
         {(left) => <AwayNotice of={left()} />}

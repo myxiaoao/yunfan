@@ -1,26 +1,66 @@
 // Rows to compare, with columns to sort by.
-import { split } from "nsh";
-import { DataTable, type DataTableProps } from "nsh/base";
+import { split, Text } from "nsh";
+import { Button, DataTable, type DataTableColumn, type DataTableProps, type DataTableSort } from "nsh/base";
+import { FOCUS_RING } from "./button";
+import { Icon } from "./icon";
 import { Empty } from "./layout";
 
 export type { DataTableColumn, DataTableContextMenu, DataTableSort } from "nsh/base";
 
 export function Table(
-  props: Omit<DataTableProps, "class" | "classes" | "empty"> & { accessibilityLabel: string; empty: string },
+  props: Omit<DataTableProps, "class" | "classes" | "empty" | "columns" | "sort" | "onSortChange"> & {
+    accessibilityLabel: string;
+    empty: string;
+    columns: DataTableColumn[];
+    sort: DataTableSort | null;
+    onSortChange: (sort: DataTableSort | null) => void;
+  },
 ) {
-  const [own, rest] = split(props, ["empty"]);
+  const [own, rest] = split(props, ["empty", "columns", "sort", "onSortChange"]);
+  // The table's own sort button has no name for screen readers, and is a small target.
+  const columns = () => own.columns.map((column) => ({ ...column, sortable: false }));
   return (
     <DataTable
       class="flex-1"
       classes={{
-        headerCell: "px-4 text-xs text-muted-foreground",
+        headerCell: "px-0",
         cell: "px-4 text-sm text-foreground tabular-nums",
         rowHover: "bg-muted",
-        sortAscending: "text-muted-foreground opacity-40 selected:text-foreground selected:opacity-100",
-        sortDescending: "text-muted-foreground opacity-40 selected:text-foreground selected:opacity-100",
       }}
       empty={<Empty text={own.empty} />}
+      columns={columns()}
+      renderHeaderCell={(title) => (
+        <SortTitle column={own.columns[title.column]!} sort={own.sort} onChange={own.onSortChange} />
+      )}
       {...rest}
     />
+  );
+}
+
+/** A title that sorts by its column: up, then down, then not. One that cannot only says its name. */
+function SortTitle(props: {
+  column: DataTableColumn;
+  sort: DataTableSort | null;
+  onChange: (sort: DataTableSort | null) => void;
+}) {
+  const direction = () => (props.sort?.key === props.column.key ? props.sort.direction : null);
+  const next = (): DataTableSort | null => {
+    if (direction() === "descending") return null;
+    return { key: props.column.key, direction: direction() ? "descending" : "ascending" };
+  };
+  const state = () => (direction() ? `，${direction() === "ascending" ? "升序" : "降序"}` : "");
+  return (
+    <Button
+      disabled={!props.column.sortable}
+      testID={`sort-${props.column.key}`}
+      accessibilityLabel={`按${props.column.title}排序${state()}`}
+      onPress={() => props.onChange(next())}
+      class={`h-full flex-1 flex-row items-center gap-1 px-4 hover:bg-muted ${props.column.align === "end" ? "justify-end" : ""} ${FOCUS_RING}`}
+    >
+      <Text class={`text-xs ${direction() ? "text-foreground" : "text-muted-foreground"}`}>{props.column.title}</Text>
+      <If when={direction()}>
+        <Icon name={direction() === "descending" ? "arrowDown" : "arrowUp"} size="sm" />
+      </If>
+    </Button>
   );
 }

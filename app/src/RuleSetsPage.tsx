@@ -14,18 +14,20 @@ import {
 } from "./rule-sets";
 import { changing, setRuleSetMinutes, settings } from "./settings";
 import { Button } from "./ui/button";
-import { Choices, Tabs } from "./ui/choice";
+import { Tabs } from "./ui/choice";
 import { Clipped } from "./ui/clipped";
 import { confirm } from "./ui/dialog";
 import { TextField } from "./ui/field";
+import { onEscape } from "./ui/keys";
 import { Empty, Problem } from "./ui/layout";
 import { Dropdown } from "./ui/menu";
 
-const INTERVALS: { value: number | null; label: string; testID: string }[] = [
-  { value: null, label: "手动更新", testID: "sets-by-hand" },
-  { value: 1440, label: "每天", testID: "sets-daily" },
-  { value: 10_080, label: "每周", testID: "sets-weekly" },
+const INTERVALS: { value: number | null; label: string }[] = [
+  { value: null, label: "手动更新" },
+  { value: 1440, label: "每天更新" },
+  { value: 10_080, label: "每周更新" },
 ];
+const intervalLabel = () => INTERVALS.find((i) => i.value === (settings().ruleSetMinutes ?? null))?.label ?? "定时更新";
 const VIEWS = [
   { value: false, label: "规则", testID: "show-rules" },
   { value: true, label: "规则集", testID: "show-rule-sets" },
@@ -51,11 +53,16 @@ export function RuleSetsPage() {
           <Text class="flex-1 truncate px-1 text-sm text-muted-foreground tabular-nums">
             {`${ruleSets().length} 个规则集`}
           </Text>
-          <Choices
-            accessibilityLabel="规则集的更新间隔"
-            of={INTERVALS}
-            value={settings().ruleSetMinutes ?? null}
-            onChange={({ value }) => !changing() && void setRuleSetMinutes(value)}
+          <Dropdown
+            testID="sets-interval"
+            label={intervalLabel()}
+            accessibilityLabel={`规则集的更新间隔：${intervalLabel()}`}
+            disabled={changing()}
+            items={INTERVALS.map((i) => ({
+              label: i.label,
+              checked: i.value === (settings().ruleSetMinutes ?? null),
+              onSelect: () => void setRuleSetMinutes(i.value),
+            }))}
           />
           <Button
             testID="update-all-sets"
@@ -93,6 +100,7 @@ const isAdding = signal(false);
 const newSet = signal({ name: "", url: "" });
 
 function AddSet() {
+  onEscape(() => isAdding.set(false));
   const add = async () => {
     if (await addRuleSet(newSet().name, newSet().url)) newSet.set({ name: "", url: "" });
   };

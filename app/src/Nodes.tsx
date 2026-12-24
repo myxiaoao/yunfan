@@ -3,7 +3,7 @@ import { computed, signal, Text, View } from "nsh";
 import type { Group, Member } from "app-native";
 import type { MenuItem } from "nsh/desktop";
 import { delayText } from "./format";
-import { ALL, groups, select, status, test, testing } from "./kernel";
+import { ALL, groups, select, status, test, tested, testing } from "./kernel";
 import { alikeGroups, rank } from "./groups";
 import { draft, editPolicy, policyProblem, removePolicy, savingPolicy } from "./policies";
 import { PolicyEditor } from "./PolicyEditor";
@@ -14,6 +14,7 @@ import { confirm } from "./ui/dialog";
 import { SearchField } from "./ui/field";
 import { Empty, Page, Problem } from "./ui/layout";
 import { Dropdown } from "./ui/menu";
+import { glide } from "./ui/motion";
 
 const FAST_MS = 200;
 const SLOW_MS = 500;
@@ -52,7 +53,10 @@ export function Nodes() {
             accessibilityLabel="节点顺序"
             of={ORDERS}
             value={byDelay()}
-            onChange={({ value }) => byDelay.set(value)}
+            onChange={({ value }) => {
+              glide();
+              byDelay.set(value);
+            }}
           />
           <SearchField value={search()} placeholder="搜索节点" onChange={({ value }) => search.set(value)} />
           <Button testID="add-policy" label="新建策略组" onPress={() => editPolicy(null)} />
@@ -94,6 +98,11 @@ export function Nodes() {
           </Each>
         </If>
       </If>
+      <If when={groups().length}>
+        <Text class="px-1 text-xs text-muted-foreground">
+          切换节点或模式时，经过它的连接会断开，软件一般会自动重新连接
+        </Text>
+      </If>
     </Page>
   );
 }
@@ -125,17 +134,19 @@ function GroupCard(props: { group: Group }) {
     { label: "删除…", destructive: true, onSelect: () => void remove(name()) },
   ];
   const flip = () => open.set(isOpen() ? open().filter((n) => n !== name()) : [...open(), name()]);
-  /** The names in the order shown, which holds still while the delays come in. */
-  const order = computed((before: string[] | undefined) => {
+  /** The names in the order shown. It holds still under the pointer: delays also change by themselves,
+   * and only a test the user sees, another order or other members sort again. */
+  const order = computed((before: { basis: string; names: string[] } | undefined) => {
     const members = props.group.members;
-    if (before?.length === members.length && isTesting(name())) return before;
+    const basis = JSON.stringify([byDelay(), tested(), members.map((m) => m.name)]);
+    if (before?.basis === basis) return before;
     const sorted = byDelay() ? [...members].sort((a, b) => rank(a) - rank(b)) : members;
-    return sorted.map((m) => m.name);
+    return { basis, names: sorted.map((m) => m.name) };
   });
   const members = computed(() => {
     const byName = new Map(props.group.members.map((m) => [m.name, m]));
     return order()
-      .flatMap((n) => byName.get(n) ?? [])
+      .names.flatMap((n) => byName.get(n) ?? [])
       .filter(isWanted);
   });
   const showAll = signal(false);
@@ -213,8 +224,9 @@ function MemberButton(props: { member: Member; chosen: boolean; disabled: boolea
   );
 }
 
+/** Red is for a node that does not answer: a slow one still works. */
 function delayColor(ms: number): string {
   if (ms === 0) return "text-destructive";
   if (ms < FAST_MS) return "text-success";
-  return ms < SLOW_MS ? "text-warning" : "text-destructive";
+  return ms < SLOW_MS ? "text-muted-foreground" : "text-warning";
 }

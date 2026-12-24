@@ -33,7 +33,7 @@ interface Choice<T> {
 const PILL = `group rounded-md px-2 py-1 transition-colors duration-100 hover:bg-secondary-hover active:bg-secondary-active ${FOCUS_RING}`;
 const PILL_LABEL = "text-xs text-muted-foreground";
 
-/** A setting with a few values, all in sight. */
+/** A setting with a few values, all in sight. The frame tells it from `Tabs`, which change nothing. */
 export function Choices<T>(props: {
   of: Choice<T>[];
   value: T;
@@ -41,7 +41,11 @@ export function Choices<T>(props: {
   onChange: (e: { value: T }) => void;
 }) {
   return (
-    <RadioGroup accessibilityLabel={props.accessibilityLabel} axis="horizontal" class="flex-row gap-1">
+    <RadioGroup
+      accessibilityLabel={props.accessibilityLabel}
+      axis="horizontal"
+      class="flex-row gap-0.5 rounded-lg border border-border p-0.5"
+    >
       <Each of={props.of} key="index">
         {(choice) => (
           <Radio

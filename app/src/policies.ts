@@ -2,6 +2,7 @@
 import { Policies, Rules, type Policy } from "app-native";
 import { message, refreshGroups } from "./kernel";
 import { state } from "./state";
+import { confirmDiscard } from "./ui/dialog";
 
 const words = (names: string, codes: string) => `(?:${names}|(?<![a-z])(?:${codes})(?![a-z]))`;
 /** What the nodes of a place are called. */
@@ -70,14 +71,22 @@ export function partsOf(pattern: string): Pick<Draft, "regions" | "keyword"> {
   return { regions, keyword: pattern.startsWith(ANY_CASE) ? rest : pattern };
 }
 
-/** Opens the editor for the group of this name, or for a new one. */
+/** The draft as it was when it opened. */
+let opened = "";
+
+/** Opens the editor for the group of this name, or for a new one. One with something changed in it is
+ * not closed without asking. */
 export async function editPolicy(name: string | null) {
+  const now = draft();
+  if ((now && now.old === name) || !(await leaveDraft())) return;
   setPolicyProblem(null);
   try {
     const [policies, targets] = await Promise.all([Policies.list(), Rules.targets()]);
     const policy = policies.find((p) => p.name === name);
     setCandidates(targets.filter((t) => t !== "REJECT" && t !== name));
-    setDraft(policy ? draftOf(policy) : NEW);
+    const next = policy ? draftOf(policy) : NEW;
+    opened = JSON.stringify(next);
+    setDraft(next);
   } catch (e) {
     setPolicyProblem({ inDraft: false, text: message(e) });
   }
@@ -98,6 +107,15 @@ export const changeDraft = (part: Partial<Draft>) => {
   if (now) setDraft({ ...now, ...part });
 };
 export const closeDraft = () => setDraft(null);
+
+/** Closes the editor, after asking when something in it would be lost; whether it is closed. */
+export async function leaveDraft(): Promise<boolean> {
+  const now = draft();
+  const isChanged = now && JSON.stringify(now) !== opened;
+  if (isChanged && !(await confirmDiscard(now.old ? `策略组「${now.old}」` : "新策略组"))) return false;
+  closeDraft();
+  return true;
+}
 
 export async function savePolicy() {
   const now = draft();

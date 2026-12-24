@@ -42,7 +42,7 @@ const APPEARANCES: { value: Appearance; label: string; testID: string }[] = [
 
 export function SettingsPage() {
   return (
-    <Page>
+    <Page narrow>
       <Tabs
         accessibilityLabel="设置分类"
         of={SECTIONS}

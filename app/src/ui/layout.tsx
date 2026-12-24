@@ -1,10 +1,11 @@
 // What pages are laid out with.
 import { Scroll, Text, View, type JSX } from "nsh";
 
-/** A page that scrolls as a whole. */
-export function Page(props: { children?: JSX.Element }) {
+/** A page that scrolls as a whole. `narrow` keeps what belongs together in reach of the eye in a wide
+ * window. */
+export function Page(props: { narrow?: boolean; children?: JSX.Element }) {
   return (
-    <Scroll class="flex-1" contentClass="gap-3 px-4 pb-4">
+    <Scroll class="flex-1" contentClass={`gap-3 px-4 pb-4 ${props.narrow ? "mx-auto w-full max-w-4xl" : ""}`}>
       {props.children}
     </Scroll>
   );

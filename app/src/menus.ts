@@ -10,7 +10,11 @@ import { changing, setSystemProxy, setTun, settings } from "./settings";
 const isRunning = () => status().kind === "running";
 
 export function modeMenu(): MenuItem[] {
-  return MODES.map((m) => ({ label: m.label, checked: m.mode === mode(), onSelect: () => void setMode(m.mode) }));
+  return [
+    ...MODES.map((m) => ({ label: m.label, checked: m.mode === mode(), onSelect: () => void setMode(m.mode) })),
+    { type: "separator" },
+    { label: "切换后现有连接会断开", disabled: true },
+  ];
 }
 
 /** The members a menu can hold and still be read. */

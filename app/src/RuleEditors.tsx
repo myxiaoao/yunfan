@@ -5,7 +5,9 @@ import type { Condition, Rule } from "app-native";
 import { ConditionFields } from "./RulePanels";
 import { assignRule, editGroup, editRule, saving } from "./rules";
 import { Button } from "./ui/button";
+import { confirmDiscard } from "./ui/dialog";
 import { TextField } from "./ui/field";
+import { onEscape } from "./ui/keys";
 
 /** `id` is a rule's key, or a group's name. */
 type Editing =
@@ -17,17 +19,39 @@ const editing = signal<Editing | null>(null);
 
 export const isEdited = (what: Editing["what"], id: string) => editing()?.what === what && editing()?.id === id;
 
+/** As it was when it opened. */
+let opened = "";
+
+/** Opens an editor. One with something typed in it is not closed without asking. */
+async function start(next: Editing) {
+  if (isEdited(next.what, next.id) || !(await close())) return;
+  opened = JSON.stringify(next);
+  editing.set(next);
+}
+
+/** Whether nothing is edited any more. */
+async function close(): Promise<boolean> {
+  const now = editing();
+  if (now && JSON.stringify(now) !== opened && !(await confirmDiscard(nameOf(now)))) return false;
+  editing.set(null);
+  return true;
+}
+
+function nameOf(it: Editing): string {
+  if (it.what === "rule") return `规则「${it.title}」`;
+  return it.what === "group" ? `分组「${it.id}」` : "新分组";
+}
+
 export const startEditingRule = (rule: Rule) =>
-  editing.set({
+  start({
     what: "rule",
     id: rule.key,
     title: `${rule.label} ${rule.value}`,
     condition: rule.simple ?? null,
     note: rule.note,
   });
-export const startNewGroup = (rule: Rule) => editing.set({ what: "new-group", id: rule.key, name: "" });
-export const startEditingGroup = (name: string, detail: string) =>
-  editing.set({ what: "group", id: name, name, detail });
+export const startNewGroup = (rule: Rule) => start({ what: "new-group", id: rule.key, name: "" });
+export const startEditingGroup = (name: string, detail: string) => start({ what: "group", id: name, name, detail });
 
 /** The one of its kind that changes. */
 function current<W extends Editing["what"]>(what: W): Extract<Editing, { what: W }> | null {
@@ -53,6 +77,7 @@ function Actions(props: { label: string; onSave: () => void }) {
 }
 
 function Editor(props: { children?: JSX.Element }) {
+  onEscape(() => void close());
   return <View class="gap-2 bg-muted px-4 py-2">{props.children}</View>;
 }
 

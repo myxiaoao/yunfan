@@ -70,7 +70,8 @@
       "outbounds": [
         "DIRECT"
       ],
-      "nodes": {}
+      "nodes": {},
+      "interrupt_exist_connections": true
     }
   ],
   "route": {

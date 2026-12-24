@@ -5,7 +5,7 @@ import { Traffic, type Share } from "app-native";
 import { bytes } from "./format";
 import { targetName } from "./rules";
 import { Button } from "./ui/button";
-import { Choices } from "./ui/choice";
+import { Tabs } from "./ui/choice";
 import { confirm } from "./ui/dialog";
 import { Empty, Heading, Page } from "./ui/layout";
 
@@ -39,12 +39,7 @@ export function TrafficView() {
   return (
     <Page>
       <View class="flex-row items-center gap-3">
-        <Choices
-          accessibilityLabel="统计的时间"
-          of={RANGES}
-          value={range()}
-          onChange={({ value }) => range.set(value)}
-        />
+        <Tabs accessibilityLabel="统计的时间" of={RANGES} value={range()} onChange={({ value }) => range.set(value)} />
         <Text class="flex-1 text-sm text-muted-foreground tabular-nums">
           {`下载 ${bytes(total().download)} · 上传 ${bytes(total().upload)}`}
         </Text>

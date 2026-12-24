@@ -1,8 +1,9 @@
 // Where people type.
-import { split, Text, View, type JSX } from "nsh";
+import { split, Text, View, type InputRef, type JSX } from "nsh";
 import { Combobox as BaseCombobox, Input, type InputProps } from "nsh/base";
 import { FOCUS_RING } from "./button";
 import { Icon } from "./icon";
+import { onFind } from "./keys";
 import { POPUP, POPUP_ITEM } from "./menu";
 
 /** `class` places it among its neighbours; the look is its own. */
@@ -16,9 +17,16 @@ export function TextField(props: InputProps & { accessibilityLabel: string }) {
   );
 }
 
+/** What Command F goes to. */
 export function SearchField(props: { value: string; placeholder: string; onChange: (e: { value: string }) => void }) {
+  let input: InputRef | undefined;
+  onFind(() => {
+    input?.focus();
+    input?.setSelection(0, props.value.length);
+  });
   return (
     <TextField
+      ref={(ref) => (input = ref)}
       testID="search"
       class="flex-1"
       accessibilityLabel={props.placeholder}

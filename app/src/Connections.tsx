@@ -3,8 +3,9 @@ import { cleanup, resource, signal, Text, View, type Resource } from "nsh";
 import { Menu, type MenuItem } from "nsh/desktop";
 import { Kernel, type Connection } from "app-native";
 import { bytes, dateTime, duration, rate } from "./format";
-import { snapshot, status } from "./kernel";
-import { addRule, done, rulesProblem, targetName, targets } from "./rules";
+import { DoneNotice } from "./DoneNotice";
+import { disconnect, snapshot, status } from "./kernel";
+import { addRule, rulesProblem, targetName, targets } from "./rules";
 import { TrafficView } from "./TrafficView";
 import { Button } from "./ui/button";
 import { Tabs } from "./ui/choice";
@@ -12,7 +13,6 @@ import { confirm, Dialog } from "./ui/dialog";
 import { SearchField } from "./ui/field";
 import { Problem } from "./ui/layout";
 import { Dropdown } from "./ui/menu";
-import { Notice } from "./ui/notice";
 import { Table, type DataTableColumn, type DataTableContextMenu, type DataTableSort } from "./ui/table";
 
 const COLUMNS: DataTableColumn[] = [
@@ -124,6 +124,17 @@ function ConnectionTable() {
     if (showClosed()) return "还没有已关闭的连接";
     return status().kind === "running" ? "现在没有连接" : "启动内核后可以查看连接";
   };
+  const more = (): MenuItem[] =>
+    showClosed()
+      ? [{ label: "清空已关闭的连接", disabled: !closed()?.length, onSelect: clearClosed }]
+      : [
+          {
+            label: "断开全部连接…",
+            destructive: true,
+            disabled: !snapshot().connections.length,
+            onSelect: () => void closeAll(),
+          },
+        ];
   const openMenu = (e: DataTableContextMenu) => {
     const connection = e.row == null ? undefined : shown()[e.row];
     if (connection) void Menu.popup(menu(connection), { x: e.x, y: e.y });
@@ -140,22 +151,10 @@ function ConnectionTable() {
         <Text class="w-76 text-right text-sm text-muted-foreground tabular-nums">
           {`${shown().length} 个连接 · 下载 ${bytes(snapshot().download)} · 上传 ${bytes(snapshot().upload)}`}
         </Text>
-        <If when={!showClosed()}>
-          <Button
-            testID="close-all"
-            variant="danger"
-            label="全部断开"
-            disabled={!snapshot().connections.length}
-            onPress={closeAll}
-          />
-        </If>
-        <If when={showClosed()}>
-          <Button testID="clear-closed" label="清空" onPress={clearClosed} />
-        </If>
+        <Dropdown testID="connections-more" accessibilityLabel="连接页的更多操作" quiet items={more()} />
       </View>
       <View class="px-4">
         <Problem text={rulesProblem()} />
-        <If when={done()}>{(change) => <Notice text={change().text} />}</If>
       </View>
       <Table
         accessibilityLabel={showClosed() ? "已关闭的连接" : "活动的连接"}
@@ -163,11 +162,12 @@ function ConnectionTable() {
         columns={COLUMNS}
         data={shown().map(row)}
         sort={sort()}
-        onSortChange={(e) => sort.set(e.sort)}
+        onSortChange={(next) => sort.set(next)}
         onRowPress={(e) => selected.set(shown()[e.row] ?? null)}
         onRowActivate={(e) => selected.set(shown()[e.row] ?? null)}
         onContextMenu={openMenu}
       />
+      <DoneNotice />
       <Dialog open={selected() !== null} accessibilityLabel="连接详情" onClose={() => selected.set(null)}>
         <If when={selected()}>{(c) => <Details of={c()} onClose={() => selected.set(null)} />}</If>
       </Dialog>
@@ -213,7 +213,7 @@ function Details(props: { of: Connection; onClose: () => void }) {
             variant="danger"
             label="断开"
             onPress={() => {
-              close(c.id);
+              void disconnect(c.id);
               props.onClose();
             }}
           />
@@ -225,8 +225,6 @@ function Details(props: { of: Connection; onClose: () => void }) {
   );
 }
 
-const close = (id?: string) => void Kernel.close(id ?? null).catch(() => {});
-
 async function closeAll() {
   const count = snapshot().connections.length;
   const goOn = await confirm({
@@ -234,7 +232,7 @@ async function closeAll() {
     description: "正在进行的下载和远程登录会中断。多数软件会自动重新连接。",
     action: "全部断开",
   });
-  if (goOn) close();
+  if (goOn) await disconnect();
 }
 
 interface Subject {
@@ -267,6 +265,6 @@ function menu(c: Connection): MenuItem[] {
   return [
     ...subjects(c).map((s) => ({ label: s.label, submenu: sendTo(s) })),
     { type: "separator" },
-    { label: "断开连接", disabled: c.end != null, onSelect: () => close(c.id) },
+    { label: "断开连接", disabled: c.end != null, onSelect: () => void disconnect(c.id) },
   ];
 }

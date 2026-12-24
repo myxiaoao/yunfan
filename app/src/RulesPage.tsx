@@ -3,6 +3,7 @@
 import { List, signal, Text, View, windowSize } from "nsh";
 import type { MenuItem } from "nsh/desktop";
 import type { Rule } from "app-native";
+import { DoneNotice } from "./DoneNotice";
 import { dateTime } from "./format";
 import { EditGroupRow, EditRuleRow, isEdited, NewGroupRow, startEditingGroup } from "./RuleEditors";
 import { AddForm, addTo, Lookup, panel, type Panel } from "./RulePanels";
@@ -20,7 +21,6 @@ import {
   saving,
   shiftGroup,
   targetName,
-  undoRemove,
 } from "./rules";
 import { Button, Disclosure } from "./ui/button";
 import { Clipped } from "./ui/clipped";
@@ -132,18 +132,11 @@ function RuleList() {
           </Notice>
         </If>
         <Problem text={rulesProblem()} />
-        <If when={done()}>
-          {(change) => (
-            <Notice text={change().text}>
-              <If when={change().removed}>
-                {(key) => <Button testID="undo-remove" label="撤销" onPress={() => undoRemove(key())} />}
-              </If>
-            </Notice>
-          )}
-        </If>
       </View>
       <List
         class="flex-1"
+        // The last rows can be scrolled clear of the notice over them.
+        contentClass={done()?.removed ? "pb-16" : ""}
         each={items()}
         estimatedItemSize={36}
         keyExtractor={(item: Item) => item.rule?.key ?? `group ${item.run?.rules[0]?.key}`}
@@ -156,6 +149,7 @@ function RuleList() {
           </If>
         )}
       </List>
+      <DoneNotice />
     </View>
   );
 }
@@ -210,7 +204,10 @@ function GroupTitle(props: { of: Run; open: boolean }) {
       else={
         <View class="flex-row items-center gap-2 border-t border-border bg-background px-3 py-1">
           <Disclosure testID={`rules-${name()}`} expanded={props.open} onPress={flip}>
-            <Icon name={props.open ? "chevronDown" : "chevronRight"} />
+            <Icon
+              name="chevronRight"
+              class={`tint-muted-foreground transition-transform duration-150 motion-reduce:transition-none ${props.open ? "rotate-90" : ""}`}
+            />
             <Text class="text-sm font-medium text-foreground">{name() || "未分组"}</Text>
             <Clipped class="flex-1 text-xs text-muted-foreground" text={detail()} />
             <Text class="text-xs text-muted-foreground tabular-nums">{summary()}</Text>

@@ -19,6 +19,7 @@ import type {
   UpdateState,
 } from "app-native";
 import { expect, open, test } from "nsh/test";
+import theme from "./theme.json";
 
 const connection: Connection = {
   id: "c1",
@@ -402,15 +403,24 @@ test("searches and closes connections", async () => {
   await app.press("id:page-connections");
   await app.press("id:toggle");
   await app.waitFor("text:b.example:443");
+  // Titles sort by their column: up, down, and back.
+  const rows = () => app.texts().filter((t) => /^[ab]\.example:443$/.test(t));
+  await app.press("role:button[按目标排序]");
+  await app.press("role:button[按目标排序，升序]");
+  await app.waitUntil(() => rows()[0] === "b.example:443");
+  await app.press("role:button[按目标排序，降序]");
+  await app.waitUntil(() => rows()[0] === "a.example:443");
   await app.type("id:search", "A.EX");
   await app.waitUntil(() => !app.texts().includes("b.example:443"));
   expect(app.texts()).toContain("a.example:443");
   app.onDialog(() => "取消");
-  await app.press("id:close-all");
+  await app.press("id:connections-more");
+  await app.press("role:menuitem[断开全部连接…]");
   await app.clock!.runFor(100);
   expect(state.calls).not.toContain("close all");
   app.onDialog(() => "全部断开");
-  await app.press("id:close-all");
+  await app.press("id:connections-more");
+  await app.press("role:menuitem[断开全部连接…]");
   await app.waitUntil(() => state.calls.includes("close all"));
 });
 
@@ -438,7 +448,8 @@ test("sorts connections, shows one and keeps those that ended", async () => {
   expect(app.texts()).toContain("4.0 KB");
   expect(app.texts()).toContain("7 秒");
   expect(app.texts()).not.toContain("b.example:443");
-  await app.press("id:clear-closed");
+  await app.press("id:connections-more");
+  await app.press("role:menuitem[清空已关闭的连接]");
   await app.waitUntil(() => !app.texts().includes("a.example:443"));
   expect(state.closed).toEqual([]);
   await app.press("id:show-open");
@@ -585,7 +596,8 @@ test("lists, searches and adds rules", async () => {
   await app.press("id:add-rule");
   await app.waitUntil(() => state.rules[0]!.simple?.kind === "rule_set");
   expect(state.rules[0]!.value).toBe("ads");
-  await app.type("id:search", "the office");
+  await app.keyboard.press("mod+f");
+  for (const key of "office") await app.keyboard.press(key);
   await app.waitFor("text:1 条，从上往下匹配");
   await app.clear("id:search");
 });
@@ -689,7 +701,9 @@ test("shows how old the rule sets are, and updates them", async () => {
   expect(app.texts()).toContain("更新于 2026-01-02 03:04");
   await app.press("id:update-all-sets");
   await app.waitUntil(() => !app.texts().includes("更新于 2026-01-02 03:04"));
-  await app.press("id:sets-weekly");
+  await app.press("id:sets-interval");
+  await app.press("role:menuitemradio[每周更新]");
+  await app.clock!.runFor(200);
   await app.waitUntil(() => state.settings.ruleSetMinutes === 10_080);
   await app.press("id:open-add-set");
   await app.press("id:add-set");
@@ -925,6 +939,95 @@ test("tells once of what needs the user, and again when it comes back", async ()
   expect(told.slice(2)).toEqual(["订阅「A」 连续 4 次更新失败"]);
 });
 
+test("asks before typed text is lost, and closes on Escape", async () => {
+  const app = await open("./src/Preview.tsx", backend().options);
+  const asked: string[] = [];
+  let answer = "取消";
+  app.onDialog((dialog) => {
+    asked.push(dialog.title ?? "");
+    return answer;
+  });
+  await app.press("id:toggle");
+  await app.waitFor("id:add-policy");
+  await app.press("id:add-policy");
+  await app.waitFor("id:policy-name");
+  await app.type("id:policy-name", "typed");
+  // The same editor stays, another asks first.
+  await app.press("id:add-policy");
+  expect(asked).toEqual([]);
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => asked.length === 1);
+  expect(asked[0]).toBe("放弃对新策略组的修改？");
+  expect(app.layout("id:policy-name")).not.toBeNull();
+  answer = "放弃修改";
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => app.layout("id:policy-name") === null);
+
+  await app.press("id:page-rules");
+  await app.waitFor("text:a.example");
+  const edit = async (rule: string, label: string) => {
+    await app.press(`id:more-${rule}`);
+    await app.press(`role:menuitem[${label}]`);
+    await app.clock!.runFor(200);
+  };
+  // Nothing was changed, so nothing is asked.
+  await edit("a.example", "修改条件和备注");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => app.layout("id:edit-note") === null);
+  expect(asked.length).toBe(2);
+  await edit("a.example", "修改条件和备注");
+  await app.type("id:edit-note", "x");
+  answer = "取消";
+  await edit("cn", "修改备注");
+  expect(asked[2]).toBe("放弃对规则「域名 a.example」的修改？");
+  expect(app.layout("id:rule-value")).not.toBeNull();
+});
+
+test("tells of a change without moving the rules", async () => {
+  const { options } = backend();
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-rules");
+  await app.waitFor("text:cn");
+  const place = (text: string) => app.layout(`text:${text}`)!.y;
+  const first = place("a.example");
+  await app.press("id:more-a.example");
+  await app.press("role:menuitem[删除]");
+  await app.waitFor("text:已删除「a.example」");
+  await app.clock!.runFor(500);
+  expect(place("cn")).toBe(first);
+  // What can be undone waits for an answer.
+  await app.clock!.runFor(60_000);
+  await app.press("id:dismiss-done");
+  await app.waitUntil(() => !app.texts().includes("已删除「a.example」"));
+  await app.press("id:open-add");
+  await app.type("id:rule-value", "WeChat");
+  await app.press("id:add-rule");
+  await app.waitFor("text:已添加「WeChat」走 直连，对新连接生效");
+  await app.clock!.runFor(6000);
+  expect(app.texts()).not.toContain("已添加「WeChat」走 直连，对新连接生效");
+});
+
+test("says when a node could not be chosen", async () => {
+  const { options } = backend();
+  const refuse = () => {
+    throw new Error("内核没有回应");
+  };
+  const native = { ...options.modules["app-native"], "Kernel.select": refuse };
+  const app = await open("./src/Preview.tsx", { ...options, modules: { ...options.modules, "app-native": native } });
+  await app.press("id:toggle");
+  await app.waitFor("id:member-A / JP");
+  await app.press("id:member-A / JP");
+  await app.waitFor("text:NODE 没有切换到 A / JP");
+  expect(app.texts()).toContain("内核没有回应");
+  await app.press("id:dismiss-failed");
+  await app.waitUntil(() => !app.texts().includes("内核没有回应"));
+});
+
+test("sets every color for the dark appearance that the light one has", () => {
+  const { light, dark } = theme.cssVars;
+  expect(Object.keys(light).filter((name) => !(name in dark))).toEqual([]);
+});
+
 test("shows and filters the log", async () => {
   const { state, options } = backend();
   const app = await open("./src/Preview.tsx", options);
@@ -990,12 +1093,15 @@ test("puts fast nodes first and folds groups that are all alike", async () => {
       .texts()
       .filter((t) => ["slow", "dead", "fast"].includes(t))
       .slice(-3);
-  // The test at the start keeps the order until it is done; the mock then gives 0, 100 and 200 ms.
+  // Delays that change by themselves move nothing from under the pointer.
   state.groups = state.groups.map((g) =>
     g.name === "NODE" ? { ...g, members: [member("slow", 900), member("dead", 0), member("fast", 90)] } : g,
   );
   await app.clock!.runFor(2000);
-  expect(order()).toEqual(["fast", "slow", "dead"]);
+  expect(order()).toEqual(["slow", "dead", "fast"]);
+  // A test does: the mock gives 0, 100 and 200 ms.
+  await app.press("id:test-NODE");
+  await app.waitUntil(() => order().join() === "dead,fast,slow");
   await app.press("id:order-default");
   expect(order()).toEqual(["slow", "dead", "fast"]);
 

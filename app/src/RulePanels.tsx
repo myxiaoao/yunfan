@@ -5,6 +5,7 @@ import { ruleSets } from "./rule-sets";
 import { addRule, findWay, finding, ruleGroups, saving, targetName, targets, way } from "./rules";
 import { Button } from "./ui/button";
 import { Combobox, TextField } from "./ui/field";
+import { onEscape } from "./ui/keys";
 import { Dropdown } from "./ui/menu";
 
 const KINDS = [
@@ -90,6 +91,7 @@ export function ConditionFields(props: { of: Condition; onChange: (next: Conditi
 }
 
 export function AddForm() {
+  onEscape(() => panel.set(null));
   // A group goes with its last rule.
   const group = () => (ruleGroups().some((g) => g.name === draft().group) ? draft().group : "");
   const add = async () => {
@@ -149,6 +151,7 @@ export function AddForm() {
 
 /** Asks the kernel where an address goes. */
 export function Lookup() {
+  onEscape(() => panel.set(null));
   return (
     <View class="gap-1">
       <View class="flex-row items-center gap-2">

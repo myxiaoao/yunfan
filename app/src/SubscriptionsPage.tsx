@@ -5,16 +5,18 @@ import { bytes, date, dateTime } from "./format";
 import { remindersOf } from "./reminders";
 import { act, busy, problem, subscriptions } from "./subscriptions";
 import { Button } from "./ui/button";
-import { Choices, Switch, Tabs } from "./ui/choice";
-import { confirm } from "./ui/dialog";
+import { Switch, Tabs } from "./ui/choice";
+import { confirm, confirmDiscard } from "./ui/dialog";
 import { TextField } from "./ui/field";
+import { onEscape } from "./ui/keys";
 import { Empty, Page, Problem } from "./ui/layout";
+import { Dropdown } from "./ui/menu";
 
 const INTERVALS: { value: number | null; label: string }[] = [
   { value: null, label: "手动更新" },
-  { value: 60, label: "每小时" },
-  { value: 360, label: "每 6 小时" },
-  { value: 1440, label: "每天" },
+  { value: 60, label: "每小时更新" },
+  { value: 360, label: "每 6 小时更新" },
+  { value: 1440, label: "每天更新" },
 ];
 
 const SOURCES = [
@@ -29,7 +31,7 @@ const links = signal("");
 
 export function SubscriptionsPage() {
   return (
-    <Page>
+    <Page narrow>
       <AddForm />
       <Problem text={problem()} />
       <If when={!subscriptions().length}>
@@ -121,6 +123,8 @@ function Card(props: { of: Subscription }) {
       .filter((r) => !r.isFailure)
       .map((r) => r.text)
       .join("；");
+  const intervalLabel = () =>
+    INTERVALS.find((i) => i.value === (props.of.interval ?? null))?.label ?? `每 ${props.of.interval} 分钟更新`;
   const run = (action: () => Promise<unknown>) => void act(id(), action);
   const remove = async () => {
     const goOn = await confirm({
@@ -172,11 +176,16 @@ function Card(props: { of: Subscription }) {
       </If>
       <View class="flex-row items-center gap-1">
         <If when={!props.of.manual}>
-          <Choices
-            accessibilityLabel={`${props.of.name} 的更新间隔`}
-            of={INTERVALS}
-            value={props.of.interval ?? null}
-            onChange={({ value }) => run(() => Subscriptions.setInterval(id(), value))}
+          <Dropdown
+            testID={`interval-${props.of.name}`}
+            label={intervalLabel()}
+            accessibilityLabel={`${props.of.name} 的更新间隔：${intervalLabel()}`}
+            disabled={working()}
+            items={INTERVALS.map((i) => ({
+              label: i.label,
+              checked: i.value === (props.of.interval ?? null),
+              onSelect: () => run(() => Subscriptions.setInterval(id(), i.value)),
+            }))}
           />
         </If>
         <View class="flex-1" />
@@ -207,6 +216,10 @@ function Card(props: { of: Subscription }) {
 }
 
 function EditForm(props: { of: Subscription; onDone: () => void }) {
+  onEscape(async () => {
+    const isChanged = name() !== props.of.name || added() !== "";
+    if (!isChanged || (await confirmDiscard(`「${props.of.name}」`))) props.onDone();
+  });
   const name = signal(props.of.name);
   /** A new address, or links of more nodes. */
   const added = signal("");

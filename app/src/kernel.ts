@@ -1,9 +1,11 @@
 // The kernel's state, shared by the window and the tray.
 import { batch, cleanup } from "nsh";
+import { focusedWindow } from "nsh/desktop";
 import { Kernel, Settings, type Group, type Snapshot } from "app-native";
 import type { Page } from "./navigation";
 import { notify } from "./notify";
 import { state } from "./state";
+import { glide } from "./ui/motion";
 
 export type Status =
   { kind: "stopped" } | { kind: "starting" } | { kind: "running" } | { kind: "failed"; reason: string };
@@ -29,9 +31,13 @@ const [mode, setShownMode] = state("rule");
 export const ALL = "";
 /** The groups whose delay test runs. */
 const [testing, setTesting] = state<string[]>([]);
+/** How many tests the user saw end, after which nodes are put in order again. */
+const [tested, setTested] = state(0);
+/** What the user asked for that did not happen, and why. */
+const [failed, setFailed] = state<{ what: string; reason: string } | null>(null);
 /** Why the system's proxy could not be set. */
 const [proxyProblem, setProxyProblem] = state("");
-export { groups, mode, proxyProblem, snapshot, status, testing };
+export { failed, groups, mode, proxyProblem, snapshot, status, tested, testing };
 
 const isRunning = () => status().kind === "running";
 
@@ -127,22 +133,44 @@ export async function refreshGroups() {
   if (nextMode && isRunning()) setShownMode(nextMode);
 }
 
+/** Closes one connection, or all without an `id`. */
+export const disconnect = (id?: string) => attempt("没有断开连接", () => Kernel.close(id ?? null));
+
+export const dismissFailed = () => setFailed(null);
+
+/** Tells when what the user asked for does not happen, in the window or, from the tray, outside it. */
+async function attempt(what: string, action: () => Promise<unknown>) {
+  setFailed(null);
+  try {
+    await action();
+  } catch (e) {
+    // A kernel that was stopped meanwhile is no news.
+    if (!isRunning()) return;
+    setFailed({ what, reason: message(e) });
+    if (!focusedWindow()) notify(what, message(e), "failed");
+  }
+}
+
 export async function setMode(next: string) {
-  await Kernel.setMode(next).catch(() => {});
+  await attempt("没有切换模式", () => Kernel.setMode(next));
   await refreshGroups();
 }
 
 export async function select(group: string, member: string) {
-  await Kernel.select(group, member).catch(() => {});
+  await attempt(`${group} 没有切换到 ${member}`, () => Kernel.select(group, member));
   await refreshGroups();
 }
 
 export async function test(group: string) {
   if (testing().includes(group)) return;
   setTesting([...testing(), group]);
-  await Kernel.test(group || null).catch(() => {});
+  await attempt("测速没有完成", () => Kernel.test(group || null));
   await refreshGroups();
-  setTesting(testing().filter((g) => g !== group));
+  glide();
+  batch(() => {
+    setTested(tested() + 1);
+    setTesting(testing().filter((g) => g !== group));
+  });
 }
 
 /** Follows the kernel while the caller lives. `shown` is the page in sight, if any. */
