@@ -17,6 +17,7 @@ pub mod process;
 pub mod rule_groups;
 pub mod rule_sets;
 pub mod rules;
+pub mod sleep;
 pub mod slots;
 pub mod subscription;
 pub mod system_proxy;

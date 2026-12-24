@@ -11,9 +11,13 @@ api = json.load(open(config_path))["experimental"]["clash_api"]
 selected, mode = {}, {"mode": "rule"}
 
 
-def reload(*_):
-    with open(os.path.join(directory, "reloads"), "a") as file:
+def count_in(name):
+    with open(os.path.join(directory, name), "a") as file:
         file.write(".")
+
+
+def reload(*_):
+    count_in("reloads")
 
 
 signal.signal(signal.SIGHUP, reload)
@@ -65,6 +69,11 @@ class Handler(BaseHTTPRequestHandler):
     def do_PUT(self):
         body = self.body()
         selected[unquote(self.path.split("/")[2])] = body["name"]
+        self.reply({})
+
+    def do_DELETE(self):
+        if self.path == "/connections":
+            count_in("resets")
         self.reply({})
 
     def reply(self, value):

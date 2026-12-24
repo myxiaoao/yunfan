@@ -10,7 +10,7 @@ use core_lib::hits::Follower;
 use core_lib::process::{Process, new_addresses, stop_leftover};
 use core_lib::slots::{self, Slots};
 use core_lib::subscription::Store;
-use core_lib::{health, lookup, options, rule_sets, rules};
+use core_lib::{health, lookup, options, rule_sets, rules, sleep};
 use serde_json::{Value, json};
 use std::collections::{HashMap, VecDeque};
 use std::io::ErrorKind;
@@ -25,6 +25,8 @@ pub const TEMPLATE_FILE: &str = "template.json";
 pub const STORE_FILE: &str = "subscriptions.json";
 /// Ended connections that are kept.
 const MAX_CLOSED: usize = 500;
+/// A shorter sleep leaves the connections alone: they may well outlive it.
+const LONG_SLEEP: Duration = Duration::from_secs(60);
 
 struct Running {
     process: Process,
@@ -32,6 +34,20 @@ struct Running {
     test: TestEntry,
     /// Once it is ready.
     monitor: Option<Monitor>,
+    /// All the computer's sleep, as of the last look.
+    slept: Duration,
+}
+
+impl Running {
+    /// Lets go of the connections a long sleep has ended. On macOS the kernel does not see that it
+    /// slept, and would wait for answers on the one to its DNS server until they time out.
+    fn wake(&mut self, slept: Duration) {
+        let is_fresh = slept.saturating_sub(self.slept) < LONG_SLEEP;
+        // Closing all also makes the kernel reset its network. When that fails the next look tries again.
+        if is_fresh || self.api.close(None).is_ok() {
+            self.slept = slept;
+        }
+    }
 }
 
 static KERNEL: Mutex<Option<Running>> = Mutex::new(None);
@@ -101,6 +117,7 @@ pub fn poll(dir: &Path) -> Result<Option<Snapshot>, String> {
         *guard = None;
         return Err(reason);
     }
+    running.wake(sleep::total());
     let snapshot = running.monitor.as_mut().and_then(|m| m.poll().ok());
     if let Some(snapshot) = &snapshot {
         records::add(dir, snapshot);
@@ -135,7 +152,7 @@ pub fn start(dir: &Path) -> anyhow::Result<()> {
     write_config(dir, &api, &test)?;
     let process = Process::spawn(&binary(dir), &dir.join(CONFIG_FILE), dir)?;
     // Kept before it is ready, so quitting meanwhile stops it.
-    *kernel() = Some(Running { process, api: api.clone(), test, monitor: None });
+    *kernel() = Some(Running { process, api: api.clone(), test, monitor: None, slept: sleep::total() });
     wait_until_ready(api.clone())?;
     let dir = dir.to_owned();
     std::thread::spawn(move || count_hits(&dir, &api));
@@ -431,6 +448,20 @@ mod tests {
         assert!(poll(dir.path()).is_err());
         start(dir.path()).unwrap();
         assert_eq!(poll(dir.path()).unwrap().unwrap().connections.len(), 3);
+
+        // A long sleep closes all connections, once, and a short one none.
+        let resets = || std::fs::read_to_string(dir.path().join("resets")).unwrap_or_default().len();
+        let sleep = |time| {
+            let mut guard = kernel();
+            let running = guard.as_mut().unwrap();
+            running.wake(running.slept + time);
+        };
+        sleep(LONG_SLEEP / 2);
+        sleep(LONG_SLEEP / 2);
+        assert_eq!(resets(), 0);
+        sleep(LONG_SLEEP);
+        sleep(Duration::ZERO);
+        assert_eq!(resets(), 1);
 
         // Only a changed config reaches the kernel.
         let reloads = || std::fs::read_to_string(dir.path().join("reloads")).unwrap_or_default().len();
