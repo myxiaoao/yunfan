@@ -4,7 +4,7 @@ import { Menu, type MenuItem } from "nsh/desktop";
 import { Kernel, type Connection } from "app-native";
 import { bytes, dateTime, duration, rate } from "./format";
 import { snapshot, status } from "./kernel";
-import { addRule, done, rulesProblem, targetName, targets, type Kind } from "./rules";
+import { addRule, done, rulesProblem, targetName, targets } from "./rules";
 import { Button } from "./ui/button";
 import { Tabs } from "./ui/choice";
 import { confirm, Dialog } from "./ui/dialog";
@@ -223,7 +223,7 @@ async function closeAll() {
 
 interface Subject {
   label: string;
-  kind: Kind;
+  kind: string;
   value: string;
 }
 

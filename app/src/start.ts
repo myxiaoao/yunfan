@@ -2,6 +2,8 @@
 import { keepHealthy } from "./health";
 import { keepFresh } from "./kernel";
 import type { Page } from "./navigation";
+import { keepReminding } from "./reminders";
+import { keepRuleSets } from "./rule-sets";
 import { open } from "./settings";
 import { load } from "./subscriptions";
 
@@ -11,4 +13,6 @@ export function start(shown: () => Page | null) {
   void open();
   keepFresh(shown);
   keepHealthy();
+  keepRuleSets();
+  keepReminding();
 }

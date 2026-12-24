@@ -15,7 +15,8 @@ const FINAL: &str = "final";
 pub const OTHERS: &str = "其他流量";
 pub(crate) const NOTE: &str = "note";
 pub(crate) const GROUP: &str = "group";
-const KINDS: [&str; 3] = ["domain_suffix", "process_name", "ip_cidr"];
+/// What a rule can be made of. `port` also takes a range.
+const KINDS: [&str; 7] = ["domain_suffix", "domain", "domain_keyword", "process_name", "ip_cidr", "port", "rule_set"];
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Rule {
@@ -71,7 +72,7 @@ pub fn targets(template: &Value) -> Vec<String> {
 /// Adds a rule in place of any with the same condition, whose note it takes over when it has none:
 /// before the others of its group, or before all without one.
 pub fn add(template: &mut Value, kind: &str, value: &str, target: &str, note: &str, group: &str) -> Result<()> {
-    let mut rule = condition(kind, value)?;
+    let mut rule = condition(template, kind, value)?;
     let rules = rules_mut(template)?;
     let same = rules.iter().position(|r| has_condition(r, &rule)).map(|i| rules.remove(i));
     let old_note = same.as_ref().and_then(|r| r[NOTE].as_str()).unwrap_or_default();
@@ -87,7 +88,7 @@ pub fn add(template: &mut Value, kind: &str, value: &str, target: &str, note: &s
 /// place with its target.
 pub fn edit(template: &mut Value, key: &str, matching: Option<(&str, &str)>, note: &str) -> Result<()> {
     let index = find(template, key)?;
-    let matching = matching.map(|(kind, value)| condition(kind, value)).transpose()?;
+    let matching = matching.map(|(kind, value)| condition(template, kind, value)).transpose()?;
     let rules = rules_mut(template)?;
     if let Some(mut rule) = matching {
         let old = &rules[index];
@@ -115,16 +116,34 @@ pub fn move_before(template: &mut Value, key: &str, before: Option<&str>) -> Res
     Ok(())
 }
 
-fn condition(kind: &str, value: &str) -> Result<Value> {
+fn condition(template: &Value, kind: &str, value: &str) -> Result<Value> {
     let value = value.trim();
-    let value = if kind == "domain_suffix" { domain(value) } else { value };
+    let value = if matches!(kind, "domain_suffix" | "domain") { domain(value) } else { value };
     if value.is_empty() {
         bail!("请填写规则内容");
     }
     if !KINDS.contains(&kind) {
         bail!("不支持的规则类型：{kind}");
     }
-    Ok(json!({ kind: [value] }))
+    // The kernel's check lets this pass, and the kernel then ends over it.
+    let mut sets = template["route"]["rule_set"].as_array().into_iter().flatten();
+    if kind == "rule_set" && !sets.any(|s| s["tag"] == value) {
+        bail!("没有规则集「{value}」");
+    }
+    if kind == "port" { ports(value) } else { Ok(json!({ kind: [value] })) }
+}
+
+/// `443`, or a range as `8000-9000`.
+fn ports(text: &str) -> Result<Value> {
+    let port = |text: &str| text.trim().parse::<u16>().ok().filter(|p| *p > 0);
+    let ports = match text.split_once(['-', '–', ':']) {
+        Some((from, to)) => port(from)
+            .zip(port(to))
+            .filter(|(from, to)| from < to)
+            .map(|(from, to)| json!({ "port_range": [format!("{from}:{to}")] })),
+        None => port(text).map(|p| json!({ "port": [p] })),
+    };
+    ports.context("端口应为 1 到 65535 的数字，或 8000-9000 这样的范围")
 }
 
 fn has_condition(rule: &Value, condition: &Value) -> bool {
@@ -153,10 +172,14 @@ fn simple(rule: &Value) -> Option<(String, String)> {
     let rule = bare(rule);
     let (kind, value) = rule.as_object().filter(|r| r.len() == 1)?.iter().next()?;
     let value = match value {
-        Value::Array(values) if values.len() == 1 => values[0].as_str(),
-        value => value.as_str(),
+        Value::Array(values) if values.len() == 1 => &values[0],
+        value => value,
     };
-    KINDS.contains(&kind.as_str()).then(|| Some((kind.clone(), value?.to_owned())))?
+    let value = value.as_str().map(str::to_owned).or(value.as_u64().map(|n| n.to_string()))?;
+    match kind.as_str() {
+        "port_range" => Some(("port".into(), value.replace(':', "-"))),
+        kind => KINDS.contains(&kind).then(|| (kind.to_owned(), value)),
+    }
 }
 
 /// Where the rules that send traffic somewhere begin, after the kernel's own steps.

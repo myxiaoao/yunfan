@@ -7,10 +7,11 @@ use core_lib::config::{self, Skipped};
 use core_lib::delay::{self, TestEntry};
 use core_lib::process::{Process, new_addresses, stop_leftover};
 use core_lib::subscription::Store;
-use core_lib::{health, lookup, rules};
+use core_lib::{health, lookup, options, rule_sets, rules};
 use serde_json::{Value, json};
 use std::collections::{HashMap, VecDeque};
 use std::io::ErrorKind;
+use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
@@ -183,7 +184,7 @@ fn wait_until_ready(api: Api) -> anyhow::Result<()> {
 }
 
 /// Tests the nodes behind the members of a group, or every node. Results show as they come.
-pub fn test(group: Option<&str>) -> anyhow::Result<()> {
+pub fn test(dir: &Path, group: Option<&str>) -> anyhow::Result<()> {
     let entry = kernel().as_ref().map(|r| r.test.clone()).context("内核未运行")?;
     let nodes = lock(&NODES).clone();
     let wanted: Vec<usize> = match group {
@@ -195,7 +196,8 @@ pub fn test(group: Option<&str>) -> anyhow::Result<()> {
             (0..nodes.len()).filter(|i| behind.contains(&nodes[*i].as_str())).collect()
         }
     };
-    delay::measure_all(&entry, &wanted, |i, delay| {
+    let url = options::read_test(&load_template(dir)?).url;
+    delay::measure_all(&entry, &url, &wanted, |i, delay| {
         lock(&DELAYS).insert(nodes[i].clone(), delay);
     });
     Ok(())
@@ -210,7 +212,8 @@ pub fn failing_nodes(dir: &Path) -> anyhow::Result<Option<Vec<String>>> {
     let used = health::in_use(&groups, &targets);
     let wanted: Vec<usize> = (0..nodes.len()).filter(|i| used.contains(&nodes[*i].as_str())).collect();
     let failing = Mutex::new(vec![]);
-    delay::measure_all(&entry, &wanted, |i, delay| {
+    let url = options::read_test(&load_template(dir)?).url;
+    delay::measure_all(&entry, &url, &wanted, |i, delay| {
         lock(&DELAYS).insert(nodes[i].clone(), delay);
         if delay.is_none() {
             lock(&failing).push(nodes[i].clone());
@@ -268,10 +271,25 @@ pub fn clean_up(dir: &Path) -> anyhow::Result<()> {
 
 /// The port programs connect to, from the template's `mixed` inbound.
 pub fn port(dir: &Path) -> anyhow::Result<u16> {
-    let template = load_template(dir)?;
-    let mixed = template["inbounds"].as_array().into_iter().flatten().find(|i| i["type"] == "mixed");
-    let port = mixed.and_then(|i| i["listen_port"].as_u64()).and_then(|p| p.try_into().ok());
-    port.context("模板中没有 mixed 入站")
+    options::port(&load_template(dir)?).context("模板中没有 mixed 入站")
+}
+
+/// Refuses a port the kernel could not take, before it ends over it.
+pub fn check_port(dir: &Path, wanted: u16) -> anyhow::Result<()> {
+    if port(dir)? != wanted && TcpListener::bind(("127.0.0.1", wanted)).is_err() {
+        bail!("端口 {wanted} 已被其他软件占用");
+    }
+    Ok(())
+}
+
+/// Downloads through the running kernel, the way the template has for them.
+pub fn downloader() -> anyhow::Result<ureq::Agent> {
+    let entry = kernel().as_ref().map(|r| r.test.clone()).context("启动内核后才能更新")?;
+    // Without nodes the kernel has no entry for tests, and nothing to go through.
+    if lock(&NODES).is_empty() {
+        return Ok(ureq::Agent::new_with_defaults());
+    }
+    delay::downloader(&entry).context("无法通过内核下载")
 }
 
 pub fn binary(dir: &Path) -> PathBuf {
@@ -303,7 +321,8 @@ fn template(dir: &Path, api: &Api) -> anyhow::Result<Value> {
     let mut template = load_template(dir)?;
     // The log page needs the times, and what each connection matched.
     template["log"] = json!({ "level": "info", "timestamp": true });
-    core_lib::rules::add_modes(&mut template)?;
+    rules::add_modes(&mut template)?;
+    rule_sets::use_files(&mut template, dir);
     if !settings::load(dir)?.tun {
         config::remove_tun(&mut template);
     }
@@ -366,6 +385,23 @@ mod tests {
         api().unwrap().set_mode("global").unwrap();
         assert_eq!(api().unwrap().mode().unwrap(), "global");
 
+        // A group's new name keeps what it uses.
+        let mut group = core_lib::groups::list(&load_template(dir.path()).unwrap()).remove(0);
+        group.name = "P".into();
+        crate::groups::save(dir.path(), Some("PROXY"), &group).unwrap();
+        let after = api().unwrap().groups().unwrap();
+        assert_eq!((after[0].name.as_str(), after[0].now.as_str()), ("P", "A / n"));
+        group.name = "PROXY".into();
+        crate::groups::save(dir.path(), Some("P"), &group).unwrap();
+
+        // The settings go with a backup, but for those that need more than a file.
+        crate::settings::change(dir.path(), |s| (s.font, s.tun) = ("Menlo".into(), true)).unwrap();
+        let kept = crate::backups::current(dir.path()).unwrap();
+        crate::settings::change(dir.path(), |s| (s.font, s.tun) = (String::new(), false)).unwrap();
+        crate::rules::restore(dir.path(), &kept).unwrap();
+        let settings = settings::load(dir.path()).unwrap();
+        assert_eq!((settings.font.as_str(), settings.tun), ("Menlo", false));
+
         let id = store.subscriptions[0].id.clone();
         store.edit(&id, "B", None).unwrap();
         store.save(&dir.path().join(STORE_FILE)).unwrap();
@@ -376,7 +412,7 @@ mod tests {
         apply_renamed(dir.path(), "B", "A").unwrap();
 
         // The mock has no inbounds: the node does not answer, and DIRECT is no node.
-        test(Some("PROXY")).unwrap();
+        test(dir.path(), Some("PROXY")).unwrap();
         assert_eq!(delay_of(&groups, "A / n"), Some(0));
         assert_eq!(delay_of(&groups, "PROXY"), Some(0));
         assert_eq!(delay_of(&groups, "DIRECT"), None);
@@ -418,6 +454,98 @@ mod tests {
         let groups = api().unwrap().groups().unwrap();
         assert_eq!(node_behind(&groups, "PROXY"), "DIRECT");
         assert_eq!(failing_nodes(dir.path()).unwrap(), Some(vec![]));
+        stop();
+    }
+
+    /// Everything the pages change, with the kernel that has to take it. Needs the kernel only:
+    /// `SING_BOX=/path/to/sing-box cargo test -- --ignored`.
+    #[test]
+    #[ignore]
+    fn takes_each_change() {
+        use core_lib::groups::{Group, Nodes};
+        use std::io::{Read, Write};
+        let dir = tempfile::tempdir().unwrap();
+        let dir = dir.path();
+        let set = |domain: &str| {
+            let (from, to) = (dir.join("set.json"), dir.join("set.srs"));
+            let text = json!({ "version": 3, "rules": [{ "domain_suffix": [domain] }] }).to_string();
+            std::fs::write(&from, text).unwrap();
+            let mut compile = std::process::Command::new(binary(dir));
+            compile.args(["rule-set", "compile", "-o"]).arg(&to).arg(from);
+            assert!(compile.status().unwrap().success());
+            to
+        };
+        let file = set("one.example");
+        let server = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/set.srs", server.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for stream in server.incoming() {
+                let mut stream = stream.unwrap();
+                let _ = stream.read(&mut [0; 4096]);
+                let body = std::fs::read(&file).unwrap();
+                let head = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+                stream.write_all(&[head.as_bytes(), &body].concat()).unwrap();
+            }
+        });
+        let free = || TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let mut store = Store::default();
+        store.add_manual("Own", "trojan://p@127.0.0.1:1#HK\ntrojan://p@127.0.0.1:1#JP").unwrap();
+        store.save(&dir.join(STORE_FILE)).unwrap();
+        let mut template = load_template(dir).unwrap();
+        options::set_port(&mut template, free()).unwrap();
+        template["route"]["final"] = json!("DIRECT");
+        template["route"]["rule_set"] = json!([{ "type": "remote", "tag": "set", "format": "binary", "url": url }]);
+        std::fs::write(dir.join(TEMPLATE_FILE), template.to_string()).unwrap();
+        start(dir).unwrap();
+
+        // Rules of each kind.
+        let kinds =
+            [("rule_set", "set"), ("port", "1-9"), ("port", "81"), ("domain_keyword", "ads"), ("domain", "b.example")];
+        for (kind, value) in kinds {
+            crate::rules::change(dir, |t| rules::add(t, kind, value, "REJECT", "", "")).unwrap();
+        }
+        assert!(crate::rules::change(dir, |t| rules::add(t, "rule_set", "none", "REJECT", "", "")).is_err());
+        let way = |address: &str| lookup(dir, address).unwrap().0;
+        assert_eq!((way("a.one.example"), way("two.example")), ("规则集 set".into(), "其他流量".into()));
+
+        // The sets come from files, and a new one is used without a reload.
+        assert!(crate::rule_sets::update(dir, |_| true).unwrap());
+        let config = || std::fs::read_to_string(dir.join(CONFIG_FILE)).unwrap();
+        assert!(config().contains(r#""type": "local""#));
+        let before = config();
+        set("two.example");
+        crate::rule_sets::update(dir, |_| true).unwrap();
+        std::thread::sleep(Duration::from_secs(1));
+        assert_eq!((way("a.one.example"), way("two.example")), ("其他流量".into(), "规则集 set".into()));
+        assert_eq!(config(), before);
+
+        // Groups of both kinds, one with a new name that is in use.
+        let nodes = Some(Nodes { filter: "(?i)hk".into(), subscriptions: vec!["Own".into()] });
+        let hk = Group { name: "香港".into(), automatic: true, members: vec![], nodes };
+        crate::groups::save(dir, None, &hk).unwrap();
+        let user =
+            Group { name: "TV".into(), automatic: false, members: vec!["香港".into(), "DIRECT".into()], nodes: None };
+        crate::groups::save(dir, None, &user).unwrap();
+        api().unwrap().select("TV", "DIRECT").unwrap();
+        crate::groups::save(dir, Some("TV"), &Group { name: "电视".into(), ..user }).unwrap();
+        crate::groups::save(dir, Some("香港"), &Group { name: "HK".into(), ..hk }).unwrap();
+        let groups = api().unwrap().groups().unwrap();
+        let find = |name: &str| groups.iter().find(|g| g.name == name).unwrap();
+        assert_eq!(find("HK").members, ["Own / HK"]);
+        assert_eq!((find("电视").now.as_str(), find("电视").members[0].as_str()), ("DIRECT", "HK"));
+        assert!(crate::rules::change(dir, |t| core_lib::groups::remove(t, "HK")).is_err());
+        for name in ["电视", "HK"] {
+            crate::rules::change(dir, |t| core_lib::groups::remove(t, name)).unwrap();
+        }
+
+        // Another port, but none that is taken.
+        let (new, taken) = (free(), TcpListener::bind("127.0.0.1:0").unwrap());
+        assert!(check_port(dir, taken.local_addr().unwrap().port()).is_err());
+        check_port(dir, new).unwrap();
+        crate::rules::change(dir, |t| options::set_port(t, new)).unwrap();
+        assert_eq!(port(dir).unwrap(), new);
+        assert!(std::net::TcpStream::connect(("127.0.0.1", new)).is_ok());
+        assert_eq!(way("b.example"), "完整域名 b.example");
         stop();
     }
 }

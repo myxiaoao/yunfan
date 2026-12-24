@@ -1,0 +1,203 @@
+//! The rule sets the rules name. The app downloads them, so they can be updated at any time and
+//! tell how old they are; the kernel reads the files, and again when one changes.
+//!
+//! A set without a file stays as the template has it, and the kernel downloads it by itself.
+
+use crate::subscription::{RETRY_SECONDS, now, write_private};
+use anyhow::{Context, Result, bail};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
+
+const FOLDER: &str = "rule-sets";
+const STATE_FILE: &str = "state.json";
+/// GitHub, where most sets come from, turns away who asks for many at once.
+const WORKERS: usize = 3;
+/// How long to wait before asking again a server that is busy.
+const PATIENCE: [Duration; 2] = [Duration::from_secs(2), Duration::from_secs(6)];
+const MAX_SIZE: u64 = 64 << 20;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct RuleSet {
+    pub name: String,
+    /// Where it comes from; `None` for one written in the template.
+    pub url: Option<String>,
+    pub state: State,
+}
+
+/// How the downloads of a set went.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct State {
+    /// Unix seconds of the last success.
+    pub updated: Option<u64>,
+    /// Unix seconds of the last try.
+    pub tried: Option<u64>,
+    /// Failures since the last success.
+    pub failures: u32,
+    pub error: Option<String>,
+    etag: Option<String>,
+}
+
+impl RuleSet {
+    /// Whether it is time to download it, which a failure makes sooner. `minutes` is between
+    /// updates; `None` updates by hand only.
+    pub fn is_due(&self, minutes: Option<u64>) -> bool {
+        let (Some(_), Some(minutes)) = (&self.url, minutes) else { return false };
+        let is_old = self.state.updated.is_none_or(|t| now() >= t + minutes * 60);
+        is_old && (self.state.failures == 0 || self.state.tried.is_none_or(|t| now() >= t + RETRY_SECONDS))
+    }
+}
+
+/// In the order of the template.
+pub fn list(template: &Value, dir: &Path) -> Vec<RuleSet> {
+    let states = load(dir);
+    let sets = template["route"]["rule_set"].as_array().into_iter().flatten();
+    sets.filter_map(|set| {
+        let url = remote_url(set);
+        // The state is that of the address, so another one starts anew.
+        let state = url.as_ref().and_then(|u| states.get(&id(u)).cloned()).unwrap_or_default();
+        Some(RuleSet { name: set["tag"].as_str()?.to_owned(), url, state })
+    })
+    .collect()
+}
+
+/// Lets the kernel read the sets that were downloaded from their files.
+pub fn use_files(config: &mut Value, dir: &Path) {
+    for set in config["route"]["rule_set"].as_array_mut().into_iter().flatten() {
+        let Some(path) = remote_url(set).map(|url| file(dir, &url)).filter(|p| p.exists()) else { continue };
+        *set = json!({ "type": "local", "tag": set["tag"], "format": format(set), "path": path });
+    }
+}
+
+/// Downloads the sets of the template with these names, some at a time. Failures are kept in
+/// their state; whether any set got its first file.
+pub fn update(template: &Value, dir: &Path, names: &[String], agent: &ureq::Agent, binary: &Path) -> Result<bool> {
+    let sets = template["route"]["rule_set"].as_array().map(Vec::as_slice).unwrap_or_default();
+    let wanted: Vec<(&Value, String)> = sets
+        .iter()
+        .filter(|s| names.iter().any(|n| s["tag"] == n.as_str()))
+        .filter_map(|s| Some((s, remote_url(s)?)))
+        .collect();
+    fs::create_dir_all(dir.join(FOLDER))?;
+    let (states, is_new, next) = (Mutex::new(load(dir)), Mutex::new(false), AtomicUsize::new(0));
+    std::thread::scope(|scope| {
+        for _ in 0..WORKERS.min(wanted.len()) {
+            scope.spawn(|| {
+                while let Some((set, url)) = wanted.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    let path = file(dir, url);
+                    let had_file = path.exists();
+                    let etag = states.lock().ok().and_then(|s| s.get(&id(url))?.etag.clone()).filter(|_| had_file);
+                    let result = download(agent, url, etag, &path, format(set), binary);
+                    let (Ok(mut states), Ok(mut is_new)) = (states.lock(), is_new.lock()) else { return };
+                    *is_new |= result.is_ok() && !had_file;
+                    states.entry(id(url)).or_default().apply(result);
+                }
+            });
+        }
+    });
+    let states = states.into_inner().unwrap_or_default();
+    write_private(&dir.join(FOLDER).join(STATE_FILE), &serde_json::to_vec_pretty(&states)?)?;
+    Ok(is_new.into_inner().unwrap_or_default())
+}
+
+impl State {
+    fn apply(&mut self, result: Result<Option<String>>) {
+        self.tried = Some(now());
+        match result {
+            Ok(etag) => {
+                *self = State { updated: self.tried, tried: self.tried, etag, ..State::default() };
+            }
+            Err(e) => {
+                self.failures += 1;
+                self.error = Some(format!("{e:#}"));
+            }
+        }
+    }
+}
+
+/// Replaces the file at `path` when there is a newer one, and gives what names that version. The
+/// kernel would not start with a file it cannot read, so it is asked first.
+fn download(
+    agent: &ureq::Agent,
+    url: &str,
+    etag: Option<String>,
+    path: &Path,
+    format: &str,
+    binary: &Path,
+) -> Result<Option<String>> {
+    let mut response = ask(agent, url, etag.as_deref())?;
+    if response.status() == 304 {
+        return Ok(etag);
+    }
+    let new_etag = response.headers().get("etag").and_then(|h| h.to_str().ok()).map(str::to_owned);
+    let bytes = response.body_mut().with_config().limit(MAX_SIZE).read_to_vec().context("下载失败")?;
+    // Another name than `write_private` uses for its own.
+    let new = path.with_extension("new");
+    write_private(&new, &bytes)?;
+    let result = check(binary, &new, format).and_then(|()| Ok(fs::rename(&new, path)?));
+    if result.is_err() {
+        let _ = fs::remove_file(&new);
+    }
+    result.map(|()| new_etag)
+}
+
+fn ask(agent: &ureq::Agent, url: &str, etag: Option<&str>) -> Result<ureq::http::Response<ureq::Body>> {
+    let mut waits = PATIENCE.iter();
+    loop {
+        let mut request = agent.get(url);
+        if let Some(etag) = etag {
+            request = request.header("If-None-Match", etag);
+        }
+        match request.call() {
+            Err(ureq::Error::StatusCode(429 | 500..)) if let Some(wait) = waits.next() => std::thread::sleep(*wait),
+            Err(ureq::Error::StatusCode(429)) => bail!("服务器限制了下载次数，稍后会自动重试"),
+            result => return result.context("下载失败"),
+        }
+    }
+}
+
+fn check(binary: &Path, file: &Path, format: &str) -> Result<()> {
+    let action = if format == "source" { "compile" } else { "decompile" };
+    let output = Command::new(binary)
+        .args(["rule-set", action, "-o", "/dev/null"])
+        .arg(file)
+        .output()
+        .context("无法运行 sing-box")?;
+    if !output.status.success() {
+        bail!("下载的不是有效的规则集");
+    }
+    Ok(())
+}
+
+fn remote_url(set: &Value) -> Option<String> {
+    let tag = set["tag"].as_str()?;
+    (set["type"] == "remote").then(|| Some(set["url"].as_str()?.replace("{tag}", tag)))?
+}
+
+/// The kernel's own guess when the template does not say.
+fn format(set: &Value) -> &str {
+    let is_json = || set["url"].as_str().is_some_and(|u| u.ends_with(".json"));
+    set["format"].as_str().unwrap_or(if is_json() { "source" } else { "binary" })
+}
+
+fn load(dir: &Path) -> BTreeMap<String, State> {
+    let bytes = fs::read(dir.join(FOLDER).join(STATE_FILE)).unwrap_or_default();
+    serde_json::from_slice(&bytes).unwrap_or_default()
+}
+
+fn file(dir: &Path, url: &str) -> PathBuf {
+    dir.join(FOLDER).join(id(url)).with_extension("srs")
+}
+
+/// A name for the file of an address: names of sets may hold any character.
+fn id(url: &str) -> String {
+    Sha256::digest(url).iter().take(8).map(|b| format!("{b:02x}")).collect()
+}

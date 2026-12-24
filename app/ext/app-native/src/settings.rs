@@ -5,6 +5,7 @@ use anyhow::{Context, bail};
 use core_lib::subscription::write_private;
 use core_lib::system_proxy;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 use std::process::Command;
@@ -34,6 +35,8 @@ pub struct Settings {
     pub font: String,
     /// `system`, `light` or `dark`.
     pub appearance: String,
+    /// Minutes between the downloads of the rule sets; `None` downloads by hand only.
+    pub rule_set_minutes: Option<u64>,
 }
 
 impl Default for Settings {
@@ -47,6 +50,7 @@ impl Default for Settings {
             bypass: bypass.map(str::to_owned).to_vec(),
             font: String::new(),
             appearance: "system".to_owned(),
+            rule_set_minutes: Some(24 * 60),
         }
     }
 }
@@ -65,6 +69,28 @@ pub fn change(dir: &Path, f: impl FnOnce(&mut Settings)) -> anyhow::Result<()> {
     let mut settings = load(dir)?;
     f(&mut settings);
     write_private(&dir.join(FILE), &serde_json::to_vec_pretty(&settings)?)
+}
+
+/// The settings that need a permission or change the system, which stay as they are when others
+/// come from a backup.
+const OF_THIS_MAC: [&str; 2] = ["tun", "system_proxy"];
+
+/// What a backup keeps.
+pub fn preferences(dir: &Path) -> anyhow::Result<Value> {
+    let mut settings = serde_json::to_value(load(dir)?)?;
+    if let Some(fields) = settings.as_object_mut() {
+        fields.retain(|key, _| !OF_THIS_MAC.contains(&key.as_str()));
+    }
+    Ok(settings)
+}
+
+/// Takes over what a backup kept.
+pub fn restore(dir: &Path, preferences: &Value) -> anyhow::Result<()> {
+    let mut all = serde_json::to_value(load(dir)?)?;
+    let kept = preferences.as_object().into_iter().flatten().filter(|(key, _)| !OF_THIS_MAC.contains(&key.as_str()));
+    kept.for_each(|(key, value)| all[key] = value.clone());
+    let settings: Settings = serde_json::from_value(all).context("备份中的设置格式错误")?;
+    change(dir, |s| *s = settings)
 }
 
 /// Holds the port while the system's proxy is ours, so an app that was killed can undo it later.

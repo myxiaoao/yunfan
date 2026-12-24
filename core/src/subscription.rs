@@ -12,11 +12,14 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 /// Providers pick the format by client name. Clash YAML is the one nearly all of them serve, and it
 /// keeps nodes sing-box cannot use, so the UI can show them with a reason.
 const USER_AGENT: &str = "clash.meta";
+/// How soon a failed download is tried again.
+pub(crate) const RETRY_SECONDS: u64 = 30 * 60;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Subscription {
     pub id: String,
     pub name: String,
+    /// Empty for nodes the user put in by hand.
     pub url: String,
     pub enabled: bool,
     /// Minutes between updates; `None` updates by hand only.
@@ -34,6 +37,9 @@ pub struct Subscription {
     /// Why the last update failed. The nodes are then those of the last success.
     #[serde(default)]
     pub error: Option<String>,
+    /// Failures since the last success.
+    #[serde(default)]
+    pub failures: u32,
 }
 
 /// Bytes, and unix seconds for `expire`.
@@ -82,14 +88,24 @@ impl Subscription {
                 self.usage = fetched.usage;
                 self.updated = Some(now());
                 self.error = None;
+                self.failures = 0;
             }
-            Err(e) => self.error = Some(format!("{e:#}")),
+            Err(e) => {
+                self.error = Some(format!("{e:#}"));
+                self.failures += 1;
+            }
         }
     }
 
+    /// Whether its nodes were put in by hand, so there is nothing to download.
+    pub fn is_manual(&self) -> bool {
+        self.url.is_empty()
+    }
+
     pub fn is_due(&self) -> bool {
-        let Some(interval) = self.interval else { return false };
-        self.tried.is_none_or(|t| now() >= t + interval * 60)
+        let Some(interval) = self.interval.filter(|_| !self.is_manual()) else { return false };
+        let wait = if self.failures > 0 { RETRY_SECONDS.min(interval * 60) } else { interval * 60 };
+        self.tried.is_none_or(|t| now() >= t + wait)
     }
 }
 
@@ -113,8 +129,42 @@ impl Store {
 
     /// Names are unique because they tell the nodes of different subscriptions apart.
     pub fn add(&mut self, name: &str, url: &str) -> Result<&mut Subscription> {
-        let name = self.free_name(name, None)?;
         check_url(url)?;
+        self.push(name, url)
+    }
+
+    /// Adds nodes from share links, or a config's text, that no address gives.
+    pub fn add_manual(&mut self, name: &str, text: &str) -> Result<()> {
+        let nodes = parse_manual(text)?;
+        let subscription = self.push(name, "")?;
+        subscription.interval = None;
+        subscription.nodes = nodes;
+        Ok(())
+    }
+
+    /// Adds more nodes to those put in by hand.
+    pub fn add_nodes(&mut self, id: &str, text: &str) -> Result<()> {
+        self.manual(id)?.nodes.extend(parse_manual(text)?);
+        Ok(())
+    }
+
+    /// Removes one node put in by hand. `name` is what stood there, so a list that changed
+    /// meanwhile loses no other.
+    pub fn remove_node(&mut self, id: &str, index: usize, name: &str) -> Result<()> {
+        let nodes = &mut self.manual(id)?.nodes;
+        if nodes.get(index).is_none_or(|n| n.name != name) {
+            bail!("节点已变化，请重试");
+        }
+        nodes.remove(index);
+        Ok(())
+    }
+
+    fn manual(&mut self, id: &str) -> Result<&mut Subscription> {
+        self.subscriptions.iter_mut().find(|s| s.id == id && s.is_manual()).context("没有这组节点")
+    }
+
+    fn push(&mut self, name: &str, url: &str) -> Result<&mut Subscription> {
+        let name = self.free_name(name, None)?;
         let millis = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis();
         self.subscriptions.push(Subscription {
             id: format!("{millis:x}-{}", self.subscriptions.len()),
@@ -127,6 +177,7 @@ impl Store {
             updated: None,
             tried: None,
             error: None,
+            failures: 0,
         });
         Ok(self.subscriptions.last_mut().expect("just pushed"))
     }
@@ -148,13 +199,22 @@ impl Store {
     fn free_name(&self, name: &str, own_id: Option<&str>) -> Result<String> {
         let name = name.trim();
         if name.is_empty() {
-            bail!("请填写订阅名称");
+            bail!("请填写名称");
         }
         if self.subscriptions.iter().any(|s| s.name == name && Some(s.id.as_str()) != own_id) {
-            bail!("已有同名订阅：{name}");
+            bail!("名称已被使用：{name}");
         }
         Ok(name.into())
     }
+}
+
+/// The nodes in what the user pasted, when at least one can be used.
+fn parse_manual(text: &str) -> Result<Vec<Node>> {
+    let nodes = parse::parse(text).ok().context("没有识别到节点。每行粘贴一个节点链接，例如 vless://…")?;
+    if let Some(Err(reason)) = nodes.iter().map(|n| &n.outbound).find(|_| nodes.iter().all(|n| n.outbound.is_err())) {
+        bail!("节点不能使用：{reason}");
+    }
+    Ok(nodes)
 }
 
 fn check_url(url: &str) -> Result<()> {
@@ -172,7 +232,7 @@ pub fn write_private(path: &Path, bytes: &[u8]) -> Result<()> {
     Ok(())
 }
 
-fn now() -> u64 {
+pub(crate) fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs()
 }
 
@@ -190,6 +250,38 @@ mod tests {
         assert_eq!(sub.nodes.len(), 1);
         assert_eq!(sub.error.as_deref(), Some("下载失败"));
         assert!(store.add("A", "https://other.example").is_err());
+    }
+
+    #[test]
+    fn a_failed_download_is_tried_again_sooner() {
+        let mut store = Store::default();
+        let sub = store.add("A", "https://a.example").unwrap();
+        assert!(sub.is_due());
+        sub.apply(Err(anyhow::anyhow!("下载失败")));
+        assert_eq!((sub.failures, sub.is_due()), (1, false));
+        sub.tried = Some(now() - RETRY_SECONDS);
+        assert!(sub.is_due());
+        sub.failures = 0;
+        assert!(!sub.is_due());
+    }
+
+    #[test]
+    fn keeps_nodes_put_in_by_hand() {
+        let mut store = Store::default();
+        for text in ["", "a.example", "ssr://x"] {
+            assert!(store.add_manual("Own", text).is_err(), "{text}");
+        }
+        assert!(store.subscriptions.is_empty());
+        store.add_manual("Own", "trojan://p@h.example:443#n").unwrap();
+        let id = store.subscriptions[0].id.clone();
+        store.add_nodes(&id, "trojan://p@h.example:443#m\nssr://x").unwrap();
+        assert!(!store.subscriptions[0].is_due());
+        assert!(store.remove_node(&id, 0, "m").is_err());
+        store.remove_node(&id, 0, "n").unwrap();
+        let names: Vec<_> = store.subscriptions[0].nodes.iter().map(|n| n.name.as_str()).collect();
+        assert_eq!(names, ["m", "ssr"]);
+        let other = store.add("B", "https://b.example").unwrap().id.clone();
+        assert!(store.add_nodes(&other, "trojan://p@h.example:443#n").is_err());
     }
 
     #[test]

@@ -1,4 +1,4 @@
-use core_lib::options::{read, write};
+use core_lib::options::{self, read, write};
 use serde_json::{Value, json};
 
 fn template() -> Value {
@@ -75,4 +75,28 @@ fn refuses_bad_values() {
     assert!(refused(|o| o.direct_dns = String::new()));
     assert!(refused(|o| o.tun.as_mut().unwrap().mtu = 10));
     assert!(refused(|o| o.tun.as_mut().unwrap().stack = "x".into()));
+}
+
+#[test]
+fn changes_the_port_and_the_delay_test() {
+    let mut t = json!({
+        "inbounds": [{ "type": "tun" }, { "type": "mixed", "listen_port": 7890 }],
+        "outbounds": [{ "type": "selector" }, { "type": "urltest", "interval": "1h30m" }, { "type": "urltest" }],
+    });
+    assert_eq!(options::port(&t), Some(7890));
+    assert!(options::set_port(&mut t, 80).is_err());
+    options::set_port(&mut t, 7891).unwrap();
+    assert_eq!(options::port(&t), Some(7891));
+
+    let mut test = options::read_test(&t);
+    assert_eq!((test.interval, test.tolerance), (5400, 50));
+    assert!(options::write_test(&mut t, &test).is_err());
+    test.interval = 600;
+    test.url = "t.example".into();
+    assert!(options::write_test(&mut t, &test).is_err());
+    test.url = "https://t.example".into();
+    options::write_test(&mut t, &test).unwrap();
+    assert_eq!(t["outbounds"][0].get("url"), None);
+    assert_eq!(t["outbounds"][2]["interval"], "600s");
+    assert_eq!(options::read_test(&t), test);
 }

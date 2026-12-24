@@ -1,11 +1,12 @@
 // The routing rules in their groups: find, add, change, move and remove them, and see which one an
 // address meets.
-import { List, signal, Text, View } from "nsh";
+import { List, signal, Text, View, windowSize } from "nsh";
 import type { MenuItem } from "nsh/desktop";
 import type { Rule } from "app-native";
 import { EditGroupRow, EditRuleRow, isEdited, NewGroupRow, startEditingGroup } from "./RuleEditors";
 import { AddForm, addTo, Lookup, panel, type Panel } from "./RulePanels";
 import { RuleRow } from "./RuleRow";
+import { RuleSetsPage, showSets, ViewTabs } from "./RuleSetsPage";
 import {
   collapse,
   collapsed,
@@ -50,7 +51,18 @@ function runsOf(list: Rule[]): Run[] {
 const text = (r: Rule) =>
   `${r.label} ${r.value} ${r.note} ${r.group} ${targetName(r.target)} ${r.target}`.toLowerCase();
 
+/** The window's width that holds how the rules work beside their number. */
+const ROOM_FOR_ORDER = 960;
+
 export function RulesPage() {
+  return (
+    <If when={showSets()} else={<RuleList />}>
+      <RuleSetsPage />
+    </If>
+  );
+}
+
+function RuleList() {
   const wanted = () => search().trim().toLowerCase();
   const runs = () => runsOf(rules().filter((r) => text(r).includes(wanted())));
   /** Whether a run shows its rules: a search shows what it found. */
@@ -68,13 +80,14 @@ export function RulesPage() {
     <View class="flex-1 gap-3">
       <View class="gap-3 px-4">
         <View class="flex-row items-center gap-2">
+          <ViewTabs />
           <SearchField
             value={search()}
             placeholder="搜索规则、备注或分组"
             onChange={({ value }) => search.set(value)}
           />
           <Text class="px-1 text-sm text-muted-foreground tabular-nums">
-            {saving() ? "保存中…" : `${count()} 条，从上往下匹配`}
+            {saving() ? "保存中…" : `${count()} 条${windowSize().width >= ROOM_FOR_ORDER ? "，从上往下匹配" : ""}`}
           </Text>
           <If when={ruleGroups().length > 0 && !wanted()}>
             <Button testID="flip-all" label={collapsed().length ? "全部展开" : "全部收起"} onPress={flipAll} />

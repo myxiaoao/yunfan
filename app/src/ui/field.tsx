@@ -46,9 +46,12 @@ export function Combobox(props: {
   value: string;
   accessibilityLabel: string;
   empty: string;
+  placeholder?: string;
   disabled?: boolean;
   testID?: string;
   inputTestID?: string;
+  /** Its width among its neighbours. */
+  class?: string;
   onChange: (e: { value: string }) => void;
 }) {
   return (
@@ -59,10 +62,11 @@ export function Combobox(props: {
       items={props.items}
       value={[props.value]}
       onChange={({ value }) => props.onChange({ value: value[0] ?? "" })}
+      placeholder={props.placeholder}
       disabled={props.disabled}
       align="end"
       offset={4}
-      class={`w-56 flex-row items-center rounded-md border border-input px-3 py-1.5 disabled:opacity-50 ${FOCUS_RING}`}
+      class={`${props.class ?? "w-56"} flex-row items-center rounded-md border border-input px-3 py-1.5 disabled:opacity-50 ${FOCUS_RING}`}
       inputClass="flex-1 text-sm text-foreground"
       popupClass={`max-h-72 ${POPUP}`}
       itemClass={`group ${POPUP_ITEM}`}

@@ -1,9 +1,10 @@
-// Copies of the rules and the subscriptions: going back to one, and files to keep elsewhere.
+// Copies of the rules, the subscriptions and the settings: going back to one, and files to keep elsewhere.
 import { resource, signal, Text, View } from "nsh";
 import { FileDialog } from "nsh/desktop";
 import { Backups, type BackupEntry } from "app-native";
 import { date, dateTime } from "./format";
-import { message, refreshGroups } from "./kernel";
+import { message, refreshGroups, syncProxy } from "./kernel";
+import { read } from "./settings";
 import { load } from "./subscriptions";
 import { Button } from "./ui/button";
 import { Row } from "./ui/layout";
@@ -31,7 +32,9 @@ export function BackupRow() {
       note.set(message(e));
     } finally {
       stored.refetch();
-      await load().catch(() => {});
+      await Promise.all([load(), read()]).catch(() => {});
+      // The addresses that go around it may have changed.
+      await syncProxy();
       await refreshGroups();
       busy.set(false);
     }
@@ -64,7 +67,11 @@ export function BackupRow() {
     <View class="gap-1">
       <Row
         title="备份"
-        detail={entries().length ? "每次修改规则或订阅前自动备份" : "修改规则或订阅前会自动备份，现在还没有"}
+        detail={
+          entries().length
+            ? "每次修改规则或订阅前自动备份，这里的设置也在其中"
+            : "修改规则或订阅前会自动备份，现在还没有"
+        }
       >
         <Dropdown testID="restore" label="恢复到" disabled={busy() || !entries().length} items={choices()} />
         <Button testID="import" label="导入…" disabled={busy()} onPress={importFile} />

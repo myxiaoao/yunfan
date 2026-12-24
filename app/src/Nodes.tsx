@@ -1,12 +1,18 @@
 // The policy groups, and the choice of a member in each.
 import { computed, signal, Text, View } from "nsh";
 import type { Group, Member } from "app-native";
+import type { MenuItem } from "nsh/desktop";
 import { delayText } from "./format";
 import { ALL, groups, select, status, test, testing } from "./kernel";
+import { draft, editPolicy, policyProblem, removePolicy, savingPolicy } from "./policies";
+import { PolicyEditor } from "./PolicyEditor";
 import { targetName } from "./rules";
 import { Button, Disclosure, Option } from "./ui/button";
 import { Tabs } from "./ui/choice";
-import { Empty, Page } from "./ui/layout";
+import { confirm } from "./ui/dialog";
+import { SearchField } from "./ui/field";
+import { Empty, Page, Problem } from "./ui/layout";
+import { Dropdown } from "./ui/menu";
 
 const FAST_MS = 200;
 const SLOW_MS = 500;
@@ -22,6 +28,10 @@ const ORDERS = [
 const open = signal<string[]>(["NODE", "PROXY"]);
 const byDelay = signal(true);
 const showAlike = signal(false);
+const search = signal("");
+
+const wanted = () => search().trim().toLowerCase();
+const isWanted = (member: Member) => `${member.name} ${targetName(member.name)}`.toLowerCase().includes(wanted());
 
 const isTestingAll = () => testing().includes(ALL);
 const isTesting = (group: string) => isTestingAll() || testing().includes(group);
@@ -36,10 +46,11 @@ function isAlike(group: Group): boolean {
 
 export function Nodes() {
   const alike = () => {
-    const found = groups().filter(isAlike);
+    // A search is about members, which these would hide.
+    const found = wanted() ? [] : groups().filter(isAlike);
     return found.length >= MIN_FOLDED ? found : [];
   };
-  const others = () => groups().filter((g) => !alike().includes(g));
+  const others = () => groups().filter((g) => !alike().includes(g) && (!wanted() || g.members.some(isWanted)));
   return (
     <Page>
       <If
@@ -53,7 +64,8 @@ export function Nodes() {
             value={byDelay()}
             onChange={({ value }) => byDelay.set(value)}
           />
-          <View class="flex-1" />
+          <SearchField value={search()} placeholder="搜索节点" onChange={({ value }) => search.set(value)} />
+          <Button testID="add-policy" label="新建策略组" onPress={() => editPolicy(null)} />
           <Button
             testID="test-all"
             label={isTestingAll() ? "测速中…" : "全部测速"}
@@ -61,9 +73,16 @@ export function Nodes() {
             onPress={() => test(ALL)}
           />
         </View>
+        <Problem text={policyProblem() && !policyProblem()!.inDraft ? policyProblem()!.text : ""} />
+        <If when={draft()?.old === null}>
+          <PolicyEditor />
+        </If>
+        <If when={!others().length && wanted()}>
+          <Empty text={`没有符合「${search().trim()}」的节点`} />
+        </If>
       </If>
       <Each of={others()} key={(g: Group) => g.name}>
-        {(group) => <GroupCard group={group()} />}
+        {(group) => <GroupOrEditor group={group()} />}
       </Each>
       <If when={alike().length}>
         <View class="rounded-lg border border-border">
@@ -81,7 +100,7 @@ export function Nodes() {
         </View>
         <If when={showAlike()}>
           <Each of={alike()} key={(g: Group) => g.name}>
-            {(group) => <GroupCard group={group()} />}
+            {(group) => <GroupOrEditor group={group()} />}
           </Each>
         </If>
       </If>
@@ -89,9 +108,32 @@ export function Nodes() {
   );
 }
 
+/** A group, or in its place what changes it. */
+function GroupOrEditor(props: { group: Group }) {
+  return (
+    <If when={draft()?.old === props.group.name} else={<GroupCard group={props.group} />}>
+      <PolicyEditor />
+    </If>
+  );
+}
+
+async function remove(name: string) {
+  const goOn = await confirm({
+    title: `删除策略组「${name}」？`,
+    description: "其中的节点还在，只是少了这个策略组。之后可以在设置的“备份”中恢复。",
+    action: "删除",
+  });
+  if (goOn) await removePolicy(name);
+}
+
 function GroupCard(props: { group: Group }) {
   const name = () => props.group.name;
-  const isOpen = () => open().includes(name());
+  const isOpen = () => wanted() !== "" || open().includes(name());
+  const actions = (): MenuItem[] => [
+    { label: "编辑策略组", onSelect: () => void editPolicy(name()) },
+    { type: "separator" },
+    { label: "删除…", destructive: true, onSelect: () => void remove(name()) },
+  ];
   const flip = () => open.set(isOpen() ? open().filter((n) => n !== name()) : [...open(), name()]);
   /** The names in the order shown, which holds still while the delays come in. */
   const order = computed((before: string[] | undefined) => {
@@ -100,7 +142,10 @@ function GroupCard(props: { group: Group }) {
     const sorted = byDelay() ? [...members].sort((a, b) => rank(a) - rank(b)) : members;
     return sorted.map((m) => m.name);
   });
-  const members = () => order().flatMap((n) => props.group.members.find((m) => m.name === n) ?? []);
+  const members = () =>
+    order()
+      .flatMap((n) => props.group.members.find((m) => m.name === n) ?? [])
+      .filter(isWanted);
   return (
     <View class="rounded-lg border border-border">
       <View class="flex-row items-center gap-3 px-3 py-2">
@@ -116,6 +161,13 @@ function GroupCard(props: { group: Group }) {
           label={isTesting(name()) ? "测速中…" : "测速"}
           busy={isTesting(name())}
           onPress={() => test(name())}
+        />
+        <Dropdown
+          testID={`policy-more-${name()}`}
+          accessibilityLabel={`${name()} 的更多操作`}
+          quiet
+          disabled={savingPolicy()}
+          items={actions()}
         />
       </View>
       <If when={isOpen()}>

@@ -2,9 +2,10 @@
 import { signal, Text, View } from "nsh";
 import { Subscriptions, type Node, type Subscription } from "app-native";
 import { bytes, date, dateTime } from "./format";
+import { remindersOf } from "./reminders";
 import { act, busy, problem, subscriptions } from "./subscriptions";
 import { Button } from "./ui/button";
-import { Choices, Switch } from "./ui/choice";
+import { Choices, Switch, Tabs } from "./ui/choice";
 import { confirm } from "./ui/dialog";
 import { TextField } from "./ui/field";
 import { Empty, Page, Problem } from "./ui/layout";
@@ -16,13 +17,23 @@ const INTERVALS: { value: number | null; label: string }[] = [
   { value: 1440, label: "每天" },
 ];
 
+const SOURCES = [
+  { value: false, label: "订阅链接", testID: "by-url" },
+  { value: true, label: "节点链接", testID: "by-hand" },
+];
+
+/** What was typed stays while other pages show. */
+const byHand = signal(false);
+const url = signal("");
+const links = signal("");
+
 export function SubscriptionsPage() {
   return (
     <Page>
       <AddForm />
       <Problem text={problem()} />
       <If when={!subscriptions().length}>
-        <Empty text="还没有订阅，在上面填写名称和链接来添加" />
+        <Empty text="还没有节点，在上面填写名称和链接来添加" />
       </If>
       <Each of={subscriptions()} key={(s: Subscription) => s.id}>
         {(subscription) => <Card of={subscription()} />}
@@ -33,35 +44,69 @@ export function SubscriptionsPage() {
 
 function AddForm() {
   const name = signal("");
-  const url = signal("");
   const adding = () => busy().includes("add");
   const add = async () => {
-    if (await act("add", () => Subscriptions.add(name(), url()))) {
-      name.set("");
-      url.set("");
-    }
+    const isLink = !byHand();
+    const added = await act("add", () =>
+      isLink ? Subscriptions.add(name(), url()) : Subscriptions.addManual(name(), links()),
+    );
+    if (!added) return;
+    name.set("");
+    if (isLink) url.set("");
+    else links.set("");
   };
   return (
-    <View class="flex-row items-center gap-2">
-      <TextField
-        testID="add-name"
-        class="w-40"
-        accessibilityLabel="订阅名称"
-        placeholder="名称"
-        value={name()}
-        onChange={(e) => name.set(e.value)}
-      />
-      <TextField
-        testID="add-url"
-        class="flex-1"
-        accessibilityLabel="订阅链接"
-        placeholder="https:// 开头的订阅链接"
-        value={url()}
-        onChange={(e) => url.set(e.value)}
-        onSubmit={add}
-      />
-      <Button testID="add" variant="primary" label={adding() ? "添加中…" : "添加"} disabled={adding()} onPress={add} />
+    <View class="gap-2">
+      <Tabs accessibilityLabel="添加方式" of={SOURCES} value={byHand()} onChange={({ value }) => byHand.set(value)} />
+      <View class="flex-row items-start gap-2">
+        <TextField
+          testID="add-name"
+          class="w-40"
+          accessibilityLabel="名称"
+          placeholder="名称"
+          value={name()}
+          onChange={(e) => name.set(e.value)}
+        />
+        <If
+          when={byHand()}
+          else={
+            <TextField
+              testID="add-url"
+              class="flex-1"
+              accessibilityLabel="订阅链接"
+              placeholder="https:// 开头的订阅链接"
+              value={url()}
+              onChange={(e) => url.set(e.value)}
+              onSubmit={add}
+            />
+          }
+        >
+          <LinksField value={links()} onChange={(value) => links.set(value)} />
+        </If>
+        <Button
+          testID="add"
+          variant="primary"
+          label={adding() ? "添加中…" : "添加"}
+          disabled={adding()}
+          onPress={add}
+        />
+      </View>
     </View>
+  );
+}
+
+/** Takes share links of nodes. */
+function LinksField(props: { value: string; onChange: (value: string) => void }) {
+  return (
+    <TextField
+      testID="node-links"
+      multiline
+      class="min-h-20 flex-1"
+      accessibilityLabel="节点链接"
+      placeholder="每行一个节点链接，例如 vless://…、trojan://…、ss://…"
+      value={props.value}
+      onChange={(e) => props.onChange(e.value)}
+    />
   );
 }
 
@@ -70,6 +115,12 @@ function Card(props: { of: Subscription }) {
   const editing = signal(false);
   const id = () => props.of.id;
   const working = () => busy().includes(id());
+  /** What needs the user, but for the failure, which has its own words below. */
+  const ending = () =>
+    remindersOf(props.of)
+      .filter((r) => !r.isFailure)
+      .map((r) => r.text)
+      .join("；");
   const run = (action: () => Promise<unknown>) => void act(id(), action);
   const remove = async () => {
     const goOn = await confirm({
@@ -90,13 +141,17 @@ function Card(props: { of: Subscription }) {
           onChange={({ checked }) => run(() => Subscriptions.setEnabled(id(), checked))}
         />
         <Text class="font-medium text-foreground">{props.of.name}</Text>
-        <Text class="flex-1 text-sm text-muted-foreground truncate">{props.of.host}</Text>
-        <Button
-          testID={`update-${props.of.name}`}
-          label={working() ? "处理中…" : "更新"}
-          disabled={working()}
-          onPress={() => run(() => Subscriptions.update(id()))}
-        />
+        <Text class="flex-1 text-sm text-muted-foreground truncate">
+          {props.of.manual ? "手动添加的节点" : props.of.host}
+        </Text>
+        <If when={!props.of.manual}>
+          <Button
+            testID={`update-${props.of.name}`}
+            label={working() ? "处理中…" : "更新"}
+            disabled={working()}
+            onPress={() => run(() => Subscriptions.update(id()))}
+          />
+        </If>
         <Button
           testID={`edit-${props.of.name}`}
           label={editing() ? "取消编辑" : "编辑"}
@@ -109,18 +164,21 @@ function Card(props: { of: Subscription }) {
         <EditForm of={props.of} onDone={() => editing.set(false)} />
       </If>
       <Text class="text-sm text-muted-foreground">{details(props.of)}</Text>
+      <If when={ending()}>{(text) => <Text class="text-sm text-warning">{text()}</Text>}</If>
       <If when={props.of.error}>
         {(error) => (
           <Problem text={`${props.of.nodes.length ? "更新失败，仍在使用上次的节点" : "下载失败"}：${error()}`} />
         )}
       </If>
       <View class="flex-row items-center gap-1">
-        <Choices
-          accessibilityLabel={`${props.of.name} 的更新间隔`}
-          of={INTERVALS}
-          value={props.of.interval ?? null}
-          onChange={({ value }) => run(() => Subscriptions.setInterval(id(), value))}
-        />
+        <If when={!props.of.manual}>
+          <Choices
+            accessibilityLabel={`${props.of.name} 的更新间隔`}
+            of={INTERVALS}
+            value={props.of.interval ?? null}
+            onChange={({ value }) => run(() => Subscriptions.setInterval(id(), value))}
+          />
+        </If>
         <View class="flex-1" />
         <Button
           testID={`nodes-${props.of.name}`}
@@ -132,7 +190,17 @@ function Card(props: { of: Subscription }) {
         />
       </View>
       <If when={open()}>
-        <Each of={props.of.nodes}>{(node) => <NodeRow of={node()} />}</Each>
+        <Each of={props.of.nodes} key="index">
+          {(node, index) => (
+            <NodeRow
+              of={node()}
+              disabled={working()}
+              onRemove={
+                props.of.manual ? () => run(() => Subscriptions.removeNode(id(), index(), node().name)) : undefined
+              }
+            />
+          )}
+        </Each>
       </If>
     </View>
   );
@@ -140,30 +208,43 @@ function Card(props: { of: Subscription }) {
 
 function EditForm(props: { of: Subscription; onDone: () => void }) {
   const name = signal(props.of.name);
-  const url = signal("");
+  /** A new address, or links of more nodes. */
+  const added = signal("");
   const working = () => busy().includes(props.of.id);
+  const change = async () => {
+    const { id, manual } = props.of;
+    await Subscriptions.edit(id, name(), manual ? null : added() || null);
+    if (manual && added().trim()) await Subscriptions.addNodes(id, added());
+  };
   const save = async () => {
-    if (await act(props.of.id, () => Subscriptions.edit(props.of.id, name(), url() || null))) props.onDone();
+    if (await act(props.of.id, change)) props.onDone();
   };
   return (
-    <View class="flex-row items-center gap-2">
+    <View class="flex-row items-start gap-2">
       <TextField
         testID="edit-name"
         class="w-40"
-        accessibilityLabel="订阅名称"
+        accessibilityLabel="名称"
         placeholder="名称"
         value={name()}
         onChange={(e) => name.set(e.value)}
       />
-      <TextField
-        testID="edit-url"
-        class="flex-1"
-        accessibilityLabel="订阅链接"
-        placeholder="新的订阅链接，留空则不修改"
-        value={url()}
-        onChange={(e) => url.set(e.value)}
-        onSubmit={save}
-      />
+      <If
+        when={props.of.manual}
+        else={
+          <TextField
+            testID="edit-url"
+            class="flex-1"
+            accessibilityLabel="订阅链接"
+            placeholder="新的订阅链接，留空则不修改"
+            value={added()}
+            onChange={(e) => added.set(e.value)}
+            onSubmit={save}
+          />
+        }
+      >
+        <LinksField value={added()} onChange={(value) => added.set(value)} />
+      </If>
       <Button
         testID="save-edit"
         variant="primary"
@@ -175,12 +256,24 @@ function EditForm(props: { of: Subscription; onDone: () => void }) {
   );
 }
 
-function NodeRow(props: { of: Node }) {
+function NodeRow(props: { of: Node; disabled: boolean; onRemove?: () => void }) {
   return (
     <View class="flex-row items-center gap-3">
       <Text class="flex-1 text-sm text-foreground truncate">{props.of.name}</Text>
       <Text class="text-xs text-destructive">{props.of.issue ?? ""}</Text>
       <Text class="w-20 text-right text-xs text-muted-foreground">{props.of.protocol}</Text>
+      <If when={props.onRemove}>
+        {(remove) => (
+          <Button
+            testID={`remove-node-${props.of.name}`}
+            variant="ghost"
+            size="sm"
+            label="删除"
+            disabled={props.disabled}
+            onPress={() => remove()()}
+          />
+        )}
+      </If>
     </View>
   );
 }
@@ -190,6 +283,6 @@ function details(s: Subscription): string {
   const parts = [`${s.nodes.length} 个节点${unusable ? `（${unusable} 个不可用）` : ""}`];
   if (s.used != null) parts.push(`已用 ${bytes(s.used)}${s.total == null ? "" : ` / ${bytes(s.total)}`}`);
   if (s.expire != null) parts.push(`${date(s.expire)} 到期`);
-  parts.push(s.updated == null ? "从未更新成功" : `更新于 ${dateTime(s.updated)}`);
+  if (!s.manual) parts.push(s.updated == null ? "从未更新成功" : `更新于 ${dateTime(s.updated)}`);
   return parts.join(" · ");
 }

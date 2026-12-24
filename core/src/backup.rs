@@ -1,10 +1,11 @@
-//! Copies of what the user cannot download again: the rules with their groups, and the subscriptions.
+//! Copies of what the user cannot download again: the rules with their groups, the subscriptions,
+//! and the settings.
 
 use crate::rules;
 use crate::subscription::{Subscription, write_private};
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -21,6 +22,9 @@ const DAY_MS: u64 = 24 * 60 * 60 * 1000;
 pub struct Backup {
     pub template: Value,
     pub subscriptions: Vec<Subscription>,
+    /// The app's settings as it stores them. Older backups have none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settings: Option<Value>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -35,9 +39,11 @@ impl Backup {
     /// Whether the user would call them the same: nodes and times change with every download.
     fn is_same(&self, other: &Backup) -> bool {
         let chosen = |b: &Backup| -> Vec<_> {
-            b.subscriptions.iter().map(|s| (s.name.clone(), s.url.clone(), s.enabled, s.interval)).collect()
+            // Nodes put in by hand are the user's too.
+            let own = |s: &Subscription| s.is_manual().then(|| json!(s.nodes));
+            b.subscriptions.iter().map(|s| (s.name.clone(), s.url.clone(), s.enabled, s.interval, own(s))).collect()
         };
-        self.template == other.template && chosen(self) == chosen(other)
+        self.template == other.template && self.settings == other.settings && chosen(self) == chosen(other)
     }
 
     /// Readable by the user only: the subscriptions' addresses are secrets.
@@ -112,10 +118,13 @@ fn outdated(times: &[u64]) -> Vec<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     fn backup(target: &str) -> Backup {
-        Backup { template: json!({ "outbounds": [], "route": { "final": target } }), subscriptions: vec![] }
+        Backup {
+            template: json!({ "outbounds": [], "route": { "final": target } }),
+            subscriptions: vec![],
+            settings: None,
+        }
     }
 
     #[test]

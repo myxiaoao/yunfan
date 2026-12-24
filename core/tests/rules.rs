@@ -71,13 +71,15 @@ fn edits_a_rule_in_its_place() {
     let mut t = template();
     let listed = list(&t);
     assert_eq!(listed[0].simple, Some(("ip_cidr".into(), "10.0.0.0/8".into())));
-    assert!(listed[1..].iter().all(|r| r.simple.is_none()));
+    // Several conditions, and the last rule, are more than one kind and value.
+    let is_simple: Vec<bool> = listed.iter().map(|r| r.simple.is_some()).collect();
+    assert_eq!(is_simple, [true, false, true, false]);
     edit(&mut t, &listed[0].key, Some(("domain_suffix", "https://a.example/")), "").unwrap();
     assert_eq!(
         t["route"]["rules"][1],
         json!({ "domain_suffix": ["a.example"], "action": "route", "outbound": "DIRECT" })
     );
-    assert!(edit(&mut t, &listed[2].key, Some(("ip_cidr", "1.1.1.1")), "").is_err());
+    assert!(edit(&mut t, &listed[1].key, Some(("ip_cidr", "1.1.1.1")), "").is_err());
     add(&mut t, "process_name", "curl", "REJECT", "", "").unwrap();
     let key = list(&t)[0].key.clone();
     assert!(edit(&mut t, &key, Some(("domain_suffix", "a.example")), "").is_err());
@@ -167,4 +169,30 @@ fn modes_come_before_the_rules() {
     t["outbounds"].as_array_mut().unwrap().push(json!({ "type": "selector", "tag": "GLOBAL" }));
     add_modes(&mut t).unwrap();
     assert_eq!(t["route"]["rules"][2]["outbound"], "GLOBAL");
+}
+
+#[test]
+fn adds_rules_of_each_kind() {
+    let mut t = json!({ "route": { "rules": [], "rule_set": [{ "tag": "cn" }] } });
+    let put = |t: &mut Value, kind: &str, value: &str| add(t, kind, value, "DIRECT", "", "");
+    let mut last = |kind: &str, value: &str| {
+        put(&mut t, kind, value).unwrap();
+        let rule = list(&t).remove(0);
+        (rule.label, rule.value, rule.simple.unwrap().1)
+    };
+    let told = |label: &str, value: &str, own: &str| (label.to_owned(), value.to_owned(), own.to_owned());
+    assert_eq!(last("domain", "https://www.a.example/x"), told("完整域名", "www.a.example", "www.a.example"));
+    assert_eq!(last("domain_keyword", "ads"), told("域名包含", "ads", "ads"));
+    assert_eq!(last("rule_set", "cn"), told("规则集", "cn", "cn"));
+    assert_eq!(last("port", " 443 "), told("端口", "443", "443"));
+    assert_eq!(last("port", "8000-9000"), told("端口", "8000–9000", "8000-9000"));
+    assert_eq!(t["route"]["rules"][0]["port_range"], json!(["8000:9000"]));
+    assert_eq!(t["route"]["rules"][1]["port"], json!([443]));
+    for bad in ["http", "0", "70000", "9-8", "1-"] {
+        assert!(put(&mut t, "port", bad).is_err(), "{bad}");
+    }
+    assert!(put(&mut t, "rule_set", "none").is_err());
+    let key = list(&t).remove(0).key;
+    edit(&mut t, &key, Some(("port", "22")), "").unwrap();
+    assert_eq!(t["route"]["rules"][0], json!({ "port": [22], "action": "route", "outbound": "DIRECT" }));
 }

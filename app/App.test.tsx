@@ -3,11 +3,15 @@ import type {
   BackupEntry,
   Condition,
   Connection,
+  DelayTest,
   Group,
   KernelOptions,
   LogLine,
+  NodeFilter,
+  Policy,
   Rule,
   RuleGroup,
+  RuleSet,
   SettingsState,
   Subscription,
   UpdateState,
@@ -45,6 +49,8 @@ function backend() {
         id: "1",
         name: "A",
         host: "a.example",
+        manual: false,
+        failures: 0,
         enabled: true,
         interval: 1440,
         used: 1024,
@@ -63,6 +69,8 @@ function backend() {
       bypass: ["localhost"],
       font: "",
       appearance: "system",
+      port: 7890,
+      ruleSetMinutes: 1440,
       authorized: false,
     } as SettingsState,
     options: {
@@ -75,6 +83,16 @@ function backend() {
       tunStrictRoute: true,
       tunExclude: [],
     } as KernelOptions,
+    delayTest: { url: "https://t.example", interval: 300, tolerance: 20 } as DelayTest,
+    policies: [
+      { name: "PROXY", automatic: false, members: ["NODE", "DIRECT"], nodes: null },
+      { name: "NODE", automatic: false, members: [], nodes: { pattern: "", subscriptions: [] } },
+    ] as Policy[],
+    ruleSets: [
+      { name: "cn", url: "https://a.example/cn.srs", updated: Date.parse("2026-01-02T03:04:00"), failures: 0 },
+      { name: "ads", url: "https://a.example/ads.srs", error: "下载失败", failures: 1 },
+      { name: "own", url: null, failures: 0 },
+    ] as RuleSet[],
     update: { installed: "1.0.0", latest: "1.0.0", newer: false } as UpdateState,
     mode: "rule",
     /** The kernel's starts and stops. */
@@ -189,6 +207,45 @@ function backend() {
     "Settings.setAppearance": (appearance: string) => {
       state.settings.appearance = appearance;
     },
+    "Settings.setPort": (port: number) => {
+      if (port < 1024) throw new Error("端口应在 1024 到 65535 之间");
+      state.settings.port = port;
+    },
+    "Settings.setRuleSetMinutes": (minutes: number | null) => {
+      state.settings.ruleSetMinutes = minutes;
+    },
+    "Settings.delayTest": () => state.delayTest,
+    "Settings.setDelayTest": (test: DelayTest) => {
+      state.delayTest = test;
+    },
+    "RuleSets.list": () => state.ruleSets,
+    "RuleSets.updateDue": () => {
+      state.calls.push("sets due");
+      return false;
+    },
+    "RuleSets.update": (name: string | null) => {
+      const done = (s: RuleSet) => ({ ...s, updated: Date.parse("2026-02-03T04:05:00"), error: null, failures: 0 });
+      state.ruleSets = state.ruleSets.map((s) => (s.url && (!name || s.name === name) ? done(s) : s));
+    },
+    "Policies.list": () => state.policies,
+    "Policies.save": (old: string | null, policy: Policy) => {
+      if (!policy.name) throw new Error("请填写策略组名称");
+      const rest = state.policies.filter((p) => p.name !== old);
+      state.policies = [...rest, policy];
+      const members = [{ name: "A / HK" }];
+      state.groups = [
+        ...state.groups.filter((g) => g.name !== old),
+        { name: policy.name, selectable: !policy.automatic, now: "A / HK", members },
+      ];
+    },
+    "Policies.remove": (name: string) => {
+      if (name === "NODE") throw new Error("还有策略组「PROXY」在使用「NODE」");
+      state.groups = state.groups.filter((g) => g.name !== name);
+    },
+    "Policies.preview": (filter: NodeFilter) => {
+      if (filter.pattern.includes("(?i)(")) return ["A / HK"];
+      return ["A / HK", "A / JP"];
+    },
     "Settings.syncProxy": () => void state.calls.push(state.settings.systemProxy ? "proxy" : "no proxy"),
     "Settings.options": () => state.options,
     "Settings.setOptions": (options: KernelOptions) => {
@@ -213,7 +270,20 @@ function backend() {
     "Subscriptions.list": () => state.subscriptions.map((s) => ({ ...s })),
     "Subscriptions.add": (name: string, url: string) => {
       if (!url.startsWith("https://")) throw new Error("订阅链接应以 http:// 或 https:// 开头");
-      state.subscriptions.push({ id: "2", name, host: "b.example", enabled: true, nodes: [], error: "连接超时" });
+      const added = { id: "2", name, host: "b.example", manual: false, enabled: true, nodes: [] };
+      state.subscriptions.push({ ...added, error: "连接超时", failures: 1 });
+    },
+    "Subscriptions.addManual": (name: string, links: string) => {
+      if (!links.includes("://")) throw new Error("没有识别到节点");
+      const nodes = links.split("\n").map((l) => ({ name: l.split("#")[1]!, protocol: "trojan" }));
+      state.subscriptions.push({ id: "3", name, host: "", manual: true, enabled: true, nodes, failures: 0 });
+    },
+    "Subscriptions.addNodes": (id: string, links: string) => {
+      find(id).nodes.push({ name: links.split("#")[1]!, protocol: "trojan" });
+    },
+    "Subscriptions.removeNode": (id: string, index: number, name: string) => {
+      expect(find(id).nodes[index]!.name).toBe(name);
+      find(id).nodes.splice(index, 1);
     },
     "Subscriptions.edit": (id: string, name: string, url: string | null) => {
       if (!name) throw new Error("请填写订阅名称");
@@ -248,7 +318,7 @@ function backend() {
 }
 
 /** Without those about the system's proxy, which follow each start and stop. */
-const kernelCalls = (calls: string[]) => calls.filter((c) => !c.endsWith("proxy"));
+const kernelCalls = (calls: string[]) => calls.filter((c) => !c.endsWith("proxy") && c !== "sets due");
 
 test("starts, shows connections, stops", async () => {
   const app = await open("./src/Preview.tsx", backend().options);
@@ -448,7 +518,9 @@ test("lists, searches and adds rules", async () => {
   await app.waitFor("text:a.example");
   await app.press("id:open-add");
   expect(app.texts()).toContain("直连");
-  await app.press("id:kind-process_name");
+  await app.press("id:rule-kind");
+  await app.press("role:menuitemradio[进程]");
+  await app.clock!.runFor(200);
   await app.type("id:rule-value", "bad name");
   await app.press("id:add-rule");
   await app.waitFor("text:配置无效");
@@ -461,6 +533,15 @@ test("lists, searches and adds rules", async () => {
   await app.press("id:add-rule");
   await app.waitFor("text:WeChat");
   expect(state.rules[0]).toMatchObject({ target: "DIRECT", note: "chat", group: "Own" });
+  // The name of a rule set is chosen among those there are.
+  await app.press("id:rule-kind");
+  await app.press("role:menuitemradio[规则集]");
+  await app.clock!.runFor(200);
+  await app.type("id:rule-set-search", "ad");
+  await app.press("text:ads");
+  await app.press("id:add-rule");
+  await app.waitUntil(() => state.rules[0]!.simple?.kind === "rule_set");
+  expect(state.rules[0]!.value).toBe("ads");
   await app.type("id:search", "the office");
   await app.waitFor("text:1 条，从上往下匹配");
   await app.clear("id:search");
@@ -543,6 +624,149 @@ test("shows rules in groups that collapse, move and change", async () => {
   await app.press("id:save-edit");
   await app.waitFor("text:Mine");
   expect(state.ruleGroups[0]).toEqual({ name: "Mine", detail: "my machines" });
+});
+
+test("shows how old the rule sets are, and updates them", async () => {
+  const { state, options } = backend();
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-rules");
+  await app.press("id:show-rule-sets");
+  await app.waitFor("text:更新于 2026-01-02 03:04");
+  expect(app.texts()).toContain("更新失败：下载失败");
+  expect(app.texts()).toContain("写在规则里，不需要更新");
+  await app.press("id:update-set-ads");
+  await app.waitFor("text:更新于 2026-02-03 04:05");
+  expect(app.texts()).toContain("更新于 2026-01-02 03:04");
+  await app.press("id:update-all-sets");
+  await app.waitUntil(() => !app.texts().includes("更新于 2026-01-02 03:04"));
+  await app.press("id:sets-weekly");
+  await app.waitUntil(() => state.settings.ruleSetMinutes === 10_080);
+  await app.press("id:show-rules");
+  await app.waitFor("text:a.example");
+});
+
+test("makes, changes and removes policy groups", async () => {
+  const { state, options } = backend();
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:toggle");
+  await app.waitFor("id:add-policy");
+  await app.press("id:add-policy");
+  await app.waitFor("text:现在有 2 个节点：A / HK、A / JP");
+  await app.press("id:save-policy");
+  await app.waitFor("text:请填写策略组名称");
+  await app.type("id:policy-name", "香港");
+  await app.press("id:policy-automatic");
+  await app.press("id:region-香港");
+  await app.waitFor("text:现在有 1 个节点：A / HK");
+  await app.type("id:policy-keyword", "IPLC");
+  await app.press("id:include-DIRECT");
+  await app.press("id:save-policy");
+  await app.waitFor("id:policy-more-香港");
+  const made = state.policies.at(-1)!;
+  expect(made).toMatchObject({ name: "香港", automatic: true, members: ["DIRECT"] });
+  expect(made.nodes!.pattern).toMatch(/^\(\?i\)\(\?:香港.*\|IPLC$/);
+
+  // What was saved comes back as it was put in.
+  const choose = async (group: string, label: string) => {
+    await app.press(`id:policy-more-${group}`);
+    await app.press(`role:menuitem[${label}]`);
+    await app.clock!.runFor(200);
+  };
+  await choose("香港", "编辑策略组");
+  await app.waitFor("id:policy-keyword");
+  await app.clear("id:policy-keyword");
+  await app.press("id:region-香港");
+  await app.press("id:save-policy");
+  await app.waitUntil(() => state.policies.at(-1)!.nodes!.pattern === "");
+
+  app.onDialog(() => "删除");
+  await choose("NODE", "删除…");
+  await app.waitFor("text:还有策略组「PROXY」在使用「NODE」");
+  await choose("香港", "删除…");
+  await app.waitUntil(() => state.groups.every((g) => g.name !== "香港"));
+});
+
+test("finds nodes by their names", async () => {
+  const app = await open("./src/Preview.tsx", backend().options);
+  await app.press("id:toggle");
+  await app.waitFor("id:member-A / JP");
+  await app.type("id:search", "jp");
+  await app.waitUntil(() => !app.texts().includes("PROXY"));
+  expect(app.texts()).toContain("NODE");
+  expect(app.texts()).toContain("A / JP");
+  await app.type("id:search", "xyz");
+  await app.waitFor("text:没有符合「jpxyz」的节点");
+});
+
+test("changes the port and the delay test", async () => {
+  const { state, options } = backend();
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-settings");
+  await app.clear("id:port");
+  await app.type("id:port", "80a");
+  await app.press("id:save-port");
+  await app.waitFor("text:端口应在 1024 到 65535 之间");
+  await app.type("id:port", "81");
+  await app.press("id:save-port");
+  await app.waitUntil(() => state.settings.port === 8081);
+  // The system's proxy names the port, so it follows.
+  await app.waitUntil(() => state.calls.at(-1) === "no proxy");
+  await app.press("id:edit-delay-test");
+  await app.waitFor("id:test-interval");
+  await app.clear("id:test-interval");
+  await app.type("id:test-interval", "600");
+  await app.press("id:save-delay-test");
+  await app.waitUntil(() => state.delayTest.interval === 600);
+  expect(state.delayTest.url).toBe("https://t.example");
+});
+
+test("takes nodes put in by hand, and tells what a subscription needs", async () => {
+  const { state, options } = backend();
+  Object.assign(state.subscriptions[0]!, { used: 2000, expire: Date.parse("2020-01-01T00:00:00") });
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-subscriptions");
+  await app.waitFor("text:已在 2020-01-01 到期；流量还剩 48 B");
+  await app.press("id:by-hand");
+  await app.type("id:add-name", "Own");
+  await app.press("id:add");
+  await app.waitFor("text:没有识别到节点");
+  await app.type("id:node-links", "trojan://p@h.example:443#one");
+  await app.press("id:add");
+  await app.waitFor("text:手动添加的节点");
+  // There is nothing to download again.
+  expect(app.layout("id:update-Own")).toBeNull();
+  await app.press("id:edit-Own");
+  await app.press("id:by-url");
+  await app.type("id:node-links", "trojan://p@h.example:443#two");
+  await app.press("id:save-edit");
+  await app.waitUntil(() => state.subscriptions[1]!.nodes.length === 2);
+  await app.press("id:nodes-Own");
+  await app.press("id:remove-node-one");
+  await app.waitUntil(() => state.subscriptions[1]!.nodes.length === 1);
+  expect(state.subscriptions[1]!.nodes[0]!.name).toBe("two");
+});
+
+test("tells once of what needs the user, and again when it comes back", async () => {
+  const { state, options } = backend();
+  const told: string[] = [];
+  const nsh = { "Notifications.show": (n: { title: string; body: string }) => void told.push(`${n.title} ${n.body}`) };
+  const app = await open("./src/Preview.tsx", { ...options, modules: { ...options.modules, nsh } });
+  const subscription = state.subscriptions[0]!;
+  const hours = (n: number) => app.clock!.runFor(n * 60 * 60_000);
+  await hours(2);
+  expect(told).toEqual([]);
+  Object.assign(subscription, { failures: 3, used: 2000 });
+  state.ruleSets[1]!.failures = 5;
+  await hours(3);
+  expect(told).toEqual([
+    "订阅「A」 连续 3 次更新失败；流量还剩 48 B",
+    "规则集没有更新 1 个规则集连续更新失败，仍在使用之前的版本",
+  ]);
+  subscription.failures = 0;
+  await hours(2);
+  subscription.failures = 4;
+  await hours(2);
+  expect(told.slice(2)).toEqual(["订阅「A」 连续 4 次更新失败"]);
 });
 
 test("shows and filters the log", async () => {

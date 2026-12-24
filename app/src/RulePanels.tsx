@@ -1,17 +1,22 @@
 // What opens above the rules: a form for a new one, and the question where an address goes.
 import { signal, Text, View } from "nsh";
 import type { Condition } from "app-native";
-import { addRule, findWay, finding, ruleGroups, saving, targetName, targets, way, type Kind } from "./rules";
+import { ruleSets } from "./rule-sets";
+import { addRule, findWay, finding, ruleGroups, saving, targetName, targets, way } from "./rules";
 import { Button } from "./ui/button";
-import { Choices } from "./ui/choice";
-import { TextField } from "./ui/field";
+import { Combobox, TextField } from "./ui/field";
 import { Dropdown } from "./ui/menu";
 
-const KINDS: { value: Kind; label: string; hint: string; testID: string }[] = [
-  { value: "domain_suffix", label: "域名", hint: "example.com，包括它的子域名", testID: "kind-domain_suffix" },
-  { value: "process_name", label: "进程", hint: "进程名，例如 WeChat", testID: "kind-process_name" },
-  { value: "ip_cidr", label: "IP", hint: "IP 或网段，例如 10.0.0.0/8", testID: "kind-ip_cidr" },
+const KINDS = [
+  { value: "domain_suffix", label: "域名", hint: "example.com，包括它的子域名" },
+  { value: "domain", label: "完整域名", hint: "www.example.com，不包括子域名" },
+  { value: "domain_keyword", label: "域名包含", hint: "域名中的一段文字，例如 google" },
+  { value: "process_name", label: "进程", hint: "进程名，例如 WeChat" },
+  { value: "ip_cidr", label: "IP", hint: "IP 或网段，例如 10.0.0.0/8" },
+  { value: "port", label: "端口", hint: "443，或 8000-9000 这样的范围" },
 ];
+/** Its value is one of the sets there are. */
+const RULE_SET = { value: "rule_set", label: "规则集", hint: "" };
 
 export type Panel = "add" | "lookup" | null;
 
@@ -33,24 +38,53 @@ export function addTo(group: string) {
 
 /** What a rule matches: the kind, and the value. */
 export function ConditionFields(props: { of: Condition; onChange: (next: Condition) => void; onSubmit: () => void }) {
+  const kinds = () => (ruleSets().length ? [...KINDS, RULE_SET] : KINDS);
+  const kind = () => kinds().find((k) => k.value === props.of.kind);
+  const isSet = () => props.of.kind === RULE_SET.value;
+  const change = (next: string) => {
+    // The name of a set is no domain, nor the other way round.
+    const keeps = isSet() === (next === RULE_SET.value);
+    props.onChange({ kind: next, value: keeps ? props.of.value : "" });
+  };
   return (
     <>
-      <Choices
-        accessibilityLabel="匹配方式"
-        of={KINDS}
-        value={props.of.kind as Kind}
-        onChange={({ value }) => props.onChange({ kind: value, value: props.of.value })}
+      <Dropdown
+        testID="rule-kind"
+        label={kind()?.label ?? props.of.kind}
+        accessibilityLabel={`匹配方式：${kind()?.label ?? props.of.kind}`}
+        items={kinds().map((k) => ({
+          label: k.label,
+          checked: k.value === props.of.kind,
+          onSelect: () => change(k.value),
+        }))}
       />
-      <TextField
-        testID="rule-value"
-        class="flex-1"
-        accessibilityLabel="规则内容"
-        autoFocus
-        placeholder={KINDS.find((k) => k.value === props.of.kind)?.hint}
-        value={props.of.value}
-        onChange={({ value }) => props.onChange({ kind: props.of.kind, value })}
-        onSubmit={props.onSubmit}
-      />
+      <If
+        when={isSet()}
+        else={
+          <TextField
+            testID="rule-value"
+            class="flex-1"
+            accessibilityLabel="规则内容"
+            autoFocus
+            placeholder={kind()?.hint}
+            value={props.of.value}
+            onChange={({ value }) => props.onChange({ kind: props.of.kind, value })}
+            onSubmit={props.onSubmit}
+          />
+        }
+      >
+        <Combobox
+          class="flex-1"
+          testID="rule-set"
+          inputTestID="rule-set-search"
+          accessibilityLabel="规则集"
+          placeholder="选择规则集，可以输入名称查找"
+          items={ruleSets().map((s) => ({ value: s.name, title: s.name }))}
+          value={props.of.value}
+          onChange={({ value }) => props.onChange({ kind: props.of.kind, value })}
+          empty="没有这个规则集"
+        />
+      </If>
     </>
   );
 }

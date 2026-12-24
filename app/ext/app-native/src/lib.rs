@@ -1,12 +1,15 @@
 //! What the TSX imports from `app-native`: the kernel and the subscriptions.
 
 mod backups;
+mod groups;
 mod kernel;
+mod rule_sets;
 mod rules;
 mod settings;
 mod subscriptions;
 mod updates;
 
+use anyhow::Context as _;
 use nsh_core::prelude::*;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -15,6 +18,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 fn native(registry: &mut Registry) {
     registry.module::<Kernel>().module::<Subscriptions>().module::<Settings>();
     registry.module::<Rules>().module::<Updates>().module::<Backups>();
+    registry.module::<RuleSets>().module::<Policies>();
 }
 
 /// A connection through the kernel.
@@ -98,6 +102,8 @@ pub struct Subscription {
     pub name: String,
     /// The host it is downloaded from. The full address is a secret.
     pub host: String,
+    /// Whether its nodes were put in by hand, so there is nothing to download.
+    pub manual: bool,
     /// Whether its nodes are in the groups.
     pub enabled: bool,
     /// Minutes between updates; `null` updates by hand only.
@@ -106,6 +112,8 @@ pub struct Subscription {
     pub updated: Option<f64>,
     /// Why the last update failed; the nodes are then older.
     pub error: Option<String>,
+    /// Failed downloads since the last success.
+    pub failures: u32,
     /// Bytes used, when the provider tells.
     pub used: Option<f64>,
     /// Bytes allowed, when the provider tells.
@@ -251,7 +259,7 @@ impl Kernel {
 
     /// Tests the delay of a group's members, or of every node; `groups` has the results as they come.
     pub async fn test(group: Option<String>) -> Result<(), String> {
-        attempt(move || kernel::test(group.as_deref())).await
+        in_dir(move |dir| kernel::test(dir, group.as_deref())).await
     }
 }
 
@@ -325,9 +333,9 @@ pub struct RuleGroup {
 /// What a plain rule matches.
 #[derive(Debug, Clone, PartialEq, JsObject)]
 pub struct Condition {
-    /// `domain_suffix`, `process_name` or `ip_cidr`.
+    /// `domain_suffix`, `domain`, `domain_keyword`, `process_name`, `ip_cidr`, `port` or `rule_set`.
     pub kind: String,
-    /// The domain, the program or the network.
+    /// The domain, the program, the network, the port or range of ports, or the name of the set.
     pub value: String,
 }
 
@@ -431,7 +439,7 @@ impl Rules {
     }
 }
 
-/// A copy of the rules, the groups and the subscriptions.
+/// A copy of the rules, the groups, the subscriptions and the settings.
 #[derive(Debug, Clone, PartialEq, JsObject)]
 pub struct BackupEntry {
     /// Unix milliseconds, which also name it.
@@ -442,7 +450,7 @@ pub struct BackupEntry {
     pub subscriptions: u32,
 }
 
-/// Copies of the rules, the groups and the subscriptions. One is made before each change.
+/// Copies of the rules, the groups, the subscriptions and the settings. One is made before each change.
 #[module]
 pub struct Backups;
 
@@ -473,6 +481,134 @@ impl Backups {
     pub async fn import_from(path: String) -> Result<(), String> {
         in_dir(move |dir| rules::restore(dir, &core_lib::backup::Backup::read(Path::new(&path))?)).await
     }
+}
+
+/// A list of domains or addresses that rules name.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct RuleSet {
+    /// The name rules use.
+    pub name: String,
+    /// Where it is downloaded from; `null` for one that is part of the rules.
+    pub url: Option<String>,
+    /// Unix milliseconds of the last success.
+    pub updated: Option<f64>,
+    /// Why the last download failed; the one before is then still in use.
+    pub error: Option<String>,
+    /// Failed downloads since the last success.
+    pub failures: u32,
+}
+
+/// The rule sets. They are downloaded through the running kernel, which uses them at once.
+#[module]
+pub struct RuleSets;
+
+#[module]
+impl RuleSets {
+    /// All of them, in the order of the config.
+    pub async fn list() -> Result<Vec<RuleSet>, String> {
+        let set = |s: core_lib::rule_sets::RuleSet| RuleSet {
+            name: s.name,
+            url: s.url,
+            updated: s.state.updated.map(|t| t as f64 * 1000.0),
+            error: s.state.error,
+            failures: s.state.failures,
+        };
+        Ok(in_dir(rule_sets::list).await?.into_iter().map(set).collect())
+    }
+
+    /// Downloads one now, or all without a name. Failures are in their `error`.
+    pub async fn update(name: Option<String>) -> Result<(), String> {
+        in_dir(move |dir| rule_sets::update(dir, |s| s.url.is_some() && name.as_ref().is_none_or(|n| s.name == *n)))
+            .await
+            .map(drop)
+    }
+
+    /// Downloads those whose time has come; whether there were any.
+    pub async fn update_due() -> Result<bool, String> {
+        in_dir(|dir| {
+            let minutes = settings::load(dir)?.rule_set_minutes;
+            rule_sets::update(dir, |s| s.is_due(minutes))
+        })
+        .await
+    }
+}
+
+/// Which nodes a policy group holds.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct NodeFilter {
+    /// A regular expression for their names, or empty for all.
+    pub pattern: String,
+    /// The names of their subscriptions, or empty for all.
+    pub subscriptions: Vec<String>,
+}
+
+/// What a policy group is made of.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct Policy {
+    /// Its name.
+    pub name: String,
+    /// Whether the kernel chooses the fastest member, rather than the user.
+    pub automatic: bool,
+    /// Other groups and `DIRECT`, which come before the nodes.
+    pub members: Vec<String>,
+    /// The nodes it holds, or `null` for none.
+    pub nodes: Option<NodeFilter>,
+}
+
+fn nodes(filter: NodeFilter) -> core_lib::groups::Nodes {
+    core_lib::groups::Nodes { filter: filter.pattern.trim().to_owned(), subscriptions: filter.subscriptions }
+}
+
+/// How the policy groups are made. A change is checked, and undone when the kernel refuses it.
+#[module]
+pub struct Policies;
+
+#[module]
+impl Policies {
+    /// All groups, in their order.
+    pub async fn list() -> Result<Vec<Policy>, String> {
+        let policy = |g: core_lib::groups::Group| Policy {
+            name: g.name,
+            automatic: g.automatic,
+            members: g.members,
+            nodes: g.nodes.map(|n| NodeFilter { pattern: n.filter, subscriptions: n.subscriptions }),
+        };
+        let groups = in_dir(|dir| Ok(core_lib::groups::list(&kernel::load_template(dir)?))).await?;
+        Ok(groups.into_iter().map(policy).collect())
+    }
+
+    /// Puts one in the place of that named `old`, or adds it without `old`. Rules and groups that
+    /// used the old name use the new one.
+    pub async fn save(old: Option<String>, policy: Policy) -> Result<(), String> {
+        let group = core_lib::groups::Group {
+            name: policy.name,
+            automatic: policy.automatic,
+            members: policy.members,
+            nodes: policy.nodes.map(nodes),
+        };
+        in_dir(move |dir| groups::save(dir, old.as_deref(), &group)).await
+    }
+
+    /// Removes one that nothing uses.
+    pub async fn remove(name: String) -> Result<(), String> {
+        in_dir(move |dir| rules::change(dir, |t| core_lib::groups::remove(t, &name))).await
+    }
+
+    /// The nodes a filter picks now.
+    pub async fn preview(filter: NodeFilter) -> Result<Vec<String>, String> {
+        in_dir(move |dir| core_lib::groups::preview(&subscriptions::load(dir)?, &nodes(filter))).await
+    }
+}
+
+/// How the delay of nodes is tested.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct DelayTest {
+    /// What is asked for.
+    pub url: String,
+    /// Seconds between the tests of the automatic groups.
+    pub interval: u32,
+    /// Milliseconds another node must be faster by before an automatic group changes to it.
+    pub tolerance: u32,
 }
 
 /// What the settings page changes of the kernel's config.
@@ -551,6 +687,10 @@ pub struct SettingsState {
     pub font: String,
     /// `system`, `light` or `dark`.
     pub appearance: String,
+    /// The port programs connect to, when the config has one.
+    pub port: Option<u32>,
+    /// Minutes between the downloads of the rule sets; `null` downloads by hand only.
+    pub rule_set_minutes: Option<u32>,
     /// Whether the kernel may run as root, which a TUN needs.
     pub authorized: bool,
 }
@@ -573,6 +713,8 @@ impl Settings {
                 bypass: settings.bypass,
                 font: settings.font,
                 appearance: settings.appearance,
+                port: kernel::port(dir).ok().map(u32::from),
+                rule_set_minutes: settings.rule_set_minutes.map(|m| m as u32),
                 authorized: settings::is_authorized(dir),
             })
         })
@@ -617,6 +759,34 @@ impl Settings {
     /// Shows the app light or dark, or as the system is.
     pub async fn set_appearance(appearance: String) -> Result<(), String> {
         in_dir(move |dir| settings::change(dir, |s| s.appearance = appearance)).await
+    }
+
+    /// Sets the port programs connect to. `sync_proxy` lets the system's proxy follow.
+    pub async fn set_port(port: u32) -> Result<(), String> {
+        in_dir(move |dir| {
+            let port = u16::try_from(port).ok().context("端口应在 1024 到 65535 之间")?;
+            kernel::check_port(dir, port)?;
+            rules::change(dir, |t| core_lib::options::set_port(t, port))
+        })
+        .await
+    }
+
+    /// Sets the minutes between the downloads of the rule sets; `null` for by hand only.
+    pub async fn set_rule_set_minutes(minutes: Option<u32>) -> Result<(), String> {
+        in_dir(move |dir| settings::change(dir, |s| s.rule_set_minutes = minutes.map(u64::from))).await
+    }
+
+    /// How the delay of nodes is tested.
+    pub async fn delay_test() -> Result<DelayTest, String> {
+        let test = in_dir(|dir| Ok(core_lib::options::read_test(&kernel::load_template(dir)?))).await?;
+        Ok(DelayTest { url: test.url, interval: test.interval as u32, tolerance: test.tolerance as u32 })
+    }
+
+    /// Changes how the delay of nodes is tested.
+    pub async fn set_delay_test(test: DelayTest) -> Result<(), String> {
+        let test =
+            core_lib::options::Test { url: test.url, interval: test.interval.into(), tolerance: test.tolerance.into() };
+        in_dir(move |dir| rules::change(dir, |t| core_lib::options::write_test(t, &test))).await
     }
 
     /// The font families of this Mac, sorted.
@@ -696,6 +866,21 @@ impl Subscriptions {
         .await
     }
 
+    /// Adds nodes from share links, one to a line, that no address gives.
+    pub async fn add_manual(name: String, links: String) -> Result<(), String> {
+        change_nodes(move |store| store.add_manual(&name, &links)).await
+    }
+
+    /// Adds more nodes to those put in by hand.
+    pub async fn add_nodes(id: String, links: String) -> Result<(), String> {
+        change_nodes(move |store| store.add_nodes(&id, &links)).await
+    }
+
+    /// Removes the node at `index` of those put in by hand, whose name is `name`.
+    pub async fn remove_node(id: String, index: u32, name: String) -> Result<(), String> {
+        change_nodes(move |store| store.remove_node(&id, index as usize, &name)).await
+    }
+
     /// Changes the name, and with `url` the address, which is then downloaded.
     pub async fn edit(id: String, name: String, url: Option<String>) -> Result<(), String> {
         in_dir(move |dir| {
@@ -710,6 +895,7 @@ impl Subscriptions {
                 Ok((old, name_of(store)))
             })?;
             if old != new {
+                rules::follow_subscription(dir, &old, &new)?;
                 kernel::apply_renamed(dir, &old, &new)?;
             }
             if url.is_some() {
@@ -770,9 +956,22 @@ impl Subscriptions {
     }
 }
 
+/// Changes nodes put in by hand, and puts them to use.
+async fn change_nodes(
+    f: impl FnOnce(&mut core_lib::subscription::Store) -> anyhow::Result<()> + Send + 'static,
+) -> Result<(), String> {
+    in_dir(move |dir| {
+        backups::keep(dir)?;
+        subscriptions::change(dir, f)?;
+        kernel::apply(dir)
+    })
+    .await
+}
+
 fn describe(s: core_lib::subscription::Subscription, skipped: &[core_lib::config::Skipped]) -> Subscription {
     let millis = |seconds: u64| seconds as f64 * 1000.0;
     let host = s.url.split('/').nth(2).unwrap_or_default().rsplit('@').next().unwrap_or_default();
+    let manual = s.is_manual();
     let nodes = s.nodes.into_iter().map(|n| {
         let tag = format!("{}{}", core_lib::config::tag_prefix(&s.name), n.name);
         let refused = skipped.iter().find(|k| k.tag == tag).map(|k| k.reason.clone());
@@ -781,6 +980,8 @@ fn describe(s: core_lib::subscription::Subscription, skipped: &[core_lib::config
     Subscription {
         nodes: nodes.collect(),
         host: host.to_owned(),
+        manual,
+        failures: s.failures,
         enabled: s.enabled,
         interval: s.interval.map(|m| m as u32),
         updated: s.updated.map(millis),

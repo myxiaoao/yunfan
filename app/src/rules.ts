@@ -2,9 +2,8 @@
 import { batch, Storage } from "nsh";
 import { Rules, type Condition, type Rule, type RuleGroup, type Way } from "app-native";
 import { message, refreshGroups } from "./kernel";
+import { loadRuleSets } from "./rule-sets";
 import { state } from "./state";
-
-export type Kind = "domain_suffix" | "process_name" | "ip_cidr";
 
 /** Where the collapsed groups are stored. */
 const COLLAPSED = "rules.collapsed";
@@ -32,6 +31,7 @@ export function openRules() {
   setRulesProblem("");
   setWay(null);
   setDone(null);
+  void loadRuleSets();
   void loadRules().catch((e) => setRulesProblem(message(e)));
 }
 

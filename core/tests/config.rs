@@ -71,6 +71,20 @@ fn delay_tests_reach_each_node_first() {
     assert_eq!(rules[4], json!({ "action": "sniff" }));
     assert_eq!(built.config["inbounds"][0]["listen"], "127.0.0.1");
     assert_eq!(built.config["inbounds"][0]["users"].as_array().unwrap().len(), 4);
+
+    // Downloads go as the kernel's own would, or as all else does.
+    let mut way = |route: Value| {
+        template["route"] = route;
+        template["http_clients"] = json!([{ "tag": "rules", "detour": "HK" }]);
+        let mut built = build(&template, &subscriptions(&[("A", A)]), &[]).unwrap();
+        add_delay_test(&mut built, &TestEntry { port: 19000, password: "p".into() });
+        built.config["route"]["rules"][4].clone()
+    };
+    assert_eq!(way(json!({ "final": "ALL", "default_http_client": "rules" }))["outbound"], "HK");
+    assert_eq!(
+        way(json!({ "final": "ALL" })),
+        json!({ "inbound": ["delay-test"], "auth_user": ["download"], "action": "route", "outbound": "ALL" })
+    );
 }
 
 /// Needs the kernel: `SING_BOX=/path/to/sing-box cargo test -- --ignored`.

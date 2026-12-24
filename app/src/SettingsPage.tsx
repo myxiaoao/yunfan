@@ -1,5 +1,5 @@
 import { resource, signal, Text, View, type Accessor, type JSX, type Signal } from "nsh";
-import { Settings, type KernelOptions } from "app-native";
+import { Settings, type DelayTest, type KernelOptions } from "app-native";
 import { BackupRow } from "./BackupRow";
 import { message, proxyProblem } from "./kernel";
 import {
@@ -9,9 +9,11 @@ import {
   setAppearance,
   setAutoStart,
   setBypass,
+  setDelayTest,
   setFont,
   setOpenAtLogin,
   setOptions,
+  setPort,
   setSystemProxy,
   setTraySpeed,
   setTun,
@@ -48,8 +50,10 @@ export function SettingsPage() {
       >
         <Switch id="system-proxy" label="系统代理" on={settings().systemProxy} onChange={setSystemProxy} />
       </Setting>
+      <PortRow />
       <Bypass />
       <KernelForm />
+      <DelayTestForm />
 
       <Heading title="通用" />
       <Setting of="open-at-login" title="登录时打开云帆" detail="登录电脑后自动打开，只显示托盘图标">
@@ -185,6 +189,39 @@ function Switch(props: { id: string; label: string; on: boolean; onChange: (on: 
   );
 }
 
+/** What was typed as the port, until it is saved. */
+const portDraft = signal<string | null>(null);
+
+function PortRow() {
+  const isPortChanged = () => portDraft() != null && portDraft() !== String(settings().port);
+  const save = async () => {
+    if (isPortChanged() && (await setPort(Number(portDraft())))) portDraft.set(null);
+  };
+  return (
+    <If when={settings().port}>
+      {(port) => (
+        <Setting
+          of="port"
+          title="代理端口"
+          detail={`系统代理，以及自己设置代理的软件，使用 127.0.0.1:${port()}（HTTP 和 SOCKS5）`}
+        >
+          <TextField
+            testID="port"
+            class="w-24"
+            accessibilityLabel="代理端口"
+            value={portDraft() ?? String(port())}
+            onChange={({ value }) => portDraft.set(value.replace(/\D/g, ""))}
+            onSubmit={save}
+          />
+          <If when={isPortChanged()}>
+            <Button testID="save-port" variant="primary" label="保存" busy={changing()} onPress={save} />
+          </If>
+        </Setting>
+      )}
+    </If>
+  );
+}
+
 const lines = (text: string) =>
   text
     .split("\n")
@@ -215,6 +252,7 @@ interface Draft<T> {
 }
 
 const bypassDraft = signal<Draft<string> | null>(null);
+const delayTestDraft = signal<Draft<DelayTest> | null>(null);
 const kernelDraft = signal<Draft<KernelOptions> | null>(null);
 
 const isChanged = (draft: Draft<unknown> | null) =>
@@ -389,13 +427,7 @@ function KernelForm() {
                   />
                 </Field>
                 <Field title="MTU">
-                  <TextField
-                    testID="mtu"
-                    class="w-32"
-                    accessibilityLabel="MTU"
-                    value={String(f().tunMtu ?? "")}
-                    onChange={(e) => set({ tunMtu: Number(e.value.replace(/\D/g, "")) })}
-                  />
+                  <NumberField id="mtu" label="MTU" value={f().tunMtu ?? 0} onChange={(tunMtu) => set({ tunMtu })} />
                 </Field>
                 <Row title="严格路由" detail="防止流量绕过 TUN">
                   <BaseSwitch
@@ -414,6 +446,65 @@ function KernelForm() {
                 />
               </View>
             </If>
+          </View>
+        );
+      }}
+    </Form>
+  );
+}
+
+/** A whole number to edit. */
+function NumberField(props: { id: string; label: string; value: number; onChange: (value: number) => void }) {
+  return (
+    <TextField
+      testID={props.id}
+      class="w-32"
+      accessibilityLabel={props.label}
+      value={String(props.value)}
+      onChange={({ value }) => props.onChange(Number(value.replace(/\D/g, "")))}
+    />
+  );
+}
+
+function DelayTestForm() {
+  return (
+    <Form
+      id="delay-test"
+      of="delay-test"
+      title="测速"
+      detail="测速使用的网址，以及自动策略组多久测一次"
+      draft={delayTestDraft}
+      load={() => Settings.delayTest()}
+      save={setDelayTest}
+    >
+      {(f, replace) => {
+        const set = (part: Partial<DelayTest>) => replace({ ...f(), ...part });
+        return (
+          <View class="gap-4">
+            <Field title="测速网址" detail="手动测速和自动策略组都用它，最好选返回内容很少的网址">
+              <TextField
+                testID="test-url"
+                accessibilityLabel="测速网址"
+                value={f().url}
+                onChange={({ value }) => set({ url: value })}
+              />
+            </Field>
+            <Field title="自动测速间隔（秒）" detail="30 到 1800。只影响自动选最快的策略组">
+              <NumberField
+                id="test-interval"
+                label="自动测速间隔"
+                value={f().interval}
+                onChange={(interval) => set({ interval })}
+              />
+            </Field>
+            <Field title="切换容差（毫秒）" detail="其他节点至少快这么多时才切换，避免来回跳">
+              <NumberField
+                id="test-tolerance"
+                label="切换容差"
+                value={f().tolerance}
+                onChange={(tolerance) => set({ tolerance })}
+              />
+            </Field>
           </View>
         );
       }}

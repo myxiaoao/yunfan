@@ -1,0 +1,126 @@
+// Making and changing policy groups.
+import { Policies, Rules, type Policy } from "app-native";
+import { message, refreshGroups } from "./kernel";
+import { state } from "./state";
+
+const words = (names: string, codes: string) => `(?:${names}|(?<![a-z])(?:${codes})(?![a-z]))`;
+/** What the nodes of a place are called. */
+export const REGIONS: { label: string; pattern: string }[] = [
+  { label: "香港", pattern: words("香港|🇭🇰|hong ?kong", "hk") },
+  { label: "台湾", pattern: words("台湾|臺灣|🇹🇼|taiwan", "tw") },
+  { label: "日本", pattern: words("日本|东京|大阪|🇯🇵|japan|tokyo|osaka", "jp") },
+  { label: "新加坡", pattern: words("新加坡|狮城|🇸🇬|singapore", "sg") },
+  { label: "美国", pattern: words("美国|洛杉矶|硅谷|🇺🇸|united states|los angeles", "us|usa") },
+  { label: "韩国", pattern: words("韩国|首尔|🇰🇷|korea|seoul", "kr") },
+  { label: "英国", pattern: words("英国|伦敦|🇬🇧|britain|london", "uk|gb") },
+  { label: "德国", pattern: words("德国|法兰克福|🇩🇪|germany|frankfurt", "de") },
+];
+const ANY_CASE = "(?i)";
+
+/** A group while it changes. */
+export interface Draft {
+  /** The name it had, or `null` for a new one. */
+  old: string | null;
+  name: string;
+  automatic: boolean;
+  members: string[];
+  hasNodes: boolean;
+  /** The labels of places. A node of any of them, or one that `keyword` finds, is in. */
+  regions: string[];
+  keyword: string;
+  subscriptions: string[];
+}
+
+const NEW: Draft = {
+  old: null,
+  name: "",
+  automatic: false,
+  members: [],
+  hasNodes: true,
+  regions: [],
+  keyword: "",
+  subscriptions: [],
+};
+
+const [draft, setDraft] = state<Draft | null>(null);
+/** What a group can hold besides nodes. */
+const [candidates, setCandidates] = state<string[]>([]);
+const [savingPolicy, setSavingPolicy] = state(false);
+/** Why the last action failed, and whether it was the change of `draft`. */
+const [policyProblem, setPolicyProblem] = state<{ inDraft: boolean; text: string } | null>(null);
+export { candidates, draft, policyProblem, savingPolicy };
+
+/** The filter of a draft as the kernel's config has it. */
+export function patternOf(of: Pick<Draft, "regions" | "keyword">): string {
+  const places = REGIONS.filter((r) => of.regions.includes(r.label)).map((r) => r.pattern);
+  const all = [...places, of.keyword.trim()].filter((p) => p !== "").join("|");
+  return all && !all.startsWith("(?i)") ? ANY_CASE + all : all;
+}
+
+/** The places of a filter, and what is left of it. */
+export function partsOf(pattern: string): Pick<Draft, "regions" | "keyword"> {
+  let rest = pattern.startsWith(ANY_CASE) ? pattern.slice(ANY_CASE.length) : pattern;
+  const regions: string[] = [];
+  for (const { label, pattern: place } of REGIONS) {
+    if (rest !== place && !rest.startsWith(`${place}|`)) continue;
+    regions.push(label);
+    rest = rest.slice(place.length + 1);
+  }
+  // One that minds the case is the user's own, and stays as it is.
+  return { regions, keyword: pattern.startsWith(ANY_CASE) ? rest : pattern };
+}
+
+/** Opens the editor for the group of this name, or for a new one. */
+export async function editPolicy(name: string | null) {
+  setPolicyProblem(null);
+  try {
+    const [policies, targets] = await Promise.all([Policies.list(), Rules.targets()]);
+    const policy = policies.find((p) => p.name === name);
+    setCandidates(targets.filter((t) => t !== "REJECT" && t !== name));
+    setDraft(policy ? draftOf(policy) : NEW);
+  } catch (e) {
+    setPolicyProblem({ inDraft: false, text: message(e) });
+  }
+}
+
+const draftOf = (policy: Policy): Draft => ({
+  old: policy.name,
+  name: policy.name,
+  automatic: policy.automatic,
+  members: policy.members,
+  hasNodes: policy.nodes != null,
+  ...partsOf(policy.nodes?.pattern ?? ""),
+  subscriptions: policy.nodes?.subscriptions ?? [],
+});
+
+export const changeDraft = (part: Partial<Draft>) => {
+  const now = draft();
+  if (now) setDraft({ ...now, ...part });
+};
+export const closeDraft = () => setDraft(null);
+
+export async function savePolicy() {
+  const now = draft();
+  if (!now) return;
+  const { old, name, automatic, members, hasNodes, subscriptions } = now;
+  const nodes = hasNodes ? { pattern: patternOf(now), subscriptions } : null;
+  if (await act(true, () => Policies.save(old, { name, automatic, members, nodes }))) closeDraft();
+}
+
+export const removePolicy = (name: string) => act(false, () => Policies.remove(name));
+
+async function act(inDraft: boolean, action: () => Promise<unknown>): Promise<boolean> {
+  if (savingPolicy()) return false;
+  setSavingPolicy(true);
+  setPolicyProblem(null);
+  try {
+    await action();
+    return true;
+  } catch (e) {
+    setPolicyProblem({ inDraft, text: message(e) });
+    return false;
+  } finally {
+    await refreshGroups();
+    setSavingPolicy(false);
+  }
+}

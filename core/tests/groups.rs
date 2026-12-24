@@ -1,0 +1,120 @@
+use core_lib::groups::{Group, Nodes, choices, list, preview, remove, rename_subscription, save};
+use core_lib::subscription::Store;
+use serde_json::{Value, json};
+
+fn template() -> Value {
+    json!({
+        "dns": { "servers": [{ "type": "https", "tag": "NODE", "server": "1.1.1.1", "detour": "NODE" }], "final": "NODE" },
+        "outbounds": [
+            { "type": "direct", "tag": "DIRECT" },
+            { "type": "selector", "tag": "NODE", "nodes": {}, "interrupt_exist_connections": true },
+            { "type": "selector", "tag": "PROXY", "outbounds": ["NODE", "AUTO", "DIRECT"], "default": "NODE" },
+            { "type": "selector", "tag": "TV", "outbounds": ["PROXY"] },
+            { "type": "selector", "tag": "GLOBAL", "nodes": {} },
+            { "type": "urltest", "tag": "AUTO", "nodes": { "filter": "HK", "subscriptions": ["A"] }, "url": "https://t.example", "interval": "5m", "tolerance": 20 },
+        ],
+        "http_clients": [{ "tag": "rules", "detour": "PROXY" }],
+        "route": {
+            "final": "PROXY",
+            "rules": [
+                { "domain_suffix": ["NODE"], "action": "route", "outbound": "NODE" },
+                { "rule_set": ["TV"], "action": "route", "outbound": "TV" },
+            ],
+        },
+    })
+}
+
+fn group(name: &str, members: &[&str], nodes: Option<Nodes>) -> Group {
+    Group { name: name.into(), automatic: false, members: members.iter().map(|m| m.to_string()).collect(), nodes }
+}
+
+#[test]
+fn lists_groups_with_what_they_hold() {
+    let groups = list(&template());
+    assert_eq!(groups.len(), 5);
+    assert_eq!(groups[0], group("NODE", &[], Some(Nodes::default())));
+    assert_eq!(groups[1], group("PROXY", &["NODE", "AUTO", "DIRECT"], None));
+    let nodes = Nodes { filter: "HK".into(), subscriptions: vec!["A".into()] };
+    assert_eq!(groups[4], Group { automatic: true, ..group("AUTO", &[], Some(nodes)) });
+    assert_eq!(choices(&template())[0], "DIRECT");
+}
+
+#[test]
+fn a_new_name_is_followed_everywhere_but_not_in_other_things_of_that_name() {
+    let mut t = template();
+    save(&mut t, Some("NODE"), &group("节点", &[], Some(Nodes::default()))).unwrap();
+    assert_eq!(t["outbounds"][1]["tag"], "节点");
+    assert_eq!(t["outbounds"][2]["outbounds"], json!(["节点", "AUTO", "DIRECT"]));
+    assert_eq!(t["outbounds"][2]["default"], "节点");
+    assert_eq!(t["route"]["rules"][0], json!({ "domain_suffix": ["NODE"], "action": "route", "outbound": "节点" }));
+    let server = &t["dns"]["servers"][0];
+    assert_eq!(
+        (&server["tag"], &server["detour"], &t["dns"]["final"]),
+        (&json!("NODE"), &json!("节点"), &json!("NODE"))
+    );
+    save(&mut t, Some("PROXY"), &group("P", &["节点"], None)).unwrap();
+    assert_eq!((&t["route"]["final"], &t["http_clients"][0]["detour"]), (&json!("P"), &json!("P")));
+}
+
+#[test]
+fn adds_groups_of_both_kinds_and_changes_one_into_the_other() {
+    let mut t = template();
+    let nodes = Nodes { filter: "(?i)jp".into(), subscriptions: vec!["B".into()] };
+    save(&mut t, None, &Group { automatic: true, ..group("JP", &[], Some(nodes)) }).unwrap();
+    let added = t["outbounds"][6].clone();
+    assert_eq!(added["nodes"], json!({ "filter": "(?i)jp", "subscriptions": ["B"] }));
+    // It is tested as the other automatic group is.
+    assert_eq!((&added["interval"], &added["tolerance"]), (&json!("300s"), &json!(20)));
+    save(&mut t, Some("JP"), &group("JP", &["AUTO"], None)).unwrap();
+    let kept = json!({ "type": "selector", "tag": "JP", "interrupt_exist_connections": true, "outbounds": ["AUTO"] });
+    assert_eq!(t["outbounds"][6], kept);
+}
+
+#[test]
+fn refuses_what_the_kernel_would_not_start_with() {
+    let error = |old: Option<&str>, g: Group| save(&mut template(), old, &g).unwrap_err().to_string();
+    let any = || Some(Nodes::default());
+    assert!(error(None, group(" ", &[], any())).contains("请填写"));
+    assert!(error(None, group("NODE", &[], any())).contains("同名"));
+    assert!(error(None, group("DIRECT", &[], any())).contains("同名"));
+    assert!(error(None, group("REJECT", &[], any())).contains("不能使用"));
+    assert!(error(None, group("A / HK", &[], any())).contains("不能使用"));
+    assert!(error(None, group("X", &[], None)).contains("至少一个"));
+    assert!(error(None, group("X", &["Y"], None)).contains("没有策略组「Y」"));
+    assert!(error(Some("GLOBAL"), group("G", &[], any())).contains("全局代理"));
+    assert!(error(Some("NODE"), group("NODE", &["TV"], any())).contains("NODE → TV → PROXY → NODE"));
+    assert!(error(Some("TV"), group("TV", &["TV"], None)).contains("TV → TV"));
+}
+
+#[test]
+fn removes_only_what_nothing_uses() {
+    let mut t = template();
+    let error = |t: &mut Value, name: &str| remove(t, name).unwrap_err().to_string();
+    let used = error(&mut t, "NODE");
+    assert!(used.contains("1 条规则") && used.contains("「PROXY」") && used.contains("DNS"), "{used}");
+    assert!(error(&mut t, "PROXY").contains("规则集下载"));
+    assert!(error(&mut t, "GLOBAL").contains("全局代理"));
+    assert!(error(&mut t, "DIRECT").contains("没有策略组"));
+    t["route"]["rules"].as_array_mut().unwrap().pop();
+    remove(&mut t, "TV").unwrap();
+    assert_eq!(list(&t).len(), 4);
+}
+
+#[test]
+fn previews_the_nodes_and_follows_a_subscription() {
+    let mut store = Store::default();
+    store.add_manual("A", "trojan://p@a.example:443#HK 1\ntrojan://p@b.example:443#JP").unwrap();
+    store.add_manual("B", "trojan://p@c.example:443#hk 2").unwrap();
+    let names = |filter: &str, subscriptions: &[&str]| {
+        let subscriptions = subscriptions.iter().map(|s| s.to_string()).collect();
+        preview(&store.subscriptions, &Nodes { filter: filter.into(), subscriptions })
+    };
+    assert_eq!(names("(?i)hk", &[]).unwrap(), ["A / HK 1", "B / hk 2"]);
+    assert_eq!(names("", &["A"]).unwrap(), ["A / HK 1", "A / JP"]);
+    assert!(names("(", &[]).unwrap_err().to_string().contains("正则"));
+
+    let mut t = template();
+    assert!(rename_subscription(&mut t, "A", "C"));
+    assert!(!rename_subscription(&mut t, "A", "C"));
+    assert_eq!(t["outbounds"][5]["nodes"]["subscriptions"], json!(["C"]));
+}

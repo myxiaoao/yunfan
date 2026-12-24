@@ -19,7 +19,7 @@ use serde_json::{Value, json};
 use std::collections::HashSet;
 
 /// What a group without members holds, so its traffic is refused rather than sent directly.
-const EMPTY_GROUP: &str = "NO-NODE";
+pub(crate) const EMPTY_GROUP: &str = "NO-NODE";
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Skipped {
@@ -90,8 +90,8 @@ pub fn remove_tun(config: &mut Value) {
 
 pub(crate) const TEST_INBOUND: &str = "delay-test";
 
-/// Lets delay tests reach every node of `built` by its user name, and after them the direct way,
-/// before any rule of the user's.
+/// Lets delay tests reach every node of `built` by its user name, after them the direct way, and
+/// downloads the way the template has for them, before any rule of the user's.
 pub fn add_delay_test(built: &mut Built, entry: &TestEntry) {
     if built.nodes.is_empty() {
         return;
@@ -99,12 +99,15 @@ pub fn add_delay_test(built: &mut Built, entry: &TestEntry) {
     let outbounds = built.config["outbounds"].as_array().into_iter().flatten();
     let direct = outbounds.filter(|o| o["type"] == "direct").find_map(|o| o["tag"].as_str().map(str::to_owned));
     let tags: Vec<String> = built.nodes.iter().cloned().chain(direct).collect();
+    let ways = tags.into_iter().enumerate().map(|(i, tag)| (delay::user(i), tag));
+    let ways: Vec<_> = ways.chain(download_way(&built.config).map(|tag| (delay::DOWNLOAD.into(), tag))).collect();
     let users: Vec<Value> =
-        (0..tags.len()).map(|i| json!({ "username": delay::user(i), "password": entry.password })).collect();
-    let mut rules: Vec<Value> = tags
+        ways.iter().map(|(user, _)| json!({ "username": user, "password": entry.password })).collect();
+    let mut rules: Vec<Value> = ways
         .iter()
-        .enumerate()
-        .map(|(i, tag)| json!({ "inbound": [TEST_INBOUND], "auth_user": [delay::user(i)], "action": "route", "outbound": tag }))
+        .map(
+            |(user, tag)| json!({ "inbound": [TEST_INBOUND], "auth_user": [user], "action": "route", "outbound": tag }),
+        )
         .collect();
     let config = &mut built.config;
     let mut inbounds = config["inbounds"].as_array().cloned().unwrap_or_default();
@@ -114,6 +117,20 @@ pub fn add_delay_test(built: &mut Built, entry: &TestEntry) {
     config["inbounds"] = Value::Array(inbounds);
     rules.extend(config["route"]["rules"].as_array().cloned().unwrap_or_default());
     config["route"]["rules"] = Value::Array(rules);
+}
+
+/// Where the kernel would download rule sets through.
+fn download_way(config: &Value) -> Option<String> {
+    let client = &config["route"]["default_http_client"];
+    let clients = config["http_clients"].as_array().into_iter().flatten();
+    let detour = clients.filter(|c| client.is_string() && c["tag"] == *client).find_map(|c| c["detour"].as_str());
+    detour.or(config["route"]["final"].as_str()).map(str::to_owned)
+}
+
+/// The names of the nodes a group with this `nodes` key would hold.
+pub(crate) fn matching(subscriptions: &[Subscription], selection: &Value) -> Result<Vec<String>> {
+    let tags = select(selection, &entries(subscriptions, &[]))?;
+    Ok(tags.iter().filter_map(|t| t.as_str().map(str::to_owned)).collect())
 }
 
 /// What the tags of a subscription's nodes begin with.

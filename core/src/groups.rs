@@ -1,0 +1,268 @@
+//! The policy groups of the user's template: what each holds, and changing them.
+
+use crate::config;
+use crate::options;
+use crate::rules::{REJECT, rules, target};
+use crate::subscription::Subscription;
+use anyhow::{Context, Result, bail};
+use serde_json::{Value, json};
+
+/// The group that global mode uses, by its name.
+const GLOBAL: &str = "GLOBAL";
+/// What stands before the name of a node in its tag.
+const NODE_MARK: &str = " / ";
+/// The keys that name an outbound, wherever they are.
+const REFERENCES: [&str; 4] = ["outbound", "detour", "download_detour", "default"];
+/// What only a group that chooses by itself has.
+const AUTOMATIC: [&str; 4] = ["url", "interval", "tolerance", "idle_timeout"];
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Group {
+    pub name: String,
+    /// Whether the kernel chooses the fastest member, rather than the user.
+    pub automatic: bool,
+    /// Other groups and the direct way, which come before the nodes.
+    pub members: Vec<String>,
+    pub nodes: Option<Nodes>,
+}
+
+/// Which nodes a group holds.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Nodes {
+    /// A pattern for their names, or empty for all.
+    pub filter: String,
+    /// The names of their subscriptions, or empty for all.
+    pub subscriptions: Vec<String>,
+}
+
+pub fn list(template: &Value) -> Vec<Group> {
+    outbounds(template)
+        .iter()
+        .filter(|o| is_group(o))
+        .map(|o| Group {
+            name: tag(o).to_owned(),
+            automatic: o["type"] == "urltest",
+            members: strings(&o["outbounds"]),
+            nodes: o.get("nodes").map(|n| Nodes {
+                filter: n["filter"].as_str().unwrap_or_default().to_owned(),
+                subscriptions: strings(&n["subscriptions"]),
+            }),
+        })
+        .collect()
+}
+
+/// What a group can hold besides nodes: the direct way, and the other groups.
+pub fn choices(template: &Value) -> Vec<String> {
+    outbounds(template).iter().map(|o| tag(o).to_owned()).collect()
+}
+
+/// Puts `group` in the place of the one named `old`, or after all others without it. What names
+/// the old one then names the new one.
+pub fn save(template: &mut Value, old: Option<&str>, group: &Group) -> Result<()> {
+    let name = group.name.trim();
+    check_name(template, old, name)?;
+    if group.members.is_empty() && group.nodes.is_none() {
+        bail!("请选择至少一个成员，或者包含节点");
+    }
+    let known = choices(template);
+    if let Some(unknown) = group.members.iter().find(|m| !known.contains(m)) {
+        bail!("没有策略组「{unknown}」");
+    }
+
+    let test = options::read_test(template);
+    let index = old.map(|old| find(template, old)).transpose()?;
+    let mut outbound = index.map_or_else(
+        || json!({ "type": "", "tag": name, "interrupt_exist_connections": true }),
+        |i| template["outbounds"][i].clone(),
+    );
+    let fields = outbound.as_object_mut().context("策略组格式错误")?;
+    fields.insert("type".into(), json!(if group.automatic { "urltest" } else { "selector" }));
+    fields.insert("outbounds".into(), json!(group.members));
+    match &group.nodes {
+        Some(nodes) => drop(fields.insert("nodes".into(), selection(nodes))),
+        None => drop(fields.shift_remove("nodes")),
+    }
+    // The member it names may be gone.
+    fields.shift_remove("default");
+    if !group.automatic {
+        AUTOMATIC.iter().for_each(|key| drop(fields.shift_remove(*key)));
+    }
+    let all = template["outbounds"].as_array_mut().context("模板缺少 outbounds")?;
+    match index {
+        Some(i) => all[i] = outbound,
+        None => all.push(outbound),
+    }
+    if group.automatic {
+        options::write_test(template, &test)?;
+    }
+    if let Some(old) = old.filter(|old| *old != name) {
+        rename(template, old, name);
+    }
+    check_circle(template, name)
+}
+
+/// Removes a group that nothing uses.
+pub fn remove(template: &mut Value, name: &str) -> Result<()> {
+    let index = find(template, name)?;
+    if name == GLOBAL {
+        bail!("「全局代理」模式使用这个策略组，不能删除");
+    }
+    let uses = uses(template, name);
+    if !uses.is_empty() {
+        bail!("还有{}在使用「{name}」，改走其他策略组后才能删除", uses.join("、"));
+    }
+    template["outbounds"].as_array_mut().context("模板缺少 outbounds")?.remove(index);
+    Ok(())
+}
+
+/// The names of the nodes a group would hold.
+pub fn preview(subscriptions: &[Subscription], nodes: &Nodes) -> Result<Vec<String>> {
+    config::matching(subscriptions, &selection(nodes)).context("筛选条件不是有效的正则表达式")
+}
+
+/// Follows a subscription's new name; whether a group named the old one.
+pub fn rename_subscription(template: &mut Value, old: &str, new: &str) -> bool {
+    let mut any = false;
+    for group in template["outbounds"].as_array_mut().into_iter().flatten() {
+        let Some(names) = group.get_mut("nodes").and_then(|n| n.get_mut("subscriptions")) else { continue };
+        for name in names.as_array_mut().into_iter().flatten().filter(|n| *n == old) {
+            *name = json!(new);
+            any = true;
+        }
+    }
+    any
+}
+
+fn check_name(template: &Value, old: Option<&str>, name: &str) -> Result<()> {
+    if name.is_empty() {
+        bail!("请填写策略组名称");
+    }
+    if name == REJECT || name == config::EMPTY_GROUP || name.contains(NODE_MARK) {
+        bail!("不能使用这个名称：{name}");
+    }
+    if old == Some(name) {
+        return Ok(());
+    }
+    if old == Some(GLOBAL) {
+        bail!("「全局代理」模式使用这个策略组，不能改名");
+    }
+    if choices(template).iter().any(|c| c == name) {
+        bail!("已有同名策略组：{name}");
+    }
+    Ok(())
+}
+
+/// The kernel does not start with groups that lead back to themselves.
+fn check_circle(template: &Value, name: &str) -> Result<()> {
+    let groups = list(template);
+    let mut path = vec![(name, 0)];
+    while let Some((at, next)) = path.pop() {
+        let member = groups.iter().find(|g| g.name == at).and_then(|g| g.members.get(next));
+        let Some(member) = member else { continue };
+        path.push((at, next + 1));
+        if member == name {
+            let way: Vec<&str> = path.iter().map(|(n, _)| *n).chain([name]).collect();
+            bail!("策略组不能互相包含：{}", way.join(" → "));
+        }
+        if !path.iter().any(|(n, _)| n == member) {
+            path.push((member, 0));
+        }
+    }
+    Ok(())
+}
+
+/// What leads to a group, in words.
+fn uses(template: &Value, name: &str) -> Vec<String> {
+    let mut uses = vec![];
+    let count = rules(template).iter().filter(|r| target(r).as_deref() == Some(name)).count();
+    if count > 0 {
+        uses.push(format!(" {count} 条规则"));
+    }
+    if template["route"]["final"] == name {
+        uses.push("「其他流量」".into());
+    }
+    let holders = list(template).into_iter().filter(|g| g.members.iter().any(|m| m == name));
+    uses.extend(holders.map(|g| format!("策略组「{}」", g.name)));
+    if named_in(&template["dns"], name) {
+        uses.push(" DNS ".into());
+    }
+    if named_in(&template["http_clients"], name) || named_in(&template["route"]["rule_set"], name) {
+        uses.push("规则集下载".into());
+    }
+    uses
+}
+
+fn named_in(value: &Value, name: &str) -> bool {
+    match value {
+        Value::Object(fields) => {
+            fields.iter().any(|(key, v)| (REFERENCES.contains(&key.as_str()) && v == name) || named_in(v, name))
+        }
+        Value::Array(items) => items.iter().any(|v| named_in(v, name)),
+        _ => false,
+    }
+}
+
+fn rename(template: &mut Value, old: &str, new: &str) {
+    for outbound in template["outbounds"].as_array_mut().into_iter().flatten() {
+        if outbound["tag"] == old {
+            outbound["tag"] = json!(new);
+        }
+        for member in outbound.get_mut("outbounds").and_then(Value::as_array_mut).into_iter().flatten() {
+            if member == old {
+                *member = json!(new);
+            }
+        }
+    }
+    if template["route"]["final"] == old {
+        template["route"]["final"] = json!(new);
+    }
+    rename_in(template, old, new);
+}
+
+fn rename_in(value: &mut Value, old: &str, new: &str) {
+    match value {
+        Value::Object(fields) => {
+            for (key, v) in fields.iter_mut() {
+                if REFERENCES.contains(&key.as_str()) && v == old {
+                    *v = json!(new);
+                } else {
+                    rename_in(v, old, new);
+                }
+            }
+        }
+        Value::Array(items) => items.iter_mut().for_each(|v| rename_in(v, old, new)),
+        _ => {}
+    }
+}
+
+fn selection(nodes: &Nodes) -> Value {
+    let mut selection = json!({});
+    if !nodes.filter.is_empty() {
+        selection["filter"] = json!(nodes.filter);
+    }
+    if !nodes.subscriptions.is_empty() {
+        selection["subscriptions"] = json!(nodes.subscriptions);
+    }
+    selection
+}
+
+fn outbounds(template: &Value) -> &[Value] {
+    template["outbounds"].as_array().map(Vec::as_slice).unwrap_or_default()
+}
+
+fn find(template: &Value, name: &str) -> Result<usize> {
+    let found = outbounds(template).iter().position(|o| is_group(o) && tag(o) == name);
+    found.with_context(|| format!("没有策略组「{name}」"))
+}
+
+fn is_group(outbound: &Value) -> bool {
+    outbound["type"] == "selector" || outbound["type"] == "urltest"
+}
+
+fn tag(outbound: &Value) -> &str {
+    outbound["tag"].as_str().unwrap_or_default()
+}
+
+fn strings(value: &Value) -> Vec<String> {
+    value.as_array().into_iter().flatten().filter_map(|v| v.as_str().map(str::to_owned)).collect()
+}

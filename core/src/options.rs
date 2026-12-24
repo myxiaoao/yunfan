@@ -1,5 +1,6 @@
-//! The parts of the template the settings page changes: DNS, sniffing and the TUN.
+//! The parts of the template the settings page changes: the port, DNS, sniffing, the TUN and delay tests.
 
+use crate::delay;
 use anyhow::{Context, Result, bail};
 use serde_json::{Map, Value, json};
 use std::net::IpAddr;
@@ -23,6 +24,85 @@ pub struct Tun {
     pub mtu: u32,
     pub strict_route: bool,
     pub exclude: Vec<String>,
+}
+
+/// How the delay of nodes is tested. The automatic groups share it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Test {
+    pub url: String,
+    /// Seconds between the tests of the automatic groups.
+    pub interval: u64,
+    /// Milliseconds another node must be faster by before an automatic group changes to it.
+    pub tolerance: u64,
+}
+
+/// The port programs connect to, from the `mixed` inbound.
+pub fn port(template: &Value) -> Option<u16> {
+    let mixed = template["inbounds"].as_array()?.iter().find(|i| i["type"] == "mixed")?;
+    mixed["listen_port"].as_u64()?.try_into().ok()
+}
+
+pub fn set_port(template: &mut Value, port: u16) -> Result<()> {
+    // The system keeps those below for its own services.
+    if port < 1024 {
+        bail!("端口应在 1024 到 65535 之间");
+    }
+    let inbounds = template["inbounds"].as_array_mut().into_iter().flatten();
+    let mixed = inbounds.into_iter().find(|i| i["type"] == "mixed").context("模板中没有 mixed 入站")?;
+    mixed["listen_port"] = json!(port);
+    Ok(())
+}
+
+pub fn read_test(template: &Value) -> Test {
+    let group = template["outbounds"].as_array().into_iter().flatten().find(|o| o["type"] == "urltest");
+    let field = |key: &str| group.and_then(|g| g.get(key));
+    Test {
+        url: field("url").and_then(Value::as_str).unwrap_or(delay::URL).to_owned(),
+        // The kernel's own defaults.
+        interval: field("interval").and_then(Value::as_str).and_then(seconds).unwrap_or(180),
+        tolerance: field("tolerance").and_then(Value::as_u64).unwrap_or(50),
+    }
+}
+
+pub fn write_test(template: &mut Value, test: &Test) -> Result<()> {
+    let url = test.url.trim();
+    if !matches!(Url::parse(url).as_ref().map(Url::scheme), Ok("http" | "https")) {
+        bail!("测速网址应以 http:// 或 https:// 开头");
+    }
+    // The kernel stops testing a group nobody uses for 30 minutes, and refuses a longer interval.
+    if !(30..=1800).contains(&test.interval) {
+        bail!("测速间隔应在 30 到 1800 秒之间");
+    }
+    if test.tolerance > 5000 {
+        bail!("切换容差应在 0 到 5000 毫秒之间");
+    }
+    let outbounds = template["outbounds"].as_array_mut().into_iter().flatten();
+    for group in outbounds.filter(|o| o["type"] == "urltest") {
+        group["url"] = json!(url);
+        group["interval"] = json!(format!("{}s", test.interval));
+        group["tolerance"] = json!(test.tolerance);
+    }
+    Ok(())
+}
+
+/// `300s`, `5m` or `1h30m` as the kernel writes a time.
+fn seconds(text: &str) -> Option<u64> {
+    let (mut total, mut number) = (0, String::new());
+    for c in text.chars() {
+        let unit = match c {
+            '0'..='9' => {
+                number.push(c);
+                continue;
+            }
+            's' => 1,
+            'm' => 60,
+            'h' => 3600,
+            _ => return None,
+        };
+        total += number.parse::<u64>().ok()? * unit;
+        number.clear();
+    }
+    number.is_empty().then_some(total).filter(|t| *t > 0)
 }
 
 pub fn read(template: &Value) -> Result<Options> {

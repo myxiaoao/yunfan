@@ -32,7 +32,7 @@ pub fn edit(dir: &Path, id: &str, f: impl FnOnce(&mut Subscription)) -> anyhow::
 
 /// Downloads the subscriptions `wanted` picks. Failures are kept in each subscription.
 pub fn update(dir: &Path, wanted: impl Fn(&Subscription) -> bool) -> anyhow::Result<bool> {
-    let subscriptions: Vec<_> = load(dir)?.into_iter().filter(wanted).collect();
+    let subscriptions: Vec<_> = load(dir)?.into_iter().filter(|s| !s.is_manual() && wanted(s)).collect();
     std::thread::scope(|scope| {
         let downloads: Vec<_> =
             subscriptions.iter().map(|s| (&s.id, scope.spawn(|| subscription::fetch(&s.url)))).collect();

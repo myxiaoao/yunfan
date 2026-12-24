@@ -1,7 +1,7 @@
 // The settings as the window shows them.
 import { setColorScheme, setTheme } from "nsh";
 import { Application } from "nsh/desktop";
-import { Kernel, Settings, type KernelOptions, type SettingsState } from "app-native";
+import { Kernel, Settings, type DelayTest, type KernelOptions, type SettingsState } from "app-native";
 import { message, refreshGroups, restart, syncProxy, toggle } from "./kernel";
 import theme from "../theme.json";
 import { askToNotify } from "./notify";
@@ -15,6 +15,8 @@ const [settings, setSettings] = state<SettingsState>({
   bypass: [],
   font: "",
   appearance: "system",
+  port: null,
+  ruleSetMinutes: null,
   authorized: false,
 });
 /** What the window looks like: as the system does, or always the same. */
@@ -27,6 +29,9 @@ export type Subject =
   | "tun"
   | "system-proxy"
   | "bypass"
+  | "port"
+  | "delay-test"
+  | "rule-sets"
   | "kernel"
   | "open-at-login"
   | "auto-start"
@@ -83,6 +88,21 @@ export function setBypass(hosts: string[]) {
   });
 }
 
+export function setPort(port: number) {
+  return change("port", async () => {
+    await Settings.setPort(port);
+    await syncProxy();
+    await refreshGroups();
+  });
+}
+
+export function setDelayTest(test: DelayTest) {
+  return change("delay-test", async () => {
+    await Settings.setDelayTest(test);
+    await refreshGroups();
+  });
+}
+
 export function setOptions(options: KernelOptions) {
   return change("kernel", async () => {
     await Settings.setOptions(options);
@@ -90,6 +110,8 @@ export function setOptions(options: KernelOptions) {
   });
 }
 
+export const setRuleSetMinutes = (minutes: number | null) =>
+  change("rule-sets", () => Settings.setRuleSetMinutes(minutes));
 export const setAutoStart = (on: boolean) => change("auto-start", () => Settings.setAutoStart(on));
 export const setTraySpeed = (on: boolean) => change("tray-speed", () => Settings.setTraySpeed(on));
 export const setOpenAtLogin = (on: boolean) => change("open-at-login", () => Application.setLaunchAtLogin(on));

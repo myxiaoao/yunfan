@@ -1,8 +1,9 @@
 //! Changes of the user's rules, and of all that a backup holds.
 
 use crate::kernel::{TEMPLATE_FILE, apply_template, load_template, lock};
-use crate::{backups, subscriptions};
+use crate::{backups, settings, subscriptions};
 use core_lib::backup::Backup;
+use core_lib::groups;
 use core_lib::subscription::write_private;
 use serde_json::Value;
 use std::path::Path;
@@ -35,11 +36,19 @@ pub fn restore(dir: &Path, wanted: &Backup) -> anyhow::Result<()> {
         subscriptions::change(dir, |store| {
             store.subscriptions = backup.subscriptions.clone();
             Ok(())
-        })
+        })?;
+        backup.settings.as_ref().map_or(Ok(()), |s| settings::restore(dir, s))
     };
     put(wanted).and_then(|()| apply_template(dir)).inspect_err(|_| {
         let _ = put(&before);
     })
+}
+
+/// Lets the groups follow a subscription's new name. The caller puts it to use.
+pub fn follow_subscription(dir: &Path, old: &str, new: &str) -> anyhow::Result<()> {
+    let _template = lock(&TEMPLATE);
+    let mut template = load_template(dir)?;
+    if groups::rename_subscription(&mut template, old, new) { save(dir, &template) } else { Ok(()) }
 }
 
 fn save(dir: &Path, template: &Value) -> anyhow::Result<()> {
