@@ -37,8 +37,22 @@ fn host(url: &Url) -> Option<String> {
     Some(url.host_str()?.trim_matches(['[', ']']).to_owned())
 }
 
+/// Takes the ports out of `hysteria2://password@host:443,20000-30000/`, which is no address otherwise,
+/// and leaves the first in their place.
+fn split_ports(link: &str) -> Option<(String, String)> {
+    let start = link.find("://")? + 3;
+    let end = link[start..].find(['/', '?', '#']).map_or(link.len(), |i| start + i);
+    let at = link[start..end].rfind('@').map_or(start, |i| start + i + 1);
+    let colon = at + link[at..end].rfind(':')? + 1;
+    let ports = &link[colon..end];
+    let first = ports.split([',', '-']).next().filter(|first| *first != ports)?;
+    Some((format!("{}{first}{}", &link[..colon], &link[end..]), ports.to_owned()))
+}
+
 fn standard(link: &str, scheme: &str) -> Option<Value> {
-    let url = Url::parse(link).ok()?;
+    let split = split_ports(link).filter(|_| matches!(scheme, "hysteria2" | "hy2"));
+    let (link, ports) = split.map_or((link.to_owned(), None), |(link, ports)| (link, Some(ports)));
+    let url = Url::parse(&link).ok()?;
     let q: HashMap<String, String> = url.query_pairs().into_owned().collect();
     let get = |keys: &[&str]| keys.iter().find_map(|k| q.get(*k)).filter(|v| !v.is_empty()).cloned();
     let on = |keys: &[&str]| get(keys).is_some_and(|v| v == "1" || v == "true");
@@ -63,7 +77,8 @@ fn standard(link: &str, scheme: &str) -> Option<Value> {
         "name": name, "type": kind, "server": server, "port": url.port().unwrap_or(443),
         "uuid": uuid, "password": password,
         "flow": get(&["flow"]), "encryption": get(&["encryption"]),
-        "tls": security == "tls" || security == "reality",
+        // Only REALITY has such a key, and some links do not say more.
+        "tls": security == "tls" || security == "reality" || get(&["pbk"]).is_some(),
         "sni": get(&["sni", "peer"]), "skip-cert-verify": on(&["allowInsecure", "insecure", "allow_insecure"]),
         "alpn": get(&["alpn"]).map(|a| a.split(',').map(str::to_owned).collect::<Vec<_>>()),
         "client-fingerprint": get(&["fp"]), "fingerprint": get(&["pinSHA256"]),
@@ -73,7 +88,7 @@ fn standard(link: &str, scheme: &str) -> Option<Value> {
         "h2-opts": { "path": path, "host": ws_host.as_ref().map(|h| vec![h]) },
         "http-opts": { "path": path, "headers": ws_host.as_ref().map(|h| json!({ "Host": h })) },
         "grpc-opts": { "grpc-service-name": get(&["serviceName"]) },
-        "ports": get(&["mport"]), "obfs": get(&["obfs"]).filter(|o| o != "none"), "obfs-password": get(&["obfs-password"]),
+        "ports": get(&["mport"]).or(ports), "obfs": get(&["obfs"]).filter(|o| o != "none"), "obfs-password": get(&["obfs-password"]),
         "congestion-controller": get(&["congestion_control"]), "udp-relay-mode": get(&["udp_relay_mode"]),
     }))
 }

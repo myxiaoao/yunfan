@@ -9,6 +9,7 @@ use anyhow::{Result, bail};
 use base64::Engine;
 use base64::alphabet;
 use base64::engine::{DecodePaddingMode, GeneralPurpose, GeneralPurposeConfig};
+use fancy_regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -29,9 +30,7 @@ pub fn parse(body: &str) -> Result<Vec<Node>> {
         let doc: Value = serde_json::from_str(body)?;
         if doc.get("outbounds").is_some() { singbox::parse(&doc) } else { clash::parse(&doc) }
     } else if body.lines().any(|l| l.starts_with("proxies:")) {
-        let mut doc: serde_yaml_ng::Value = serde_yaml_ng::from_str(body)?;
-        doc.apply_merge()?;
-        clash::parse(&serde_json::to_value(doc)?)
+        clash::parse(&yaml(body)?)
     } else if body.contains("://") && !body.starts_with('<') {
         link::parse(body)
     } else if let Some(text) = decode_base64(body).filter(|t| t.contains("://")) {
@@ -43,6 +42,18 @@ pub fn parse(body: &str) -> Result<Vec<Node>> {
         bail!("订阅中没有节点");
     }
     Ok(nodes)
+}
+
+/// Reads a Clash config. Many providers leave passwords and ids without quotes, and as numbers
+/// `0e123456` would be zero and `1.10` lose its end, so those get quotes first.
+pub(crate) fn yaml(text: &str) -> Result<Value> {
+    let number =
+        Regex::new(r#"((?:password|short-id|username)"?\s*:[ \t]+)([-+.]?\d[\w.+-]*)(?=[ \t]*(?:[,}\r\n]|[ \t]#|$))"#)?;
+    let quoted = number.replace_all(text, r#"$1"$2""#);
+    // The words can also stand in the middle of a text that has quotes of its own.
+    let mut doc: serde_yaml_ng::Value = serde_yaml_ng::from_str(&quoted).or_else(|_| serde_yaml_ng::from_str(text))?;
+    doc.apply_merge()?;
+    Ok(serde_json::to_value(doc)?)
 }
 
 /// How much of a Clash config is not nodes. Other bodies have nothing the app could bring in.

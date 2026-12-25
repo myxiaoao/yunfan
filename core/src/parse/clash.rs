@@ -32,7 +32,10 @@ fn outbound(p: &Value, protocol: &str) -> Convert<Value> {
         "ss" => shadowsocks(p, &mut o)?,
         "vmess" => {
             o.insert("uuid".into(), json!(need(p, "uuid")?));
-            o.insert("security".into(), json!(text(p, "cipher").unwrap_or("auto".into())));
+            let cipher = text(p, "cipher").unwrap_or("auto".into());
+            // With TLS the kernel takes `auto` for no encryption at all, which many servers refuse.
+            let is_open = cipher == "auto" && flag(p, "tls");
+            o.insert("security".into(), json!(if is_open { "aes-128-gcm" } else { &cipher }));
             o.insert("alter_id".into(), json!(number(p, "alterId").unwrap_or(0)));
         }
         "vless" => vless(p, &mut o)?,
@@ -93,7 +96,8 @@ fn vless(p: &Value, o: &mut Map<String, Value>) -> Convert<()> {
         return Err("不支持 VLESS Encryption".into());
     }
     o.insert("uuid".into(), json!(need(p, "uuid")?));
-    match text(p, "flow") {
+    // The ending only lets UDP to port 443 through, which the kernel always does.
+    match text(p, "flow").map(|f| f.trim_end_matches("-udp443").to_owned()) {
         Some(flow) if flow != "xtls-rprx-vision" => return Err(format!("不支持 flow {flow}")),
         flow => put(o, "flow", flow),
     }
@@ -147,7 +151,10 @@ fn tls(p: &Value, protocol: &str) -> Convert<Option<Value>> {
     }
     let mut t = Map::new();
     t.insert("enabled".into(), json!(true));
-    put(&mut t, "server_name", text(p, "sni").or_else(|| text(p, "servername")));
+    // Other clients take the name from there too: the server alone is often a mere address.
+    let is_behind_host = matches!(protocol, "vmess" | "vless") && text(p, "network").as_deref() == Some("ws");
+    let host = || header(&p["ws-opts"], "Host").filter(|_| is_behind_host);
+    put(&mut t, "server_name", text(p, "sni").or_else(|| text(p, "servername")).or_else(host));
     put(&mut t, "insecure", flag(p, "skip-cert-verify").then_some(true));
     put(&mut t, "disable_sni", flag(p, "disable-sni").then_some(true));
     put(&mut t, "alpn", p.get("alpn").filter(|a| a.as_array().is_some_and(|a| !a.is_empty())).cloned());

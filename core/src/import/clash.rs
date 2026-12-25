@@ -9,9 +9,7 @@ use serde_json::Value;
 
 pub fn read(text: &str) -> Result<Draft> {
     let not_one = "这不是 Clash 或 Surge 的配置";
-    let mut doc: serde_yaml_ng::Value = serde_yaml_ng::from_str(text).ok().context(not_one)?;
-    doc.apply_merge()?;
-    let doc = serde_json::to_value(doc)?;
+    let doc = parse::yaml(text).ok().context(not_one)?;
     if ["proxies", "proxy-groups", "proxy-providers", "rules"].iter().all(|key| doc.get(key).is_none()) {
         bail!(not_one);
     }

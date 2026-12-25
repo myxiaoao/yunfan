@@ -33,6 +33,64 @@ proxies:
 }
 
 #[test]
+fn unquoted_numbers_stay_as_they_are_written() {
+    let nodes = parse(
+        r#"
+proxies:
+  - {name: a, type: trojan, server: a.example, port: 443, password: 10e5}
+  - name: block
+    type: vless
+    server: a.example
+    port: 443
+    uuid: u
+    tls: true
+    reality-opts:
+      public-key: key
+      short-id: 0e123456 # as the provider has it
+"#,
+    )
+    .unwrap();
+    assert_eq!(ok(&nodes[0])["password"], "10e5");
+    assert_eq!(ok(&nodes[1])["tls"]["reality"]["short_id"], "0e123456");
+    // A text that only looks like it is left alone.
+    let named =
+        parse(r#"proxies: [{name: "password: 1.10, x", type: trojan, server: a.example, port: 1, password: p}]"#);
+    assert_eq!(named.unwrap()[0].name, "password: 1.10, x");
+}
+
+#[test]
+fn fills_in_what_other_clients_do() {
+    let nodes = parse(
+        r#"
+proxies:
+  - {name: a, type: vmess, server: 203.0.113.1, port: 443, uuid: u, cipher: auto, tls: true, network: ws, ws-opts: {headers: {host: h.example}}}
+  - {name: b, type: vmess, server: 203.0.113.1, port: 80, uuid: u, cipher: auto}
+  - {name: c, type: trojan, server: t.example, port: 443, password: p, network: ws, ws-opts: {headers: {Host: h.example}}}
+"#,
+    )
+    .unwrap();
+    assert_eq!(
+        (&ok(&nodes[0])["security"], &ok(&nodes[0])["tls"]["server_name"]),
+        (&json!("aes-128-gcm"), &json!("h.example"))
+    );
+    assert_eq!(ok(&nodes[1])["security"], "auto");
+    assert!(ok(&nodes[2])["tls"].get("server_name").is_none());
+
+    let links = "vless://u@v.example:443?pbk=key&sid=01&flow=xtls-rprx-vision-udp443\n\
+                 hy2://p,1:x@h.example:443,20000-30000/?sni=s.example#hop\nhysteria2://p@my-host.example#plain";
+    let nodes = parse(links).unwrap();
+    let reality = ok(&nodes[0]);
+    assert_eq!(
+        (&reality["tls"]["reality"]["public_key"], &reality["flow"]),
+        (&json!("key"), &json!("xtls-rprx-vision"))
+    );
+    let hop = ok(&nodes[1]);
+    assert_eq!(hop["server_ports"], json!(["443:443", "20000:30000"]));
+    assert_eq!((&hop["password"], &hop["tls"]["server_name"]), (&json!("p,1:x"), &json!("s.example")));
+    assert_eq!(ok(&nodes[2])["server_port"], 443);
+}
+
+#[test]
 fn share_links_plain_and_base64() {
     let vmess = STANDARD.encode(
         r#"{"v":"2","ps":"vm","add":"v.example","port":"443","id":"u","aid":"0","scy":"auto","net":"ws","host":"h.example","path":"/w","tls":"tls"}"#,
