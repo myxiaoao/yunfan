@@ -1,18 +1,18 @@
 //! The speed beside the icon in the menu bar, in two small lines. NSH shows a square icon and one line of
 //! text in the menu bar's size there, which takes three times the room, so the icon is drawn here with the
-//! speed in it. NSH puts its own there only as the app gives it another, which looks the same until the
-//! next speed comes.
+//! speed in it. The app gives NSH one icon and never another, or NSH would put that in the place of this.
 
 use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Bool};
 use objc2::{AnyThread, MainThreadMarker, Message};
 use objc2_app_kit::{
-    NSApplication, NSFont, NSFontAttributeName, NSFontWeightMedium, NSImage, NSStatusBarButton, NSStringDrawing, NSView,
+    NSAccessibility, NSApplication, NSFont, NSFontAttributeName, NSFontWeightMedium, NSImage, NSStatusBarButton,
+    NSStringDrawing, NSView,
 };
 use objc2_foundation::{NSData, NSDictionary, NSPoint, NSRect, NSSize, NSString};
 
-/// Those of `Tray`: of a kernel that runs, and of one that does not.
+/// Of a kernel that runs, and of one that does not, which is NSH's too.
 const ICON: &[u8] = include_bytes!("../../../tray.svg");
 const ICON_OFF: &[u8] = include_bytes!("../../../tray-off.svg");
 /// The size NSH shows an icon at.
@@ -24,12 +24,17 @@ const LINES: [f64; 2] = [SIDE / 2.0 - 1.0, -1.0];
 /// As wide as any line, so that the items beside this one do not move.
 const WIDEST: &str = "↑888K";
 
-/// Shows the icon with these beside it, or alone without any. On the main thread only.
-pub fn show(is_running: bool, lines: Option<[String; 2]>) {
+/// Shows the icon with the upload over the download beside it, or alone. On the main thread only.
+pub fn show(is_running: bool, speed: Option<[String; 2]>) {
     let Some(mtm) = MainThreadMarker::new() else { return };
     let windows = NSApplication::sharedApplication(mtm).windows();
     if let Some(button) = windows.iter().find_map(|w| button_in(&*w.contentView()?)) {
+        let told = speed.as_ref().map(|[up, down]| NSString::from_str(&format!("上传 {up}，下载 {down}")));
+        let lines = speed.map(|[up, down]| [format!("↑{up}"), format!("↓{down}")]);
         button.setImage(Some(&draw(if is_running { ICON } else { ICON_OFF }, lines)));
+        // A picture says nothing to VoiceOver. The name of the button is NSH's.
+        // SAFETY: a string is what a button's value may be.
+        unsafe { button.setAccessibilityValue(told.as_deref().map(|t| t.as_ref())) };
     }
 }
 

@@ -264,8 +264,8 @@ function backend() {
       if (!name) throw new Error("请填写规则集名称，不能有空格");
       state.ruleSets = [...state.ruleSets, { name, url: url || "https://common.example", updated: 1, failures: 0 }];
     },
-    "MenuBar.show": (running: boolean, upper: string, lower: string) =>
-      void (state.menuBar = `${running ? "on" : "off"} ${upper} ${lower}`.trim()),
+    "MenuBar.show": (running: boolean, up: string, down: string) =>
+      void (state.menuBar = `${running ? "on" : "off"} ${up} ${down}`.trim()),
     "RuleSets.addOwn": (name: string, text: string) => {
       if (!text) throw new Error("请至少填写一行");
       state.ruleSets = [...state.ruleSets, { name, url: null, text, failures: 0 }];
@@ -1007,7 +1007,7 @@ test("tells outside the window that the kernel did not start, and shows it in th
   const { state, options } = backend();
   state.settings.autoStart = true;
   const told: { id: string; title: string; body: string }[] = [];
-  let tray: { icon?: string; menu: Menu[] } = { menu: [] };
+  let tray: { menu: Menu[] } = { menu: [] };
   let isTaken = true;
   const desktop = { ...options.modules["nsh/desktop"], "Tray.set": (t: typeof tray) => void (tray = t) };
   const native = {
@@ -1027,7 +1027,7 @@ test("tells outside the window that the kernel did not start, and shows it in th
   expect(told[0]!.title).toBe("代理没有启动");
   expect(told[0]!.body).toContain("现在直接上网，不经过节点。端口 7890 被其他软件占用");
   expect(line()).toBe("内核出错，软件直接上网");
-  const off = tray.icon;
+  expect(state.menuBar).toBe("off");
   // In the window the way to the port is beside the reason.
   await app.reopen();
   await app.press("id:page-logs");
@@ -1036,7 +1036,7 @@ test("tells outside the window that the kernel did not start, and shows it in th
   isTaken = false;
   await app.press("id:retry");
   await app.waitUntil(() => line() === "运行中 · 没有接管流量");
-  expect(tray.icon).not.toBe(off);
+  expect(state.menuBar).toBe("on");
   expect(told.length).toBe(1);
 });
 
@@ -2539,14 +2539,14 @@ test("shows the speed in the menu bar in few letters, while the kernel runs", as
   await app.waitUntil(() => state.menuBar === "off");
   await app.reopen();
   await app.press("id:toggle");
-  await app.waitUntil(() => state.menuBar === "on ↑0B ↓0B");
+  await app.waitUntil(() => state.menuBar === "on 0B 0B");
   await app.clock!.runFor(2000);
   const before = sets;
   for (const [up, down, text] of [
-    [999, 1000, "↑999B ↓1.0K"],
-    [44_954, 10_445, "↑44K ↓10K"],
-    [1_022_900, 10_000_000, "↑999K ↓9.5M"],
-    [1_023_600, 123_000_000, "↑1.0M ↓117M"],
+    [999, 1000, "999B 1.0K"],
+    [44_954, 10_445, "44K 10K"],
+    [1_022_900, 10_000_000, "999K 9.5M"],
+    [1_023_600, 123_000_000, "1.0M 117M"],
   ] as const) {
     Object.assign(speed, { uploadRate: up, downloadRate: down });
     await app.waitUntil(() => state.menuBar === `on ${text}`);

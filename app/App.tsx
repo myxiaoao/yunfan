@@ -15,8 +15,7 @@ import { needsSetup } from "./src/steps";
 import { keepUpdated } from "./src/subscriptions";
 import { TITLE_BAR } from "./src/ui/title-bar";
 import { keepChecking } from "./src/updates";
-import icon from "./tray.svg";
-import iconOff from "./tray-off.svg";
+import icon from "./tray-off.svg";
 
 function App() {
   const shown = signal(false);
@@ -42,8 +41,8 @@ function App() {
   Application.on("quit", () => Kernel.terminate());
   effect(() => {
     Tray.set({
-      // The shape tells, as macOS draws both in the color of the menu bar.
-      icon: isRunning() ? icon : iconOff,
+      // Always this one: with another NSH would take away what is drawn in its place below.
+      icon,
       tooltip: `云帆 · ${statusText()}`,
       menu: [
         { label: trayLine(), disabled: true },
@@ -58,11 +57,10 @@ function App() {
   // Not with the tray above: setting that makes its menu's items again, which closes an open submenu.
   // Each state is told here too, or a speed that comes a moment late would stay with a stopped kernel.
   effect(() => {
-    const [upper, lower] =
-      isRunning() && settings().traySpeed
-        ? [`↑${shortRate(snapshot().uploadRate)}`, `↓${shortRate(snapshot().downloadRate)}`]
-        : ["", ""];
-    MenuBar.show(isRunning(), upper, lower).catch(() => {});
+    const speed = isRunning() && settings().traySpeed ? snapshot() : null;
+    const [up, down] = speed ? [shortRate(speed.uploadRate), shortRate(speed.downloadRate)] : ["", ""];
+    // The shape tells whether it runs, as macOS draws all of it in the color of the menu bar.
+    MenuBar.show(isRunning(), up, down).catch(() => {});
   });
   effect(() => Menu.setApplicationMenu(applicationMenu(show)));
   start(() => (shown() ? page() : null));

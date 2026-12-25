@@ -15,7 +15,7 @@
 | 目录 | 内容 |
 | --- | --- |
 | `app/` | [NSH](https://github.com/longbridge/nsh) 应用。`src/` 是界面，`src/ui/` 是控件，规范见 [app/DESIGN.md](../app/DESIGN.md) |
-| `app/ext/app-native/` | 界面调用的 Rust 模块。`src/js/` 定义接口，其余文件管理内核进程、数据文件和后台任务 |
+| `app/ext/app-native/` | 界面调用的 Rust 模块。`src/js/` 定义接口，其余文件管理内核进程、数据文件和后台任务；`menu_bar.rs` 绘制菜单栏的图标和网速 |
 | `core/` | 不依赖界面的部分：解析订阅、生成 sing-box 配置、规则、策略组、导入、测速 |
 | `cli/` | `yunfan` 命令，包括 MCP 和 HTTP 服务 |
 | `extension/` | 浏览器扩展 |
