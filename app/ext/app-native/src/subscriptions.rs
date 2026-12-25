@@ -1,7 +1,7 @@
 //! The stored subscriptions, changed one at a time.
 
-use crate::journal;
 use crate::kernel::{STORE_FILE, lock};
+use crate::{journal, updates};
 use core_lib::subscription::{self, Store, Subscription};
 use std::path::Path;
 use std::sync::Mutex;
@@ -34,9 +34,10 @@ pub fn edit(dir: &Path, id: &str, f: impl FnOnce(&mut Subscription)) -> anyhow::
 /// Downloads the subscriptions `wanted` picks. Failures are kept in each subscription.
 pub fn update(dir: &Path, wanted: impl Fn(&Subscription) -> bool) -> anyhow::Result<bool> {
     let subscriptions: Vec<_> = load(dir)?.into_iter().filter(|s| !s.is_manual() && wanted(s)).collect();
+    let ways = updates::ways();
     std::thread::scope(|scope| {
         let downloads: Vec<_> =
-            subscriptions.iter().map(|s| (s, scope.spawn(|| subscription::fetch(&s.url)))).collect();
+            subscriptions.iter().map(|s| (s, scope.spawn(|| subscription::fetch(&s.url, &ways)))).collect();
         for (subscription, download) in downloads {
             let result = download.join().unwrap_or_else(|_| Err(anyhow::anyhow!("解析失败")));
             match &result {

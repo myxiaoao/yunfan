@@ -16,7 +16,7 @@ pub fn progress() -> Option<(u64, u64)> {
     *kernel::lock(&PROGRESS)
 }
 
-fn ways() -> Ways {
+pub fn ways() -> Ways {
     let kernel = kernel::test_entry().ok().filter(|(_, nodes)| !nodes.is_empty()).map(|(entry, _)| entry);
     Ways { kernel }
 }

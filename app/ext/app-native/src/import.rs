@@ -1,6 +1,6 @@
 //! Brings in the config of another program, from a file or an address.
 
-use crate::{backups, journal, kernel, rules, subscriptions};
+use crate::{backups, journal, kernel, rules, subscriptions, updates};
 use anyhow::{Context, bail};
 use core_lib::backup::Backup;
 use core_lib::import::{self, REST_STAYS, Report, Skipped, Wish};
@@ -18,7 +18,7 @@ static SEEN: Mutex<Option<(String, String)>> = Mutex::new(None);
 /// What `from`, a path or an address, would add. Nothing changes yet.
 pub fn look(dir: &Path, from: &str) -> anyhow::Result<Report> {
     let from = from.trim();
-    let text = if is_address(from) { subscription::download(from)? } else { read(Path::new(from))? };
+    let text = if is_address(from) { subscription::download(from, &updates::ways())? } else { read(Path::new(from))? };
     let (_, mut report) = merged(dir, from, &text, false)?;
     // What the user decides beside the list is not in it.
     if report.rest.is_some() {
@@ -105,7 +105,7 @@ fn add(dir: &Path, from: &str, text: &str, takes_rest: bool) -> anyhow::Result<R
     }
     for new in all.subscriptions.iter_mut().filter(|s| report.subscriptions.contains(&s.name)) {
         let url = new.url.clone();
-        new.apply(subscription::fetch(&url));
+        new.apply(subscription::fetch(&url, &updates::ways()));
         if let Some(error) = &new.error {
             report
                 .skipped

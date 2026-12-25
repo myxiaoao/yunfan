@@ -2,6 +2,7 @@
 
 use crate::import::is_surge;
 use crate::parse::{self, Node};
+use crate::update::Ways;
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -13,6 +14,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 /// Providers pick the format by client name. Clash YAML is the one nearly all of them serve, and it
 /// keeps nodes sing-box cannot use, so the UI can show them with a reason.
 const USER_AGENT: &str = "clash.meta";
+const TIMEOUT: Duration = Duration::from_secs(30);
+/// A blocked address often gives no answer at all.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// How soon a failed download is tried again.
 pub(crate) const RETRY_SECONDS: u64 = 30 * 60;
 
@@ -75,8 +79,8 @@ pub struct Fetched {
 }
 
 /// Blocks; call it off the UI thread.
-pub fn fetch(url: &str) -> Result<Fetched> {
-    let mut response = ask(url)?;
+pub fn fetch(url: &str, ways: &Ways) -> Result<Fetched> {
+    let mut response = ask(url, ways)?;
     let usage = response.headers().get("subscription-userinfo").and_then(|h| h.to_str().ok()).map(parse_usage);
     let body = response.body_mut().read_to_string().context("读取失败")?;
     Ok(Fetched { nodes: parse::parse(&body)?, usage, extras: parse::extras(&body) })
@@ -93,13 +97,28 @@ fn has_usable(nodes: &[Node]) -> bool {
 }
 
 /// The text behind an address, asked for as a subscription is.
-pub fn download(url: &str) -> Result<String> {
-    ask(url)?.body_mut().read_to_string().context("读取失败")
+pub fn download(url: &str, ways: &Ways) -> Result<String> {
+    ask(url, ways)?.body_mut().read_to_string().context("读取失败")
 }
 
-fn ask(url: &str) -> Result<ureq::http::Response<ureq::Body>> {
-    let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(30))).build().into();
-    agent.get(url).header("User-Agent", USER_AGENT).call().context("下载失败")
+/// Asks directly first: some providers turn away addresses from abroad. Many of their own addresses are
+/// blocked, though, and those answer by another way.
+fn ask(url: &str, ways: &Ways) -> Result<ureq::http::Response<ureq::Body>> {
+    let config = ureq::Agent::config_builder().timeout_connect(Some(CONNECT_TIMEOUT));
+    let direct: ureq::Agent = config.timeout_global(Some(TIMEOUT)).build().into();
+    let get = |agent: &ureq::Agent| agent.get(url).header("User-Agent", USER_AGENT).call();
+    let error = match get(&direct) {
+        Ok(response) => return Ok(response),
+        Err(error) => error,
+    };
+    // Without encryption the node could read the address, which is as good as a password. And what is
+    // not there is not there by another way either.
+    let may_differ = url.starts_with("https://") && !matches!(error, ureq::Error::StatusCode(401 | 404));
+    let ways = if may_differ { ways.around(TIMEOUT) } else { vec![] };
+    if let Some(response) = ways.iter().find_map(|agent| get(agent).ok()) {
+        return Ok(response);
+    }
+    Err(error).context("下载失败")
 }
 
 fn parse_usage(header: &str) -> Usage {
@@ -332,6 +351,39 @@ pub fn now() -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::delay::TestEntry;
+    use std::io::{BufRead, BufReader};
+    use std::net::TcpListener;
+
+    /// What a download asks the kernel for when `url` gives no answer directly.
+    fn asked_of_kernel(scheme: &str) -> Option<String> {
+        let closed = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let kernel = TcpListener::bind("127.0.0.1:0").unwrap();
+        kernel.set_nonblocking(true).unwrap();
+        let entry = TestEntry { port: kernel.local_addr().unwrap().port(), password: "p".into() };
+        let url = format!("{scheme}://127.0.0.1:{closed}/list");
+        let asked = std::thread::spawn(move || {
+            for _ in 0..200 {
+                if let Ok((stream, _)) = kernel.accept() {
+                    stream.set_nonblocking(false).unwrap();
+                    let mut line = String::new();
+                    BufReader::new(stream).read_line(&mut line).unwrap();
+                    return Some(line);
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            None
+        });
+        let error = download(&url, &Ways { kernel: Some(entry) }).unwrap_err();
+        assert_eq!(error.to_string(), "下载失败");
+        asked.join().unwrap()
+    }
+
+    #[test]
+    fn goes_through_the_kernel_only_when_nothing_can_read_the_address() {
+        assert!(asked_of_kernel("https").unwrap().starts_with("CONNECT 127.0.0.1:"));
+        assert_eq!(asked_of_kernel("http"), None);
+    }
 
     #[test]
     fn failed_update_keeps_nodes() {

@@ -46,7 +46,7 @@ pub struct AppRelease {
     pub url: String,
 }
 
-/// The ways to GitHub, which many networks do not reach directly: the system's proxy, the running
+/// The ways to what many networks do not reach directly, as GitHub: the system's proxy, the running
 /// kernel, and the network itself. An app that Finder opened knows no proxy from its environment.
 #[derive(Default)]
 pub struct Ways {
@@ -56,11 +56,17 @@ pub struct Ways {
 
 impl Ways {
     fn agents(&self, timeout: Duration) -> Vec<ureq::Agent> {
+        let direct = ureq::Agent::config_builder().timeout_global(Some(timeout)).build().into();
+        self.around(timeout).into_iter().chain([direct]).collect()
+    }
+
+    /// All but the direct one.
+    pub(crate) fn around(&self, timeout: Duration) -> Vec<ureq::Agent> {
         let config = || ureq::Agent::config_builder().timeout_global(Some(timeout));
         let system = system_proxy::current().and_then(|url| ureq::Proxy::new(&url).ok());
         let system = system.map(|proxy| config().proxy(Some(proxy)).build().into());
         let kernel = self.kernel.as_ref().and_then(|entry| delay::agent(entry, delay::DOWNLOAD, timeout));
-        system.into_iter().chain(kernel).chain([config().build().into()]).collect()
+        system.into_iter().chain(kernel).collect()
     }
 
     fn ask<T>(&self, timeout: Duration, f: impl Fn(&ureq::Agent) -> Result<T, ureq::Error>) -> Result<T> {
