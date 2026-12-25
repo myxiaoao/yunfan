@@ -1,5 +1,5 @@
 use core_lib::config::build;
-use core_lib::rule_groups::{assign, edit, leave_out_paused, list, remove, set_on, shift};
+use core_lib::rule_groups::{assign, edit, leave_out_paused, list, move_to, remove, set_on};
 use core_lib::rules;
 use serde_json::{Value, json};
 
@@ -61,15 +61,18 @@ fn a_rule_changes_its_group() {
 #[test]
 fn groups_move_around_the_kernels_steps() {
     let mut t = template();
-    shift(&mut t, "B", true).unwrap();
+    move_to(&mut t, "B", 0).unwrap();
     assert_eq!(shown(&t), "Bc Bd Aa Ab e ");
     assert_eq!(t["route"]["rules"][4], json!({ "action": "resolve" }));
-    assert!(shift(&mut t, "B", true).is_err());
-    shift(&mut t, "B", false).unwrap();
+    move_to(&mut t, "B", 1).unwrap();
     assert_eq!(t, template());
-    shift(&mut t, "B", false).unwrap();
-    assert_eq!(shown(&t), "Aa Ab e Bc Bd ");
-    assert!(shift(&mut t, "B", false).is_err());
+    // Past more than one at once, and no further than the end.
+    move_to(&mut t, "A", 9).unwrap();
+    assert_eq!(shown(&t), "Bc Bd e Aa Ab ");
+    assert_eq!(t["route"]["rules"][4], json!({ "action": "resolve" }));
+    move_to(&mut t, "A", 0).unwrap();
+    assert_eq!(shown(&t), "Aa Ab Bc Bd e ");
+    assert!(move_to(&mut t, "none", 0).is_err());
 }
 
 #[test]

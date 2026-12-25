@@ -33,6 +33,37 @@ export const isPaused = (group: string) => ruleGroups().some((g) => g.name === g
 
 export { targetName };
 
+/** Rules in a row that are in one group, or in none. */
+export interface Run {
+  name: string;
+  rules: Rule[];
+}
+
+export function runsOf(list: Rule[]): Run[] {
+  const runs: Run[] = [];
+  for (const rule of list) {
+    const last = runs.at(-1);
+    if (last && last.name === rule.group) last.rules.push(rule);
+    else runs.push({ name: rule.group, rules: [rule] });
+  }
+  return runs;
+}
+
+/** Whether it is the rule that takes what no other did. It is in no group. */
+export const isRest = (r: Rule) => r.key === "final";
+
+/** All of them, in the order the kernel goes by. */
+export const allRuns = () => runsOf(rules().filter((r) => !isRest(r)));
+
+/** `5 条 · 全部拦截`, or how many there are when they go to different places. */
+export function summaryOf(run: Run): string {
+  const count = `${run.rules.length} 条`;
+  if (isPaused(run.name)) return `已停用 · ${count}`;
+  const ways = new Set(run.rules.map((r) => r.target));
+  if (ways.size !== 1) return count;
+  return `${count} · ${run.rules.length > 1 ? "全部" : ""}${targetName(run.rules[0]!.target)}`;
+}
+
 /** How long the page tells of a change that needs no answer. */
 const DONE_MS = 5000;
 let doneTimer: ReturnType<typeof setTimeout> | undefined;
@@ -137,7 +168,8 @@ export const editRule = (key: string, condition: Condition | null, note: string)
 export const keepRule = (key: string) => save(() => Rules.keep(key));
 export const moveRule = (key: string, before: string | null) => save(() => Rules.moveBefore(key, before));
 export const assignRule = (key: string, group: string) => save(() => Rules.assign(key, group));
-export const shiftGroup = (name: string, up: boolean) => save(() => Rules.shiftGroup(name, up));
+/** Moves a group to this place among the runs. */
+export const moveGroup = (name: string, to: number) => save(() => Rules.moveGroup(name, to));
 
 /** Lets the rules of a group count, or not for now. */
 export async function setGroupOn(name: string, on: boolean) {
@@ -173,6 +205,9 @@ export async function findWay(text: string) {
     setFinding(false);
   }
 }
+
+/** Says why something was not even tried. */
+export const refuse = (reason: string) => setRulesProblem(reason);
 
 /** Whether the change was made. */
 async function save(change: () => Promise<unknown>): Promise<boolean> {

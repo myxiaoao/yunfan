@@ -9,6 +9,7 @@ import { Notice } from "./ui/notice";
 
 const VIEWS: { value: RulesView; label: string; testID: string }[] = [
   { value: "rules", label: "规则", testID: "show-rules" },
+  { value: "groups", label: "分组", testID: "show-groups" },
   { value: "programs", label: "软件", testID: "show-programs" },
   { value: "sets", label: "规则集", testID: "show-rule-sets" },
 ];

@@ -117,16 +117,16 @@ pub fn edit(template: &mut Value, name: &str, new_name: &str, detail: &str) -> R
     Ok(())
 }
 
-/// Moves a whole group past the one before or after it.
-pub fn shift(template: &mut Value, name: &str, up: bool) -> Result<()> {
+/// Moves a whole group to this place among all, counted from the first, or behind them all.
+pub fn move_to(template: &mut Value, name: &str, to: usize) -> Result<()> {
     let all = rules_mut(template)?;
-    let runs = runs(all);
+    let mut runs = runs(all);
     let at = runs.iter().position(|r| r.name == name).context("没有这个分组")?;
-    let first = if up { at.checked_sub(1).context("已经在最前面")? } else { at };
-    let (Some(a), Some(b)) = (runs.get(first), runs.get(first + 1)) else { bail!("已经在最后面") };
     // The places stay, and with them the kernel's own steps between: only who has them changes.
-    let places: Vec<usize> = a.at.iter().chain(&b.at).copied().collect();
-    let moved: Vec<Value> = b.at.iter().chain(&a.at).map(|i| all[*i].clone()).collect();
+    let places: Vec<usize> = runs.iter().flat_map(|r| r.at.iter().copied()).collect();
+    let own = runs.remove(at);
+    runs.insert(to.min(runs.len()), own);
+    let moved: Vec<Value> = runs.iter().flat_map(|r| &r.at).map(|i| all[*i].clone()).collect();
     for (place, rule) in places.into_iter().zip(moved) {
         all[place] = rule;
     }

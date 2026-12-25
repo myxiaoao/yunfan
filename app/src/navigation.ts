@@ -16,8 +16,9 @@ export const PAGES: { value: Page; label: string; icon: IconName }[] = [
 ];
 
 const [page, setPage] = state<Page>("nodes");
-/** What the rules page shows: the rules, the programs with their own, or the lists rules name. */
-export type RulesView = "rules" | "programs" | "sets";
+/** What the rules page shows: the rules, their groups, the programs with their own, or the lists rules
+ * name. */
+export type RulesView = "rules" | "groups" | "programs" | "sets";
 const [rulesView, setRulesView] = state<RulesView>("rules");
 /** The kinds of settings. */
 export type SettingsSection = "network" | "sharing" | "nodes" | "general" | "kernel";

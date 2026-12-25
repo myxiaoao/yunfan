@@ -3,7 +3,8 @@ import { signal, View } from "nsh";
 import type { Condition } from "app-native";
 import { ruleSets } from "./rule-sets";
 import { RightsNotice } from "./RulesTabs";
-import { addRule, findWay, finding, ruleGroups, saving, targetName, targets, way } from "./rules";
+import { setRulesView } from "./navigation";
+import { addRule, findWay, finding, refuse, ruleGroups, saving, targetName, targets, way } from "./rules";
 import { Button } from "./ui/button";
 import { TextField } from "./ui/field";
 import { onEscape } from "./ui/keys";
@@ -35,20 +36,38 @@ export type Panel = "add" | "lookup" | null;
 
 /** Kept while other pages show, so a look at the log does not cost what was typed. */
 export const panel = signal<Panel>(null);
+/** What the list of rules is searched for. */
+export const search = signal("");
 const draft = signal({
   condition: { kind: "domain_suffix", value: "" } as Condition,
   target: "DIRECT",
   note: "",
   group: "",
+  /** The name of a group that comes with this rule, while there is to be one. */
+  newGroup: null as string | null,
   minutes: null as number | null,
 });
+/** What stands among the groups and is none. No name begins like these. */
+const NEW_GROUP = "\nnew";
+const ALL_GROUPS = "\nall";
 const asked = signal("");
 
 /** Opens the form for a rule in a group. */
 export function addTo(group: string) {
+  openForm({ group, newGroup: null });
+}
+
+/** Opens the form for a rule that begins a group: there is none without a rule. */
+export function addGroup() {
+  openForm({ newGroup: "" });
+}
+
+function openForm(part: Partial<ReturnType<typeof draft>>) {
   glide();
-  draft.set({ ...draft(), group });
+  // One that ends is in no group of the user's.
+  draft.set({ ...draft(), ...part, minutes: null });
   panel.set("add");
+  setRulesView("rules");
 }
 
 /** What a rule matches: the kind, and the value. */
@@ -116,15 +135,26 @@ export function AddForm() {
   onEscape(() => panel.set(null));
   // A group goes with its last rule.
   const group = () => (ruleGroups().some((g) => g.name === draft().group) ? draft().group : "");
+  const isNew = () => draft().newGroup !== null && draft().minutes === null;
   const add = async () => {
-    const { condition, target, note, minutes } = draft();
-    if (await addRule({ condition, target, note, group: group(), minutes }))
-      draft.set({ ...draft(), condition: { ...condition, value: "" }, note: "" });
+    const { condition, target, note, minutes, newGroup } = draft();
+    const name = isNew() ? newGroup!.trim() : group();
+    if (isNew() && !name) return refuse("请填写新分组的名称");
+    if (await addRule({ condition, target, note, group: name, minutes }))
+      // The next one goes beside it.
+      draft.set({ ...draft(), condition: { ...condition, value: "" }, note: "", group: name, newGroup: null });
   };
   const places = () => [
     { value: "", label: "放在最前面" },
     ...ruleGroups().map(({ name }) => ({ value: name, label: name })),
+    { value: NEW_GROUP, label: "新分组…" },
+    ...(ruleGroups().length ? [{ value: ALL_GROUPS, label: "管理分组…" }] : []),
   ];
+  const place = (value: string) => {
+    if (value === ALL_GROUPS) return setRulesView("groups");
+    if (value === NEW_GROUP) return draft.set({ ...draft(), newGroup: draft().newGroup ?? "" });
+    draft.set({ ...draft(), group: value, newGroup: null });
+  };
   return (
     <View class="gap-2">
       <View class="flex-row items-center gap-2">
@@ -168,8 +198,20 @@ export function AddForm() {
             accessibilityLabel="分组"
             disabled={saving()}
             of={places()}
-            value={group()}
-            onChange={({ value }) => draft.set({ ...draft(), group: value })}
+            value={isNew() ? NEW_GROUP : group()}
+            onChange={({ value }) => place(value)}
+          />
+        </If>
+        <If when={isNew()}>
+          <TextField
+            testID="new-group-name"
+            class="w-48"
+            accessibilityLabel="新分组的名称"
+            placeholder="新分组的名称"
+            autoFocus
+            value={draft().newGroup ?? ""}
+            onChange={({ value }) => draft.set({ ...draft(), newGroup: value })}
+            onSubmit={add}
           />
         </If>
         <Button testID="add-rule" variant="primary" label="添加" busy={saving()} onPress={add} />

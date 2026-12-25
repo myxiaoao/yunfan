@@ -5,11 +5,12 @@ import type { MenuItem } from "nsh/desktop";
 import type { Rule } from "app-native";
 import { DoneNotice } from "./DoneNotice";
 import { dateTime } from "./format";
+import { groupActions, GroupsPage } from "./GroupsPage";
 import { rulesView } from "./navigation";
 import { PageBar } from "./PageBar";
 import { ProgramsPage } from "./ProgramsPage";
-import { EditGroupRow, EditRuleRow, isEdited, NewGroupRow, startEditingGroup } from "./RuleEditors";
-import { AddForm, addTo, Lookup, panel, type Panel } from "./RulePanels";
+import { EditGroupRow, EditRuleRow, isEdited, NewGroupRow } from "./RuleEditors";
+import { AddForm, Lookup, panel, search, type Panel } from "./RulePanels";
 import { RuleRow } from "./RuleRow";
 import { RuleSetsPage } from "./RuleSetsPage";
 import { areRulesOff, ModeNotice, ViewTabs } from "./RulesTabs";
@@ -20,14 +21,16 @@ import {
   done,
   hitsSince,
   isPaused,
+  isRest,
   ruleGroups,
   rules,
   rulesProblem,
+  runsOf,
   saving,
-  removeGroup,
   setGroupOn,
-  shiftGroup,
+  summaryOf,
   targetName,
+  type Run,
 } from "./rules";
 import { matches } from "./search";
 import { Button, Disclosure } from "./ui/button";
@@ -42,30 +45,11 @@ import { glide } from "./ui/motion";
 import { Notice } from "./ui/notice";
 import { OpenForm } from "./ui/surface";
 
-/** Rules in a row that are in one group. */
-interface Run {
-  name: string;
-  rules: Rule[];
-}
-
 type Item = { run: Run; rule?: undefined } | { rule: Rule; run?: undefined };
 
 /** Kept while other pages show. */
-const search = signal("");
 const onlyIdle = signal(false);
 
-function runsOf(list: Rule[]): Run[] {
-  const runs: Run[] = [];
-  for (const rule of list) {
-    const last = runs.at(-1);
-    if (last && last.name === rule.group) last.rules.push(rule);
-    else runs.push({ name: rule.group, rules: [rule] });
-  }
-  return runs;
-}
-
-/** Whether it is the rule that takes what no other did. */
-const isRest = (r: Rule) => r.key === "final";
 /** The last rule only stands with the group before it. */
 const text = (r: Rule) =>
   `${r.label} ${r.value} ${r.note} ${isRest(r) ? "" : r.group} ${targetName(r.target)} ${r.target}`;
@@ -78,6 +62,9 @@ export function RulesPage() {
     <>
       <If when={rulesView() === "rules"}>
         <RuleList />
+      </If>
+      <If when={rulesView() === "groups"}>
+        <GroupsPage />
       </If>
       <If when={rulesView() === "programs"}>
         <ProgramsPage />
@@ -212,60 +199,24 @@ function RuleItem(props: { of: Rule; still: boolean }) {
   );
 }
 
-async function remove(name: string) {
-  // All of it goes, also what a search leaves out of sight.
-  const count = rules().filter((r) => r.group === name && !isRest(r)).length;
-  const goOn = await confirm({
-    title: `删除分组「${name}」和其中的 ${count} 条规则？`,
-    description: "之后可以在设置的“备份”中恢复。",
-    action: "删除",
-  });
-  if (goOn) await removeGroup(name);
-}
-
 function GroupTitle(props: { of: Run; open: boolean }) {
   const name = () => props.of.name;
   const isOff = () => isPaused(name());
   const detail = () => ruleGroups().find((g) => g.name === name())?.detail ?? "";
   const flip = () =>
     collapse(collapsed().includes(name()) ? collapsed().filter((n) => n !== name()) : [...collapsed(), name()]);
-  /** `5 条 · 全部拦截`, or how many there are when they go to different places. */
-  const summary = () => {
-    const { rules } = props.of;
-    const count = `${rules.length} 条`;
-    const ways = new Set(rules.map((r) => r.target));
-    if (ways.size !== 1) return count;
-    return `${count} · ${rules.length > 1 ? "全部" : ""}${targetName(rules[0]!.target)}`;
-  };
-  const actions = (): MenuItem[] => {
-    const at = ruleGroups().findIndex((g) => g.name === name());
-    return [
-      { label: "修改名称和说明…", onSelect: () => startEditingGroup(name(), detail()) },
-      { label: "在这里添加规则…", onSelect: () => addTo(name()) },
-      { label: isOff() ? "启用分组" : "停用分组", onSelect: () => void setGroupOn(name(), isOff()) },
-      { type: "separator" },
-      { label: "上移分组", disabled: at <= 0, onSelect: () => void shiftGroup(name(), true) },
-      {
-        label: "下移分组",
-        disabled: at >= ruleGroups().length - 1,
-        onSelect: () => void shiftGroup(name(), false),
-      },
-      { type: "separator" },
-      { label: "删除分组和规则…", destructive: true, onSelect: () => void remove(name()) },
-    ];
-  };
   return (
     <If
       when={isEdited("group", name())}
       else={
-        <ListTitle menu={name() && !saving() ? actions() : undefined}>
+        <ListTitle menu={name() && !saving() ? groupActions(name()) : undefined}>
           <Disclosure testID={`rules-${name()}`} expanded={props.open} onPress={flip}>
             <Label kind="heading" tone={isOff() ? "muted" : undefined}>
               {name() || "未分组"}
             </Label>
             <Clipped kind="note" class="flex-1" text={detail()} />
             <Label kind="note" class="tabular-nums">
-              {isOff() ? `已停用 · ${props.of.rules.length} 条` : summary()}
+              {summaryOf(props.of)}
             </Label>
           </Disclosure>
           <If when={isOff()}>
@@ -282,7 +233,7 @@ function GroupTitle(props: { of: Run; open: boolean }) {
               testID={`group-more-${name()}`}
               accessibilityLabel={`${name()} 的更多操作`}
               disabled={saving()}
-              items={actions()}
+              items={groupActions(name())}
             />
           </If>
         </ListTitle>

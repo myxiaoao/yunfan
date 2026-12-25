@@ -170,9 +170,10 @@ impl Rules {
         in_dir(move |dir| rules::change(dir, |t| core_lib::rule_groups::remove(t, &name))).await
     }
 
-    /// Moves a group past the one before it, or after it when not `up`.
-    pub async fn shift_group(name: String, up: bool) -> Result<(), String> {
-        in_dir(move |dir| rules::change(dir, |t| core_lib::rule_groups::shift(t, &name, up))).await
+    /// Moves a group to this place among all, counted from the first. Rules in a row without a group
+    /// count as one.
+    pub async fn move_group(name: String, to: u32) -> Result<(), String> {
+        in_dir(move |dir| rules::change(dir, |t| core_lib::rule_groups::move_to(t, &name, to as usize))).await
     }
 
     /// Moves one before another, or behind all others without `before`.
