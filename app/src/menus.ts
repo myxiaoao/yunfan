@@ -179,12 +179,15 @@ export function applicationMenu(show: () => void): MenuItem[] {
     },
     {
       label: "前往",
-      submenu: PAGES.map((p, i) => ({
-        label: p.label,
-        shortcut: `mod+${i + 1}`,
-        checked: page() === p.value,
-        onSelect: () => go(p.value),
-      })),
+      submenu: PAGES.flatMap((p, i) => [
+        ...(p.apart ? [{ type: "separator" as const }] : []),
+        {
+          label: p.label,
+          shortcut: `mod+${i + 1}`,
+          checked: page() === p.value,
+          onSelect: () => go(p.value),
+        },
+      ]),
     },
     { label: "代理", submenu: proxyMenu(show) },
     {

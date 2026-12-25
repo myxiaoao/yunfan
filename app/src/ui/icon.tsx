@@ -15,7 +15,7 @@ import route from "./icons/route.svg";
 import rss from "./icons/rss.svg";
 import scrollText from "./icons/scroll-text.svg";
 import server from "./icons/server.svg";
-import settings from "./icons/settings-2.svg";
+import settings from "./icons/settings.svg";
 import x from "./icons/x.svg";
 import { MOVE } from "./motion";
 

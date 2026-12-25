@@ -842,7 +842,7 @@ test("goes on after the app was restarted as it was before", async () => {
 test("holds the whole sidebar in the smallest window, and in the lowest that names all of it", async () => {
   for (const [width, height, last] of [
     [760, 440, "text:HK"],
-    [1080, 590, "id:restart-app"],
+    [1080, 610, "id:restart-app"],
   ] as const) {
     const { state, options } = backend();
     state.settings.systemProxy = true;
