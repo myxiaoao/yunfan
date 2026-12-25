@@ -226,6 +226,7 @@ function OwnRule(props: { of: PortRule; at: number }) {
     <View class="flex-row items-center gap-2">
       <ConditionFields
         of={props.of}
+        quiet={props.of.value !== ""}
         onChange={(condition) => changePortRule(props.at, condition)}
         onSubmit={() => void savePort()}
       />

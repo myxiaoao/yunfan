@@ -51,7 +51,13 @@ export function addTo(group: string) {
 }
 
 /** What a rule matches: the kind, and the value. */
-export function ConditionFields(props: { of: Condition; onChange: (next: Condition) => void; onSubmit: () => void }) {
+export function ConditionFields(props: {
+  of: Condition;
+  /** Whether it leaves the keyboard where it is, as one of several does. */
+  quiet?: boolean;
+  onChange: (next: Condition) => void;
+  onSubmit: () => void;
+}) {
   const kinds = () => (ruleSets().length ? [...KINDS, RULE_SET] : KINDS);
   const kind = () => kinds().find((k) => k.value === props.of.kind);
   const isSet = () => props.of.kind === RULE_SET.value;
@@ -78,7 +84,7 @@ export function ConditionFields(props: { of: Condition; onChange: (next: Conditi
             testID="rule-value"
             class="flex-1"
             accessibilityLabel="规则内容"
-            autoFocus
+            autoFocus={!props.quiet}
             placeholder={kind()?.hint}
             value={props.of.value}
             onChange={({ value }) => props.onChange({ kind: props.of.kind, value })}
