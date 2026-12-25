@@ -26,8 +26,8 @@ const COLUMNS: DataTableColumn[] = [
   { key: "process", title: "进程或设备", width: 84, grow: 1, sortable: true },
   { key: "node", title: "节点", width: 96, grow: 1, sortable: true },
   { key: "rule", title: "规则", width: 84, grow: 1, sortable: true },
-  { key: "download", title: "下载", width: 90, align: "end", sortable: true },
-  { key: "upload", title: "上传", width: 90, align: "end", sortable: true },
+  { key: "download", title: "下载", width: 104, align: "end", sortable: true },
+  { key: "upload", title: "上传", width: 104, align: "end", sortable: true },
   { key: "start", title: "时长", width: 80, align: "end", sortable: true },
 ];
 
