@@ -58,6 +58,25 @@ fn share_links_plain_and_base64() {
 }
 
 #[test]
+fn links_of_plain_proxies() {
+    let both = STANDARD.encode("me:p@ss");
+    let links = format!(
+        "socks5://me:p%40ss@a.example:1080#one\nsocks://{both}@b.example:1081\nsocks5://c.example\n\
+         http://d.example:80\nhttps://me:pw@e.example#web\nhttps://a.example/status\nhttps://t.example"
+    );
+    let nodes = parse(&links).unwrap();
+    let one = ok(&nodes[0]);
+    assert_eq!((&one["type"], &one["server_port"], &one["password"]), (&json!("socks"), &json!(1080), &json!("p@ss")));
+    assert_eq!((nodes[1].name.as_str(), &ok(&nodes[1])["username"]), ("b.example", &json!("me")));
+    assert!(ok(&nodes[2]).get("username").is_none());
+    assert_eq!((&ok(&nodes[3])["type"], &ok(&nodes[3])["server_port"]), (&json!("http"), &json!(80)));
+    assert!(ok(&nodes[3]).get("tls").is_none());
+    assert_eq!((&ok(&nodes[4])["server_port"], &ok(&nodes[4])["tls"]["enabled"]), (&json!(443), &json!(true)));
+    // Addresses of pages are none.
+    assert!(nodes[5].outbound.is_err() && nodes[6].outbound.is_err());
+}
+
+#[test]
 fn singbox_takes_only_proxies() {
     let nodes = parse(
         r#"{"outbounds":[{"type":"direct","tag":"d"},{"type":"tor","tag":"t","executable_path":"/bin/x"},

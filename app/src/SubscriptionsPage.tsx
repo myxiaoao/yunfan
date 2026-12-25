@@ -129,7 +129,7 @@ function LinksField(props: { value: string; onChange: (value: string) => void })
       multiline
       class="flex-1"
       accessibilityLabel="节点链接"
-      placeholder="每行一个节点链接，例如 vless://…、trojan://…、ss://…"
+      placeholder="每行一个节点链接，例如 vless://…、ss://…、socks5://…"
       value={props.value}
       onChange={(e) => props.onChange(e.value)}
     />

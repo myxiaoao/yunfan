@@ -16,6 +16,8 @@ fn node(link: &str) -> Node {
         "vmess" => vmess(link),
         "ss" => shadowsocks(link),
         "vless" | "trojan" | "anytls" | "tuic" | "hysteria2" | "hy2" => standard(link, &scheme),
+        "socks" | "socks5" => plain(link, &scheme),
+        "http" | "https" if is_proxy(link) => plain(link, &scheme),
         _ => return broken(link, &scheme, format!("不支持 {scheme} 协议")),
     };
     proxy.map(|p| clash::node(&p)).unwrap_or_else(|| broken(link, &scheme, "链接格式错误".into()))
@@ -73,6 +75,37 @@ fn standard(link: &str, scheme: &str) -> Option<Value> {
         "grpc-opts": { "grpc-service-name": get(&["serviceName"]) },
         "ports": get(&["mport"]), "obfs": get(&["obfs"]).filter(|o| o != "none"), "obfs-password": get(&["obfs-password"]),
         "congestion-controller": get(&["congestion_control"]), "udp-relay-mode": get(&["udp_relay_mode"]),
+    }))
+}
+
+/// Whether an address is that of a proxy, and not of a page that a subscription mentions.
+fn is_proxy(link: &str) -> bool {
+    let Ok(url) = Url::parse(link) else { return true };
+    let address = link.split(['#', '?']).next().unwrap_or_default().trim_end_matches('/');
+    // The port may be the scheme's own, which `url` leaves out.
+    let has_port = address.rsplit_once(':').is_some_and(|(_, port)| port.parse::<u16>().is_ok());
+    url.path().len() <= 1 && (has_port || !url.username().is_empty())
+}
+
+/// `socks5://user:password@host:port`, also with the user and the password in base64, and the same
+/// for `http` and `https`.
+fn plain(link: &str, scheme: &str) -> Option<Value> {
+    let url = Url::parse(link).ok()?;
+    let (user, password) = match url.password() {
+        Some(password) => (decode(url.username()), decode(password)),
+        None => {
+            let user = decode(url.username());
+            let both = decode_base64(&user).and_then(|b| b.split_once(':').map(|(u, p)| (u.to_owned(), p.to_owned())));
+            both.unwrap_or((user, String::new()))
+        }
+    };
+    let is_http = scheme.starts_with("http");
+    let usual = if is_http { url.port_or_known_default()? } else { 1080 };
+    let server = host(&url)?;
+    let name = url.fragment().map(decode).filter(|n| !n.is_empty()).unwrap_or_else(|| server.clone());
+    Some(json!({
+        "name": name, "type": if is_http { "http" } else { "socks5" }, "server": server,
+        "port": url.port().unwrap_or(usual), "username": user, "password": password, "tls": scheme == "https",
     }))
 }
 
