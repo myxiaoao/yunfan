@@ -590,6 +590,33 @@ test("searches and closes connections", async () => {
   await app.waitUntil(() => state.calls.includes("close all"));
 });
 
+test("shows the port at the program's end where there is room, and finds a connection by it", async () => {
+  const { state, options } = backend();
+  const other = { ...connection, id: "c2", host: "b.example:443", source: "127.0.0.1:9000" };
+  state.poll = () => ({ upload: 0, download: 0, connections: [connection, other] });
+  const narrow = await open("./src/Preview.tsx", { ...options, width: 1080 });
+  await narrow.press("id:page-connections");
+  await narrow.press("id:toggle");
+  await narrow.waitFor("text:b.example:443");
+  expect(narrow.layout("id:sort-port")).toBeNull();
+
+  const app = await open("./src/Preview.tsx", { ...options, width: 1300 });
+  await app.press("id:page-connections");
+  await app.press("id:toggle");
+  await app.waitFor("text:50000");
+  // By its number, and not by its first digit.
+  await app.press("id:sort-port");
+  const ports = () => app.texts().filter((t) => t === "50000" || t === "9000");
+  await app.waitUntil(() => ports()[0] === "9000");
+  await app.type("id:search", "9000");
+  await app.waitUntil(() => !app.texts().includes("a.example:443"));
+  expect(app.texts()).toContain("b.example:443");
+  // A part of a port is in too many of them.
+  await app.clear("id:search");
+  await app.type("id:search", "900");
+  await app.waitUntil(() => !app.texts().includes("b.example:443"));
+});
+
 test("sorts connections, shows one and keeps those that ended", async () => {
   const { state, options } = backend();
   const slow = { ...connection, id: "c2", host: "b.example:443", download: 1 };

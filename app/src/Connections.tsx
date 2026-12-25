@@ -1,5 +1,5 @@
 // The live table of connections, and those that ended.
-import { cleanup, resource, signal, View, type Resource } from "nsh";
+import { cleanup, resource, signal, View, windowSize, type Resource } from "nsh";
 import { Menu, type MenuItem } from "nsh/desktop";
 import { Kernel, type Connection } from "app-native";
 import { deviceAt, devices, loadDevices } from "./devices";
@@ -33,6 +33,12 @@ const COLUMNS: DataTableColumn[] = [
   { key: "start", title: "时长", width: 76, align: "end", sortable: true },
 ];
 
+/** Beside the program, where the window has room for it: among the details it always is. */
+const PORT: DataTableColumn = { key: "port", title: "本地端口", width: 96, sortable: true };
+/** The window's width that leaves the other columns what they need to be read. */
+const ROOM_FOR_PORT = 1200;
+const columns = () => (windowSize().width < ROOM_FOR_PORT ? COLUMNS : COLUMNS.toSpliced(2, 0, PORT));
+
 const REFRESH_MS = 1000;
 
 const search = signal("");
@@ -51,6 +57,8 @@ const VIEWS: { value: Shown; label: string; testID: string }[] = [
 const node = (c: Connection) => targetName(c.chain[0] ?? "");
 /** The program, or for what comes from elsewhere the device. */
 const maker = (c: Connection) => c.process || deviceAt(c.source);
+/** The port at the program's end, by which other tools name the connection. */
+const port = (c: Connection) => c.source.slice(c.source.lastIndexOf(":") + 1);
 const opened = (c: Connection) => Date.parse(c.start);
 const age = (c: Connection) => (c.end ?? Date.now()) - opened(c);
 
@@ -59,6 +67,8 @@ function sortValue(c: Connection, key: string): string | number {
   switch (key) {
     case "process":
       return maker(c).toLowerCase();
+    case "port":
+      return Number(port(c));
     case "node":
       return node(c);
     case "rule":
@@ -123,11 +133,15 @@ function ConnectionTable() {
   };
   const shown = () => {
     const all = showClosed() ? (closed() ?? []) : snapshot().connections;
-    return sorted(all.filter((c) => matches(`${c.host} ${maker(c)} ${node(c)} ${c.rule}`, search())));
+    // A port only as a whole: a part of one, as 22, is in many of them.
+    const isWanted = (c: Connection) =>
+      port(c) === search().trim() || matches(`${c.host} ${maker(c)} ${node(c)} ${c.rule}`, search());
+    return sorted(all.filter(isWanted));
   };
   const row = (c: Connection) => ({
     host: c.host,
     process: maker(c),
+    port: port(c),
     // The subscription in front of it would take the room, and is among the details.
     node: linesOf(node(c)).title,
     rule: c.rule,
@@ -162,7 +176,7 @@ function ConnectionTable() {
         <ViewTabs />
         <SearchField
           value={search()}
-          placeholder="搜索目标、软件、节点或规则"
+          placeholder="搜索目标、软件、节点、规则或本地端口"
           onChange={({ value }) => search.set(value)}
         />
         <Label kind="detail" class="px-1 tabular-nums">
@@ -177,7 +191,7 @@ function ConnectionTable() {
         accessibilityLabel={showClosed() ? "已关闭的连接" : "活动的连接"}
         empty={nothing()}
         onClear={search().trim() ? () => search.set("") : undefined}
-        columns={COLUMNS}
+        columns={columns()}
         data={shown().map(row)}
         sort={sort()}
         onSortChange={(next) => sort.set(next)}
