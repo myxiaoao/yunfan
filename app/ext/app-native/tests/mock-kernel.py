@@ -17,7 +17,14 @@ def count_in(name):
 
 
 def reload(*_):
+    """Says what the kernel says. A config can ask to be refused, or to end the kernel."""
     count_in("reloads")
+    wish = json.load(open(config_path)).get("mock")
+    if wish == "end":
+        print("FATAL[0000] start service: mock", file=sys.stderr, flush=True)
+        os._exit(1)
+    print("ERROR[0000] reload service: mock" if wish == "refuse" else "INFO[0000] sing-box started (0.00s)",
+          file=sys.stderr, flush=True)
 
 
 signal.signal(signal.SIGHUP, reload)

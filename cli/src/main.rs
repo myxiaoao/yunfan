@@ -5,7 +5,7 @@ mod mcp;
 mod skill;
 
 use anyhow::{Context, Result, bail};
-use core_lib::agent::{Argument, TOOLS, Tool, ask, folder, tool};
+use core_lib::agent::{Argument, RELEASE, TOOLS, Tool, ask, folder, tool};
 use serde_json::{Map, Value, json};
 
 fn main() {
@@ -30,6 +30,11 @@ fn run(args: Vec<String>) -> Result<()> {
         "skill" if values.first().is_some_and(|v| v == "install") => {
             let home = std::env::var_os("HOME").context("没有 HOME")?;
             skill::install(home.as_ref())?.iter().for_each(|place| println!("{}", place.display()));
+        }
+        // For the app alone, which has quit by then, so it is not in the help.
+        RELEASE => {
+            let [dir, app] = values else { bail!("缺少参数") };
+            core_lib::takeover::give_back_after(dir.as_ref(), app.parse()?)?;
         }
         "skill" => print!("{}", skill::TEXT),
         name => {

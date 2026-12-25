@@ -103,7 +103,8 @@ export async function savePort() {
   const { old, port, target, note, user, password } = now;
   // A row that was never filled in is no rule.
   const rules = now.rules.filter((r) => r.value.trim() !== "");
-  const next = { port: Number(port), target, note, rules, user, down: Number(now.down), up: Number(now.up) };
+  const limits = { down: Number(now.down), up: Number(now.up) };
+  const next = { port: Number(port), target, note, rules, user, ...limits, taken: false };
   if (await act(() => Ports.save(old, next, password))) closePort();
 }
 

@@ -44,6 +44,10 @@ pub fn check(dir: &Path) -> anyhow::Result<()> {
     *lock(&FOUND) = Some(kept);
     let indexes: Vec<usize> = (0..nodes.len()).collect();
     services::look_all(&entry, &indexes, |index, found| {
+        // Under another config the places are those of others.
+        if !kernel::is_current(&nodes) {
+            return;
+        }
         let mut all = lock(&FOUND);
         let all = all.get_or_insert_default();
         let found = found.or(all.remove(&nodes[index]));

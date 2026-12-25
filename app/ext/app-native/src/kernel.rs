@@ -11,18 +11,23 @@ use core_lib::hits::Follower;
 use core_lib::lan::Share;
 use core_lib::process::{Memory, Process, holder_of, memory_of, new_addresses, stop_leftover};
 use core_lib::slots::{self, Slots};
-use core_lib::subscription::{Store, now};
+use core_lib::subscription::{Store, now, write_private};
 use core_lib::{health, lan, lookup, options, ports, rule_groups, rule_sets, rules, sleep, system_dns};
 use serde_json::{Value, json};
 use std::collections::{HashMap, VecDeque};
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::ErrorKind;
 use std::net::{IpAddr, Ipv4Addr, TcpListener};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
 const START_TIMEOUT: Duration = Duration::from_secs(30);
+/// A kernel that answers and has not said what came of a new config by then is taken to have it.
+const SILENCE: Duration = Duration::from_secs(5);
+/// How soon rules that ended are taken out again when that failed, in seconds.
+const EXPIRE_AGAIN: u64 = 60;
 pub const CONFIG_FILE: &str = "config.json";
 pub const TEMPLATE_FILE: &str = "template.json";
 pub const STORE_FILE: &str = "subscriptions.json";
@@ -36,6 +41,8 @@ const SETTLED: Duration = Duration::from_secs(5);
 const LONG_SLEEP: Duration = Duration::from_secs(60);
 
 struct Running {
+    /// Tells it from those before and after.
+    id: u64,
     process: Process,
     api: Api,
     test: TestEntry,
@@ -62,38 +69,74 @@ impl Running {
 }
 
 static KERNEL: Mutex<Option<Running>> = Mutex::new(None);
-/// Whether an update puts another one in its place.
-static REPLACING: AtomicBool = AtomicBool::new(false);
+/// Whether the user wants one, also while an update or another config has none run for a moment.
+static WANTED: AtomicBool = AtomicBool::new(false);
+/// How many changes go on that may leave no kernel for a moment, which is no crash.
+static CHANGING: AtomicUsize = AtomicUsize::new(0);
 /// Held while the config is written and put to use, which happens one at a time.
 static CONFIG: Mutex<()> = Mutex::new(());
-/// The nodes the kernel refused in the last config.
-static SKIPPED: Mutex<Vec<Skipped>> = Mutex::new(vec![]);
 
-/// The nodes of the last config, in its order, which delay tests know them by.
-static NODES: Mutex<Vec<String>> = Mutex::new(vec![]);
-/// The rules of the last config, which its log names by their index, and what is behind each.
-static RULES: Mutex<(Vec<Value>, Slots)> = Mutex::new((vec![], Slots::EMPTY));
+/// The nodes of a config in its order, which delay tests know them by.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Nodes {
+    names: Vec<String>,
+    /// What they are: one can have the name and the place of another.
+    print: u64,
+}
+
+impl Nodes {
+    fn of(built: core_lib::config::Built) -> Self {
+        let mut print = DefaultHasher::new();
+        let outbounds = built.config["outbounds"].as_array().into_iter().flatten();
+        outbounds.take(built.nodes.len()).for_each(|o| o.to_string().hash(&mut print));
+        Self { names: built.nodes, print: print.finish() }
+    }
+}
+
+impl std::ops::Deref for Nodes {
+    type Target = Vec<String>;
+
+    fn deref(&self) -> &Vec<String> {
+        &self.names
+    }
+}
+
+/// What there is to know of a config. All of it changes at once, when the kernel has taken the config.
+#[derive(Default)]
+struct Active {
+    nodes: Nodes,
+    /// Those the kernel refused.
+    skipped: Vec<Skipped>,
+    /// The rules, which the kernel's log names by their index, and what is behind each.
+    rules: Vec<Value>,
+    slots: Slots,
+    /// Where it sends what no rule takes, and everything in global mode.
+    main: (String, String),
+    /// The policy groups as the template makes them.
+    policies: Vec<groups::Group>,
+    /// The ports with a way of their own.
+    ports: Vec<ports::Port>,
+    /// The DNS server of the local network, when that is to have one.
+    router: Option<Option<IpAddr>>,
+    /// The addresses other devices reach the kernel at, when they may.
+    shared: Option<Vec<Ipv4Addr>>,
+}
+
+static ACTIVE: LazyLock<Mutex<Arc<Active>>> = LazyLock::new(Mutex::default);
 
 /// The nodes the user chose that are gone.
 static LOST: Mutex<Vec<Lost>> = Mutex::new(vec![]);
 
-/// Where the last config sends what no rule takes, and everything in global mode.
-static MAIN: Mutex<(String, String)> = Mutex::new((String::new(), String::new()));
-
-/// The policy groups as the template of the last config makes them.
-static POLICIES: Mutex<Vec<groups::Group>> = Mutex::new(vec![]);
-
-/// The DNS server of the local network in the last config, when that is to have one.
-static ROUTER: Mutex<Option<Option<IpAddr>>> = Mutex::new(None);
-
-/// The addresses other devices reach the kernel at, when they may.
-static SHARED: Mutex<Option<Vec<Ipv4Addr>>> = Mutex::new(None);
-/// Others this Mac has now, and since when.
+/// Other addresses this Mac has now than those it shares, and since when.
 static MOVED: Mutex<Option<(Vec<Ipv4Addr>, Instant)>> = Mutex::new(None);
+/// Whether a thread puts those to use.
+static MOVING: AtomicBool = AtomicBool::new(false);
 
-/// The ports of the last config.
-static LIMITED: Mutex<Vec<ports::Port>> = Mutex::new(vec![]);
-/// When the next rule of the last config ends.
+/// When logs that are too old were taken out last.
+static TIDIED: Mutex<Option<Instant>> = Mutex::new(None);
+const TIDY_EVERY: Duration = Duration::from_secs(6 * 60 * 60);
+
+/// When the next rule ends.
 static NEXT_END: Mutex<Option<u64>> = Mutex::new(None);
 
 /// The last delay of each tested node; `None` for one that did not answer.
@@ -117,8 +160,18 @@ fn kernel() -> MutexGuard<'static, Option<Running>> {
     lock(&KERNEL)
 }
 
+fn active() -> Arc<Active> {
+    lock(&ACTIVE).clone()
+}
+
 pub fn skipped() -> Vec<Skipped> {
-    lock(&SKIPPED).clone()
+    active().skipped.clone()
+}
+
+/// Whether the kernel still knows these nodes by their places here. What was found out by place says
+/// nothing of a node once another config is in use.
+pub fn is_current(nodes: &Nodes) -> bool {
+    CHANGING.load(Ordering::Relaxed) == 0 && active().nodes == *nodes
 }
 
 /// The running kernel's API, for calls that should not hold the lock.
@@ -134,21 +187,21 @@ pub fn groups() -> anyhow::Result<Vec<Group>> {
 }
 
 pub fn has_by_speed() -> bool {
-    lock(&POLICIES).iter().any(|g| g.choice == Choice::Speed)
+    active().policies.iter().any(|g| g.choice == Choice::Speed)
 }
 
 pub fn is_by_speed(group: &str) -> bool {
-    lock(&POLICIES).iter().any(|g| g.name == group && g.choice == Choice::Speed)
+    active().policies.iter().any(|g| g.name == group && g.choice == Choice::Speed)
 }
 
 /// Whether a group is made to hold nodes, though none may fit it now.
 pub fn takes_nodes(group: &str) -> bool {
-    lock(&POLICIES).iter().any(|g| g.name == group && g.nodes.is_some())
+    active().policies.iter().any(|g| g.name == group && g.nodes.is_some())
 }
 
 /// Where most of the traffic goes in this mode: a group, or the direct way.
 pub fn main_way(mode: &str) -> String {
-    let (rest, all) = lock(&MAIN).clone();
+    let (rest, all) = active().main.clone();
     match mode {
         "direct" => "DIRECT".into(),
         "global" => all,
@@ -158,12 +211,12 @@ pub fn main_way(mode: &str) -> String {
 
 /// Whether the last config had any node.
 pub fn has_nodes() -> bool {
-    !lock(&NODES).is_empty()
+    !active().nodes.is_empty()
 }
 
-/// Whether the kernel with this API still runs.
-pub fn runs(api: &Api) -> bool {
-    kernel().as_ref().is_some_and(|r| r.api.secret == api.secret)
+/// Whether the kernel with this id still runs.
+pub fn runs(id: u64) -> bool {
+    kernel().as_ref().is_some_and(|r| r.id == id)
 }
 
 /// Puts a renamed subscription to use. Its nodes get new tags, by which the kernel remembers what
@@ -185,15 +238,20 @@ pub fn apply_template(dir: &Path) -> anyhow::Result<()> {
     if api().is_ok() {
         return apply(dir);
     }
-    let _config = lock(&CONFIG);
+    let config = lock(&CONFIG);
+    // One that was starting has read the template before.
+    if kernel().is_some() {
+        drop(config);
+        return apply(dir);
+    }
     let (api, test) = new_addresses()?;
-    write_config(dir, &api, &test)
+    write_config(dir, &api, &test).map(put_in)
 }
 
 /// Listens at the new addresses once this Mac has kept them for a moment: a change of the network
 /// goes through a few.
 fn follow_network(dir: &Path) {
-    let Some(before) = lock(&SHARED).clone() else { return };
+    let Some(before) = active().shared.clone() else { return };
     let now = lan::addresses();
     let mut moved = lock(&MOVED);
     if now == before || now.is_empty() {
@@ -208,21 +266,27 @@ fn follow_network(dir: &Path) {
         *moved = Some((now, since));
         return;
     }
-    let dir = dir.to_owned();
-    std::thread::spawn(move || journal::failed("更换局域网地址失败", apply(&dir)));
+    // It is tried again after a while when it fails.
+    if !MOVING.swap(true, Ordering::Relaxed) {
+        let dir = dir.to_owned();
+        std::thread::spawn(move || {
+            let _ = journal::failed("更换局域网地址失败", apply(&dir));
+            MOVING.store(false, Ordering::Relaxed);
+        });
+    }
 }
 
 /// Asks the router of another network for the names there. It takes a while to look.
 pub fn follow_router(dir: &Path) -> anyhow::Result<()> {
-    let known = *lock(&ROUTER);
+    let known = active().router;
     if known.is_some_and(|known| system_dns::of_network() != known) { apply(dir) } else { Ok(()) }
 }
 
 /// Lets `f` stop the kernel and start another one, which is no crash.
 pub fn replacing<T>(f: impl FnOnce() -> T) -> T {
-    REPLACING.store(true, Ordering::Relaxed);
+    CHANGING.fetch_add(1, Ordering::Relaxed);
     let result = f();
-    REPLACING.store(false, Ordering::Relaxed);
+    CHANGING.fetch_sub(1, Ordering::Relaxed);
     result
 }
 
@@ -231,7 +295,7 @@ pub fn replacing<T>(f: impl FnOnce() -> T) -> T {
 pub fn poll(dir: &Path, only_alive: bool) -> Result<Option<Snapshot>, String> {
     let mut guard = kernel();
     // Asked with the lock held: the kernel cannot go or come back meanwhile.
-    if REPLACING.load(Ordering::Relaxed) {
+    if CHANGING.load(Ordering::Relaxed) > 0 {
         return Ok(None);
     }
     let Some(running) = guard.as_mut() else { return Err("内核已停止".into()) };
@@ -248,14 +312,26 @@ pub fn poll(dir: &Path, only_alive: bool) -> Result<Option<Snapshot>, String> {
     let snapshot = running.monitor.as_mut().and_then(|m| m.poll().ok());
     drop(guard);
     let _ = core_lib::log::trim(dir);
-    if let (Some(own), Some(snapshot)) = (lock(&SHARED).clone(), &snapshot) {
+    if let (Some(own), Some(snapshot)) = (active().shared.clone(), &snapshot) {
         devices::note(&own, snapshot);
+    }
+    if relays::is_due() {
+        std::thread::spawn(|| relays::open(&active().ports));
     }
     follow_network(dir);
     networks::follow(dir);
+    if lock(&TIDIED).is_none_or(|at| at.elapsed() > TIDY_EVERY) {
+        *lock(&TIDIED) = Some(Instant::now());
+        let dir = dir.to_owned();
+        std::thread::spawn(move || journal::failed("清理日志失败", core_lib::log::expire(&dir)));
+    }
     if lock(&NEXT_END).take_if(|end| *end <= now()).is_some() {
         let dir = dir.to_owned();
-        std::thread::spawn(move || journal::failed("清除到期的规则失败", crate::rules::expire(&dir)));
+        std::thread::spawn(move || {
+            if journal::failed("清除到期的规则失败", crate::rules::expire(&dir)).is_err() {
+                lock(&NEXT_END).get_or_insert(now() + EXPIRE_AGAIN);
+            }
+        });
     }
     if let Some(snapshot) = &snapshot {
         records::add(dir, snapshot);
@@ -285,8 +361,18 @@ pub fn clear_closed() {
     lock(&CLOSED).clear();
 }
 
+/// Does nothing while one runs.
 pub fn start(dir: &Path) -> anyhow::Result<()> {
+    WANTED.store(true, Ordering::Relaxed);
+    run(dir)
+}
+
+/// The same for one that was running, unless the user stops it meanwhile.
+pub fn run(dir: &Path) -> anyhow::Result<()> {
     let _config = lock(&CONFIG);
+    if kernel().as_mut().is_some_and(|r| r.process.exited().is_none()) {
+        return Ok(());
+    }
     std::fs::create_dir_all(dir)?;
     if settings::load(dir)?.tun && !settings::is_authorized(dir) {
         bail!("TUN 需要先在设置中授权内核");
@@ -296,16 +382,31 @@ pub fn start(dir: &Path) -> anyhow::Result<()> {
     // No kernel reads the files of earlier configs any more.
     let _ = std::fs::remove_dir_all(dir.join(slots::FOLDER));
     let (api, test) = new_addresses()?;
-    write_config(dir, &api, &test)?;
-    let process = Process::spawn(&binary(dir), &dir.join(CONFIG_FILE), dir)?;
-    // Kept before it is ready, so quitting meanwhile stops it.
-    *kernel() = Some(Running { process, api: api.clone(), test, monitor: None, slept: sleep::total() });
-    wait_until_ready(api.clone()).map_err(name_holder)?;
+    put_in(write_config(dir, &api, &test)?);
+    spawn(dir, api, test)?;
     journal::info("内核已启动");
+    Ok(())
+}
+
+/// Runs a kernel with the config that is there, and what follows it.
+fn spawn(dir: &Path, api: Api, test: TestEntry) -> anyhow::Result<()> {
+    static LAST: AtomicU64 = AtomicU64::new(0);
+    let id = LAST.fetch_add(1, Ordering::Relaxed) + 1;
+    let process = Process::spawn(&binary(dir), &dir.join(CONFIG_FILE), dir)?;
+    {
+        let mut kernel = kernel();
+        // Whoever stops it says so first, and then looks here.
+        if !is_wanted() {
+            bail!("已停止");
+        }
+        // Kept before it is ready, so quitting meanwhile stops it.
+        *kernel = Some(Running { id, process, api: api.clone(), test, monitor: None, slept: sleep::total() });
+    }
+    wait_until_ready(&api, None).map_err(name_holder)?;
     let dir = dir.to_owned();
     let (own_dir, own_api) = (dir.clone(), api.clone());
-    std::thread::spawn(move || speed::keep(&own_dir, &own_api));
-    std::thread::spawn(move || count_hits(&dir, &api));
+    std::thread::spawn(move || speed::keep(&own_dir, &own_api, id));
+    std::thread::spawn(move || count_hits(&dir, &api, id));
     Ok(())
 }
 
@@ -343,24 +444,79 @@ pub fn apply(dir: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Puts the config to use, or leaves all as it was when the kernel does not take it.
 fn reload(dir: &Path) -> anyhow::Result<()> {
     let _config = lock(&CONFIG);
-    let Some((api, test)) = kernel().as_ref().map(|r| (r.api.clone(), r.test.clone())) else { return Ok(()) };
-    let before = std::fs::read(dir.join(CONFIG_FILE))?;
-    write_config(dir, &api, &test)?;
-    if std::fs::read(dir.join(CONFIG_FILE))? == before {
-        // A limit alone is none of the kernel's.
-        relays::open(&lock(&LIMITED).clone());
-        return Ok(());
-    }
+    // All the way: a kernel that ends over the config is there again before anybody misses it.
+    replacing(|| load_anew(dir))
+}
+
+fn load_anew(dir: &Path) -> anyhow::Result<()> {
+    let Some((api, test)) = addresses() else { return Ok(()) };
+    let path = dir.join(CONFIG_FILE);
+    let (before, was, next_end) = (std::fs::read(&path)?, active(), *lock(&NEXT_END));
+    let result = write_config(dir, &api, &test).and_then(|new| {
+        put_in(new);
+        if std::fs::read(&path)? == before {
+            // A limit alone is none of the kernel's.
+            relays::open(&active().ports);
+            return Ok(());
+        }
+        journal::info("配置有变化，内核重新加载");
+        take_over(dir, &api)
+    });
+    result.or_else(|error| {
+        let is_same = std::fs::read(&path).is_ok_and(|now| now == before);
+        // One that refused the config before it let go of the old one still has that.
+        let still_runs = kernel().is_some() && (is_same || error.is::<Refused>());
+        lock(&ACTIVE).clone_from(&was);
+        *lock(&NEXT_END) = next_end;
+        let back = write_private(&path, &before).and_then(|()| was.slots.publish(dir)).and_then(|()| {
+            if still_runs {
+                relays::open(&was.ports);
+                return Ok(());
+            }
+            bring_back(dir, api, test)
+        });
+        let _ = journal::failed("没有回到原来的配置", back);
+        journal::failed("重新加载失败", Err(error))
+    })
+}
+
+fn addresses() -> Option<(Api, TestEntry)> {
+    kernel().as_ref().map(|r| (r.api.clone(), r.test.clone()))
+}
+
+/// Has the running kernel read the config again.
+fn take_over(dir: &Path, api: &Api) -> anyhow::Result<()> {
+    let from = core_lib::log::size(dir);
     if let Some(running) = kernel().as_mut() {
         running.monitor = None;
-        running.process.reload();
+        running.process.reload()?;
     }
-    // The old API answers until the kernel takes the signal.
-    std::thread::sleep(Duration::from_millis(300));
-    journal::info("配置有变化，内核重新加载");
-    journal::failed("重新加载失败", wait_until_ready(api))
+    wait_until_ready(api, Some((dir, from)))
+}
+
+/// Uses the config before again, with a new kernel when the one there was has ended over the other.
+fn bring_back(dir: &Path, api: Api, test: TestEntry) -> anyhow::Result<()> {
+    if kernel().is_some() {
+        return take_over(dir, &api);
+    }
+    if !WANTED.load(Ordering::Relaxed) {
+        return Ok(());
+    }
+    spawn(dir, api, test)?;
+    journal::info("内核用原来的配置重新启动了");
+    Ok(())
+}
+
+/// Whether this template would end all connections, as the kernel would have to load its config anew.
+pub fn closes_connections(dir: &Path, wanted: &Value) -> anyhow::Result<bool> {
+    let Some((api, test)) = addresses() else { return Ok(false) };
+    let store = Store::load(&dir.join(STORE_FILE))?;
+    let draft = draft(dir, wanted.clone(), &api)?;
+    let (_, config) = core_lib::kernel::render(&draft.template, &store.subscriptions, &active().skipped, Some(&test))?;
+    Ok(config != std::fs::read(dir.join(CONFIG_FILE))?)
 }
 
 /// Refuses rules the kernel could not read, without putting them to use.
@@ -369,50 +525,95 @@ pub fn check_rules(dir: &Path, template: &Value) -> anyhow::Result<()> {
     slots::arrange(&mut template.clone(), dir, None)?.check(dir, &binary(dir))
 }
 
-fn write_config(dir: &Path, api: &Api, test: &TestEntry) -> anyhow::Result<()> {
-    let store = Store::load(&dir.join(STORE_FILE))?;
-    let mut template = template(dir, api)?;
+/// A template that is ready to become a config, and what it says of that.
+struct Draft {
+    template: Value,
+    slots: Slots,
+    /// All but what comes with the nodes.
+    active: Active,
+    next_end: Option<u64>,
+}
+
+fn draft(dir: &Path, mut template: Value, api: &Api) -> anyhow::Result<Draft> {
+    let next_end = rules::next_end(&template);
+    // They stay in the template until they are taken out there, and count no more.
+    rules::expire(&mut template, now())?;
+    let mut active = Active { policies: groups::list(&template), ..Active::default() };
+    fill(dir, &mut template, api, &mut active)?;
     relays::step_back(&mut template)?;
-    let limited = ports::list(&template);
-    *lock(&NEXT_END) = rules::next_end(&template);
-    let policies = groups::list(&template);
+    active.ports = ports::list(&template);
+    active.main.1 = rules::global(&template).unwrap_or_default();
     let config = dir.join(CONFIG_FILE);
     let in_use = kernel().is_some().then(|| std::fs::read(&config).ok()).flatten();
     let in_use: Option<Value> = in_use.and_then(|bytes| serde_json::from_slice(&bytes).ok());
     let slots = slots::arrange(&mut template, dir, in_use.as_ref())?;
-    slots.check(dir, &binary(dir))?;
-    slots.prepare(dir)?;
-    let (built, skipped) =
-        core_lib::kernel::write_config(&binary(dir), &template, &store.subscriptions, Some(test), &config)?;
-    slots.publish(dir)?;
-    relays::release(&limited);
-    *lock(&LIMITED) = limited;
-    *lock(&SKIPPED) = skipped;
-    *lock(&NODES) = built.nodes;
-    let rest = built.config["route"]["final"].as_str().unwrap_or(networks::MAIN).to_owned();
-    *lock(&MAIN) = (rest.clone(), rules::global(&template).unwrap_or(rest));
-    *lock(&POLICIES) = policies;
-    *lock(&RULES) = (built.config["route"]["rules"].as_array().cloned().unwrap_or_default(), slots);
-    Ok(())
+    Ok(Draft { template, slots, active, next_end })
 }
 
-fn wait_until_ready(api: Api) -> anyhow::Result<()> {
-    let deadline = Instant::now() + START_TIMEOUT;
+/// Writes the config and all its files. `put_in` then takes over what there is to know of it.
+fn write_config(dir: &Path, api: &Api, test: &TestEntry) -> anyhow::Result<(Active, Option<u64>)> {
+    let store = Store::load(&dir.join(STORE_FILE))?;
+    let Draft { template, slots, mut active, next_end } = draft(dir, load_template(dir)?, api)?;
+    slots.check(dir, &binary(dir))?;
+    slots.prepare(dir)?;
+    let (built, skipped) = core_lib::kernel::write_config(
+        &binary(dir),
+        &template,
+        &store.subscriptions,
+        Some(test),
+        &dir.join(CONFIG_FILE),
+    )?;
+    slots.publish(dir)?;
+    let rest = built.config["route"]["final"].as_str().unwrap_or(networks::MAIN).to_owned();
+    let all = Some(active.main.1).filter(|all| !all.is_empty());
+    active.main = (rest.clone(), all.unwrap_or(rest));
+    active.rules = built.config["route"]["rules"].as_array().cloned().unwrap_or_default();
+    (active.nodes, active.skipped, active.slots) = (Nodes::of(built), skipped, slots);
+    Ok((active, next_end))
+}
+
+fn put_in((active, next_end): (Active, Option<u64>)) {
+    relays::release(&active.ports);
+    *lock(&NEXT_END) = next_end;
+    *lock(&ACTIVE) = Arc::new(active);
+}
+
+/// The kernel did not take a new config, and goes on with the one it has.
+#[derive(Debug)]
+struct Refused(String);
+
+impl std::fmt::Display for Refused {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Refused {}
+
+/// Waits for a kernel that starts, or reads its config again, which its log then tells from `news` on: the
+/// one before answers until that is done.
+fn wait_until_ready(api: &Api, news: Option<(&Path, u64)>) -> anyhow::Result<()> {
+    let start = Instant::now();
     loop {
-        let ready = api.is_ready();
+        let is_ready = api.is_ready();
+        let told = news.and_then(|(dir, from)| core_lib::log::reloaded(dir, from));
         let mut guard = kernel();
         let Some(running) = guard.as_mut() else { bail!("已停止") };
         if let Some(reason) = running.process.exited() {
             *guard = None;
             bail!(reason);
         }
-        if ready {
-            running.monitor = Some(Monitor::new(api));
+        let is_known = news.is_none() || told.is_some() || start.elapsed() > SILENCE;
+        if is_ready && is_known {
+            running.monitor = Some(Monitor::new(api.clone()));
             drop(guard);
-            relays::open(&lock(&LIMITED).clone());
+            if let Some(Err(reason)) = told {
+                bail!(Refused(reason));
+            }
+            relays::open(&active().ports);
             return Ok(());
         }
-        if Instant::now() > deadline {
+        if start.elapsed() > START_TIMEOUT {
             *guard = None;
             bail!("内核启动超时");
         }
@@ -421,19 +622,18 @@ fn wait_until_ready(api: Api) -> anyhow::Result<()> {
     }
 }
 
-/// Counts the rules connections meet, as long as the kernel with this API runs.
-fn count_hits(dir: &Path, api: &Api) {
-    while runs(api) {
+/// Counts the rules connections meet, as long as the kernel with this id runs.
+fn count_hits(dir: &Path, api: &Api, id: u64) {
+    while runs(id) {
         let mut follower = Follower::default();
         for line in api.follow_log().into_iter().flatten() {
             if is_new_connection(&line) {
                 BUSY.store(true, Ordering::Relaxed);
             }
             let Some((index, to)) = follower.read(&line) else { continue };
-            let rules = lock(&RULES);
-            let rule = rules.0.get(index).filter(|r| !config::is_added(r));
-            let condition = rule.and_then(|r| rules.1.behind(r, &to)).map(rules::condition_of);
-            drop(rules);
+            let active = active();
+            let rule = active.rules.get(index).filter(|r| !config::is_added(r));
+            let condition = rule.and_then(|r| active.slots.behind(r, &to)).map(rules::condition_of);
             if let Some(condition) = condition {
                 records::with(dir, |r| r.hits.count(condition));
             }
@@ -450,7 +650,7 @@ pub fn explain(connection: &Connection) -> String {
     to.addresses.extend(connection.address.parse::<IpAddr>().ok());
     let path = &connection.process_path;
     to.process_path = path.rsplit_once(" (").map_or(path.as_str(), |(path, _)| path).to_owned();
-    match lock(&RULES).1.explain(&connection.rule, &to) {
+    match active().slots.explain(&connection.rule, &to) {
         Some(Some(rule)) => rules::describe(rule),
         Some(None) => "已修改的规则".into(),
         None => rules::explain(&connection.rule),
@@ -479,10 +679,14 @@ pub fn test_delays(dir: &Path, group: Option<&str>) -> anyhow::Result<()> {
         }
     };
     let url = options::read_test(&load_template(dir)?).url;
-    delay::measure_all(&entry, &url, &wanted, |i, delay| {
-        lock(&DELAYS).insert(nodes[i].clone(), delay);
-    });
+    delay::measure_all(&entry, &url, &wanted, |i, delay| note_delay(&nodes, i, delay));
     Ok(())
+}
+
+fn note_delay(nodes: &Nodes, index: usize, delay: Option<u32>) {
+    if is_current(nodes) {
+        lock(&DELAYS).insert(nodes[index].clone(), delay);
+    }
 }
 
 /// Tests the nodes the rules lead to by the user's choice. Gives those that do not answer, or
@@ -506,11 +710,15 @@ pub fn failing_nodes(dir: &Path, is_seen: bool) -> anyhow::Result<Option<Vec<Str
     let failing = Mutex::new(vec![]);
     let url = options::read_test(&load_template(dir)?).url;
     delay::measure_all(&entry, &url, &wanted, |i, delay| {
-        lock(&DELAYS).insert(nodes[i].clone(), delay);
+        note_delay(&nodes, i, delay);
         if delay.is_none() {
             lock(&failing).push(nodes[i].clone());
         }
     });
+    // Under another config the places are those of others.
+    if !is_current(&nodes) {
+        return Ok(None);
+    }
     let mut failing = std::mem::take(&mut *lock(&failing));
     *lock(&SILENT) = failing.clone();
     // The direct way comes after the nodes in the config.
@@ -548,16 +756,16 @@ pub fn take_lost() -> Vec<Lost> {
 
 /// The nodes that groups use by the user's choice, with those groups.
 fn chosen_nodes() -> Vec<(String, String)> {
-    let nodes = lock(&NODES).clone();
+    let active = active();
     let groups = groups().unwrap_or_default().into_iter();
-    groups.filter(|g| g.selectable && nodes.contains(&g.now)).map(|g| (g.name, g.now)).collect()
+    groups.filter(|g| g.selectable && active.nodes.contains(&g.now)).map(|g| (g.name, g.now)).collect()
 }
 
 /// Notes which of these are gone. The kernel then uses the first member of the group without a word, and
 /// goes back when the node is there again.
 fn note_lost(chosen: Vec<(String, String)>) {
-    let nodes = lock(&NODES).clone();
-    let gone: Vec<_> = chosen.into_iter().filter(|(_, node)| !nodes.contains(node)).collect();
+    let active = active();
+    let gone: Vec<_> = chosen.into_iter().filter(|(_, node)| !active.nodes.contains(node)).collect();
     if gone.is_empty() {
         return;
     }
@@ -577,10 +785,20 @@ pub struct Switch {
 }
 
 /// Gives the groups that use `node` over to an automatic one.
+/// One that fails is no reason to forget those before it: they are to come back.
 pub fn leave(dir: &Path, node: &str) -> anyhow::Result<Vec<Switch>> {
-    let api = api()?;
-    let mut switches = vec![];
-    for (group, automatic) in substitutes(dir, node)? {
+    let (api, mut switches) = (api()?, vec![]);
+    let result = leave_each(&api, substitutes(dir, node)?, node, &mut switches);
+    if switches.is_empty() { result.map(|()| switches) } else { Ok(switches) }
+}
+
+fn leave_each(
+    api: &Api,
+    substitutes: Vec<(String, String)>,
+    node: &str,
+    switches: &mut Vec<Switch>,
+) -> anyhow::Result<()> {
+    for (group, automatic) in substitutes {
         // Its last test may be from before the node failed.
         api.retest(&automatic)?;
         if node_behind(&api.groups()?, &automatic) == node {
@@ -591,7 +809,7 @@ pub fn leave(dir: &Path, node: &str) -> anyhow::Result<Vec<Switch>> {
         journal::warn(&format!("{node} 没有响应，{group} 改用 {automatic}"));
         switches.push(Switch { group, from, to: automatic });
     }
-    Ok(switches)
+    Ok(())
 }
 
 /// Gives groups back what they used, but for those the user changed since.
@@ -606,9 +824,9 @@ pub fn come_back(switches: Vec<Switch>) -> anyhow::Result<()> {
 }
 
 /// Where nodes are tested, and the nodes by their index there.
-pub fn test_entry() -> anyhow::Result<(TestEntry, Vec<String>)> {
+pub fn test_entry() -> anyhow::Result<(TestEntry, Nodes)> {
     let entry = kernel().as_ref().map(|r| r.test.clone()).context("内核未运行")?;
-    Ok((entry, lock(&NODES).clone()))
+    Ok((entry, active().nodes.clone()))
 }
 
 /// Switches the mode, and closes the connections made under the one before.
@@ -635,12 +853,12 @@ pub fn check_network(dir: &Path, node: &str) -> anyhow::Result<(Quality, Option<
 
 /// Whether a node answers, as a delay test asks it.
 pub fn answers(dir: &Path, node: &str) -> anyhow::Result<bool> {
-    let entry = kernel().as_ref().map(|r| r.test.clone()).context("内核未运行")?;
-    let index = lock(&NODES).iter().position(|n| n == node).context("没有这个节点")?;
+    let (entry, nodes) = test_entry()?;
+    let index = nodes.iter().position(|n| n == node).context("没有这个节点")?;
     let url = options::read_test(&load_template(dir)?).url;
     let does = Mutex::new(false);
     delay::measure_all(&entry, &url, &[index], |_, delay| {
-        lock(&DELAYS).insert(node.to_owned(), delay);
+        note_delay(&nodes, index, delay);
         *lock(&does) = delay.is_some();
     });
     Ok(*lock(&does))
@@ -662,7 +880,7 @@ fn targets(dir: &Path) -> anyhow::Result<Vec<String>> {
 pub fn lookup(dir: &Path, text: &str) -> anyhow::Result<(String, Vec<String>)> {
     let api = api()?;
     let config = serde_json::from_slice(&std::fs::read(dir.join(CONFIG_FILE))?)?;
-    let slots = lock(&RULES).1.clone();
+    let slots = active().slots.clone();
     let found = lookup::find(&api, &config, &slots, port(dir)?, text)?;
     let groups = api.groups()?;
     let way = path(&groups, &found.target).into_iter().map(str::to_owned).collect();
@@ -700,7 +918,11 @@ pub fn delay_of(groups: &[Group], member: &str) -> Option<u32> {
 /// Ends what an earlier run of the app left behind.
 pub fn clean_up(dir: &Path) -> anyhow::Result<()> {
     let _config = lock(&CONFIG);
-    if kernel().is_none() { stop_leftover(&binary(dir), dir) } else { Ok(()) }
+    if kernel().is_some() {
+        return Ok(());
+    }
+    crate::updates::clear(dir)?;
+    stop_leftover(&binary(dir), dir)
 }
 
 /// The port programs connect to, from the template's `mixed` inbound.
@@ -730,6 +952,16 @@ pub fn downloader() -> anyhow::Result<ureq::Agent> {
 
 pub fn binary(dir: &Path) -> PathBuf {
     std::env::var_os("SING_BOX").map_or_else(|| dir.join("sing-box"), PathBuf::from)
+}
+
+/// As the user wants it: an update that goes on starts none again.
+pub fn halt() {
+    WANTED.store(false, Ordering::Relaxed);
+    stop();
+}
+
+pub fn is_wanted() -> bool {
+    WANTED.load(Ordering::Relaxed)
 }
 
 pub fn stop() {
@@ -768,38 +1000,37 @@ pub fn has_shipped_main_way(template: &Value) -> bool {
     main(template).is_some() && main(template) == main(&shipped)
 }
 
-fn template(dir: &Path, api: &Api) -> anyhow::Result<Value> {
-    let mut template = load_template(dir)?;
+/// Puts what the settings and this Mac add into a template, and notes it in `active`.
+fn fill(dir: &Path, template: &mut Value, api: &Api, active: &mut Active) -> anyhow::Result<()> {
     // The log page needs the times, and what each connection matched.
     template["log"] = json!({ "level": "info", "timestamp": true });
-    rule_groups::leave_out_paused(&mut template)?;
-    rules::add_modes(&mut template)?;
-    rule_sets::use_files(&mut template, dir);
-    groups::place(&mut template, &services::places(dir));
+    rule_groups::leave_out_paused(template)?;
+    rules::add_modes(template)?;
+    rule_sets::use_files(template, dir);
+    groups::place(template, &services::places(dir));
     let settings = settings::load(dir)?;
-    *lock(&ROUTER) = None;
     if !settings.tun {
-        config::remove_tun(&mut template);
+        config::remove_tun(template);
     } else {
         if settings.block_ipv6 {
-            config::block_ipv6(&mut template);
+            config::block_ipv6(template);
         }
         if settings.public_dns {
             let router = system_dns::of_network();
             if let Some(router) = router {
-                config::ask_router(&mut template, router);
+                config::ask_router(template, router);
             }
-            *lock(&ROUTER) = Some(router);
+            active.router = Some(router);
         }
     }
     let addresses = lan::addresses();
-    lan::share(&mut template, settings.share, &addresses, settings.login.as_ref());
-    *lock(&SHARED) = (settings.share != Share::Off).then_some(addresses);
+    lan::share(template, settings.share, &addresses, settings.login.as_ref());
+    active.shared = (settings.share != Share::Off).then_some(addresses);
     template["experimental"] = json!({
         "clash_api": { "external_controller": format!("127.0.0.1:{}", api.port), "secret": api.secret },
         "cache_file": { "enabled": true, "path": CACHE_FILE, "store_fakeip": true },
     });
-    Ok(template)
+    Ok(())
 }
 
 #[cfg(test)]
@@ -869,6 +1100,74 @@ mod tests {
         assert!(crate::rules::restore(dir.path(), &backup).is_err());
         assert_eq!(target(), "PROXY");
         assert_eq!(crate::subscriptions::load(dir.path()).unwrap().len(), 1);
+
+        // A config the kernel refuses, or ends over, leaves everything as it was.
+        let id = || kernel().as_ref().map(|r| r.id);
+        let config = || std::fs::read_to_string(dir.path().join(CONFIG_FILE)).unwrap();
+        let (first, before, template) = (id(), config(), load_template(dir.path()).unwrap());
+        for (wish, stays) in [("refuse", true), ("end", false)] {
+            let wrong = crate::rules::change(dir.path(), |t| {
+                t["mock"] = json!(wish);
+                rules::set_target(t, "final", "DIRECT")
+            });
+            assert!(wrong.unwrap_err().to_string().contains("mock"));
+            assert_eq!((load_template(dir.path()).unwrap(), config() == before), (template.clone(), true));
+            assert_eq!((main_way("rule").as_str(), id() == first), ("PROXY", stays));
+            assert!(poll(dir.path(), false).unwrap().is_some());
+            // The next change finds it in order.
+            crate::rules::change(dir.path(), |t| rules::set_target(t, "final", "DIRECT")).unwrap();
+            assert_eq!(main_way("rule"), "DIRECT");
+            crate::rules::change(dir.path(), |t| rules::set_target(t, "final", "PROXY")).unwrap();
+        }
+        // Another way for the rest takes a new config, and a word about a rule does not.
+        let closes = |f: &dyn Fn(&mut Value) -> anyhow::Result<()>| {
+            let mut wanted = load_template(dir.path()).unwrap();
+            f(&mut wanted).unwrap();
+            closes_connections(dir.path(), &wanted).unwrap()
+        };
+        assert!(closes(&|t| rules::set_target(t, "final", "DIRECT")));
+        assert!(!closes(&|t| rules::add(t, "domain", "a.example", "DIRECT", "", "")));
+        // A rule that ended does not count, before it is taken out too.
+        let passed = |t: &mut Value| rules::add_until(t, "domain", "old.example", "REJECT", "", now() - 1);
+        crate::rules::change(dir.path(), passed).unwrap();
+        assert!(!active().slots.contains("old.example"));
+        poll(dir.path(), false).unwrap();
+        std::thread::sleep(Duration::from_millis(500));
+        assert!(!load_template(dir.path()).unwrap().to_string().contains("old.example"));
+        // A rule whose set is gone does not come back.
+        crate::rules::change(dir.path(), |t| rule_sets::add_own(t, "mine", "+.d.example")).unwrap();
+        crate::rules::change(dir.path(), |t| rules::add(t, "rule_set", "mine", "DIRECT", "", "")).unwrap();
+        let key = rules::list(&load_template(dir.path()).unwrap())[0].key.clone();
+        crate::rules::change(dir.path(), |t| rules::remove(t, &key)).unwrap();
+        crate::rules::change(dir.path(), |t| rule_sets::remove(t, "mine")).unwrap();
+        let back = crate::rules::change(dir.path(), |t| rules::put_back(t, &key));
+        assert!(back.unwrap_err().to_string().contains("没有这个规则集"));
+        assert!(poll(dir.path(), false).unwrap().is_some());
+        // Nor do nodes stay that the kernel does not go on with.
+        let worse = crate::subscriptions::put_to_use(dir.path(), || {
+            std::fs::write(dir.path().join(TEMPLATE_FILE), {
+                let mut t = template.clone();
+                t["mock"] = json!("refuse");
+                t.to_string()
+            })?;
+            let add = |s: &mut Store| s.add_manual("B", "trojan://p@b.example:443#m");
+            let ids = crate::subscriptions::change_some(dir.path(), add)?;
+            // What the user does to another one meanwhile is not taken back.
+            crate::subscriptions::change(dir.path(), |s| s.add_manual("C", "ssr://x\ntrojan://p@c.example:443#m"))?;
+            Ok(ids)
+        });
+        let names =
+            |dir: &Path| crate::subscriptions::load(dir).unwrap().into_iter().map(|s| s.name).collect::<Vec<_>>();
+        assert!(worse.is_err() && names(dir.path()) == ["A", "C"]);
+        crate::subscriptions::change(dir.path(), |s| {
+            s.subscriptions.pop();
+            Ok(())
+        })
+        .unwrap();
+        // A node with the name of another, in its place, is not that one.
+        let (_, known) = test_entry().unwrap();
+        assert!(is_current(&known) && !is_current(&Nodes { print: 0, ..known }));
+        std::fs::write(dir.path().join(TEMPLATE_FILE), template.to_string()).unwrap();
 
         let groups = api().unwrap().groups().unwrap();
         assert_eq!((groups[0].name.as_str(), groups[0].now.as_str()), ("PROXY", "自动选择"));
@@ -993,6 +1292,12 @@ mod tests {
         crate::groups::save(dir.path(), Some("PROXY"), &group).unwrap();
         let after = api().unwrap().groups().unwrap();
         assert_eq!((after[0].name.as_str(), after[0].now.as_str()), ("P", "A / n"));
+        // A network still changes it.
+        crate::networks::enter(dir.path(), "office");
+        assert_eq!(api().unwrap().groups().unwrap()[0].now, "DIRECT");
+        // One that does not show its router is none of the user's, and so that one is left.
+        crate::networks::enter(dir.path(), "");
+        assert_eq!(api().unwrap().groups().unwrap()[0].now, "A / n");
         group.name = "PROXY".into();
         crate::groups::save(dir.path(), Some("P"), &group).unwrap();
 
@@ -1029,6 +1334,29 @@ mod tests {
         start(dir.path()).unwrap();
         stop();
         assert!(poll(dir.path(), false).is_err());
+        goes_back_to_a_backup_over_broken_files();
+    }
+
+    /// A part of the test above: a kernel that runs would take these for its own.
+    fn goes_back_to_a_backup_over_broken_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let dir = dir.path();
+        let mut kept = crate::backups::current(dir).unwrap();
+        kept.template["route"]["final"] = json!("DIRECT");
+        for broken in [vec![TEMPLATE_FILE], vec![STORE_FILE, settings::FILE]] {
+            broken.iter().for_each(|name| std::fs::write(dir.join(name), "{").unwrap());
+            // One that is no good leaves them for a person to look at.
+            let mut wrong = kept.clone();
+            wrong.settings = Some(json!({ "font": 1 }));
+            assert!(crate::rules::restore(dir, &wrong).is_err());
+            assert!(broken.iter().all(|name| std::fs::read(dir.join(name)).unwrap() == b"{"));
+            crate::rules::restore(dir, &kept).unwrap();
+            assert_eq!(load_template(dir).unwrap()["route"]["final"], "DIRECT");
+            assert!(settings::load(dir).is_ok() && crate::subscriptions::load(dir).is_ok());
+        }
+        let aside =
+            std::fs::read_dir(dir).unwrap().flatten().filter(|f| f.file_name().to_string_lossy().contains("broken"));
+        assert_eq!(aside.count(), 3);
     }
 
     #[test]
@@ -1189,6 +1517,92 @@ mod tests {
         start(dir).unwrap();
         assert_eq!(now("PROXY"), "A / dead");
         stop();
+    }
+
+    /// What the kernel does not go on with leaves all as it was. Needs the kernel only, as `takes_each_change`.
+    #[test]
+    #[ignore]
+    fn keeps_going_with_what_works() {
+        let dir = tempfile::tempdir().unwrap();
+        let dir = dir.path();
+        let free = || TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        crate::rules::change(dir, |t| options::set_port(t, free())).unwrap();
+        let add = |store: &mut Store| store.add_manual("A", "trojan://p@127.0.0.1:1#good");
+        crate::subscriptions::change(dir, add).unwrap();
+        crate::rules::change(dir, |t| rules::add_until(t, "domain", "old.example", "REJECT", "", now() - 9)).unwrap();
+        start(dir).unwrap();
+        let config = || std::fs::read_to_string(dir.join(CONFIG_FILE)).unwrap();
+        let id = || kernel().as_ref().map(|r| r.id);
+        std::thread::sleep(Duration::from_millis(500));
+        assert_eq!(lookup(dir, "old.example").unwrap().0, "其他流量");
+        let changed = Instant::now();
+        crate::rules::change(dir, |t| rules::set_target(t, "final", "DIRECT")).unwrap();
+        assert!(changed.elapsed() < SILENCE, "it is told from the log");
+        crate::rules::change(dir, |t| rules::set_target(t, "final", "PROXY")).unwrap();
+
+        // The kernel's check sees no port in use: it ends over that, and is there again with what it had.
+        let (before, template, first) = (config(), load_template(dir).unwrap(), id());
+        let other = TcpListener::bind("127.0.0.1:0").unwrap();
+        let taken = other.local_addr().unwrap().port();
+        let wrong = crate::rules::change(dir, |t| options::set_port(t, taken));
+        assert!(wrong.unwrap_err().to_string().contains("address already in use"));
+        assert!(id().is_some() && id() != first && poll(dir, false).unwrap().is_some());
+        assert_eq!((config() == before, load_template(dir).unwrap() == template), (true, true));
+        assert_eq!(lookup(dir, "a.example").unwrap().1.last().unwrap(), "A / good");
+        // So does a rule that comes back without its set, and the kernel does not even hear of it.
+        crate::rules::change(dir, |t| rule_sets::add_own(t, "mine", "+.d.example")).unwrap();
+        crate::rules::change(dir, |t| rules::add(t, "rule_set", "mine", "DIRECT", "", "")).unwrap();
+        let mine = rules::list(&load_template(dir).unwrap()).into_iter().find(|r| r.value == "mine").unwrap().key;
+        crate::rules::change(dir, |t| rules::remove(t, &mine)).unwrap();
+        crate::rules::change(dir, |t| rule_sets::remove(t, "mine")).unwrap();
+        let now_id = id();
+        assert!(crate::rules::change(dir, |t| rules::put_back(t, &mine)).is_err());
+        assert!(id() == now_id && poll(dir, true).is_ok());
+
+        // A download with nothing for this kernel in it is a failure, and what there was stays.
+        let refused = |name: &str| {
+            format!(
+                r#"{{"type":"shadowsocks","tag":"{name}","server":"127.0.0.1","server_port":1,"method":"none-such","password":"p"}}"#
+            )
+        };
+        let nodes =
+            |all: &[String]| core_lib::parse::parse(&format!(r#"{{"outbounds":[{}]}}"#, all.join(","))).unwrap();
+        let file = dir.join("check.json");
+        let bad = nodes(&[refused("x")]);
+        assert!(core_lib::kernel::refuses_all(&binary(dir), &bad, &file).unwrap().is_some());
+        let good = r#"{"type":"trojan","tag":"g","server":"127.0.0.1","server_port":1,"password":"p"}"#.to_owned();
+        let mixed = nodes(&[refused("x"), good]);
+        assert_eq!(core_lib::kernel::refuses_all(&binary(dir), &mixed, &file).unwrap(), None);
+        // Many of a kind cost no more than one.
+        let many: Vec<String> = (0..60).map(|i| refused(&format!("x{i}"))).collect();
+        crate::subscriptions::change(dir, |store| {
+            store.subscriptions[0].nodes = nodes(&many);
+            Ok(())
+        })
+        .unwrap();
+        let start = Instant::now();
+        apply(dir).unwrap();
+        assert!(start.elapsed() < Duration::from_secs(2), "{:?}", start.elapsed());
+        assert_eq!(skipped().len(), 60);
+
+        // A port with a limit that another program has opens once that is gone.
+        let port = |port: u16| ports::Port {
+            port,
+            outbound: "DIRECT".into(),
+            rules: vec![],
+            note: String::new(),
+            login: None,
+            limit: ports::Limit { down: 1.0, up: 0.0 },
+            inner: None,
+        };
+        crate::rules::change(dir, |t| ports::save(t, None, &port(taken))).unwrap();
+        assert_eq!(relays::taken(), [taken]);
+        drop(other);
+        relays::open(&active().ports);
+        assert!(relays::taken().is_empty() && std::net::TcpStream::connect(("127.0.0.1", taken)).is_ok());
+        // The user's word counts while it is changed.
+        halt();
+        assert!(!is_wanted() && poll(dir, true).is_err());
     }
 
     /// Everything the pages change, with the kernel that has to take it. Needs the kernel only:

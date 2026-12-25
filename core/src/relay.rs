@@ -170,8 +170,10 @@ mod tests {
 
     #[test]
     fn shares_the_limit_and_gives_the_port_back() {
+        // First, or it could get the port that is free.
+        let source = source(200_000);
         let free = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
-        let relay = Relay::open(free, source(200_000), Limits { down: 400_000, up: 0 }).unwrap();
+        let relay = Relay::open(free, source, Limits { down: 400_000, up: 0 }).unwrap();
         let get = move || {
             let mut stream = TcpStream::connect(("127.0.0.1", free)).unwrap();
             stream.write_all(b"word").unwrap();

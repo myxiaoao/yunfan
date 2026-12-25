@@ -493,7 +493,7 @@ function backend() {
       if (user && !password && !state.settings.shareUser) throw new Error("请填写密码");
       state.settings.shareUser = user;
     },
-    "Networks.list": () => ({ current: state.router, networks: state.networks }),
+    "Networks.list": () => ({ current: state.router, networks: state.networks, group: "PROXY" }),
     "Networks.save": (network: Network) => {
       if (!network.mode && !network.target) throw new Error("请选择模式或线路");
       state.networks = [...state.networks.filter((n) => n.router !== network.router), network];
@@ -1732,7 +1732,15 @@ test("sums the traffic by day, node and program", async () => {
 test("leaves a node that does not answer by itself, and comes back", async () => {
   const { state, options } = backend();
   state.settings.autoSwitch = true;
-  const app = await open("./src/Preview.tsx", options);
+  let isDown = false;
+  const native = {
+    ...options.modules["app-native"],
+    "Kernel.comeBack": (switches: Switch[]) => {
+      if (isDown) throw new Error("内核没有回应");
+      state.calls.push(`back ${switches.map((s) => s.from)}`);
+    },
+  };
+  const app = await open("./src/Preview.tsx", { ...options, modules: { ...options.modules, "app-native": native } });
   await app.press("id:toggle");
   await app.waitFor("text:运行中");
   state.failing = ["A / HK"];
@@ -1742,8 +1750,13 @@ test("leaves a node that does not answer by itself, and comes back", async () =>
   expect(state.calls).toContain("leave A / HK");
   await app.clock!.runFor(5 * 60_000);
   expect(state.calls).not.toContain("back NODE");
-  state.answers = true;
+  // What could not be undone is not forgotten.
+  [state.answers, isDown] = [true, true];
   await app.clock!.runFor(4 * 60_000);
+  await app.waitFor("text:没有切回 A / HK");
+  expect(app.layout(text)).not.toBeNull();
+  isDown = false;
+  await app.clock!.runFor(2 * 60_000);
   await app.waitUntil(() => state.calls.includes("back NODE"));
   expect(app.layout(text)).toBeNull();
 });
@@ -2037,7 +2050,9 @@ test("gives a port a way of its own", async () => {
   await app.type("id:port-note", "work");
   await app.press("id:save-port-way");
   await app.waitFor("text:127.0.0.1:7901");
-  expect(state.ports).toEqual([{ port: 7901, target: "A / JP", note: "work", rules: [], user: "", down: 0, up: 0 }]);
+  expect(state.ports).toEqual([
+    { port: 7901, target: "A / JP", note: "work", rules: [], user: "", down: 0, up: 0, taken: false },
+  ]);
   expect(app.texts()).toContain("work，走 A / JP");
   expect(app.layout("id:port-number")).toBeNull();
 
@@ -2066,7 +2081,9 @@ test("gives a port a way of its own", async () => {
   await app.press("id:save-port-way");
   await app.waitFor("text:127.0.0.1:7950");
   const rules = [{ kind: "domain_suffix", value: "a.example", target: "DIRECT" }];
-  expect(state.ports).toEqual([{ port: 7950, target: "A / JP", note: "work", rules, user: "me", down: 2.5, up: 0 }]);
+  expect(state.ports).toEqual([
+    { port: 7950, target: "A / JP", note: "work", rules, user: "me", down: 2.5, up: 0, taken: false },
+  ]);
   expect(app.texts()).toContain("work，先按自己的 1 条规则，其余走 A / JP，需要密码，限速下载 2.5 Mbps");
 
   app.onDialog(() => "删除");
@@ -2077,11 +2094,12 @@ test("gives a port a way of its own", async () => {
 
 test("says when the way of a port is gone", async () => {
   const { state, options } = backend();
-  state.ports = [{ port: 7901, target: "A / old", note: "", rules: [], user: "", down: 0, up: 0 }];
+  state.ports = [{ port: 7901, target: "A / old", note: "", rules: [], user: "", down: 1, up: 0, taken: true }];
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:page-settings");
   await app.press("id:settings-sharing");
-  await app.waitFor("text:「A / old」已不存在，连接会被拒绝");
+  await app.waitFor("text:「A / old」已不存在，连接会被拒绝，限速下载 1 Mbps");
+  expect(app.texts().join()).toContain("端口被其他软件占用，现在连不上");
 });
 
 test("makes, changes and removes policy groups", async () => {

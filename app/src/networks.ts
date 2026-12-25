@@ -10,12 +10,15 @@ const [networks, setNetworks] = state<Network[]>([]);
 const [currentRouter, setCurrentRouter] = state<string | null>(null);
 /** The network that is put in or changed. */
 const [networkDraft, setNetworkDraft] = state<Network | null>(null);
-export { currentRouter, networkDraft, networks };
+/** The group whose member a network changes, by the name it has now. */
+const [mainGroup, setMainGroup] = state("PROXY");
+export { currentRouter, mainGroup, networkDraft, networks };
 
 export async function loadNetworks() {
   const list = await Networks.list();
   setNetworks(list.networks);
   setCurrentRouter(list.current ?? null);
+  setMainGroup(list.group);
 }
 
 export const isKnown = (router: string) => networks().some((n) => n.router === router);

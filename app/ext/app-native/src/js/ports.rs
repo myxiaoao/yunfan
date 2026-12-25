@@ -1,7 +1,7 @@
 //! The local ports with a way of their own.
 
 use super::in_dir;
-use crate::{agent, kernel, rules, subscriptions};
+use crate::{agent, kernel, relays, rules, subscriptions};
 use anyhow::Context as _;
 use core_lib::lan::Login;
 use core_lib::{groups, ports};
@@ -37,6 +37,9 @@ pub struct Port {
     pub down: f64,
     /// The most it uploads.
     pub up: f64,
+    /// Whether another program has the port, so nobody gets through. Only told of one with a limit: the
+    /// kernel does not start without the others.
+    pub taken: bool,
 }
 
 /// More ports for programs to connect to. A change is checked, and undone when the kernel refuses it.
@@ -50,7 +53,9 @@ impl Ports {
         let rule = |r: &serde_json::Value| {
             core_lib::rules::parts_of(r).map(|(kind, value, target)| PortRule { kind, value, target })
         };
+        let taken = relays::taken();
         let port = |p: ports::Port| Port {
+            taken: taken.contains(&p.port),
             port: p.port.into(),
             rules: p.rules.iter().filter_map(rule).collect(),
             target: p.outbound,

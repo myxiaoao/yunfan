@@ -7,7 +7,7 @@ use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::Path;
 
-const FILE: &str = "app.log";
+pub(crate) const FILE: &str = "app.log";
 const MAX_SIZE: u64 = 1 << 20;
 
 /// Adds a line. `level` is `INFO`, `WARN` or `ERROR`.

@@ -187,20 +187,12 @@ impl Settings {
 
     /// Has the TUN refuse IPv6, or leave it alone.
     pub async fn set_block_ipv6(on: bool) -> Result<(), String> {
-        in_dir(move |dir| {
-            settings::change(dir, |s| s.block_ipv6 = on)?;
-            kernel::apply(dir)
-        })
-        .await
+        in_dir(move |dir| settings::put_to_use(dir, |s| s.block_ipv6 = on)).await
     }
 
     /// Has the system ask a public DNS server while the TUN is on, or not. `sync_dns` puts it to use.
     pub async fn set_public_dns(on: bool) -> Result<(), String> {
-        in_dir(move |dir| {
-            settings::change(dir, |s| s.public_dns = on)?;
-            kernel::apply(dir)
-        })
-        .await
+        in_dir(move |dir| settings::put_to_use(dir, |s| s.public_dns = on)).await
     }
 
     /// Makes the system's DNS servers follow the setting and whether the TUN is on.

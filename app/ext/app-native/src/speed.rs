@@ -30,10 +30,10 @@ pub fn ask() {
 }
 
 /// Chooses every hour, when the members change, and when the node in use fails, as long as the kernel
-/// with this API runs.
-pub fn keep(dir: &Path, api: &Api) {
+/// with this id runs.
+pub fn keep(dir: &Path, api: &Api, id: u64) {
     let mut last: Option<(Instant, Vec<Vec<String>>)> = None;
-    while kernel::runs(api) {
+    while kernel::runs(id) {
         // Most have no such group, and nothing to ask the kernel for.
         let all = if kernel::has_by_speed() { kernel::groups().unwrap_or_default() } else { vec![] };
         let groups: Vec<Group> = all.into_iter().filter(|g| kernel::is_by_speed(&g.name)).collect();
@@ -59,6 +59,10 @@ fn choose(dir: &Path, api: &Api, groups: &[Group]) -> anyhow::Result<()> {
     let mut measured: HashMap<String, Option<u64>> = HashMap::new();
     for group in groups {
         kernel::test_delays(dir, Some(&group.name))?;
+        // What was measured by place says nothing under another config. The next look sees the members.
+        if !kernel::is_current(&nodes) {
+            return Ok(());
+        }
         let delay = |m: &&String| kernel::delay_of(&[], m).filter(|d| *d > 0);
         let mut answering: Vec<&String> =
             group.members.iter().filter(|m| nodes.contains(m) && delay(m).is_some()).collect();
@@ -76,6 +80,9 @@ fn choose(dir: &Path, api: &Api, groups: &[Group]) -> anyhow::Result<()> {
         for node in tried {
             let index = nodes.iter().position(|n| n == node);
             let speed = *measured.entry(node.clone()).or_insert_with(|| index.and_then(|i| speed::measure(&entry, i)));
+            if !kernel::is_current(&nodes) {
+                return Ok(());
+            }
             speeds.extend(speed.map(|s| (node.clone(), s)));
             let mut all = lock(&SPEEDS);
             let all = all.get_or_insert_default();

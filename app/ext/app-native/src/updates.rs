@@ -32,13 +32,32 @@ pub fn latest_app(installed: &str) -> anyhow::Result<Option<AppRelease>> {
 /// The kernel in use stays as it is until the new one is checked, and comes back when that one
 /// does not start.
 pub fn install(dir: &Path) -> anyhow::Result<()> {
-    let folder = dir.join("update");
-    let _ = fs::remove_dir_all(&folder);
+    let folder = dir.join(FOLDER);
+    clear(dir)?;
     fs::create_dir_all(&folder)?;
     let result = latest().and_then(|release| replace(dir, &folder, &release));
-    let _ = fs::remove_dir_all(&folder);
+    let result = clear(dir).and(result);
     *kernel::lock(&PROGRESS) = None;
     journal::failed("安装内核失败", result).inspect(|()| journal::info("已安装新的内核"))
+}
+
+const FOLDER: &str = "update";
+/// The kernel in use, while another one is tried.
+const OLD: &str = "sing-box.old";
+
+/// Removes what an update left. The kernel there was before is only there as long as the update has not come
+/// to its end, and nobody knows whether the new one starts: it comes back.
+pub fn clear(dir: &Path) -> anyhow::Result<()> {
+    clear_folder(&dir.join(FOLDER), &binary(dir))
+}
+
+fn clear_folder(folder: &Path, current: &Path) -> anyhow::Result<()> {
+    if folder.join(OLD).exists() {
+        fs::rename(folder.join(OLD), current).context("没有换回原来的内核")?;
+        journal::warn("上次更新没有完成，已换回原来的内核");
+    }
+    let _ = fs::remove_dir_all(folder);
+    Ok(())
 }
 
 fn replace(dir: &Path, folder: &Path, release: &Release) -> anyhow::Result<()> {
@@ -64,7 +83,7 @@ fn replace(dir: &Path, folder: &Path, release: &Release) -> anyhow::Result<()> {
 fn put(dir: &Path, folder: &Path, new: &Path, current: &Path) -> anyhow::Result<()> {
     let runs = kernel::api().is_ok();
     kernel::stop();
-    let old = folder.join("sing-box.old");
+    let old = folder.join(OLD);
     fs::rename(current, &old).context("无法替换内核")?;
     let result = fs::rename(new, current).map_err(Into::into).and_then(|()| start_if(runs, dir));
     if let Err(error) = result {
@@ -72,16 +91,32 @@ fn put(dir: &Path, folder: &Path, new: &Path, current: &Path) -> anyhow::Result<
         start_if(runs, dir)?;
         bail!("新内核无法启动，已换回原来的版本：{error:#}");
     }
-    Ok(())
+    fs::remove_file(&old).context("没有删除原来的内核")
 }
 
 fn start_if(runs: bool, dir: &Path) -> anyhow::Result<()> {
-    if runs { kernel::start(dir) } else { Ok(()) }
+    // The user may have stopped it meanwhile.
+    if runs && kernel::is_wanted() { kernel::run(dir) } else { Ok(()) }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keeps_the_kernel_of_an_update_that_was_cut_off() {
+        let dir = tempfile::tempdir().unwrap();
+        let (folder, current) = (dir.path().join(FOLDER), dir.path().join("sing-box"));
+        for _ in 0..2 {
+            fs::create_dir_all(&folder).unwrap();
+            fs::write(folder.join(OLD), "old").unwrap();
+            // The second time one is in its place that may not start.
+            clear_folder(&folder, &current).unwrap();
+            assert_eq!(fs::read(&current).unwrap(), b"old");
+            assert!(!folder.exists());
+            fs::write(&current, "new").unwrap();
+        }
+    }
 
     /// Downloads the real release, for a Mac that has no kernel yet.
     #[test]

@@ -12,6 +12,11 @@ use std::process::Command;
 use std::time::Duration;
 
 const LATEST: &str = "https://api.github.com/repos/SagerNet/sing-box/releases/latest";
+/// The latest a hundred, for when the latest is not for this app.
+const ALL: &str = "https://api.github.com/repos/SagerNet/sing-box/releases?per_page=100";
+/// What this version of the app was tested with. The next one may read its config in another way, and a new
+/// user would have a kernel that does not start.
+const TESTED: &str = "1.14.";
 const LATEST_APP: &str = "https://api.github.com/repos/myxiaoao/yunfan/releases/latest";
 const MAX_SIZE: u64 = 200 << 20;
 const ASK_TIMEOUT: Duration = Duration::from_secs(20);
@@ -27,6 +32,8 @@ pub struct Release {
 #[derive(Deserialize)]
 struct RawRelease {
     tag_name: String,
+    #[serde(default)]
+    prerelease: bool,
     assets: Vec<RawAsset>,
 }
 
@@ -93,10 +100,24 @@ fn first_answer<W, T>(ways: Vec<W>, f: impl Fn(&W) -> Result<T, ureq::Error>) ->
     Err(last).context("连不上 GitHub")
 }
 
-/// The latest stable release for this Mac.
+/// The latest stable release for this Mac among those this app was tested with.
 pub fn latest(ways: &Ways) -> Result<Release> {
-    let text = ways.ask(ASK_TIMEOUT, |a| a.get(LATEST).call()?.body_mut().read_to_string())?;
-    parse(serde_json::from_str(&text)?)
+    let ask = |url: &str| ways.ask(ASK_TIMEOUT, |a| a.get(url).call()?.body_mut().read_to_string());
+    let latest: RawRelease = serde_json::from_str(&ask(LATEST)?)?;
+    if version_of(&latest).starts_with(TESTED) {
+        return parse(latest);
+    }
+    parse(tested(serde_json::from_str(&ask(ALL)?)?).context("没有找到云帆支持的内核版本，请先更新云帆")?)
+}
+
+fn version_of(release: &RawRelease) -> &str {
+    release.tag_name.trim_start_matches('v')
+}
+
+fn tested(all: Vec<RawRelease>) -> Option<RawRelease> {
+    let is_tested = |r: &RawRelease| !r.prerelease && version_of(r).starts_with(TESTED);
+    let newest = |a: RawRelease, b: RawRelease| if is_newer(version_of(&b), version_of(&a)) { b } else { a };
+    all.into_iter().filter(is_tested).reduce(newest)
 }
 
 /// The latest version of the app, when it is newer than `installed`.
@@ -108,7 +129,7 @@ pub fn latest_app(ways: &Ways, installed: &str) -> Result<Option<AppRelease>> {
 }
 
 fn parse(release: RawRelease) -> Result<Release> {
-    let version = release.tag_name.trim_start_matches('v').to_owned();
+    let version = version_of(&release).to_owned();
     let arch = if cfg!(target_arch = "aarch64") { "arm64" } else { "amd64" };
     let name = format!("sing-box-{version}-darwin-{arch}.tar.gz");
     let asset = release.assets.into_iter().find(|a| a.name == name).context("新版本没有适合这台电脑的文件")?;
@@ -222,10 +243,25 @@ mod tests {
     }
 
     #[test]
+    fn takes_the_newest_that_was_tested() {
+        let release = |tag: &str, prerelease| RawRelease { tag_name: tag.into(), prerelease, assets: vec![] };
+        let own = |minor: &str| format!("v{TESTED}{minor}");
+        let all = vec![
+            release("v9.0.0", false),
+            release(&own("9"), false),
+            release(&own("12-beta.1"), true),
+            release(&own("11"), false),
+        ];
+        assert_eq!(tested(all).unwrap().tag_name, own("11"));
+        assert!(tested(vec![release("v9.0.0", false)]).is_none());
+    }
+
+    #[test]
     fn needs_a_file_with_a_checksum() {
         let arch = if cfg!(target_arch = "aarch64") { "arm64" } else { "amd64" };
         let release = |digest: Option<&str>| RawRelease {
             tag_name: "v1.2.3".into(),
+            prerelease: false,
             assets: vec![RawAsset {
                 name: format!("sing-box-1.2.3-darwin-{arch}.tar.gz"),
                 digest: digest.map(str::to_owned),

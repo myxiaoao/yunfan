@@ -1,21 +1,21 @@
 //! The app's settings, and the permission a TUN needs.
 
+use crate::journal;
 use crate::kernel::{self, binary, lock};
 use anyhow::{Context, anyhow, bail};
-use core_lib::agent::Access;
+use core_lib::agent::{Access, RELEASE};
 use core_lib::lan::{Login, Share};
 use core_lib::subscription::write_private;
-use core_lib::system_dns::{self, Before};
-use core_lib::system_proxy;
+use core_lib::{system_dns, system_proxy, takeover};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::ffi::OsStr;
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::sync::Mutex;
 
-const FILE: &str = "settings.json";
+pub const FILE: &str = "settings.json";
 const SETUID: u32 = 0o4000;
 
 /// Makes root own the kernel and run it as root for administrators. The question says what that means:
@@ -108,6 +108,13 @@ pub fn change(dir: &Path, f: impl FnOnce(&mut Settings)) -> anyhow::Result<()> {
     write_private(&dir.join(FILE), &serde_json::to_vec_pretty(&settings)?)
 }
 
+/// Changes what the kernel follows, or leaves it as it was when the kernel does not go on with it.
+pub fn put_to_use(dir: &Path, f: impl FnOnce(&mut Settings)) -> anyhow::Result<()> {
+    let before = load(dir)?;
+    change(dir, f)?;
+    kernel::apply(dir).inspect_err(|_| drop(journal::failed("设置没有改回去", change(dir, |s| *s = before))))
+}
+
 /// The settings that need a permission, give one or change the system, which stay as they are when
 /// others come from a backup.
 const OF_THIS_MAC: [&str; 8] =
@@ -131,47 +138,24 @@ pub fn restore(dir: &Path, preferences: &Value) -> anyhow::Result<()> {
     change(dir, |s| *s = settings)
 }
 
-/// Holds the port while the system's proxy is ours, so an app that was killed can undo it later.
-const PROXY_FILE: &str = "system-proxy";
-
 /// Makes the system's proxy follow the setting and whether the kernel runs.
 pub fn sync_proxy(dir: &Path) -> anyhow::Result<()> {
     let _settings = lock(&SETTINGS);
     let settings = load(dir)?;
-    let file = dir.join(PROXY_FILE);
     if settings.system_proxy && kernel::api().is_ok() {
-        let port = kernel::port(dir)?;
-        write_private(&file, port.to_string().as_bytes())?;
-        return system_proxy::enable(port, &settings.bypass);
+        return takeover::take_proxy(dir, kernel::port(dir)?, &settings.bypass);
     }
-    if let Some(port) = held_port(&file) {
-        system_proxy::disable(port)?;
-        std::fs::remove_file(&file)?;
-    }
-    Ok(())
+    if takeover::is_taken(dir) { takeover::give_back_proxy(dir) } else { Ok(()) }
 }
-
-/// Holds the DNS servers the system had while they are ours, for the same reason.
-const DNS_FILE: &str = "system-dns.json";
 
 /// Makes the system's DNS servers follow the setting and whether a TUN is there.
 pub fn sync_dns(dir: &Path) -> anyhow::Result<()> {
     let _settings = lock(&SETTINGS);
     let settings = load(dir)?;
-    let file = dir.join(DNS_FILE);
     if settings.public_dns && settings.tun && kernel::api().is_ok() {
-        let keep = |before: &Before| write_private(&file, &serde_json::to_vec(before)?);
-        return system_dns::set_public(&mut held_dns(&file).unwrap_or_default(), keep);
+        return takeover::take_dns(dir);
     }
-    if let Some(before) = held_dns(&file) {
-        system_dns::restore(&before)?;
-        std::fs::remove_file(&file)?;
-    }
-    Ok(())
-}
-
-fn held_dns(file: &Path) -> Option<Before> {
-    serde_json::from_slice(&std::fs::read(file).ok()?).ok()
+    if takeover::is_taken(dir) { takeover::give_back_dns(dir) } else { Ok(()) }
 }
 
 /// Whether the system asks the router for names, though a TUN is there to answer.
@@ -187,24 +171,22 @@ pub fn is_proxy_taken(dir: &Path) -> anyhow::Result<bool> {
     if !load(dir)?.system_proxy || kernel::api().is_err() || core_lib::lan::addresses().is_empty() {
         return Ok(false);
     }
-    Ok(held_port(&dir.join(PROXY_FILE)).is_some_and(|port| !system_proxy::is_current(port)))
+    Ok(takeover::proxy_port(dir).is_some_and(|port| !system_proxy::is_current(port)))
 }
 
-fn held_port(file: &Path) -> Option<u16> {
-    std::fs::read_to_string(file).ok()?.parse().ok()
-}
-
-/// For quitting, which waits for nothing.
+/// For quitting, which waits for nothing: the command that comes with the app goes on after it. What does not
+/// come to its end is made up for at the next start.
 pub fn release_system(dir: &Path) {
-    let file = dir.join(DNS_FILE);
-    if let Some(before) = held_dns(&file) {
-        system_dns::restore_detached(&before);
-        let _ = std::fs::remove_file(file);
+    if !takeover::is_taken(dir) {
+        return;
     }
-    let file = dir.join(PROXY_FILE);
-    if let Some(port) = held_port(&file) {
-        let _ = std::fs::remove_file(file);
-        system_proxy::disable_detached(port);
+    let helper = crate::agent::bundled("Helpers/yunfan").and_then(|tool| {
+        let mut helper = Command::new(tool);
+        helper.arg(RELEASE).arg(dir).arg(std::process::id().to_string());
+        Ok(helper.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn()?)
+    });
+    if helper.is_err() {
+        let _ = journal::failed("没有恢复系统的网络设置", takeover::give_back_after(dir, std::process::id()));
     }
 }
 

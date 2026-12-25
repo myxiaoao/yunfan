@@ -48,6 +48,7 @@ cd app/ext/app-native
 SING_BOX=/path/to/sing-box cargo test takes_each -- --ignored
 SING_BOX=/path/to/sing-box cargo test leaves_a -- --ignored
 SING_BOX=/path/to/sing-box cargo test takes_what -- --ignored
+SING_BOX=/path/to/sing-box cargo test keeps_going -- --ignored
 ```
 
 界面有明显变化时，用 `scripts/screenshots.py` 重新生成文档中的截图。它使用虚构的数据，不读取本机的配置。

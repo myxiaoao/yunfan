@@ -6,7 +6,7 @@ use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::ffi::CStr;
-use std::net::Ipv4Addr;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 const KEY: &str = "lan";
 /// What the tags of its inbounds begin with.
@@ -108,7 +108,13 @@ pub(crate) fn open(config: &mut Value) -> Result<bool> {
 
 /// The addresses of this Mac in private networks, by cable or Wi-Fi.
 pub fn addresses() -> Vec<Ipv4Addr> {
-    let mut found = vec![];
+    let own = all_addresses().into_iter().filter_map(|a| if let IpAddr::V4(a) = a { Some(a) } else { None });
+    own.filter(Ipv4Addr::is_private).collect()
+}
+
+/// All of them by cable or Wi-Fi, but for those that say nothing of a network: every port has one.
+pub fn all_addresses() -> Vec<IpAddr> {
+    let mut found: Vec<IpAddr> = vec![];
     let mut all: *mut libc::ifaddrs = std::ptr::null_mut();
     // SAFETY: the list is only read, and between the calls that make and free it.
     unsafe {
@@ -120,15 +126,24 @@ pub fn addresses() -> Vec<Ipv4Addr> {
             at = interface.ifa_next;
             let is_up = interface.ifa_flags & libc::IFF_UP as u32 != 0;
             let name = CStr::from_ptr(interface.ifa_name).to_bytes();
-            let is_ip4 = interface.ifa_addr.as_ref().is_some_and(|a| i32::from(a.sa_family) == libc::AF_INET);
-            if is_up && is_ip4 && name.starts_with(b"en") {
+            let family = interface.ifa_addr.as_ref().map(|a| i32::from(a.sa_family));
+            if !is_up || !name.starts_with(b"en") {
+                continue;
+            }
+            if family == Some(libc::AF_INET) {
                 let address = &*interface.ifa_addr.cast::<libc::sockaddr_in>();
-                found.push(Ipv4Addr::from(u32::from_be(address.sin_addr.s_addr)));
+                found.push(Ipv4Addr::from(u32::from_be(address.sin_addr.s_addr)).into());
+            } else if family == Some(libc::AF_INET6) {
+                let address = &*interface.ifa_addr.cast::<libc::sockaddr_in6>();
+                found.push(Ipv6Addr::from(address.sin6_addr.s6_addr).into());
             }
         }
         libc::freeifaddrs(all);
     }
-    found.retain(Ipv4Addr::is_private);
+    found.retain(|a| match a {
+        IpAddr::V4(a) => !a.is_link_local(),
+        IpAddr::V6(a) => !a.is_unicast_link_local(),
+    });
     found.sort();
     found.dedup();
     found

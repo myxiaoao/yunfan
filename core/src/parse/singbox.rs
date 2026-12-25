@@ -19,6 +19,19 @@ const PROTOCOLS: &[&str] = &[
     "vmess",
 ];
 
+/// The key of something this Mac has a file for, as `certificate_path`. The kernel may run as root, and says
+/// what is in a file that it cannot use.
+fn file_key(value: &Value) -> Option<&str> {
+    match value {
+        Value::Object(all) => {
+            let own = all.keys().find(|k| k.ends_with("_path"));
+            own.map(String::as_str).or_else(|| all.values().find_map(file_key))
+        }
+        Value::Array(all) => all.iter().find_map(file_key),
+        _ => None,
+    }
+}
+
 pub fn parse(doc: &Value) -> Vec<Node> {
     let outbounds = doc["outbounds"].as_array().map(Vec::as_slice).unwrap_or_default();
     outbounds
@@ -30,7 +43,13 @@ pub fn parse(doc: &Value) -> Vec<Node> {
             Some(Node {
                 name: o["tag"].as_str().unwrap_or(protocol).to_owned(),
                 protocol: protocol.to_owned(),
-                outbound: if o.get("detour").is_some() { Err("暂不支持链式代理".into()) } else { Ok(outbound) },
+                outbound: if o.get("detour").is_some() {
+                    Err("暂不支持链式代理".into())
+                } else if let Some(key) = file_key(o) {
+                    Err(format!("不支持读取本机文件的节点（{key}）"))
+                } else {
+                    Ok(outbound)
+                },
             })
         })
         .collect()

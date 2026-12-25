@@ -135,6 +135,20 @@ fn links_of_plain_proxies() {
 }
 
 #[test]
+fn singbox_reads_no_file_of_this_mac() {
+    let node = |tls: &str| {
+        let text = format!(
+            r#"{{"outbounds":[{{"type":"trojan","tag":"n","server":"h","server_port":1,"password":"p","tls":{tls}}}]}}"#
+        );
+        parse(&text).unwrap().remove(0).outbound
+    };
+    assert!(node(r#"{"enabled":true,"alpn":["h2"]}"#).is_ok());
+    for tls in [r#"{"certificate_path":"/etc/x"}"#, r#"{"ech":{"config_path":"x"}}"#, r#"{"x":[{"key_path":"x"}]}"#] {
+        assert!(node(tls).unwrap_err().contains("_path"), "{tls}");
+    }
+}
+
+#[test]
 fn singbox_takes_only_proxies() {
     let nodes = parse(
         r#"{"outbounds":[{"type":"direct","tag":"d"},{"type":"tor","tag":"t","executable_path":"/bin/x"},

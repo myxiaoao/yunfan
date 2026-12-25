@@ -277,10 +277,24 @@ pub fn remove(template: &mut Value, name: &str) -> Result<()> {
     Ok(())
 }
 
-pub(crate) fn names_set(rule: &Value, name: &str) -> bool {
+/// A set that a rule names and that is not there.
+pub(crate) fn missing(config: &Value) -> Option<String> {
+    let sets = config["route"]["rule_set"].as_array().into_iter().flatten();
+    let there: Vec<&str> = sets.filter_map(|s| s["tag"].as_str()).collect();
+    let rules = [&config["route"]["rules"], &config["dns"]["rules"]];
+    let mut names = rules.into_iter().flat_map(|r| r.as_array().into_iter().flatten()).flat_map(named);
+    names.find(|name| !there.contains(name)).map(str::to_owned)
+}
+
+/// The sets that a rule names, and those within it.
+fn named(rule: &Value) -> Vec<&str> {
     let sets = &rule["rule_set"];
-    let has_it = *sets == name || sets.as_array().is_some_and(|all| all.iter().any(|s| s == name));
-    has_it || rule["rules"].as_array().is_some_and(|rules| rules.iter().any(|r| names_set(r, name)))
+    let own = sets.as_str().into_iter().chain(sets.as_array().into_iter().flatten().filter_map(Value::as_str));
+    own.chain(rule["rules"].as_array().into_iter().flatten().flat_map(named)).collect()
+}
+
+pub(crate) fn names_set(rule: &Value, name: &str) -> bool {
+    named(rule).contains(&name)
 }
 
 /// Lets the kernel read the sets that were downloaded from their files.

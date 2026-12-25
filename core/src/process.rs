@@ -55,23 +55,23 @@ impl Process {
     }
 
     pub fn terminate(&self) {
-        self.signal(libc::SIGTERM);
+        let _ = self.signal(libc::SIGTERM);
     }
 
     /// Makes the kernel read its config again. Its connections end.
-    pub fn reload(&self) {
-        self.signal(libc::SIGHUP);
+    pub fn reload(&self) -> Result<()> {
+        self.signal(libc::SIGHUP).context("无法让内核重新加载")
     }
 
-    fn signal(&self, signal: libc::c_int) {
+    fn signal(&self, signal: libc::c_int) -> std::io::Result<()> {
         // Our own child, which has not been waited for: the id cannot be another process's.
-        send(self.child.id() as libc::pid_t, signal);
+        send(self.child.id() as libc::pid_t, signal)
     }
 }
 
-fn send(pid: libc::pid_t, signal: libc::c_int) {
+fn send(pid: libc::pid_t, signal: libc::c_int) -> std::io::Result<()> {
     // SAFETY: `kill` touches no memory of ours.
-    unsafe { libc::kill(pid, signal) };
+    if unsafe { libc::kill(pid, signal) } == 0 { Ok(()) } else { Err(std::io::Error::last_os_error()) }
 }
 
 /// The bytes of memory a process takes.
@@ -132,7 +132,8 @@ pub fn stop_leftover(binary: &Path, dir: &Path) -> Result<()> {
         if start.elapsed() > STOP_TIMEOUT * 2 {
             bail!("无法结束上次残留的内核（进程 {pid}）");
         }
-        send(pid, signal);
+        // One that is gone by now is what is wanted.
+        let _ = send(pid, signal);
         std::thread::sleep(Duration::from_millis(100));
         if start.elapsed() > STOP_TIMEOUT {
             signal = libc::SIGKILL;

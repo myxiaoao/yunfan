@@ -18,6 +18,7 @@ fn template() -> Value {
         "http_clients": [{ "tag": "rules", "detour": "PROXY" }],
         "route": {
             "final": "PROXY",
+            "rule_set": [{ "type": "local", "tag": "TV", "path": "tv.srs" }],
             "rules": [
                 { "domain_suffix": ["NODE"], "action": "route", "outbound": "NODE" },
                 { "rule_set": ["TV"], "action": "route", "outbound": "TV" },

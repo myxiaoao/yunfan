@@ -13,6 +13,8 @@ const FORWARD: &str = r#"on run argv
 do shell script "/usr/sbin/sysctl -w net.inet.ip.forwarding=" & item 1 of argv with prompt (item 2 of argv) with administrator privileges
 end run"#;
 
+/// The kernel comes first: when it does not go on with it, the system was not touched, and the user is asked
+/// for no password.
 pub fn set(dir: &Path, share: Share) -> anyhow::Result<()> {
     let before = settings::load(dir)?;
     if share == Share::Gateway {
@@ -22,34 +24,40 @@ pub fn set(dir: &Path, share: Share) -> anyhow::Result<()> {
         if before.share != Share::Gateway {
             check_dns_port()?;
         }
-        if !lan::is_forwarding() {
-            forward(true)?;
-            settings::change(dir, |s| s.forwards = true)?;
-        }
-    } else if before.forwards {
-        // A restart of the Mac turned it off already.
-        if lan::is_forwarding() {
-            forward(false)?;
-        }
-        settings::change(dir, |s| s.forwards = false)?;
     }
     settings::change(dir, |s| s.share = share)?;
+    kernel::apply(dir).and_then(|()| follow(dir, share, before.forwards)).inspect_err(|_| {
+        let back = settings::change(dir, |s| s.share = before.share).and_then(|()| kernel::apply(dir));
+        let _ = journal::failed("局域网共享没有改回去", back);
+    })?;
     journal::info(match share {
         Share::Off => "不再对局域网设备开放",
         Share::Proxy => "向局域网设备开放代理端口",
         Share::Gateway => "作为局域网设备的网关",
     });
-    kernel::apply(dir).inspect_err(|_| {
-        let _ = settings::change(dir, |s| s.share = before.share);
-        let _ = kernel::apply(dir);
-    })
+    Ok(())
+}
+
+/// Has the system pass traffic on for a gateway, and not any more when it did so only for that.
+fn follow(dir: &Path, share: Share, did: bool) -> anyhow::Result<()> {
+    if share == Share::Gateway && !lan::is_forwarding() {
+        forward(true)?;
+        return settings::change(dir, |s| s.forwards = true);
+    }
+    if share != Share::Gateway && did {
+        // A restart of the Mac turned it off already.
+        if lan::is_forwarding() {
+            forward(false)?;
+        }
+        return settings::change(dir, |s| s.forwards = false);
+    }
+    Ok(())
 }
 
 /// Has the proxy port ask other devices for a name and a password, or nobody with an empty name.
 pub fn set_login(dir: &Path, user: &str, password: &str) -> anyhow::Result<()> {
     let login = Login::new(user, password, settings::load(dir)?.login)?;
-    settings::change(dir, |s| s.login = login)?;
-    kernel::apply(dir)
+    settings::put_to_use(dir, |s| s.login = login)
 }
 
 /// The kernel would not start with a port that another program has.

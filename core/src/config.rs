@@ -15,12 +15,13 @@ use crate::devices;
 use crate::groups;
 use crate::lan;
 use crate::networks;
+use crate::parse::Node;
 use crate::ports;
 use crate::rule_groups;
 use crate::rule_sets;
 use crate::rules;
 use crate::subscription::Subscription;
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use fancy_regex::Regex;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -97,6 +98,10 @@ pub fn build(template: &Value, subscriptions: &[Subscription], skipped: &[Skippe
     ports::open(&mut config)?;
     let is_shared = lan::open(&mut config)?;
     devices::open(&mut config, is_shared)?;
+    // The kernel's own check does not see this, and it would end over it.
+    if let Some(name) = rule_sets::missing(&config) {
+        bail!("有规则在使用「{name}」，但没有这个规则集。先重新添加它，或删除这条规则");
+    }
     Ok(Built { config, nodes: entries.into_iter().map(|e| e.tag).collect() })
 }
 
@@ -270,19 +275,30 @@ pub fn tag_prefix(subscription: &str) -> String {
 
 /// Tags always carry the subscription's name: adding another subscription then never renames a
 /// node, and the kernel keeps the user's selections, which it remembers by tag.
+/// The tag of a node of `subscription` that has this name. `used` has those before it: some subscriptions give
+/// several nodes one name.
+fn tag_of(subscription: &str, name: &str, used: &mut HashSet<String>) -> String {
+    let base = format!("{}{name}", tag_prefix(subscription));
+    let numbered = (2..).map(|n| format!("{base} #{n}"));
+    let tag = std::iter::once(base.clone()).chain(numbered).find(|tag| !used.contains(tag)).unwrap_or_default();
+    used.insert(tag.clone());
+    tag
+}
+
+/// The tags of a subscription's nodes, in their order; `None` for those that cannot be used.
+pub fn tags(subscription: &Subscription) -> Vec<Option<String>> {
+    let mut used = HashSet::new();
+    let tag = |n: &Node| n.outbound.is_ok().then(|| tag_of(&subscription.name, &n.name, &mut used));
+    subscription.nodes.iter().map(tag).collect()
+}
+
 fn entries<'a>(subscriptions: &'a [Subscription], skipped: &[Skipped]) -> Vec<Entry<'a>> {
     let mut used = HashSet::new();
     let mut entries = vec![];
     for sub in subscriptions.iter().filter(|s| s.enabled) {
         for node in &sub.nodes {
             let Ok(outbound) = &node.outbound else { continue };
-            let base = format!("{}{}", tag_prefix(&sub.name), node.name);
-            let mut tag = base.clone();
-            let mut n = 2;
-            while !used.insert(tag.clone()) {
-                tag = format!("{base} #{n}");
-                n += 1;
-            }
+            let tag = tag_of(&sub.name, &node.name, &mut used);
             if skipped.iter().any(|s| s.tag == tag) {
                 continue;
             }

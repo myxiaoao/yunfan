@@ -2,7 +2,7 @@
 
 use crate::kernel::{self, lock};
 use crate::{journal, records, rules, services, settings};
-use anyhow::{Context, bail};
+use anyhow::{Context, anyhow, bail};
 use core_lib::agent::{self, SOCKET};
 use core_lib::api::{Group, Monitor, path};
 use core_lib::changes::{self, Change};
@@ -196,6 +196,10 @@ struct Proposal {
     changes: Vec<Change>,
     /// The changes in words.
     lines: Vec<String>,
+    /// Whether all connections end for them.
+    closes: bool,
+    /// What the user has as they look at it. They agree to nothing else.
+    seen: Value,
     state: State,
 }
 
@@ -225,16 +229,17 @@ impl Proposal {
 /// Works the changes out and keeps them for the user. A later one takes the place of one that waits.
 fn propose(dir: &Path, wanted: &Value, reason: &str, is_dry: bool) -> anyhow::Result<Value> {
     let changes = changes::read(wanted)?;
-    let mut after = kernel::load_template(dir)?;
+    let seen = kernel::load_template(dir)?;
+    let mut after = seen.clone();
     let lines = changes::apply(&mut after, &changes)?;
     kernel::check_rules(dir, &after)?;
-    let closes = changes::reloads(&changes);
+    let closes = kernel::closes_connections(dir, &after)?;
     if is_dry {
         return Ok(json!({ "dry_run": true, "would": lines, "closes_connections": closes }));
     }
     static LAST: AtomicU64 = AtomicU64::new(0);
     let id = LAST.fetch_add(1, Ordering::Relaxed) + 1;
-    let proposal = Proposal { id, reason: reason.to_owned(), changes, lines, state: State::Waiting };
+    let proposal = Proposal { id, reason: reason.to_owned(), changes, lines, closes, seen, state: State::Waiting };
     let mut reply = proposal.told();
     reply["closes_connections"] = json!(closes);
     reply["next"] = json!("The user has to agree in the Yunfan window. Tell them, and ask `proposal` later.");
@@ -246,7 +251,7 @@ fn propose(dir: &Path, wanted: &Value, reason: &str, is_dry: bool) -> anyhow::Re
 pub fn waiting() -> Option<(u64, String, Vec<String>, bool)> {
     let proposal = lock(&PROPOSAL);
     let p = proposal.as_ref().filter(|p| matches!(p.state, State::Waiting))?;
-    Some((p.id, p.reason.clone(), p.lines.clone(), changes::reloads(&p.changes)))
+    Some((p.id, p.reason.clone(), p.lines.clone(), p.closes))
 }
 
 /// Makes the changes the user saw, or lets go of them. Others may have come in their place meanwhile.
@@ -259,9 +264,9 @@ pub fn decide(dir: &Path, id: u64, agrees: bool) -> anyhow::Result<()> {
             p.state = State::Declined;
             return Ok(());
         }
-        p.changes.clone()
+        (p.changes.clone(), p.seen.clone())
     };
-    let result = make(dir, &wanted);
+    let result = make(dir, &wanted.0, &wanted.1);
     if let Some(p) = lock(&PROPOSAL).as_mut().filter(|p| p.id == id) {
         p.state = match &result {
             Ok(()) => State::Applied,
@@ -271,8 +276,16 @@ pub fn decide(dir: &Path, id: u64, agrees: bool) -> anyhow::Result<()> {
     result
 }
 
-fn make(dir: &Path, wanted: &[Change]) -> anyhow::Result<()> {
+fn make(dir: &Path, wanted: &[Change], seen: &Value) -> anyhow::Result<()> {
+    let is_same = |now: &Value| {
+        if now == seen {
+            Ok(())
+        } else {
+            Err(anyhow!("规则在这之后改过，这份改动已失效，请让 AI 工具重新提出"))
+        }
+    };
     let mut template = kernel::load_template(dir)?;
+    is_same(&template)?;
     let before = rule_sets::list(&template, dir);
     changes::apply(&mut template, wanted)?;
     let is_new =
@@ -284,7 +297,8 @@ fn make(dir: &Path, wanted: &[Change]) -> anyhow::Result<()> {
     let mut kept = None;
     rules::change(dir, |t| {
         let before = t.clone();
-        // The rules can have changed since the user looked: then an id fits no more, and nothing is done.
+        // A download may have taken a while.
+        is_same(t)?;
         changes::apply(t, wanted)?;
         kept = Some((before, t.clone()));
         Ok(())
@@ -429,8 +443,8 @@ fn add_rule(dir: &Path, rule: &NewRule, is_dry: bool) -> anyhow::Result<Value> {
             "rule": new.map(|r| format!("{} {}", r.label, r.value)), "to": target, "until": until,
             "replaces": old.map(|r| r.target),
             "path": path(&groups, target),
-            // Rules decide when a connection opens.
-            "closes_connections": 0,
+            // Rules decide when a connection opens, but some take a new config.
+            "closes_connections": if kernel::closes_connections(dir, &after)? { count(|_| true)? } else { 0 },
         }),
     };
     plan.carry_out(is_dry, || rules::change(dir, add))
@@ -465,7 +479,7 @@ impl Plan {
 }
 
 /// Something that comes with the app, by its path in it.
-fn bundled(path: &str) -> anyhow::Result<PathBuf> {
+pub fn bundled(path: &str) -> anyhow::Result<PathBuf> {
     let app = std::env::current_exe()?;
     let there = app.parent().and_then(Path::parent).map(|contents| contents.join(path));
     there.filter(|t| t.exists()).context("这个版本没有附带这个文件")

@@ -6,6 +6,8 @@ use core_lib::backup::Backup;
 use core_lib::import::{self, REST_STAYS, Report, Skipped, Wish};
 use core_lib::rule_sets;
 use core_lib::subscription::{self, Store, Subscription};
+use serde_json::json;
+use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -19,7 +21,7 @@ static SEEN: Mutex<Option<(String, String)>> = Mutex::new(None);
 pub fn look(dir: &Path, from: &str) -> anyhow::Result<Report> {
     let from = from.trim();
     let text = if is_address(from) { subscription::download(from, &updates::ways())? } else { read(Path::new(from))? };
-    let (_, mut report) = merged(dir, from, &text, false)?;
+    let (_, mut report) = merged(backups::current(dir)?, from, &text, false)?;
     // What the user decides beside the list is not in it.
     if report.rest.is_some() {
         report.skipped.retain(|s| s.why != REST_STAYS);
@@ -55,8 +57,9 @@ fn read(path: &Path) -> anyhow::Result<String> {
     std::fs::read_to_string(path).context("无法读取文件")
 }
 
-fn merged(dir: &Path, from: &str, text: &str, takes_rest: bool) -> anyhow::Result<(Backup, Report)> {
-    let mut all = Backup { settings: None, ..backups::current(dir)? };
+/// What there is with the config in it.
+fn merged(now: Backup, from: &str, text: &str, takes_rest: bool) -> anyhow::Result<(Backup, Report)> {
+    let mut all = Backup { settings: None, ..now };
     let mut store = Store { subscriptions: all.subscriptions };
     let draft = import::read(text)?;
     // The next version of a file may lie elsewhere, and is known by what it calls itself.
@@ -81,39 +84,54 @@ fn name_of(from: &str) -> String {
     host.map(str::to_owned).or_else(file).unwrap_or_else(|| "导入".into())
 }
 
+/// Downloads what it takes first, and then puts it into what there is by then: the user may change something
+/// meanwhile.
 fn add(dir: &Path, from: &str, text: &str, takes_rest: bool) -> anyhow::Result<Report> {
-    let (mut all, mut report) = merged(dir, from, text, takes_rest)?;
+    let (draft, planned) = merged(backups::current(dir)?, from, text, takes_rest)?;
     let has_nodes = subscriptions::load(dir)?.iter().any(Subscription::gives_nodes);
+    // The nodes there are stay when the kernel takes none of those that come in their place.
+    for old in subscriptions::load(dir)?.iter().filter(|s| s.gives_nodes()) {
+        let new = draft.subscriptions.iter().find(|s| s.id == old.id);
+        if let Some(new) = new.filter(|s| json!(s.nodes) != json!(old.nodes)) {
+            subscriptions::check(dir, &new.nodes)?;
+        }
+    }
     // Most sets cannot be reached without a node, and the first ones come with this.
-    if !report.sets.is_empty() && !has_nodes {
-        rule_sets::put_off(&mut all.template, &report.sets);
-        let what = format!("{} 个规则集", report.sets.len());
-        report
-            .skipped
-            .push(Skipped { what, why: "有节点后会自动下载，在那之前相关规则不起作用".into() });
-    } else if !report.sets.is_empty() {
+    if !planned.sets.is_empty() && has_nodes {
         let agent = kernel::downloader().context("配置中有规则集，要先启动内核才能下载")?;
-        rule_sets::update(&all.template, dir, &report.sets, &agent, &kernel::binary(dir))?;
-        let sets = rule_sets::list(&all.template, dir).into_iter().filter(|s| report.sets.contains(&s.name));
-        let failed: Vec<(String, String)> = sets.filter_map(|s| Some((s.name, s.state.error?))).collect();
-        for (name, error) in failed {
-            let count = import::drop_sets(&mut all.template, std::slice::from_ref(&name))?;
-            report.rules -= count.min(report.rules);
-            report.sets.retain(|s| *s != name);
-            report.skipped.push(Skipped { what: format!("规则集 {name} 和它的 {count} 条规则"), why: error });
-        }
+        rule_sets::update(&draft.template, dir, &planned.sets, &agent, &kernel::binary(dir))?;
     }
-    for new in all.subscriptions.iter_mut().filter(|s| report.subscriptions.contains(&s.name)) {
-        let url = new.url.clone();
-        new.apply(subscription::fetch(&url, &updates::ways()));
-        if let Some(error) = &new.error {
-            report
-                .skipped
-                .push(Skipped {
-                    what: format!("订阅 {} 的节点", new.name), why: format!("{error}，稍后会重试")
-                });
+    let is_new = |s: &&Subscription| planned.subscriptions.contains(&s.name);
+    let fetch = |s: &Subscription| (s.url.clone(), subscription::fetch(&s.url, &updates::ways()));
+    let mut fetched: HashMap<String, _> = draft.subscriptions.iter().filter(is_new).map(fetch).collect();
+    rules::replace(dir, |now| {
+        let (mut all, mut report) = merged(now, from, text, takes_rest)?;
+        if !report.sets.is_empty() && !has_nodes {
+            rule_sets::put_off(&mut all.template, &report.sets);
+            let what = format!("{} 个规则集", report.sets.len());
+            report.skipped.push(Skipped {
+                what, why: "有节点后会自动下载，在那之前相关规则不起作用".into()
+            });
+        } else {
+            let sets = rule_sets::list(&all.template, dir).into_iter().filter(|s| report.sets.contains(&s.name));
+            let failed: Vec<(String, String)> = sets.filter_map(|s| Some((s.name, s.state.error?))).collect();
+            for (name, error) in failed {
+                let count = import::drop_sets(&mut all.template, std::slice::from_ref(&name))?;
+                report.rules -= count.min(report.rules);
+                report.sets.retain(|s| *s != name);
+                report
+                    .skipped
+                    .push(Skipped { what: format!("规则集 {name} 和它的 {count} 条规则"), why: error });
+            }
         }
-    }
-    rules::replace(dir, &all)?;
-    Ok(report)
+        for new in all.subscriptions.iter_mut().filter(|s| report.subscriptions.contains(&s.name)) {
+            let Some(result) = fetched.remove(&new.url) else { continue };
+            new.apply(result);
+            if let Some(error) = &new.error {
+                let what = format!("订阅 {} 的节点", new.name);
+                report.skipped.push(Skipped { what, why: format!("{error}，稍后会重试") });
+            }
+        }
+        Ok((all, report))
+    })
 }

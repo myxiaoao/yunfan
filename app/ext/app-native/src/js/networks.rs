@@ -22,6 +22,8 @@ pub struct Network {
 pub struct NetworkList {
     /// The router of the network this Mac is on, when it is known.
     pub current: Option<String>,
+    /// The group whose member they change.
+    pub group: String,
     /// Those the user has set something for.
     pub networks: Vec<Network>,
 }
@@ -44,6 +46,7 @@ impl Networks {
             let networks = core_lib::networks::list(&kernel::load_template(dir)?);
             Ok(NetworkList {
                 current: core_lib::networks::router(),
+                group: networks::main_group(dir)?,
                 networks: networks.into_iter().map(network).collect(),
             })
         })

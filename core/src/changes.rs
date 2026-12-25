@@ -91,11 +91,6 @@ pub fn id(key: &str) -> String {
     }
 }
 
-/// Whether the kernel has to load its config anew for them, which ends all connections.
-pub fn reloads(changes: &[Change]) -> bool {
-    changes.iter().any(|c| matches!(c, Change::AddSet { .. } | Change::SetUrl { .. } | Change::RemoveSet { .. }))
-}
-
 /// Makes all of them, and tells in words what each did. After an error the template is of no use.
 pub fn apply(template: &mut Value, changes: &[Change]) -> Result<Vec<String>> {
     // The place of a rule changes with those before it, so each is marked with its name first.

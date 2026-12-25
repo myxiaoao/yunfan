@@ -108,6 +108,12 @@ pub fn arrange(config: &mut Value, dir: &Path, running: Option<&Value>) -> Resul
 impl Slots {
     pub const EMPTY: Slots = Slots(vec![]);
 
+    /// Whether a rule has this in it. For tests.
+    #[doc(hidden)]
+    pub fn contains(&self, text: &str) -> bool {
+        self.0.iter().any(|s| s.rules.iter().any(|r| r.to_string().contains(text)))
+    }
+
     /// Whether the kernel can read the rules, which it would otherwise leave out without a word.
     pub fn check(&self, dir: &Path, binary: &Path) -> Result<()> {
         let all: Vec<&Value> = self.0.iter().flat_map(|s| &s.rules).collect();

@@ -2,12 +2,63 @@
 
 use crate::config::{self, Built, Skipped};
 use crate::delay::TestEntry;
-use crate::subscription::{Subscription, write_private};
+use crate::parse::Node;
+use crate::subscription::{Store, Subscription, write_private};
 use anyhow::{Context, Result, bail};
 use fancy_regex::Regex;
-use serde_json::Value;
-use std::path::Path;
+use serde_json::{Value, json};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::{Mutex, PoisonError};
+use std::time::SystemTime;
+
+/// Why the kernel refused nodes, by what they are, as long as it is the same file: each is asked about once.
+/// A subscription can have many of a kind.
+static REFUSED: Mutex<Option<(Stamp, HashMap<String, String>)>> = Mutex::new(None);
+type Stamp = (PathBuf, Option<SystemTime>);
+
+/// Calls `f` with what this kernel refused so far.
+fn refused<R>(binary: &Path, f: impl FnOnce(&mut HashMap<String, String>) -> R) -> R {
+    let stamp = (binary.to_owned(), std::fs::metadata(binary).and_then(|m| m.modified()).ok());
+    let mut all = REFUSED.lock().unwrap_or_else(PoisonError::into_inner);
+    if all.as_ref().is_none_or(|(of, _)| *of != stamp) {
+        *all = Some((stamp, HashMap::new()));
+    }
+    f(&mut all.get_or_insert_default().1)
+}
+
+/// A node without the name it has here.
+fn what_is(outbound: &Value) -> String {
+    let mut outbound = outbound.clone();
+    outbound.as_object_mut().map(|o| o.shift_remove("tag"));
+    outbound.to_string()
+}
+
+/// The config of a template, as it is written, without asking the kernel.
+pub fn render(
+    template: &Value,
+    subscriptions: &[Subscription],
+    skipped: &[Skipped],
+    test: Option<&TestEntry>,
+) -> Result<(Built, Vec<u8>)> {
+    let mut built = config::build(template, subscriptions, skipped)?;
+    if let Some(entry) = test {
+        config::add_delay_test(&mut built, entry);
+    }
+    let bytes = serde_json::to_vec_pretty(&built.config)?;
+    Ok((built, bytes))
+}
+
+/// Why the kernel takes none of these nodes, or `None` when it takes one. `file` is only for this.
+pub fn refuses_all(binary: &Path, nodes: &[Node], file: &Path) -> Result<Option<String>> {
+    let template = json!({ "outbounds": [{ "type": "direct", "tag": "DIRECT" }] });
+    let mut store = Store::default();
+    store.add("A", "https://a.example")?.nodes = nodes.to_vec();
+    let (built, skipped) = write_config(binary, &template, &store.subscriptions, None, file)?;
+    std::fs::remove_file(file)?;
+    Ok(if built.nodes.is_empty() { skipped.into_iter().next().map(|s| s.reason) } else { None })
+}
 
 /// Writes a config the kernel accepts to `path`.
 ///
@@ -21,16 +72,24 @@ pub fn write_config(
     path: &Path,
 ) -> Result<(Built, Vec<Skipped>)> {
     let candidate = path.with_extension("candidate.json");
-    let mut skipped = vec![];
+    let mut skipped: Vec<Skipped> = vec![];
     let result = loop {
-        let mut built = config::build(template, subscriptions, &skipped)?;
-        if let Some(entry) = test {
-            config::add_delay_test(&mut built, entry);
+        let (built, bytes) = render(template, subscriptions, &skipped, test)?;
+        let known: Vec<Skipped> = refused(binary, |known| {
+            let outbounds = built.config["outbounds"].as_array().into_iter().flatten();
+            let why = |(tag, outbound): (&String, _)| {
+                Some(Skipped { tag: tag.clone(), reason: known.get(&what_is(outbound))?.clone() })
+            };
+            built.nodes.iter().zip(outbounds).filter_map(why).collect()
+        });
+        if !known.is_empty() {
+            skipped.extend(known);
+            continue;
         }
-        write_private(&candidate, &serde_json::to_vec_pretty(&built.config)?)?;
+        write_private(&candidate, &bytes)?;
         let Some(error) = check(binary, &candidate)? else { break Ok(built) };
-        match failed_outbound(&error).and_then(|i| built.nodes.get(i)) {
-            Some(tag) => skipped.push(Skipped { tag: tag.clone(), reason: error }),
+        match failed_outbound(&error).and_then(|i| Some((built.nodes.get(i)?, &built.config["outbounds"][i]))) {
+            Some((_, outbound)) => drop(refused(binary, |known| known.insert(what_is(outbound), error))),
             None => break Err(anyhow::anyhow!("配置无效：{error}")),
         }
     };

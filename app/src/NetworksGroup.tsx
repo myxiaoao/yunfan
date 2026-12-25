@@ -11,6 +11,7 @@ import {
   isKnown,
   leaveNetwork,
   loadNetworks,
+  mainGroup,
   networkDraft,
   networks,
   newNetwork,
@@ -29,8 +30,6 @@ import { Item, Row } from "./ui/surface";
 
 const REFRESH_MS = 5000;
 const SAME = "不改变";
-/** The group whose member a network can change. */
-const MAIN = "PROXY";
 
 export function NetworksGroup() {
   const load = () => loadNetworks().catch((e) => reportProblem("networks", message(e)));
@@ -73,7 +72,7 @@ export function NetworksGroup() {
 function NetworkRow(props: { of: Network }) {
   const detail = () => {
     const mode = MODES.find((m) => m.mode === props.of.mode)?.label;
-    const way = props.of.target ? `${MAIN} 使用 ${targetName(props.of.target)}` : "";
+    const way = props.of.target ? `${mainGroup()} 使用 ${targetName(props.of.target)}` : "";
     return [mode, way].filter((p) => p).join("，");
   };
   const actions = (): MenuItem[] => [
@@ -101,7 +100,7 @@ function NetworkFields() {
   onEscape(() => void leaveNetwork());
   const now = () => networkDraft() ?? { router: "", name: "", mode: "", target: "" };
   const members = () => {
-    const own = groups().find((g) => g.name === MAIN)?.members ?? [];
+    const own = groups().find((g) => g.name === mainGroup())?.members ?? [];
     // One that is chosen stays in the list when the kernel does not run.
     const names = [...new Set([...own.map((m) => m.name), ...(now().target ? [now().target] : [])])];
     return [{ value: "", title: SAME }, ...names.map((name) => ({ value: name, title: targetName(name) }))];
@@ -131,11 +130,11 @@ function NetworkFields() {
             onChange={({ value }) => changeNetwork({ mode: value })}
           />
         </Field>
-        <Field title={`${MAIN} 的线路`}>
+        <Field title={`${mainGroup()} 的线路`}>
           <Combobox
             testID="network-target"
             inputTestID="network-target-search"
-            accessibilityLabel={`${MAIN} 的线路`}
+            accessibilityLabel={`${mainGroup()} 的线路`}
             items={members()}
             value={now().target}
             onChange={({ value }) => changeNetwork({ target: value })}

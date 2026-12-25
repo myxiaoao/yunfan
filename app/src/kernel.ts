@@ -83,6 +83,7 @@ export function advice(reason: string): string {
       ? `${at}被 ${holder} 占用。退出它后重试，或换一个端口。`
       : `${at}被其他软件占用。退出那个软件后重试，或换一个端口。`;
   }
+  if (/格式错误|文件损坏/.test(reason)) return "可以在“设置 → 数据和工具 → 备份”中恢复到之前的备份。";
   if (reason.includes("configure tun interface"))
     return "TUN 没有建立，可能是其他代理或 VPN 软件正在使用。退出它们后重试。";
   return "可以在日志中查看经过，或直接重试。";
@@ -237,16 +238,20 @@ export const disconnectAll = (ids: string[]) =>
 
 export const dismissFailed = () => setFailed(null);
 
-/** Tells when what the user asked for does not happen, in the window or, from the tray, outside it. */
-async function attempt(what: string, action: () => Promise<unknown>) {
+/** Tells when what is asked for does not happen, in the window or, from the tray, outside it; whether it did. */
+export async function attempt(what: string, action: () => Promise<unknown>): Promise<boolean> {
+  const last = failed();
   setFailed(null);
   try {
     await action();
+    return true;
   } catch (e) {
     // A kernel that was stopped meanwhile is no news.
-    if (!isRunning()) return;
+    if (!isRunning()) return false;
+    // One that is tried again and again is news once.
+    if (!focusedWindow() && last?.what !== what) notify(what, message(e), "failed");
     setFailed({ what, reason: message(e) });
-    if (!focusedWindow()) notify(what, message(e), "failed");
+    return false;
   }
 }
 

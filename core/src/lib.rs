@@ -33,6 +33,7 @@ pub mod speed;
 pub mod subscription;
 pub mod system_dns;
 pub mod system_proxy;
+pub mod takeover;
 pub mod traffic;
 pub mod update;
 pub mod usage;

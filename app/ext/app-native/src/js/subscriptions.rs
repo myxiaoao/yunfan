@@ -1,7 +1,7 @@
 //! The subscriptions with their nodes.
 
 use super::in_dir;
-use crate::{backups, kernel, rules, services, subscriptions};
+use crate::{backups, journal, kernel, rules, services, subscriptions};
 use nsh_core::prelude::*;
 
 /// A subscription and its nodes.
@@ -69,9 +69,10 @@ impl Subscriptions {
     pub async fn add(name: String, url: String) -> Result<(), String> {
         in_dir(move |dir| {
             backups::keep(dir)?;
-            let id = subscriptions::change(dir, |store| Ok(store.add(&name, url.trim())?.id.clone()))?;
-            subscriptions::update(dir, |s| s.id == id)?;
-            kernel::apply(dir)
+            subscriptions::put_to_use(dir, || {
+                let id = subscriptions::change(dir, |store| Ok(store.add(&name, url.trim())?.id.clone()))?;
+                subscriptions::update(dir, |s| s.id == id)
+            })
         })
         .await
     }
@@ -105,17 +106,27 @@ impl Subscriptions {
                 store.edit(&id, &name, url)?;
                 Ok((old, now(store)))
             })?;
-            if old_url != new_url {
-                rules::follow_address(dir, &old_url, &new_url)?;
-            }
+            let follow = |(old, old_url): (&str, &str), (new, new_url): (&str, &str)| {
+                if old_url != new_url {
+                    rules::follow_address(dir, old_url, new_url)?;
+                }
+                if old != new {
+                    rules::follow_subscription(dir, old, new)?;
+                    services::rename(dir, old, new)?;
+                }
+                anyhow::Ok(())
+            };
+            follow((&old, &old_url), (&new, &new_url))?;
             if old != new {
-                rules::follow_subscription(dir, &old, &new)?;
-                services::rename(dir, &old, &new)?;
-                kernel::apply_renamed(dir, &old, &new)?;
+                kernel::apply_renamed(dir, &old, &new).inspect_err(|_| {
+                    // The kernel goes on with the name it had.
+                    let back = subscriptions::edit(dir, &id, |s| (s.name, s.url) = (old.clone(), old_url.clone()));
+                    let back = back.and_then(|()| follow((&new, &new_url), (&old, &old_url)));
+                    let _ = journal::failed("订阅没有改回去", back);
+                })?;
             }
             if url.is_some() {
-                subscriptions::update(dir, |s| s.id == id)?;
-                kernel::apply(dir)?;
+                subscriptions::put_to_use(dir, || subscriptions::update(dir, |s| s.id == id))?;
             }
             Ok(())
         })
@@ -126,11 +137,11 @@ impl Subscriptions {
     pub async fn remove(id: String) -> Result<(), String> {
         in_dir(move |dir| {
             backups::keep(dir)?;
-            subscriptions::change(dir, |store| {
+            let remove = |store: &mut core_lib::subscription::Store| {
                 store.subscriptions.retain(|s| s.id != id);
                 Ok(())
-            })?;
-            kernel::apply(dir)
+            };
+            subscriptions::put_to_use(dir, || subscriptions::change_some(dir, remove))
         })
         .await
     }
@@ -138,34 +149,37 @@ impl Subscriptions {
     /// Puts its nodes in the groups, or takes them out.
     pub async fn set_enabled(id: String, enabled: bool) -> Result<(), String> {
         in_dir(move |dir| {
-            subscriptions::edit(dir, &id, |s| s.enabled = enabled)?;
-            kernel::apply(dir)
+            backups::keep(dir)?;
+            subscriptions::put_to_use(dir, || {
+                subscriptions::edit(dir, &id, |s| s.enabled = enabled)?;
+                Ok(vec![id])
+            })
         })
         .await
     }
 
     /// Sets the minutes between updates; `null` for by hand only.
     pub async fn set_interval(id: String, minutes: Option<u32>) -> Result<(), String> {
-        in_dir(move |dir| subscriptions::edit(dir, &id, |s| s.interval = minutes.map(u64::from))).await
+        in_dir(move |dir| {
+            backups::keep(dir)?;
+            subscriptions::edit(dir, &id, |s| s.interval = minutes.map(u64::from))
+        })
+        .await
     }
 
     /// Downloads one now. A failed download is in its `error`.
     pub async fn update(id: String) -> Result<(), String> {
-        in_dir(move |dir| {
-            subscriptions::update(dir, |s| s.id == id)?;
-            kernel::apply(dir)
-        })
-        .await
+        in_dir(move |dir| subscriptions::put_to_use(dir, || subscriptions::update(dir, |s| s.id == id))).await
     }
 
     /// Downloads those whose interval is over; whether there were any.
     pub async fn update_due() -> Result<bool, String> {
         in_dir(|dir| {
-            let any = subscriptions::update(dir, |s| s.is_due())?;
-            if any {
-                kernel::apply(dir)?;
+            if !subscriptions::load(dir)?.iter().any(|s| s.is_due()) {
+                return Ok(false);
             }
-            Ok(any)
+            subscriptions::put_to_use(dir, || subscriptions::update(dir, |s| s.is_due()))?;
+            Ok(true)
         })
         .await
     }
@@ -177,8 +191,7 @@ async fn change_nodes(
 ) -> Result<(), String> {
     in_dir(move |dir| {
         backups::keep(dir)?;
-        subscriptions::change(dir, f)?;
-        kernel::apply(dir)
+        subscriptions::put_to_use(dir, || subscriptions::change_some(dir, f))
     })
     .await
 }
@@ -188,9 +201,9 @@ fn describe(s: core_lib::subscription::Subscription, skipped: &[core_lib::config
     let host = s.url.split('/').nth(2).unwrap_or_default().rsplit('@').next().unwrap_or_default();
     let manual = s.is_manual();
     let extras = if s.has_extras_in { Default::default() } else { s.extras };
-    let nodes = s.nodes.into_iter().map(|n| {
-        let tag = format!("{}{}", core_lib::config::tag_prefix(&s.name), n.name);
-        let refused = skipped.iter().find(|k| k.tag == tag).map(|k| k.reason.clone());
+    let tags = core_lib::config::tags(&s);
+    let nodes = s.nodes.into_iter().zip(tags).map(|(n, tag)| {
+        let refused = skipped.iter().find(|k| Some(&k.tag) == tag.as_ref()).map(|k| k.reason.clone());
         Node { name: n.name, protocol: n.protocol, issue: n.outbound.err().or(refused) }
     });
     Subscription {

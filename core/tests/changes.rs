@@ -1,4 +1,4 @@
-use core_lib::changes::{apply, id, read, reloads};
+use core_lib::changes::{apply, id, read};
 use core_lib::rules::list;
 use serde_json::{Value, json};
 
@@ -35,7 +35,6 @@ fn makes_all_by_the_names_from_before() {
         { "op": "target", "id": "final", "target": "DIRECT" },
     ]))
     .unwrap();
-    assert!(reloads(&changes) && !reloads(&changes[..5]));
     let told = apply(&mut t, &changes).unwrap();
     assert_eq!(told[0], "删除「域名 a.example」（走 直连）");
     assert_eq!(told[3], "「完整域名 x.example」：从 直连 改走 拦截");

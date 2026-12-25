@@ -1,10 +1,11 @@
 //! The kernel's log file.
 
+use crate::traffic::date;
 use anyhow::Result;
 use fancy_regex::Regex;
 use std::collections::HashSet;
 use std::fs::{self, File, OpenOptions};
-use std::io::{Read, Seek, SeekFrom, Write};
+use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 use std::time::Duration;
@@ -16,8 +17,10 @@ const KEPT_FOR: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 const KEPT_SIZE: u64 = 25 << 20;
 /// The kernel logs every connection, so the file is kept from growing without end.
 const MAX_SIZE: u64 = 5 << 20;
+/// The lines at the start of a file, one of which has a date.
+const FEW: usize = 50;
 const TAIL_SIZE: u64 = 256 << 10;
-/// The warnings and errors of earlier files, which are few enough to keep for weeks.
+/// The warnings and errors of earlier files. A day of many connections pushes out the files, but not these.
 const PROBLEMS_FILE: &str = "problems.log";
 const MAX_PROBLEMS_SIZE: usize = 10 << 20;
 const PROBLEMS: [&str; 4] = ["WARN", "ERROR", "FATAL", "PANIC"];
@@ -78,14 +81,66 @@ pub fn create(dir: &Path) -> Result<File> {
     Ok(OpenOptions::new().create(true).append(true).open(path(dir))?)
 }
 
-pub fn trim(dir: &Path) -> Result<()> {
-    if fs::metadata(path(dir))?.len() > MAX_SIZE {
-        keep_problems(dir)?;
-        shift(dir)?;
-        fs::copy(path(dir), earlier(dir, 1))?;
-        OpenOptions::new().write(true).open(path(dir))?.set_len(0)?;
+/// Takes out what is older than a week, from the app's own log too. What the kernel writes to is only put
+/// aside when it begins that long ago, and is cut then.
+pub fn expire(dir: &Path) -> Result<()> {
+    let days = KEPT_FOR.as_secs() / (24 * 60 * 60);
+    expire_before(dir, &date(days as u32))
+}
+
+fn expire_before(dir: &Path, first: &str) -> Result<()> {
+    let is_old = |line: &str| Some(parse(line).date).filter(|d| !d.is_empty()).map(|d| d.as_str() < first);
+    let begins_old = |file: &Path| -> Result<bool> {
+        let lines = BufReader::new(File::open(file)?).lines().map_while(std::result::Result::ok);
+        Ok(lines.take(FEW).find_map(|l| is_old(&l)).unwrap_or(false))
+    };
+    if path(dir).exists() && begins_old(&path(dir))? {
+        put_aside(dir)?;
+    }
+    let own = [PROBLEMS_FILE, crate::journal::FILE].map(|name| dir.join(name));
+    let all = (1..).map(|age| earlier(dir, age)).take_while(|f| f.exists()).chain(own);
+    for file in all.collect::<Vec<_>>() {
+        if !file.exists() || !begins_old(&file)? {
+            continue;
+        }
+        let text = end_of(&file, u64::MAX)?;
+        // They are in order. One without a date goes with that before it.
+        let kept: Vec<&str> = text.lines().skip_while(|l| is_old(l) != Some(false)).collect();
+        let modified = fs::metadata(&file)?.modified()?;
+        fs::write(&file, kept.iter().flat_map(|l| [l, "\n"]).collect::<String>())?;
+        File::options().write(true).open(&file)?.set_modified(modified)?;
     }
     Ok(())
+}
+
+/// How far the kernel's file goes now.
+pub fn size(dir: &Path) -> u64 {
+    fs::metadata(path(dir)).map_or(0, |m| m.len())
+}
+
+/// What the kernel says since `from` of reading its config again: that it did, or why it did not. `None`
+/// before it says so.
+pub fn reloaded(dir: &Path, from: u64) -> Option<std::result::Result<(), String>> {
+    let now = size(dir);
+    // The file may have been emptied meanwhile.
+    // With the end of the line before it, or the first line would be taken for half of one.
+    let text = end_of(&path(dir), if now < from { now } else { now - from + 1 }).ok()?;
+    text.lines().rev().map(parse).find_map(|line| match line.message {
+        m if m.starts_with("sing-box started") => Some(Ok(())),
+        m => m.strip_prefix("reload service: ").map(|why| Err(why.to_owned())),
+    })
+}
+
+pub fn trim(dir: &Path) -> Result<()> {
+    if fs::metadata(path(dir))?.len() > MAX_SIZE { put_aside(dir) } else { Ok(()) }
+}
+
+/// Empties the file that the kernel writes to, and keeps what was in it.
+fn put_aside(dir: &Path) -> Result<()> {
+    keep_problems(dir)?;
+    shift(dir)?;
+    fs::copy(path(dir), earlier(dir, 1))?;
+    Ok(OpenOptions::new().write(true).open(path(dir))?.set_len(0)?)
 }
 
 /// The last lines, oldest first.
@@ -232,6 +287,39 @@ mod tests {
         let kept = fs::read_to_string(dir.path().join(PROBLEMS_FILE)).unwrap();
         assert!(kept.len() < MAX_PROBLEMS_SIZE * 6 / 10 && kept.starts_with("ERROR[0000] line\n"));
         assert!(kept.trim_end().ends_with("run 6"));
+    }
+
+    #[test]
+    fn lets_go_of_what_is_older_than_a_week() {
+        let dir = tempfile::tempdir().unwrap();
+        let dir = dir.path();
+        let line = |day: u32| format!("+0800 2026-01-{day:02} 03:04:05 ERROR [1 0ms] day {day}\n");
+        let text = format!("FATAL[0000] none\n{}FATAL[0000] with 3\n{}{}", line(3), line(8), line(9));
+        for name in [FILE, crate::journal::FILE] {
+            fs::write(dir.join(name), &text).unwrap();
+        }
+        let mut kernel = OpenOptions::new().append(true).open(path(dir)).unwrap();
+        expire_before(dir, "2026-01-08").unwrap();
+        writeln!(kernel, "INFO[0000] goes on").unwrap();
+        assert_eq!(fs::read_to_string(path(dir)).unwrap(), "INFO[0000] goes on\n");
+        for file in [earlier(dir, 1), dir.join(crate::journal::FILE)] {
+            assert_eq!(fs::read_to_string(file).unwrap(), line(8) + &line(9));
+        }
+        assert!(!fs::read_to_string(dir.join(PROBLEMS_FILE)).unwrap().contains("day 3"));
+    }
+
+    #[test]
+    fn tells_what_came_of_reading_the_config_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut file = create(dir.path()).unwrap();
+        assert_eq!(reloaded(dir.path(), 0), None);
+        writeln!(file, "+0800 2026-01-02 03:04:05 INFO sing-box started (0.00s)").unwrap();
+        let from = size(dir.path());
+        assert_eq!((reloaded(dir.path(), 0), reloaded(dir.path(), from)), (Some(Ok(())), None));
+        writeln!(file, "ERROR[0003] reload service: no such thing").unwrap();
+        assert_eq!(reloaded(dir.path(), from), Some(Err("no such thing".into())));
+        writeln!(file, "+0800 2026-01-02 03:04:09 INFO sing-box started (0.00s)").unwrap();
+        assert_eq!(reloaded(dir.path(), from), Some(Ok(())));
     }
 
     #[test]

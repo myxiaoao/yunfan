@@ -1,7 +1,7 @@
 // Tells when a node the user chose stops answering, which otherwise only shows as pages that do not load.
 import { cleanup, Storage } from "nsh";
 import { Kernel, type Lost, type Switch } from "app-native";
-import { groups, message, mode, refreshGroups, status } from "./kernel";
+import { attempt, groups, message, mode, refreshGroups, status } from "./kernel";
 import { targetName } from "./names";
 import { notify } from "./notify";
 import { settings } from "./settings";
@@ -98,7 +98,9 @@ async function switchFrom(node: string, substitute: string): Promise<boolean> {
   const switches = await Kernel.leave(node).catch(() => []);
   if (!switches.length) return false;
   misses.delete(node);
-  await remember([...away().filter((a) => a.node !== node), { node, switches }]);
+  // Some of its groups may have been given over before.
+  const before = away().find((a) => a.node === node)?.switches ?? [];
+  await remember([...away().filter((a) => a.node !== node), { node, switches: [...before, ...switches] }]);
   setFailure(null);
   await refreshGroups();
   notify("已自动切换节点", `${node} 没有响应，改用 ${substitute}`, "node");
@@ -121,7 +123,8 @@ async function comeBack() {
 export async function returnTo(node: string) {
   const left = away().find((a) => a.node === node);
   if (!left) return;
-  await Kernel.comeBack(left.switches).catch(() => {});
+  // Still away, it is tried again at the next look.
+  if (!(await attempt(`没有切回 ${node}`, () => Kernel.comeBack(left.switches)))) return;
   answered.delete(node);
   await remember(away().filter((a) => a.node !== node));
   await refreshGroups();

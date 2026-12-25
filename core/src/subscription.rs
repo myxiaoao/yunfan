@@ -7,6 +7,7 @@ use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::Write;
+use std::os::fd::AsRawFd;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -338,7 +339,11 @@ fn check_url(url: &str) -> Result<()> {
 pub fn write_private(path: &Path, bytes: &[u8]) -> Result<()> {
     let temp = path.with_extension("tmp");
     let _ = fs::remove_file(&temp);
-    fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&temp)?.write_all(bytes)?;
+    let mut file = fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&temp)?;
+    file.write_all(bytes)?;
+    // Without it a Mac that loses its power can have the new name on an empty file.
+    // SAFETY: the file is open, and nothing of ours is touched.
+    unsafe { libc::fcntl(file.as_raw_fd(), libc::F_BARRIERFSYNC) };
     fs::rename(&temp, path)?;
     Ok(())
 }

@@ -51,21 +51,26 @@ fn change_with(
     keep()?;
     save(dir, &after)?;
     let result = apply_template(dir).inspect_err(|_| {
-        let _ = save(dir, &before);
+        let _ = journal::failed("规则没有改回去", save(dir, &before));
     });
     journal::failed("修改没有生效，已撤销", result)
 }
 
-/// Goes back to a backup.
+/// Goes back to a backup, also when what there is cannot be read any more.
 pub fn restore(dir: &Path, wanted: &Backup) -> anyhow::Result<()> {
-    journal::failed("恢复备份失败", replace(dir, wanted)).inspect(|()| journal::info("已恢复备份"))
+    let result = backups::set_aside(dir).and_then(|broken| {
+        // When nothing is better for it they are where they were.
+        replace(dir, |_| Ok((wanted.clone(), ()))).inspect_err(|_| backups::put_back(&broken))
+    });
+    journal::failed("恢复备份失败", result).inspect(|()| journal::info("已恢复备份"))
 }
 
-/// Puts `wanted` in the place of what there is, which is kept as a backup itself.
-pub fn replace(dir: &Path, wanted: &Backup) -> anyhow::Result<()> {
+/// Puts what `f` makes of all there is in its place. What there was is kept as a backup.
+pub fn replace<R>(dir: &Path, f: impl FnOnce(Backup) -> anyhow::Result<(Backup, R)>) -> anyhow::Result<R> {
     let _template = lock(&TEMPLATE);
     std::fs::create_dir_all(dir)?;
     let before = backups::current(dir)?;
+    let (wanted, result) = f(before.clone())?;
     backups::keep(dir)?;
     let put = |backup: &Backup| {
         save(dir, &backup.template)?;
@@ -75,9 +80,10 @@ pub fn replace(dir: &Path, wanted: &Backup) -> anyhow::Result<()> {
         })?;
         backup.settings.as_ref().map_or(Ok(()), |s| settings::restore(dir, s))
     };
-    put(wanted).and_then(|()| apply_template(dir)).inspect_err(|_| {
-        let _ = put(&before);
-    })
+    put(&wanted).and_then(|()| apply_template(dir)).inspect_err(|_| {
+        let _ = journal::failed("没有回到恢复之前", put(&before));
+    })?;
+    Ok(result)
 }
 
 /// Lets the groups follow a subscription's new name. The caller puts it to use.

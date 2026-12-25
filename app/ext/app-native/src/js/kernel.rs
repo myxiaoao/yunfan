@@ -160,7 +160,7 @@ impl Kernel {
 
     /// Stops it; resolves once it ended.
     pub async fn stop() -> Result<(), String> {
-        run(kernel::stop).await
+        run(kernel::halt).await
     }
 
     /// Asks it to end without waiting, for when the app quits.

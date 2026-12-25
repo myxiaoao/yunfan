@@ -1,5 +1,5 @@
 // The settings of the ports with a way of their own.
-import { Clipboard, signal, View } from "nsh";
+import { cleanup, Clipboard, signal, View } from "nsh";
 import type { MenuItem } from "nsh/desktop";
 import { Ports, type Port, type PortRule } from "app-native";
 import { message } from "./kernel";
@@ -31,13 +31,21 @@ import { confirm } from "./ui/dialog";
 import { Field, TextField } from "./ui/field";
 import { onEscape } from "./ui/keys";
 import { Label } from "./ui/label";
+import { Problem } from "./ui/layout";
 import { Dropdown } from "./ui/menu";
 import { glide } from "./ui/motion";
 import { Combobox } from "./ui/select";
 import { Item, Row } from "./ui/surface";
 
+const REFRESH_MS = 5000;
+
 export function PortsGroup() {
   void loadPorts().catch((e) => reportProblem("ports", message(e)));
+  // One that another program had is open again without anybody's doing.
+  const timer = setInterval(() => {
+    if (ports().some((p) => p.taken)) void loadPorts().catch(() => {});
+  }, REFRESH_MS);
+  cleanup(() => clearInterval(timer));
   const isAdding = () => portDraft()?.old === null;
   const isShown = signal(false);
   const showExtension = async () => {
@@ -135,6 +143,9 @@ function PortRow(props: { of: Port }) {
           items={actions()}
         />
       </Row>
+      <Problem
+        text={props.of.taken ? "端口被其他软件占用，现在连不上。退出那个软件后会自动打开，也可以换一个端口。" : ""}
+      />
       <If when={portDraft()?.old === props.of.port}>
         <PortFields />
       </If>

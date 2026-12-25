@@ -27,6 +27,10 @@ chmod 755 ~/Library/Application\ Support/io.github.myxiaoao.yunfan/sing-box
 
 云帆只从 `github.com/SagerNet/sing-box` 的发布页下载内核，并用 GitHub 提供的 SHA-256 核对。没有校验值或校验不通过时不会安装。
 
+授权时不再核对一次：能替换这个文件的程序，也能在授权后直接使用内核，核对挡不住它。怀疑内核被换过时，先不要授权，删除数据目录里的 `sing-box` 后重新下载。
+
+订阅里的节点不能指定本机的文件，例如证书路径，这样的节点会标为不可用。
+
 ## 对外开放的入口
 
 以下入口默认都是关闭的，或只接受本机连接：

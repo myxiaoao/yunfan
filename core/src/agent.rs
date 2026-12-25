@@ -9,6 +9,8 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 
 pub const SOCKET: &str = "agent.sock";
+/// The word with which the app has the command give the system's network settings back as it quits.
+pub const RELEASE: &str = "release-system";
 
 /// What the user lets other programs do.
 #[derive(Debug, Clone, Copy, Default, PartialEq, PartialOrd, Serialize, Deserialize)]
