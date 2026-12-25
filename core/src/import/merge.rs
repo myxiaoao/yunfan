@@ -2,6 +2,7 @@
 
 use super::{Draft, Group, Rule, Skipped};
 use crate::groups::{self, Choice, Nodes};
+use crate::rule_groups;
 use crate::rule_sets;
 use crate::rules::{self, GROUP, REJECT, bare, rules_mut, target, write};
 use crate::subscription::Store;
@@ -209,7 +210,11 @@ fn add_rules(
     let before = rules_mut(template)?.len();
     rules_mut(template)?.retain(|r| r[GROUP] != name);
     report.replaces = rules_mut(template)?.len() < before;
-    let mut known: HashSet<String> = rules::rules(template).iter().map(|r| bare(r).to_string()).collect();
+    // What comes in anew counts, also where the one before was paused.
+    rule_groups::set_on(template, name, true)?;
+    let mut counting = template.clone();
+    rule_groups::leave_out_paused(&mut counting)?;
+    let mut known: HashSet<String> = rules::rules(&counting).iter().map(|r| bare(r).to_string()).collect();
     let mut unknown: HashSet<&str> = HashSet::new();
     let mut new: Vec<(Value, String)> = vec![];
     for Rule { condition, policy } in &draft.rules {

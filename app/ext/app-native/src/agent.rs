@@ -135,8 +135,11 @@ fn nodes() -> anyhow::Result<Value> {
 }
 
 fn list_rules(dir: &Path, search: &str) -> anyhow::Result<Value> {
-    let rules = core_lib::rules::list(&kernel::load_template(dir)?);
-    let rule = |r: core_lib::rules::Rule| json!({ "kind": r.label, "value": r.value, "target": r.target, "note": r.note, "group": r.group, "until": r.until });
+    let template = kernel::load_template(dir)?;
+    let rules = core_lib::rules::list(&template);
+    let groups = core_lib::rule_groups::list(&template);
+    let is_paused = |name: &str| groups.iter().any(|g| g.name == name && !g.on);
+    let rule = |r: core_lib::rules::Rule| json!({ "kind": r.label, "value": r.value, "target": r.target, "note": r.note, "paused": is_paused(&r.group), "group": r.group, "until": r.until });
     Ok(rules.into_iter().map(rule).filter(|r| has(r, search)).collect())
 }
 

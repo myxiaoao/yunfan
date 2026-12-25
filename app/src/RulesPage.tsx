@@ -19,11 +19,13 @@ import {
   collapsed,
   done,
   hitsSince,
+  isPaused,
   ruleGroups,
   rules,
   rulesProblem,
   saving,
   removeGroup,
+  setGroupOn,
   shiftGroup,
   targetName,
 } from "./rules";
@@ -198,6 +200,7 @@ async function remove(name: string, count: number) {
 
 function GroupTitle(props: { of: Run; open: boolean }) {
   const name = () => props.of.name;
+  const isOff = () => isPaused(name());
   const detail = () => ruleGroups().find((g) => g.name === name())?.detail ?? "";
   const flip = () =>
     collapse(collapsed().includes(name()) ? collapsed().filter((n) => n !== name()) : [...collapsed(), name()]);
@@ -214,6 +217,7 @@ function GroupTitle(props: { of: Run; open: boolean }) {
     return [
       { label: "修改名称和说明…", onSelect: () => startEditingGroup(name(), detail()) },
       { label: "在这里添加规则…", onSelect: () => addTo(name()) },
+      { label: isOff() ? "启用分组" : "停用分组", onSelect: () => void setGroupOn(name(), isOff()) },
       { type: "separator" },
       { label: "上移分组", disabled: at <= 0, onSelect: () => void shiftGroup(name(), true) },
       {
@@ -231,12 +235,23 @@ function GroupTitle(props: { of: Run; open: boolean }) {
       else={
         <ListTitle menu={name() && !saving() ? actions() : undefined}>
           <Disclosure testID={`rules-${name()}`} expanded={props.open} onPress={flip}>
-            <Label kind="heading">{name() || "未分组"}</Label>
+            <Label kind="heading" class={isOff() ? "opacity-50" : ""}>
+              {name() || "未分组"}
+            </Label>
             <Clipped kind="note" class="flex-1" text={detail()} />
             <Label kind="note" class="tabular-nums">
-              {summary()}
+              {isOff() ? `已停用 · ${props.of.rules.length} 条` : summary()}
             </Label>
           </Disclosure>
+          <If when={isOff()}>
+            <Button
+              testID={`resume-${name()}`}
+              size="sm"
+              label="启用"
+              disabled={saving()}
+              onPress={() => void setGroupOn(name(), true)}
+            />
+          </If>
           <If when={name()}>
             <Dropdown
               testID={`group-more-${name()}`}

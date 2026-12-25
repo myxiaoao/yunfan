@@ -176,8 +176,8 @@ function backend() {
       { key: "final", label: "其他流量", value: "", target: "PROXY", note: "", group: "Rest", hits: 0, simple: null },
     ] as Rule[],
     ruleGroups: [
-      { name: "Own", detail: "my machines" },
-      { name: "Rest", detail: "" },
+      { name: "Own", detail: "my machines", on: true },
+      { name: "Rest", detail: "", on: true },
     ] as RuleGroup[],
     openAtLogin: false,
     denied: false,
@@ -277,7 +277,10 @@ function backend() {
     "Rules.assign": (key: string, group: string) => void state.calls.push(`assign ${key} ${group}`),
     "Rules.editGroup": (name: string, newName: string, detail: string) => {
       state.rules = state.rules.map((r) => (r.group === name ? { ...r, group: newName } : r));
-      state.ruleGroups = state.ruleGroups.map((g) => (g.name === name ? { name: newName, detail } : g));
+      state.ruleGroups = state.ruleGroups.map((g) => (g.name === name ? { ...g, name: newName, detail } : g));
+    },
+    "Rules.setGroupOn": (name: string, on: boolean) => {
+      state.ruleGroups = state.ruleGroups.map((g) => (g.name === name ? { ...g, on } : g));
     },
     "Rules.shiftGroup": (name: string, up: boolean) => void state.calls.push(`shift ${name} ${up ? "up" : "down"}`),
     "Rules.moveBefore": (key: string, before: string | null) => void state.calls.push(`move ${key} ${before}`),
@@ -813,12 +816,19 @@ test("shows rules in groups that collapse, move and change", async () => {
   await app.press("id:save-edit");
   await app.waitUntil(() => state.calls.includes("assign 1 Sites"));
 
+  await choose("group-more-Own", "停用分组");
+  await app.waitFor("text:已停用 · 2 条");
+  expect(state.ruleGroups[0]!.on).toBe(false);
+  await app.press("id:resume-Own");
+  await app.waitFor("text:2 条 · 全部直连");
+  expect(app.layout("id:resume-Own")).toBeNull();
+
   await choose("group-more-Own", "修改名称和说明…");
   await app.clear("id:group-name");
   await app.type("id:group-name", "Mine");
   await app.press("id:save-edit");
   await app.waitFor("text:Mine");
-  expect(state.ruleGroups[0]).toEqual({ name: "Mine", detail: "my machines" });
+  expect(state.ruleGroups[0]).toEqual({ name: "Mine", detail: "my machines", on: true });
 });
 
 test("shows how old the rule sets are, and updates them", async () => {

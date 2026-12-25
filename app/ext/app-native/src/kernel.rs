@@ -12,7 +12,7 @@ use core_lib::lan::Share;
 use core_lib::process::{Process, new_addresses, stop_leftover};
 use core_lib::slots::{self, Slots};
 use core_lib::subscription::{Store, now};
-use core_lib::{health, lan, lookup, options, ports, rule_sets, rules, sleep};
+use core_lib::{health, lan, lookup, options, ports, rule_groups, rule_sets, rules, sleep};
 use serde_json::{Value, json};
 use std::collections::{HashMap, VecDeque};
 use std::io::ErrorKind;
@@ -476,7 +476,9 @@ pub fn answers(dir: &Path, node: &str) -> anyhow::Result<bool> {
 
 /// Where the rules send traffic.
 fn targets(dir: &Path) -> anyhow::Result<Vec<String>> {
-    Ok(rules::list(&load_template(dir)?).into_iter().map(|r| r.target).collect())
+    let mut template = load_template(dir)?;
+    rule_groups::leave_out_paused(&mut template)?;
+    Ok(rules::list(&template).into_iter().map(|r| r.target).collect())
 }
 
 /// The rule an address meets, and the way from its target to a node.
@@ -559,6 +561,7 @@ fn template(dir: &Path, api: &Api) -> anyhow::Result<Value> {
     let mut template = load_template(dir)?;
     // The log page needs the times, and what each connection matched.
     template["log"] = json!({ "level": "info", "timestamp": true });
+    rule_groups::leave_out_paused(&mut template)?;
     rules::add_modes(&mut template)?;
     rule_sets::use_files(&mut template, dir);
     groups::place(&mut template, &services::places(dir));
@@ -884,6 +887,14 @@ mod tests {
             records::with(dir, |r| r.hits.of(&rule.condition).count)
         };
         assert_eq!((hits("完整域名"), hits("端口")), (2, 1));
+
+        // Those of a paused group do not count, and its connections stay.
+        crate::rules::change(dir, |t| rules::add(t, "domain", "c.example", "REJECT", "", "Own")).unwrap();
+        for (on, met) in [(false, "其他流量"), (true, "完整域名 c.example")] {
+            crate::rules::change(dir, |t| rule_groups::set_on(t, "Own", on)).unwrap();
+            std::thread::sleep(moment);
+            assert_eq!((way("c.example").as_str(), config() == before), (met, true));
+        }
 
         // One that ends goes by itself, and the rule for good decides again. No connection minds either.
         let passing = |t: &mut Value| rules::add_until(t, "domain", "c.example", "DIRECT", "", now() + 2);

@@ -36,6 +36,8 @@ pub struct RuleGroup {
     pub name: String,
     /// What the user wrote about it, or empty.
     pub detail: String,
+    /// Whether its rules count.
+    pub on: bool,
 }
 
 /// What a plain rule matches.
@@ -109,7 +111,7 @@ impl Rules {
     /// The groups, in the order of their rules.
     pub async fn groups() -> Result<Vec<RuleGroup>, String> {
         let groups = in_dir(|dir| Ok(core_lib::rule_groups::list(&kernel::load_template(dir)?))).await?;
-        Ok(groups.into_iter().map(|g| RuleGroup { name: g.name, detail: g.detail }).collect())
+        Ok(groups.into_iter().map(|g| RuleGroup { name: g.name, detail: g.detail, on: g.on }).collect())
     }
 
     /// Adds one before the others of `group`, or before all without one.
@@ -156,6 +158,11 @@ impl Rules {
     /// Changes a group's name and what is said about it.
     pub async fn edit_group(name: String, new_name: String, detail: String) -> Result<(), String> {
         in_dir(move |dir| rules::change(dir, |t| core_lib::rule_groups::edit(t, &name, &new_name, &detail))).await
+    }
+
+    /// Lets the rules of a group count, or not for now.
+    pub async fn set_group_on(name: String, on: bool) -> Result<(), String> {
+        in_dir(move |dir| rules::change(dir, |t| core_lib::rule_groups::set_on(t, &name, on))).await
     }
 
     /// Removes a group with its rules.

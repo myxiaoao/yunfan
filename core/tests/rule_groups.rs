@@ -1,5 +1,5 @@
 use core_lib::config::build;
-use core_lib::rule_groups::{assign, edit, list, shift};
+use core_lib::rule_groups::{assign, edit, leave_out_paused, list, remove, set_on, shift};
 use core_lib::rules;
 use serde_json::{Value, json};
 
@@ -93,4 +93,37 @@ fn the_kernel_does_not_see_them() {
     let text = config.to_string();
     assert!(!text.contains("group") && !text.contains("note"), "{text}");
     assert_eq!(config["route"]["rules"].as_array().unwrap().len(), 7);
+}
+
+#[test]
+fn a_paused_group_keeps_its_rules_and_does_not_count() {
+    let mut t = template();
+    let counting = |t: &Value| {
+        let mut t = t.clone();
+        leave_out_paused(&mut t).unwrap();
+        shown(&t)
+    };
+    set_on(&mut t, "A", false).unwrap();
+    assert_eq!((shown(&t), counting(&t)), ("Aa Ab Bc Bd e ".into(), "Bc Bd e ".into()));
+    assert_eq!(list(&t).iter().map(|g| g.on).collect::<Vec<_>>(), [false, true]);
+    assert_eq!(build(&t, &[], &[]).unwrap().config.get("paused_groups"), None);
+    edit(&mut t, "A", "C", "").unwrap();
+    assert_eq!(counting(&t), "Bc Bd e ");
+    // A later group of that name is another one.
+    remove(&mut t, "C").unwrap();
+    assert_eq!(t.get("paused_groups"), None);
+    assert!(set_on(&mut t, "C", false).is_err());
+
+    // What takes the rest counts always, so it is in no paused group.
+    let last = |t: &Value| rules::list(t).pop().unwrap().group;
+    let k = key(&t, "e");
+    rules::remove(&mut t, &k).unwrap();
+    assert_eq!(last(&t), "B");
+    set_on(&mut t, "B", false).unwrap();
+    assert_eq!(last(&t), "");
+    // A rule for a while would be over before anyone noticed.
+    rules::add_until(&mut t, "domain", "x.example", "DIRECT", "", 5).unwrap();
+    set_on(&mut t, rules::PASSING, false).unwrap();
+    rules::add_until(&mut t, "domain", "y.example", "DIRECT", "", 5).unwrap();
+    assert!(counting(&t).contains("x.example"));
 }

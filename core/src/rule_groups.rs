@@ -7,11 +7,15 @@ use serde_json::{Map, Value, json};
 
 /// The template's key with what the user says about each group.
 const DETAILS: &str = "rule_groups";
+/// The template's key with the names of the groups whose rules do not count for now.
+const PAUSED: &str = "paused_groups";
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct RuleGroup {
     pub name: String,
     pub detail: String,
+    /// Whether its rules count.
+    pub on: bool,
 }
 
 /// In the order of their rules.
@@ -20,10 +24,41 @@ pub fn list(template: &Value) -> Vec<RuleGroup> {
     let mut groups: Vec<RuleGroup> = vec![];
     for run in runs(rules(template)) {
         if !run.name.is_empty() && groups.iter().all(|g| g.name != run.name) {
-            groups.push(RuleGroup { detail: detail(&run.name), name: run.name });
+            groups.push(RuleGroup { detail: detail(&run.name), on: !is_paused(template, &run.name), name: run.name });
         }
     }
     groups
+}
+
+pub(crate) fn is_paused(template: &Value, name: &str) -> bool {
+    template[PAUSED].as_array().is_some_and(|names| names.iter().any(|n| n == name))
+}
+
+/// Lets the rules of a group count, or not for now. They stay where they are.
+pub fn set_on(template: &mut Value, name: &str, on: bool) -> Result<()> {
+    if !on && list(template).iter().all(|g| g.name != name) {
+        bail!("没有这个分组");
+    }
+    let mut paused = template[PAUSED].as_array().cloned().unwrap_or_default();
+    paused.retain(|n| n != name);
+    if !on {
+        paused.push(json!(name));
+    }
+    let template = template.as_object_mut().context("模板格式错误")?;
+    match paused.is_empty() {
+        true => drop(template.shift_remove(PAUSED)),
+        false => drop(template.insert(PAUSED.into(), Value::Array(paused))),
+    }
+    Ok(())
+}
+
+/// Takes out the rules that do not count, for what the kernel gets.
+pub fn leave_out_paused(template: &mut Value) -> Result<()> {
+    let names = template[PAUSED].as_array().cloned().unwrap_or_default();
+    if !names.is_empty() {
+        rules_mut(template)?.retain(|r| !names.contains(&r[GROUP]));
+    }
+    Ok(())
 }
 
 /// Puts a rule at the end of a group, or starts one with it where it is.
@@ -48,6 +83,8 @@ pub fn assign(template: &mut Value, key: &str, group: &str) -> Result<()> {
     write(&mut rule, GROUP, group);
     all.insert(if index < to { to - 1 } else { to }, rule);
     if is_new {
+        // An earlier group of this name may have been paused.
+        set_on(template, group, true)?;
         tidy(template);
     }
     Ok(())
@@ -69,6 +106,10 @@ pub fn edit(template: &mut Value, name: &str, new_name: &str, detail: &str) -> R
     if let Some(details) = details.as_object_mut() {
         details.shift_remove(name);
         details.insert(new_name.into(), json!(detail.trim()));
+    }
+    if is_paused(template, name) {
+        set_on(template, name, true)?;
+        set_on(template, new_name, false)?;
     }
     tidy(template);
     Ok(())
@@ -96,6 +137,7 @@ pub fn remove(template: &mut Value, name: &str) -> Result<()> {
         bail!("没有这个分组");
     }
     rules_mut(template)?.retain(|r| r[GROUP] != name);
+    set_on(template, name, true)?;
     tidy(template);
     Ok(())
 }
@@ -104,6 +146,7 @@ pub fn remove(template: &mut Value, name: &str) -> Result<()> {
 pub fn strip(config: &mut Value) {
     if let Some(config) = config.as_object_mut() {
         config.shift_remove(DETAILS);
+        config.shift_remove(PAUSED);
     }
     for rule in config["route"]["rules"].as_array_mut().into_iter().flatten() {
         rules::strip(rule);

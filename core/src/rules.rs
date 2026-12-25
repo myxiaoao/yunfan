@@ -4,7 +4,7 @@
 //! it, `group`, the name of the group it is shown in, and `until`, the unix second at which it ends. `rule_groups` of the template says
 //! more about the groups by their names.
 
-use crate::ports;
+use crate::{ports, rule_groups};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 
@@ -74,8 +74,12 @@ pub fn list(template: &Value) -> Vec<Rule> {
             value: String::new(),
             target: target.into(),
             note: String::new(),
-            // It ends the last group: what that leaves is what it takes.
-            group: rules.last().map(|r| r.group.clone()).unwrap_or_default(),
+            // It ends the last group: what that leaves is what it takes. It counts though that may not.
+            group: rules
+                .last()
+                .map(|r| r.group.clone())
+                .filter(|g| !rule_groups::is_paused(template, g))
+                .unwrap_or_default(),
             until: None,
             condition: String::new(),
             simple: None,
@@ -123,7 +127,8 @@ pub fn add(template: &mut Value, kind: &str, value: &str, target: &str, note: &s
     set(&mut rule, target);
     let in_group = rules.iter().position(|r| !group.is_empty() && r[GROUP] == group);
     rules.insert(in_group.unwrap_or_else(|| first(rules)), rule);
-    Ok(())
+    // An earlier group of this name may have been paused.
+    if in_group.is_none() { rule_groups::set_on(template, group, true) } else { Ok(()) }
 }
 
 /// Adds a rule that ends at the unix second `end`, before all others. The rule with the same condition
@@ -137,7 +142,8 @@ pub fn add_until(template: &mut Value, kind: &str, value: &str, target: &str, no
     rule[UNTIL] = json!(end);
     set(&mut rule, target);
     rules.insert(first(rules), rule);
-    Ok(())
+    // It has only this while to count.
+    rule_groups::set_on(template, PASSING, true)
 }
 
 /// Makes a rule stay that would end.

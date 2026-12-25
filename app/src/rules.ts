@@ -28,6 +28,9 @@ const [finding, setFinding] = state(false);
 const [done, setDone] = state<{ text: string; removed?: string } | null>(null);
 export { collapsed, done, finding, hitsSince, ruleGroups, rules, rulesProblem, saving, targets, way };
 
+/** Whether the rules of a group do not count for now. */
+export const isPaused = (group: string) => ruleGroups().some((g) => g.name === group && !g.on);
+
 export const targetName = (target: string) => NAMES[target] ?? target;
 
 /** How long the page tells of a change that needs no answer. */
@@ -117,7 +120,8 @@ export async function addRule({ condition, target, note = "", group = "", minute
   const added = await save(() =>
     minutes ? Rules.addFor(condition, target, note, minutes) : Rules.add(condition, target, note, group),
   );
-  const time = minutes ? `，${duration(minutes * 60_000)}后自动恢复` : "，对新连接生效";
+  const start = isPaused(group) ? `，启用分组「${group}」后生效` : "，对新连接生效";
+  const time = minutes ? `，${duration(minutes * 60_000)}后自动恢复` : start;
   if (added) tell({ text: `已添加「${condition.value}」走 ${targetName(target)}${time}` });
   return added;
 }
@@ -130,6 +134,12 @@ export const keepRule = (key: string) => save(() => Rules.keep(key));
 export const moveRule = (key: string, before: string | null) => save(() => Rules.moveBefore(key, before));
 export const assignRule = (key: string, group: string) => save(() => Rules.assign(key, group));
 export const shiftGroup = (name: string, up: boolean) => save(() => Rules.shiftGroup(name, up));
+
+/** Lets the rules of a group count, or not for now. */
+export async function setGroupOn(name: string, on: boolean) {
+  if (await save(() => Rules.setGroupOn(name, on)))
+    tell({ text: `已${on ? "启用" : "停用"}分组「${name}」，对新连接生效` });
+}
 
 export const removeGroup = (name: string) => save(() => Rules.removeGroup(name));
 

@@ -6,6 +6,7 @@ import { count, dateTime, duration } from "./format";
 import { startEditingRule, startNewGroup } from "./RuleEditors";
 import {
   assignRule,
+  isPaused,
   keepRule,
   moveRule,
   removeRule,
@@ -25,16 +26,18 @@ import { Select } from "./ui/select";
 export function RuleRow(props: { of: Rule }) {
   // The last rule takes everything left: it can go elsewhere, but not away.
   const isFinal = () => props.of.key === "final";
+  /** A rule that does not count for now can still be changed. */
+  const faint = () => (isPaused(props.of.group) ? "opacity-50" : "");
   const choices = () =>
     targets()
       .filter((t) => !isFinal() || t !== "REJECT")
       .map((t) => ({ value: t, label: targetName(t) }));
   return (
     <ListRow nested menu={saving() || isFinal() ? undefined : actions(props.of)}>
-      <Label kind="note" class="w-14">
+      <Label kind="note" class={`w-14 ${faint()}`}>
         {props.of.label}
       </Label>
-      <Clipped class="flex-1" text={props.of.value || "以上都没有命中的流量"} />
+      <Clipped class={`flex-1 ${faint()}`} text={props.of.value || "以上都没有命中的流量"} />
       <If when={props.of.note}>{(note) => <Clipped kind="note" class="flex-1" text={note()} />}</If>
       <If when={props.of.until}>
         {(until) => (

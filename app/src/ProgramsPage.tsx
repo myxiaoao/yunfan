@@ -6,7 +6,7 @@ import { bytes } from "./format";
 import { linesOf } from "./groups";
 import { snapshot } from "./kernel";
 import { PageBar } from "./PageBar";
-import { addRule, removeRule, rules, rulesProblem, saving, setTarget, targetName, targets } from "./rules";
+import { addRule, isPaused, removeRule, rules, rulesProblem, saving, setTarget, targetName, targets } from "./rules";
 import { areRulesOff, ModeNotice, ViewTabs } from "./RulesTabs";
 import { matches } from "./search";
 import { Clipped } from "./ui/clipped";
@@ -28,8 +28,8 @@ interface Program {
 
 const search = signal("");
 
-/** The rules about one program each. */
-const programRules = () => rules().filter((r) => r.simple?.kind === KIND);
+/** The rules about one program each that count. */
+const programRules = () => rules().filter((r) => r.simple?.kind === KIND && !isPaused(r.group));
 const ruleOf = (name: string): Rule | undefined => programRules().find((r) => r.simple?.value === name);
 
 /** Gives a program a way of its own, or with `null` takes it back. */
