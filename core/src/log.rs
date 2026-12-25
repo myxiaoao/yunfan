@@ -7,10 +7,13 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
+use std::time::Duration;
 
 const FILE: &str = "kernel.log";
-/// Files of earlier runs that are kept: what went wrong is often followed by a few restarts.
-const KEPT: usize = 5;
+/// How long files of earlier runs are kept, and how large all of them may be: a day of many restarts is
+/// not to push out the one before.
+const KEPT_FOR: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+const KEPT_SIZE: u64 = 25 << 20;
 /// The kernel logs every connection, so the file is kept from growing without end.
 const MAX_SIZE: u64 = 5 << 20;
 const TAIL_SIZE: u64 = 256 << 10;
@@ -38,11 +41,21 @@ fn earlier(dir: &Path, age: usize) -> PathBuf {
     dir.join(format!("kernel.{age}.log"))
 }
 
-/// Makes room for one more earlier file.
+/// Makes room for one more earlier file, and lets go of those that are too old or too much.
 fn shift(dir: &Path) -> Result<()> {
-    for age in (1..KEPT).rev().filter(|a| earlier(dir, *a).exists()) {
-        fs::rename(earlier(dir, age), earlier(dir, age + 1))?;
+    let last = (1..).take_while(|age| earlier(dir, *age).exists()).last().unwrap_or(0);
+    let mut size = fs::metadata(path(dir)).map_or(0, |m| m.len());
+    let mut kept = 0;
+    for age in 1..=last {
+        let file = fs::metadata(earlier(dir, age))?;
+        size += file.len();
+        if size > KEPT_SIZE || file.modified()?.elapsed().is_ok_and(|ago| ago > KEPT_FOR) {
+            break;
+        }
+        kept = age;
     }
+    (kept + 1..=last).try_for_each(|age| fs::remove_file(earlier(dir, age)))?;
+    (1..=kept).rev().try_for_each(|age| fs::rename(earlier(dir, age), earlier(dir, age + 1)))?;
     Ok(())
 }
 
@@ -188,20 +201,22 @@ mod tests {
 
     #[test]
     fn keeps_problems_when_the_files_are_gone() {
+        const RUNS: usize = 7;
         let dir = tempfile::tempdir().unwrap();
         assert!(problems(dir.path(), 9).unwrap().is_empty());
-        for run in 0..KEPT + 2 {
+        for run in 0..RUNS {
             let mut file = create(dir.path()).unwrap();
             writeln!(file, "+0800 2026-01-02 03:04:05 INFO [1 0ms] outbound to ERROR.example").unwrap();
             writeln!(file, "+0800 2026-01-02 03:04:05 ERROR [1 0ms] run {run}").unwrap();
             writeln!(file, "+0800 2026-01-02 03:59:05 ERROR [2 9ms] run {run}").unwrap();
+            let _ = fs::remove_file(earlier(dir.path(), 1));
         }
         let found: Vec<_> = problems(dir.path(), 9).unwrap().into_iter().map(|l| l.message).collect();
-        assert_eq!(found, (0..KEPT + 2).map(|run| format!("run {run}")).collect::<Vec<_>>());
+        assert_eq!(found, (0..RUNS).map(|run| format!("run {run}")).collect::<Vec<_>>());
 
         let mut file = create(dir.path()).unwrap();
         writeln!(file, "+0800 2026-01-02 04:00:00 ERROR [2 9ms] run 6").unwrap();
-        assert_eq!(problems(dir.path(), 9).unwrap().len(), KEPT + 3);
+        assert_eq!(problems(dir.path(), 9).unwrap().len(), RUNS + 1);
 
         let old = format!("ERROR[0000] old\n{}", "ERROR[0000] line\n".repeat(MAX_PROBLEMS_SIZE / 17));
         fs::write(dir.path().join(PROBLEMS_FILE), old).unwrap();
@@ -229,9 +244,18 @@ mod tests {
         writeln!(file, "INFO[0000] after").unwrap();
         assert_eq!(fs::read_to_string(path(dir.path())).unwrap(), "INFO[0000] after\n");
         assert!(fs::read_to_string(earlier(dir.path(), 2)).unwrap().contains("first run"));
-        for _ in 0..KEPT {
+        // Restarts alone push nothing out.
+        for _ in 0..20 {
             create(dir.path()).unwrap();
         }
-        assert!(earlier(dir.path(), KEPT).exists() && !earlier(dir.path(), KEPT + 1).exists());
+        assert!(fs::read_to_string(earlier(dir.path(), 22)).unwrap().contains("first run"));
+        // Neither age nor size is without end.
+        let old = File::options().write(true).open(earlier(dir.path(), 22)).unwrap();
+        old.set_modified(std::time::SystemTime::now() - KEPT_FOR * 2).unwrap();
+        create(dir.path()).unwrap();
+        assert!(earlier(dir.path(), 22).exists() && !earlier(dir.path(), 23).exists());
+        File::options().write(true).open(earlier(dir.path(), 3)).unwrap().set_len(KEPT_SIZE + 1).unwrap();
+        create(dir.path()).unwrap();
+        assert!(earlier(dir.path(), 3).exists() && !earlier(dir.path(), 4).exists());
     }
 }
