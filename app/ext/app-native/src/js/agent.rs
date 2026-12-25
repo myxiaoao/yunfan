@@ -1,0 +1,72 @@
+//! What other programs may do with the app, and what the nodes' exits are good for.
+
+use super::{in_dir, run};
+use crate::{agent, services};
+use core_lib::services::Answer;
+use nsh_core::prelude::*;
+
+/// Lets the command line and AI tools ask the app, as far as `Settings.setAgent` allows.
+#[module]
+pub struct Agent;
+
+#[module]
+impl Agent {
+    /// Listens until the app ends.
+    pub async fn listen() -> Result<(), String> {
+        in_dir(agent::listen).await
+    }
+
+    /// What was changed for others since the last call, in words.
+    pub async fn done() -> Result<Vec<String>, String> {
+        run(agent::done).await
+    }
+
+    /// Puts the command line into `~/.local/bin`, and gives its path there.
+    pub async fn install() -> Result<String, String> {
+        in_dir(|_| Ok(agent::install()?.display().to_string())).await
+    }
+}
+
+/// Where a node comes out, and which services take visitors from there.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct Exit {
+    /// Its name among the members of the groups.
+    pub node: String,
+    /// Empty when the node did not answer.
+    pub ip: String,
+    /// Two letters, or empty.
+    pub country: String,
+    /// The services that take visitors from there.
+    pub works: Vec<String>,
+    /// Those that refuse them.
+    pub refused: Vec<String>,
+    /// Those that gave no clear answer.
+    pub unknown: Vec<String>,
+    /// Unix milliseconds of the check.
+    pub at: f64,
+}
+
+/// The exits of the nodes.
+#[module]
+pub struct Exits;
+
+#[module]
+impl Exits {
+    /// What was found last, by a check that may still run.
+    pub async fn list() -> Result<Vec<Exit>, String> {
+        let exit = |(node, found): (String, core_lib::services::Found)| {
+            let with = |wanted| {
+                let named = found.services.iter().filter(|(_, answer)| **answer == wanted);
+                named.map(|(name, _)| name.clone()).collect()
+            };
+            let (works, refused, unknown) = (with(Answer::Works), with(Answer::Refused), with(Answer::Unknown));
+            Exit { node, ip: found.ip, country: found.country, works, refused, unknown, at: found.at as f64 * 1000.0 }
+        };
+        Ok(in_dir(|dir| Ok(services::found(dir))).await?.into_iter().map(exit).collect())
+    }
+
+    /// Checks all nodes; resolves once it is through with them.
+    pub async fn check() -> Result<(), String> {
+        in_dir(services::check).await
+    }
+}

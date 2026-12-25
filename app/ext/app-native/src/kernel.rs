@@ -255,8 +255,7 @@ pub fn explain(connection: &Connection) -> String {
 
 /// Tests the nodes behind the members of a group, or every node. Results show as they come.
 pub fn test(dir: &Path, group: Option<&str>) -> anyhow::Result<()> {
-    let entry = kernel().as_ref().map(|r| r.test.clone()).context("内核未运行")?;
-    let nodes = lock(&NODES).clone();
+    let (entry, nodes) = test_entry()?;
     let wanted: Vec<usize> = match group {
         None => (0..nodes.len()).collect(),
         Some(name) => {
@@ -276,8 +275,7 @@ pub fn test(dir: &Path, group: Option<&str>) -> anyhow::Result<()> {
 /// Tests the nodes the rules lead to by the user's choice. Gives those that do not answer, or
 /// `None` when that says nothing because the network itself is down.
 pub fn failing_nodes(dir: &Path) -> anyhow::Result<Option<Vec<String>>> {
-    let entry = kernel().as_ref().map(|r| r.test.clone()).context("内核未运行")?;
-    let nodes = lock(&NODES).clone();
+    let (entry, nodes) = test_entry()?;
     let (groups, targets) = (api()?.groups()?, targets(dir)?);
     let used = health::in_use(&groups, &targets);
     let wanted: Vec<usize> = (0..nodes.len()).filter(|i| used.contains(&nodes[*i].as_str())).collect();
@@ -331,10 +329,22 @@ pub fn come_back(switches: Vec<Switch>) -> anyhow::Result<()> {
     switches.iter().filter(|s| is_as_left(s)).try_for_each(|s| api.select(&s.group, &s.from))
 }
 
+/// Where nodes are tested, and the nodes by their index there.
+pub fn test_entry() -> anyhow::Result<(TestEntry, Vec<String>)> {
+    let entry = kernel().as_ref().map(|r| r.test.clone()).context("内核未运行")?;
+    Ok((entry, lock(&NODES).clone()))
+}
+
+/// Switches the mode, and closes the connections made under the one before.
+pub fn set_mode(mode: &str) -> anyhow::Result<()> {
+    let api = api()?;
+    api.set_mode(mode)?;
+    api.close(None)
+}
+
 /// How the network does without a node, and through `node` when that is one.
 pub fn check_network(dir: &Path, node: &str) -> anyhow::Result<(Quality, Option<Quality>)> {
-    let entry = kernel().as_ref().map(|r| r.test.clone()).context("内核未运行")?;
-    let nodes = lock(&NODES).clone();
+    let (entry, nodes) = test_entry()?;
     let index = nodes.iter().position(|n| n == node);
     let url = options::read_test(&load_template(dir)?).url;
     // The direct way comes after the nodes in the config.
@@ -511,6 +521,23 @@ mod tests {
         assert_eq!(api().unwrap().mode().unwrap(), "rule");
         api().unwrap().set_mode("global").unwrap();
         assert_eq!(api().unwrap().mode().unwrap(), "global");
+
+        // Other programs may do what the user allows, and no more.
+        crate::agent::listen(dir.path()).unwrap();
+        let ask = |tool: &str, arguments| core_lib::agent::ask(dir.path(), tool, arguments);
+        assert!(ask("status", json!({})).is_err());
+        crate::settings::change(dir.path(), |s| s.agent = core_lib::agent::Access::Read).unwrap();
+        let status = ask("status", json!({})).unwrap();
+        assert_eq!((&status["node"], &status["mode"]), (&json!("A / n"), &json!("global")));
+        let choice = json!({ "group": "PROXY", "member": "DIRECT" });
+        assert!(ask("select", choice.clone()).is_err());
+        crate::settings::change(dir.path(), |s| s.agent = core_lib::agent::Access::Control).unwrap();
+        ask("select", choice).unwrap();
+        assert_eq!(ask("status", json!({})).unwrap()["node"], "DIRECT");
+        assert!(ask("select", json!({ "group": "PROXY", "member": "none" })).is_err());
+        ask("select", json!({ "group": "PROXY", "member": "A / n" })).unwrap();
+        assert!(ask("add_rule", json!({ "kind": "domain", "value": "a.example", "target": "none" })).is_err());
+        assert_eq!(crate::agent::done().len(), 2);
 
         // A group's new name keeps what it uses.
         let mut group = core_lib::groups::list(&load_template(dir.path()).unwrap()).remove(0);

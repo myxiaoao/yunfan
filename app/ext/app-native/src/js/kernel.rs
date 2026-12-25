@@ -2,7 +2,7 @@
 
 use super::{attempt, in_dir, run};
 use crate::{kernel, records, settings};
-use core_lib::health::{Verdict, verdict};
+use core_lib::health::verdict;
 use nsh_core::prelude::*;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -195,12 +195,7 @@ impl Kernel {
     /// Whether the network or `node` is to blame for a slow connection.
     pub async fn check_network(node: String) -> Result<NetworkCheck, String> {
         let (local, through) = in_dir(move |dir| kernel::check_network(dir, &node)).await?;
-        let verdict = match verdict(&local, through.as_ref()) {
-            Verdict::Good => "good",
-            Verdict::Offline => "offline",
-            Verdict::Local => "local",
-            Verdict::Node => "node",
-        };
+        let verdict = verdict(&local, through.as_ref()).name();
         let quality = |q: core_lib::delay::Quality| Quality {
             asked: q.asked,
             lost: q.lost,
@@ -222,12 +217,7 @@ impl Kernel {
 
     /// Switches the mode, and closes the connections made under the one before.
     pub async fn set_mode(mode: String) -> Result<(), String> {
-        attempt(move || {
-            let api = kernel::api()?;
-            api.set_mode(&mode)?;
-            api.close(None)
-        })
-        .await
+        attempt(move || kernel::set_mode(&mode)).await
     }
 
     /// Closes one connection, or all without an `id`.

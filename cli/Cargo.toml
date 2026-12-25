@@ -1,0 +1,14 @@
+[package]
+name = "yunfan-cli"
+version = "0.1.0"
+edition = "2024"
+description = "Asks the running app from a terminal, and lets AI tools do so over MCP"
+
+[[bin]]
+name = "yunfan"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+core-lib = { path = "../core" }
+serde_json = { version = "1", features = ["preserve_order"] }

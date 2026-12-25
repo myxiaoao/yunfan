@@ -1,6 +1,7 @@
 // The settings, in a few kinds.
 import { resource, signal, View } from "nsh";
 import { Settings } from "app-native";
+import { AgentRow } from "./AgentRow";
 import { BackupRow } from "./BackupRow";
 import { PageBar } from "./PageBar";
 import { ProblemOf, Setting, Switch } from "./SettingRow";
@@ -134,6 +135,9 @@ function General() {
         <Setting of="font" title="字体" detail="云帆窗口使用的字体。">
           <FontField />
         </Setting>
+      </Group>
+      <Group>
+        <AgentRow />
       </Group>
       <Group>
         <BackupRow />

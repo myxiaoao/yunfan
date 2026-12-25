@@ -14,6 +14,17 @@ pub enum Verdict {
     Node,
 }
 
+impl Verdict {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Good => "good",
+            Self::Offline => "offline",
+            Self::Local => "local",
+            Self::Node => "node",
+        }
+    }
+}
+
 /// A third of the answers lost is felt on every page.
 const MAX_LOST: f32 = 1.0 / 3.0;
 

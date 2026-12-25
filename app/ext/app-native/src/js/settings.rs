@@ -98,6 +98,8 @@ pub struct SettingsState {
     pub rule_set_minutes: Option<u32>,
     /// Whether an automatic group takes over from a node that does not answer.
     pub auto_switch: bool,
+    /// What other programs may ask of the app: `off`, `read` or `control`.
+    pub agent: String,
     /// Whether the kernel may run as root, which a TUN needs.
     pub authorized: bool,
 }
@@ -123,6 +125,7 @@ impl Settings {
                 port: kernel::port(dir).ok().map(u32::from),
                 rule_set_minutes: settings.rule_set_minutes.map(|m| m as u32),
                 auto_switch: settings.auto_switch,
+                agent: serde_json::to_value(settings.agent)?.as_str().unwrap_or_default().to_owned(),
                 authorized: settings::is_authorized(dir),
             })
         })
@@ -187,6 +190,15 @@ impl Settings {
     /// Lets an automatic group take over from a node that does not answer, or not.
     pub async fn set_auto_switch(on: bool) -> Result<(), String> {
         in_dir(move |dir| settings::change(dir, |s| s.auto_switch = on)).await
+    }
+
+    /// Lets other programs ask the app: `off`, `read`, or `control` to change nodes, mode and rules.
+    pub async fn set_agent(access: String) -> Result<(), String> {
+        in_dir(move |dir| {
+            let access = serde_json::from_value(access.into()).context("没有这个选项")?;
+            settings::change(dir, |s| s.agent = access)
+        })
+        .await
     }
 
     /// How the delay of nodes is tested.

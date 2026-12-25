@@ -4,6 +4,7 @@ import type {
   Condition,
   Connection,
   DelayTest,
+  Exit,
   Group,
   KernelOptions,
   LogLine,
@@ -77,6 +78,7 @@ function backend() {
       port: 7890,
       ruleSetMinutes: 1440,
       autoSwitch: false,
+      agent: "off",
       authorized: false,
     } as SettingsState,
     options: {
@@ -101,6 +103,9 @@ function backend() {
     ] as RuleSet[],
     update: { installed: "1.0.0", latest: "1.0.0", newer: false } as UpdateState,
     mode: "rule",
+    exits: [] as Exit[],
+    /** What was changed for other programs. */
+    done: [] as string[],
     /** The kernel's starts and stops. */
     calls: [] as string[],
     logs: [
@@ -302,6 +307,20 @@ function backend() {
     "Policies.preview": (filter: NodeFilter) => {
       if (filter.pattern.includes("(?i)(")) return ["A / HK"];
       return ["A / HK", "A / JP"];
+    },
+    "Settings.setAgent": (access: string) => {
+      state.settings.agent = access;
+    },
+    "Agent.listen": () => {},
+    "Agent.done": () => state.done.splice(0),
+    "Agent.install": () => "/home/me/.local/bin/yunfan",
+    "Exits.list": () => state.exits,
+    "Exits.check": () => {
+      const known = { country: "JP", refused: ["Claude"], unknown: [], at: Date.parse("2026-01-02T03:04:00") };
+      state.exits = [
+        { node: "A / HK", ip: "203.0.113.7", works: ["ChatGPT", "Netflix"], ...known },
+        { node: "A / JP", ip: "", works: [], ...known },
+      ];
     },
     "Settings.syncProxy": () => void state.calls.push(state.settings.systemProxy ? "proxy" : "no proxy"),
     "Settings.options": () => state.options,
@@ -844,8 +863,10 @@ test("makes, changes and removes policy groups", async () => {
   const { state, options } = backend();
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:toggle");
-  await app.waitFor("id:add-policy");
-  await app.press("id:add-policy");
+  await app.waitFor("id:nodes-more");
+  await app.press("id:nodes-more");
+  await app.press("role:menuitem[新建策略组…]");
+  await app.clock!.runFor(300);
   await app.waitFor("text:现在有 2 个节点：A / HK、A / JP");
   await app.press("id:save-policy");
   await app.waitFor("text:请填写策略组名称");
@@ -976,12 +997,16 @@ test("asks before typed text is lost, and closes on Escape", async () => {
     return answer;
   });
   await app.press("id:toggle");
-  await app.waitFor("id:add-policy");
-  await app.press("id:add-policy");
+  await app.waitFor("id:nodes-more");
+  await app.press("id:nodes-more");
+  await app.press("role:menuitem[新建策略组…]");
+  await app.clock!.runFor(300);
   await app.waitFor("id:policy-name");
   await app.type("id:policy-name", "typed");
   // The same editor stays, another asks first.
-  await app.press("id:add-policy");
+  await app.press("id:nodes-more");
+  await app.press("role:menuitem[新建策略组…]");
+  await app.clock!.runFor(300);
   expect(asked).toEqual([]);
   await app.keyboard.press("escape");
   await app.waitUntil(() => asked.length === 1);
@@ -1359,4 +1384,35 @@ test("finds what has all words and none of those with a minus", () => {
   expect(matches("Google Chrome Helper", "chrome -helper")).toBe(false);
   expect(matches("Google Chrome", " chrome  - -helper ")).toBe(true);
   expect(matches("anything", " ")).toBe(true);
+});
+
+test("finds where nodes come out and what works there", async () => {
+  const { options } = backend();
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:toggle");
+  await app.waitFor("id:nodes-more");
+  await app.press("id:nodes-more");
+  await app.press("role:menuitem[检测出口和服务]");
+  await app.waitFor("text:日本 · 不支持 Claude");
+  // A service finds the nodes it works through.
+  await app.type("id:search", "netflix");
+  await app.waitUntil(() => app.layout("id:member-A / JP") === null);
+  expect(app.texts()).toContain("NODE");
+  await app.clear("id:search");
+});
+
+test("lets other programs ask only when the user allows it", async () => {
+  const { state, options } = backend();
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-settings");
+  await app.press("id:settings-general");
+  expect(app.layout("id:install-command")).toBeNull();
+  await app.press("id:agent");
+  await app.press("role:option[可以查看和切换]");
+  await app.waitUntil(() => state.settings.agent === "control");
+  await app.press("id:install-command");
+  await app.waitFor("text:已安装到 /home/me/.local/bin/yunfan。在终端输入 yunfan help 查看用法。");
+  state.done = ["NODE 切换到 A / JP"];
+  await app.clock!.runFor(1500);
+  await app.waitUntil(() => app.texts().some((t) => t.includes("NODE 切换到 A / JP")));
 });

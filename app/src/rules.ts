@@ -73,6 +73,9 @@ async function loadRules(moves = false) {
   });
 }
 
+/** For a change that was made elsewhere. */
+export const reloadRules = () => loadRules(true).catch(() => {});
+
 /** Counts the connections of each rule anew. */
 export async function clearHits() {
   await Rules.clearHits().catch((e) => setRulesProblem(message(e)));

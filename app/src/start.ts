@@ -1,4 +1,6 @@
 // What the app does while it runs, whether its window shows or not.
+import { keepAnswering } from "./agent";
+import { loadExits } from "./exits";
 import { keepHealthy } from "./health";
 import { keepFresh } from "./kernel";
 import { rulesView, type Page } from "./navigation";
@@ -16,4 +18,6 @@ export function start(shown: () => Page | null) {
   keepHealthy();
   keepRuleSets();
   keepReminding();
+  keepAnswering();
+  void loadExits().catch(() => {});
 }

@@ -18,6 +18,7 @@ const [settings, setSettings] = state<SettingsState>({
   port: null,
   ruleSetMinutes: null,
   autoSwitch: false,
+  agent: "off",
   authorized: false,
 });
 /** What the window looks like: as the system does, or always the same. */
@@ -45,7 +46,10 @@ export type Subject =
   | "tray-speed"
   | "font"
   | "appearance"
-  | "authorize";
+  | "authorize"
+  | "agent";
+/** What other programs may ask of the app. */
+export type AgentAccess = "off" | "read" | "control";
 /** Why the last change failed, and of what. */
 const [settingsProblem, setSettingsProblem] = state<{ of: Subject; text: string } | null>(null);
 const [changing, setChanging] = state(false);
@@ -120,6 +124,7 @@ export function setOptions(options: KernelOptions) {
 export const setRuleSetMinutes = (minutes: number | null) =>
   change("rule-sets", () => Settings.setRuleSetMinutes(minutes));
 export const setAutoSwitch = (on: boolean) => change("auto-switch", () => Settings.setAutoSwitch(on));
+export const setAgent = (access: AgentAccess) => change("agent", () => Settings.setAgent(access));
 export const setAutoStart = (on: boolean) => change("auto-start", () => Settings.setAutoStart(on));
 export const setTraySpeed = (on: boolean) => change("tray-speed", () => Settings.setTraySpeed(on));
 export const setOpenAtLogin = (on: boolean) => change("open-at-login", () => Application.setLaunchAtLogin(on));

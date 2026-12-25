@@ -2,6 +2,7 @@
 
 use crate::kernel::{self, binary, lock};
 use anyhow::{Context, bail};
+use core_lib::agent::Access;
 use core_lib::subscription::write_private;
 use core_lib::system_proxy;
 use serde::{Deserialize, Serialize};
@@ -39,6 +40,8 @@ pub struct Settings {
     pub rule_set_minutes: Option<u64>,
     /// Whether an automatic group takes over from a node that does not answer.
     pub auto_switch: bool,
+    /// What other programs may ask of the app.
+    pub agent: Access,
 }
 
 impl Default for Settings {
@@ -54,6 +57,7 @@ impl Default for Settings {
             appearance: "system".to_owned(),
             rule_set_minutes: Some(24 * 60),
             auto_switch: false,
+            agent: Access::Off,
         }
     }
 }
@@ -74,9 +78,9 @@ pub fn change(dir: &Path, f: impl FnOnce(&mut Settings)) -> anyhow::Result<()> {
     write_private(&dir.join(FILE), &serde_json::to_vec_pretty(&settings)?)
 }
 
-/// The settings that need a permission or change the system, which stay as they are when others
-/// come from a backup.
-const OF_THIS_MAC: [&str; 2] = ["tun", "system_proxy"];
+/// The settings that need a permission, give one or change the system, which stay as they are when
+/// others come from a backup.
+const OF_THIS_MAC: [&str; 3] = ["tun", "system_proxy", "agent"];
 
 /// What a backup keeps.
 pub fn preferences(dir: &Path) -> anyhow::Result<Value> {

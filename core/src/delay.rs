@@ -32,12 +32,17 @@ pub(crate) const DOWNLOAD: &str = "download";
 /// Measures the nodes at `indexes` by asking for `url`, many at a time, and reports each as it is done: milliseconds,
 /// or `None` for one that does not answer.
 pub fn measure_all(entry: &TestEntry, url: &str, indexes: &[usize], done: impl Fn(usize, Option<u32>) + Sync) {
+    for_each(WORKERS, indexes, |index| done(index, measure(entry, &user(index), url)));
+}
+
+/// Calls `f` for all indexes, some at a time.
+pub(crate) fn for_each(workers: usize, indexes: &[usize], f: impl Fn(usize) + Sync) {
     let next = AtomicUsize::new(0);
     std::thread::scope(|scope| {
-        for _ in 0..WORKERS.min(indexes.len()) {
+        for _ in 0..workers.min(indexes.len()) {
             scope.spawn(|| {
                 while let Some(&index) = indexes.get(next.fetch_add(1, Ordering::Relaxed)) {
-                    done(index, measure(entry, &user(index), url));
+                    f(index);
                 }
             });
         }
@@ -101,7 +106,7 @@ pub fn downloader(entry: &TestEntry) -> Option<ureq::Agent> {
     agent(entry, DOWNLOAD, DOWNLOAD_TIMEOUT)
 }
 
-fn agent(entry: &TestEntry, user: &str, timeout: Duration) -> Option<ureq::Agent> {
+pub(crate) fn agent(entry: &TestEntry, user: &str, timeout: Duration) -> Option<ureq::Agent> {
     let proxy = ureq::Proxy::new(&format!("http://{user}:{}@127.0.0.1:{}", entry.password, entry.port)).ok()?;
     Some(ureq::Agent::config_builder().proxy(Some(proxy)).timeout_global(Some(timeout)).build().into())
 }

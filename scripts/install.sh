@@ -1,0 +1,38 @@
+#!/bin/zsh
+# Puts a packaged Yunfan.app in the place of the installed one. When the network does not come back,
+# the one before is put back.
+# Usage: scripts/install.sh [APP]   (target/package/Yunfan.app without one)
+set -e
+root=${0:A:h:h}
+new=${1:-$root/target/package/Yunfan.app}
+app=/Applications/Yunfan.app
+before=$(mktemp -d)/Yunfan.app
+
+codesign --verify --deep "$new"
+running() { pgrep -f "$app/Contents/MacOS" >/dev/null; }
+quit() {
+  osascript -e 'tell application id "local.yunfan" to quit' >/dev/null 2>&1 || true
+  for _ in {1..10}; do running || return 0; sleep 0.5; done
+  pkill -f "$app/Contents/MacOS" || true
+  sleep 1
+}
+# The TUN's address, when the one before had it.
+has_tun() { ifconfig | grep -q 'inet 198.18.0.1'; }
+back() { for _ in {1..25}; do has_tun && return 0; sleep 1; done; return 1; }
+put() { quit; mkdir -p "$app"; rsync -a --delete "$1/" "$app/"; open -g "$app"; }
+
+if [[ ! -d $app ]] || ! has_tun; then
+  put "$new"
+  echo "installed"
+  exit
+fi
+ditto "$app" "$before"
+put "$new"
+if back; then
+  rm -rf "${before:h}"
+  echo "installed, and the network is back"
+else
+  put "$before"
+  back && echo "the network did not come back: the app before is in its place again"
+  exit 1
+fi

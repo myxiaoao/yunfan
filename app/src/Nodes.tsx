@@ -2,6 +2,7 @@
 import { computed, signal, View } from "nsh";
 import type { Group, Member } from "app-native";
 import type { MenuItem } from "nsh/desktop";
+import { checkExits, checkingExits, exitDetail, exitLine, exitsProblem, exitWords } from "./exits";
 import { delayText } from "./format";
 import { ALL, groups, select, status, test, tested, testing, toggle } from "./kernel";
 import { alikeGroups, linesOf, rank } from "./groups";
@@ -39,7 +40,8 @@ const showAlike = signal(false);
 const search = signal("");
 
 const wanted = () => search().trim();
-const isWanted = (member: Member) => matches(`${member.name} ${targetName(member.name)}`, search());
+const isWanted = (member: Member) =>
+  matches(`${member.name} ${targetName(member.name)} ${exitWords(member.name)}`, search());
 
 const isTestingAll = () => testing().includes(ALL);
 const isTesting = (group: string) => isTestingAll() || testing().includes(group);
@@ -48,6 +50,14 @@ export function Nodes() {
   // A search is about members, which these would hide.
   const alike = () => (wanted() ? [] : alikeGroups());
   const others = () => groups().filter((g) => !alike().includes(g) && (!wanted() || g.members.some(isWanted)));
+  const more = (): MenuItem[] => [
+    { label: "新建策略组…", onSelect: () => void editPolicy(null) },
+    {
+      label: checkingExits() ? "正在检测出口和服务" : "检测出口和服务",
+      disabled: checkingExits(),
+      onSelect: () => void checkExits(),
+    },
+  ];
   return (
     <View class="flex-1">
       <PageBar>
@@ -62,12 +72,13 @@ export function Nodes() {
             }}
           />
           <SearchField value={search()} placeholder="搜索节点" onChange={({ value }) => search.set(value)} />
-          <Button testID="add-policy" label="新建策略组…" onPress={() => editPolicy(null)} />
           <Button testID="test-all" label="全部测速" busy={isTestingAll()} onPress={() => test(ALL)} />
+          <Dropdown testID="nodes-more" accessibilityLabel="节点页的更多操作" items={more()} />
         </If>
       </PageBar>
       <Page>
         <If when={groups().length} else={<NoNodes />}>
+          <Problem text={exitsProblem()} />
           <Problem text={policyProblem() && !policyProblem()!.inDraft ? policyProblem()!.text : ""} />
           <If when={draft()?.old === null}>
             <PolicyEditor />
@@ -245,6 +256,9 @@ function MemberCard(props: { member: Member; chosen: boolean; onPress: () => voi
           </Label>
         </If>
       </View>
+      <If when={exitLine(props.member.name)}>
+        {(line) => <Clipped kind="note" text={line()} detail={exitDetail(props.member.name)} />}
+      </If>
     </Option>
   );
 }

@@ -1,5 +1,6 @@
 //! Subscriptions and sing-box config generation, independent of the UI.
 
+pub mod agent;
 pub mod api;
 pub mod backup;
 pub mod config;
@@ -17,6 +18,7 @@ pub mod process;
 pub mod rule_groups;
 pub mod rule_sets;
 pub mod rules;
+pub mod services;
 pub mod sleep;
 pub mod slots;
 pub mod subscription;

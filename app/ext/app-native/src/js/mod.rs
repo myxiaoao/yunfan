@@ -1,5 +1,6 @@
 //! What the TSX imports from `app-native`. Each call works off the UI thread.
 
+pub mod agent;
 pub mod backups;
 pub mod kernel;
 pub mod policies;
