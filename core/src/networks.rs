@@ -3,13 +3,14 @@
 //! may know where the user is.
 
 use crate::config::tag_prefix;
-use crate::devices::neighbors;
+use crate::devices::mac;
 use crate::ports::rename_node;
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::io::Write;
 use std::net::Ipv4Addr;
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 const KEY: &str = "networks";
 pub const MODES: [&str; 3] = ["rule", "global", "direct"];
@@ -81,20 +82,45 @@ pub(crate) fn rename_subscription(template: &mut Value, old: &str, new: &str) ->
     all.filter_map(|network| rename_node(network, &old, &new).then_some(())).count() > 0
 }
 
-/// The router of the network this Mac is on; `None` without one, or before it has been talked to.
+/// The router of the network this Mac is on; `None` without one, or before the system has talked to it.
 pub fn router() -> Option<String> {
-    let output = Command::new("/usr/sbin/netstat").args(["-rn", "-f", "inet"]).output().ok()?;
-    neighbors().remove(&gateway(&String::from_utf8_lossy(&output.stdout))?)
+    let routes = Command::new("/usr/sbin/netstat").args(["-rn", "-f", "inet"]).output().ok()?;
+    let routes = String::from_utf8_lossy(&routes.stdout).into_owned();
+    let (address, interface) = gateway(&routes)?;
+    hardware(&services().ok()?, address, interface)
 }
 
 /// From a line as `default  192.168.1.1  UGScg  en0`. The TUN has routes of its own beside it.
-fn gateway(routes: &str) -> Option<Ipv4Addr> {
-    let own = |line: &str| {
-        let words: Vec<&str> = line.split_whitespace().collect();
-        let is_own = words.first() == Some(&"default") && words.get(3).is_some_and(|i| i.starts_with("en"));
-        is_own.then(|| words[1].parse().ok()).flatten()
+fn gateway(routes: &str) -> Option<(Ipv4Addr, &str)> {
+    let own = |line| {
+        let words: Vec<&str> = str::split_whitespace(line).collect();
+        let interface = words.get(3).copied().filter(|i| words[0] == "default" && i.starts_with("en"))?;
+        Some((words[1].parse().ok()?, interface))
     };
     routes.lines().find_map(own)
+}
+
+/// What the system says of each connection to a network. It also has the hardware address of the router:
+/// the table of all neighbors is closed to an app that was not allowed to reach the local network.
+fn services() -> std::io::Result<String> {
+    let mut scutil = Command::new("/usr/sbin/scutil").stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()?;
+    if let Some(mut input) = scutil.stdin.take() {
+        input.write_all(b"show State:/Network/Service/[^/]+/IPv4 pattern\n")?;
+    }
+    Ok(String::from_utf8_lossy(&scutil.wait_with_output()?.stdout).into_owned())
+}
+
+/// Routers of two networks can have the same IP, so the interface has to be the same too.
+fn hardware(services: &str, router: Ipv4Addr, interface: &str) -> Option<String> {
+    let value = |service: &str, key: &str| {
+        let mut fields = service.lines().filter_map(|l| l.trim().split_once(" : "));
+        fields.find(|(k, _)| *k == key).map(|(_, value)| value.to_owned())
+    };
+    let is_own = |s: &&str| {
+        value(s, "InterfaceName").as_deref() == Some(interface)
+            && value(s, "ARPResolvedIPAddress") == Some(router.to_string())
+    };
+    mac(&value(services.split("State:/Network/Service/").find(is_own)?, "ARPResolvedHardwareAddress")?)
 }
 
 #[cfg(test)]
@@ -128,7 +154,28 @@ mod tests {
                       default link#22 UCSg utun9\n\
                       default 192.168.1.1 UGScg en0\n\
                       default 10.0.0.1 UGScIg en7\n";
-        assert_eq!(gateway(routes), Some(Ipv4Addr::new(192, 168, 1, 1)));
+        assert_eq!(gateway(routes), Some((Ipv4Addr::new(192, 168, 1, 1), "en0")));
         assert_eq!(gateway("default link#22 UCSg utun9"), None);
+    }
+
+    #[test]
+    fn finds_the_hardware_address_of_the_router() {
+        let service = |interface: &str, mac: &str| {
+            format!(
+                "  State:/Network/Service/0A-1B/IPv4 : <dictionary> {{\n    ARPResolvedHardwareAddress : {mac}\n    \
+                 ARPResolvedIPAddress : 192.168.1.1\n    Addresses : <array> {{\n      0 : 192.168.1.9\n    }}\n    \
+                 InterfaceName : {interface}\n    Router : 192.168.1.1\n  }}\n"
+            )
+        };
+        let vpn = "  State:/Network/Service/2C/IPv4 : <dictionary> {\n    InterfaceName : utun3\n  }\n";
+        let all = format!(
+            "<dictionary> {{\n{vpn}{}{}}}\n",
+            service("en7", "00:1b:0c:0d:0e:02"),
+            service("en0", "0:1b:c:d:e:1")
+        );
+        let router = Ipv4Addr::new(192, 168, 1, 1);
+        assert_eq!(hardware(&all, router, "en0").as_deref(), Some("00:1b:0c:0d:0e:01"));
+        assert_eq!(hardware(&all, router, "en7").as_deref(), Some("00:1b:0c:0d:0e:02"));
+        assert_eq!(hardware(&all, Ipv4Addr::new(10, 0, 0, 1), "en0"), None);
     }
 }

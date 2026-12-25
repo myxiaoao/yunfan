@@ -41,7 +41,7 @@ export function NetworksGroup() {
   const isNew = () => networkDraft() !== null && !isKnown(networkDraft()!.router);
   const detail = () => {
     const about = "在公司、家里等不同的网络自动换模式或线路，离开后恢复。";
-    if (!router()) return `${about}现在没有连接网络。`;
+    if (!router()) return `${about}现在没有连接网络，或认不出路由器。`;
     return isKnown(router()!) ? about : `${about}当前网络还没有设置。`;
   };
   return (

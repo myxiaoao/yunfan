@@ -106,7 +106,8 @@ fn is_mac(text: &str) -> bool {
     text.len() == 17 && text.split(':').count() == 6 && text.split(':').all(|p| u8::from_str_radix(p, 16).is_ok())
 }
 
-/// The hardware addresses of the devices this Mac has talked to lately, by their IP.
+/// The hardware addresses of the devices this Mac has talked to lately, by their IP. macOS shows none, and
+/// no error, to an app that was not allowed to reach the local network.
 pub fn neighbors() -> HashMap<Ipv4Addr, String> {
     let output = Command::new("/usr/sbin/arp").args(["-a", "-n"]).output();
     output.map(|o| read(&String::from_utf8_lossy(&o.stdout))).unwrap_or_default()
@@ -117,12 +118,17 @@ fn read(text: &str) -> HashMap<Ipv4Addr, String> {
     let neighbor = |line: &str| {
         let mut words = line.split(' ').skip(1);
         let ip = words.next()?.trim_matches(['(', ')']).parse().ok()?;
-        let parts = words.nth(1)?.split(':').map(|p| u8::from_str_radix(p, 16)).collect::<Result<Vec<_>, _>>().ok()?;
-        let mac: Vec<String> = parts.iter().map(|p| format!("{p:02x}")).collect();
-        // All ones is everybody.
-        (mac.len() == 6 && parts.iter().any(|p| *p != 0xff)).then(|| (ip, mac.join(":")))
+        Some((ip, mac(words.nth(1)?)?))
     };
     text.lines().filter_map(neighbor).collect()
+}
+
+/// A hardware address with two digits in each part, which some tools leave out.
+pub(crate) fn mac(text: &str) -> Option<String> {
+    let parts = text.split(':').map(|p| u8::from_str_radix(p, 16)).collect::<Result<Vec<_>, _>>().ok()?;
+    // All ones is everybody.
+    let is_one = parts.len() == 6 && parts.iter().any(|p| *p != 0xff);
+    is_one.then(|| parts.iter().map(|p| format!("{p:02x}")).collect::<Vec<_>>().join(":"))
 }
 
 #[cfg(test)]
