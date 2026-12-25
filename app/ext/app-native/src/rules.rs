@@ -1,7 +1,7 @@
 //! Changes of the user's rules, and of all that a backup holds.
 
 use crate::kernel::{TEMPLATE_FILE, apply_template, load_template, lock};
-use crate::{backups, settings, subscriptions};
+use crate::{backups, journal, settings, subscriptions};
 use core_lib::backup::Backup;
 use core_lib::groups;
 use core_lib::subscription::write_private;
@@ -20,9 +20,10 @@ pub fn change(dir: &Path, f: impl FnOnce(&mut Value) -> anyhow::Result<()>) -> a
     f(&mut after)?;
     backups::keep(dir)?;
     save(dir, &after)?;
-    apply_template(dir).inspect_err(|_| {
+    let result = apply_template(dir).inspect_err(|_| {
         let _ = save(dir, &before);
-    })
+    });
+    journal::failed("修改没有生效，已撤销", result)
 }
 
 /// Puts a backup in the place of what there is, which is kept as one itself.
@@ -39,9 +40,10 @@ pub fn restore(dir: &Path, wanted: &Backup) -> anyhow::Result<()> {
         })?;
         backup.settings.as_ref().map_or(Ok(()), |s| settings::restore(dir, s))
     };
-    put(wanted).and_then(|()| apply_template(dir)).inspect_err(|_| {
+    let result = put(wanted).and_then(|()| apply_template(dir)).inspect_err(|_| {
         let _ = put(&before);
-    })
+    });
+    journal::failed("恢复备份失败", result).inspect(|()| journal::info("已恢复备份"))
 }
 
 /// Lets the groups follow a subscription's new name. The caller puts it to use.

@@ -3,6 +3,7 @@
 mod agent;
 mod backups;
 mod groups;
+mod journal;
 mod js;
 mod kernel;
 mod records;

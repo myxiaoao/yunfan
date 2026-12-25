@@ -1,5 +1,6 @@
 //! Where the nodes come out and which services take visitors from there, as last found.
 
+use crate::journal;
 use crate::kernel::{self, lock};
 use anyhow::bail;
 use core_lib::config::tag_prefix;
@@ -49,6 +50,7 @@ pub fn check(dir: &Path) -> anyhow::Result<()> {
         all.insert(nodes[index].clone(), found);
     });
     services::save(dir, &found(dir))?;
+    journal::info(&format!("检测了 {} 个节点的出口和服务", nodes.len()));
     // One that comes out elsewhere now changes the group. The same config leaves the kernel alone.
     if groups::uses_countries(&kernel::load_template(dir)?) { kernel::apply(dir) } else { Ok(()) }
 }

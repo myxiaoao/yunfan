@@ -1,6 +1,6 @@
 //! The one kernel the app runs.
 
-use crate::{records, services, settings};
+use crate::{journal, records, services, settings};
 use anyhow::{Context, bail};
 use core_lib::api::{Api, Connection, Group, Monitor, Snapshot, node_behind, path};
 use core_lib::config::{self, Skipped};
@@ -45,6 +45,10 @@ impl Running {
         let is_fresh = slept.saturating_sub(self.slept) < LONG_SLEEP;
         // Closing all also makes the kernel reset its network. When that fails the next look tries again.
         if is_fresh || self.api.close(None).is_ok() {
+            if !is_fresh {
+                let time = (slept - self.slept).as_secs();
+                journal::info(&format!("睡眠 {time} 秒后重置了网络，之前的连接已断开"));
+            }
             self.slept = slept;
         }
     }
@@ -115,6 +119,7 @@ pub fn poll(dir: &Path) -> Result<Option<Snapshot>, String> {
     let Some(running) = guard.as_mut() else { return Err("内核已停止".into()) };
     if let Some(reason) = running.process.exited() {
         *guard = None;
+        journal::warn(&format!("内核意外停止：{reason}"));
         return Err(reason);
     }
     running.wake(sleep::total());
@@ -154,6 +159,7 @@ pub fn start(dir: &Path) -> anyhow::Result<()> {
     // Kept before it is ready, so quitting meanwhile stops it.
     *kernel() = Some(Running { process, api: api.clone(), test, monitor: None, slept: sleep::total() });
     wait_until_ready(api.clone())?;
+    journal::info("内核已启动");
     let dir = dir.to_owned();
     std::thread::spawn(move || count_hits(&dir, &api));
     Ok(())
@@ -175,7 +181,8 @@ pub fn apply(dir: &Path) -> anyhow::Result<()> {
     }
     // The old API answers until the kernel takes the signal.
     std::thread::sleep(Duration::from_millis(300));
-    wait_until_ready(api)
+    journal::info("配置有变化，内核重新加载");
+    journal::failed("重新加载失败", wait_until_ready(api))
 }
 
 /// Refuses rules the kernel could not read, without putting them to use.
@@ -321,6 +328,7 @@ pub fn leave(dir: &Path, node: &str) -> anyhow::Result<Vec<Switch>> {
         }
         let from = api.groups()?.into_iter().find(|g| g.name == group).map(|g| g.now).unwrap_or_default();
         api.select(&group, &automatic)?;
+        journal::warn(&format!("{node} 没有响应，{group} 改用 {automatic}"));
         switches.push(Switch { group, from, to: automatic });
     }
     Ok(switches)
@@ -331,7 +339,10 @@ pub fn come_back(switches: Vec<Switch>) -> anyhow::Result<()> {
     let api = api()?;
     let groups = api.groups()?;
     let is_as_left = |s: &Switch| groups.iter().any(|g| g.name == s.group && g.now == s.to);
-    switches.iter().filter(|s| is_as_left(s)).try_for_each(|s| api.select(&s.group, &s.from))
+    switches.iter().filter(|s| is_as_left(s)).try_for_each(|s| {
+        journal::info(&format!("{} 切回 {}", s.group, s.from));
+        api.select(&s.group, &s.from)
+    })
 }
 
 /// Where nodes are tested, and the nodes by their index there.
@@ -344,6 +355,7 @@ pub fn test_entry() -> anyhow::Result<(TestEntry, Vec<String>)> {
 pub fn set_mode(mode: &str) -> anyhow::Result<()> {
     let api = api()?;
     api.set_mode(mode)?;
+    journal::info(&format!("模式改为 {mode}"));
     api.close(None)
 }
 
@@ -428,6 +440,9 @@ pub fn binary(dir: &Path) -> PathBuf {
 
 pub fn stop() {
     let running = kernel().take();
+    if running.is_some() {
+        journal::info("内核已停止");
+    }
     drop(running);
 }
 

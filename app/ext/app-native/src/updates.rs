@@ -1,5 +1,6 @@
 //! Replaces the kernel with a new release.
 
+use crate::journal;
 use crate::kernel::{self, CONFIG_FILE, binary};
 use crate::settings::{authorize_file, is_authorized};
 use anyhow::{Context, bail};
@@ -15,7 +16,7 @@ pub fn install(dir: &Path) -> anyhow::Result<()> {
     fs::create_dir_all(&folder)?;
     let result = replace(dir, &folder, &update::latest()?);
     let _ = fs::remove_dir_all(&folder);
-    result
+    journal::failed("更新内核失败", result).inspect(|()| journal::info("内核已更新"))
 }
 
 fn replace(dir: &Path, folder: &Path, release: &Release) -> anyhow::Result<()> {

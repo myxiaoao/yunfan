@@ -78,13 +78,13 @@ pub fn problems(dir: &Path, limit: usize) -> Result<Vec<Line>> {
     Ok(last(&(earlier + &problems_in(&path(dir))?), limit))
 }
 
-fn last(text: &str, limit: usize) -> Vec<Line> {
+pub(crate) fn last(text: &str, limit: usize) -> Vec<Line> {
     let lines: Vec<&str> = text.lines().filter(|l| !l.is_empty()).collect();
-    lines[lines.len().saturating_sub(limit)..].iter().map(|l| parse(l)).collect()
+    lines[lines.len().saturating_sub(limit)..].iter().map(|l| parse(&hide(l))).collect()
 }
 
 /// The whole lines in the last `size` bytes; nothing of a file that is not there.
-fn end_of(path: &Path, size: u64) -> Result<String> {
+pub(crate) fn end_of(path: &Path, size: u64) -> Result<String> {
     if !path.exists() {
         return Ok(String::new());
     }
@@ -122,6 +122,21 @@ fn keep_problems(dir: &Path) -> Result<()> {
     Ok(())
 }
 
+/// A text without what gives access: people paste logs where others read them. Of a web address only
+/// the host stays, as the rest of a subscription's is its password.
+pub fn hide(text: &str) -> String {
+    static SECRETS: LazyLock<[(Regex, &str); 4]> = LazyLock::new(|| {
+        [
+            (r"(\b[a-z][a-z0-9+.-]*://)[^\s/@]+@", "$1…@"),
+            (r#"(\bhttps?://[^\s/"'?]+)[/?][^\s"'/?][^\s"']*"#, "$1/…"),
+            (r"(?i)\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b", "…"),
+            (r#"(?i)\b((?:password|passwd|token|secret|uuid|private_key|auth)["']?\s*[=:]\s*["']?)[^\s"',&]+"#, "$1…"),
+        ]
+        .map(|(pattern, shown)| (Regex::new(pattern).expect("valid pattern"), shown))
+    });
+    SECRETS.iter().fold(text.to_owned(), |text, (pattern, shown)| pattern.replace_all(&text, *shown).into_owned())
+}
+
 /// `+0800 2026-01-02 03:04:05 INFO [123 4ms] message`, or `FATAL[0000] message` before the kernel
 /// has read its config.
 pub fn parse(line: &str) -> Line {
@@ -151,6 +166,24 @@ mod tests {
         let line = parse("FATAL[0000] start service: port in use");
         assert_eq!((line.level.as_str(), line.message.as_str()), ("FATAL", "start service: port in use"));
         assert_eq!(parse("goroutine 1 [running]:").message, "goroutine 1 [running]:");
+    }
+
+    #[test]
+    fn hides_what_gives_access() {
+        for (text, shown) in [
+            (r#"Get "https://a.example/s/abc?t=1": EOF"#, r#"Get "https://a.example/…": EOF"#),
+            ("https://a.example?token=1 failed", "https://a.example/… failed"),
+            ("socks5://me:pw@a.example:1080", "socks5://…@a.example:1080"),
+            ("user 01234567-89ab-cdef-0123-456789abcdef unknown", "user … unknown"),
+            (r#"{"password": "pw", "port": 1}"#, r#"{"password": "…", "port": 1}"#),
+        ] {
+            assert_eq!(hide(text), shown);
+        }
+        for plain in
+            ["outbound connection to a.example:443", "rule_set=own-1a2b-3 => route(PROXY)", "https://a.example/ ok"]
+        {
+            assert_eq!(hide(plain), plain);
+        }
     }
 
     #[test]

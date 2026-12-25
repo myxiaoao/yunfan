@@ -1,5 +1,6 @@
 //! The stored subscriptions, changed one at a time.
 
+use crate::journal;
 use crate::kernel::{STORE_FILE, lock};
 use core_lib::subscription::{self, Store, Subscription};
 use std::path::Path;
@@ -35,10 +36,14 @@ pub fn update(dir: &Path, wanted: impl Fn(&Subscription) -> bool) -> anyhow::Res
     let subscriptions: Vec<_> = load(dir)?.into_iter().filter(|s| !s.is_manual() && wanted(s)).collect();
     std::thread::scope(|scope| {
         let downloads: Vec<_> =
-            subscriptions.iter().map(|s| (&s.id, scope.spawn(|| subscription::fetch(&s.url)))).collect();
-        for (id, download) in downloads {
+            subscriptions.iter().map(|s| (s, scope.spawn(|| subscription::fetch(&s.url)))).collect();
+        for (subscription, download) in downloads {
             let result = download.join().unwrap_or_else(|_| Err(anyhow::anyhow!("解析失败")));
-            edit(dir, id, |s| s.apply(result))?;
+            match &result {
+                Ok(new) => journal::info(&format!("订阅「{}」已更新，{} 个节点", subscription.name, new.nodes.len())),
+                Err(e) => journal::warn(&format!("订阅「{}」更新失败：{e:#}", subscription.name)),
+            }
+            edit(dir, &subscription.id, |s| s.apply(result))?;
         }
         anyhow::Ok(())
     })?;

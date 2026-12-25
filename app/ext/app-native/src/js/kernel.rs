@@ -1,7 +1,7 @@
 //! The kernel, and the traffic through it.
 
 use super::{attempt, in_dir, run};
-use crate::{kernel, records, settings};
+use crate::{journal, kernel, records, settings};
 use core_lib::health::verdict;
 use nsh_core::prelude::*;
 use std::path::PathBuf;
@@ -120,7 +120,7 @@ pub struct Kernel;
 impl Kernel {
     /// Starts it with the enabled subscriptions; resolves once it serves traffic.
     pub async fn start() -> Result<(), String> {
-        in_dir(kernel::start).await
+        in_dir(|dir| journal::failed("内核启动失败", kernel::start(dir))).await
     }
 
     /// Ends a kernel left running by an app that was killed.
@@ -235,6 +235,11 @@ impl Kernel {
         Ok(in_dir(|dir| core_lib::log::problems(dir, LOG_LINES)).await?.into_iter().map(log_line).collect())
     }
 
+    /// What the app itself did, and what went wrong with it, oldest first.
+    pub async fn journal() -> Result<Vec<LogLine>, String> {
+        Ok(in_dir(|dir| core_lib::journal::tail(dir, LOG_LINES)).await?.into_iter().map(log_line).collect())
+    }
+
     /// The policy groups, in the order of the config.
     pub async fn groups() -> Result<Vec<Group>, String> {
         let groups = attempt(|| kernel::api()?.groups()).await?;
@@ -252,7 +257,12 @@ impl Kernel {
 
     /// Chooses the member a group uses.
     pub async fn select(group: String, member: String) -> Result<(), String> {
-        attempt(move || kernel::api()?.select(&group, &member)).await
+        attempt(move || {
+            kernel::api()?.select(&group, &member)?;
+            journal::info(&format!("{group} 切换到 {member}"));
+            Ok(())
+        })
+        .await
     }
 
     /// Tests the delay of a group's members, or of every node; `groups` has the results as they come.

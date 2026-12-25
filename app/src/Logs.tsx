@@ -1,4 +1,4 @@
-// The kernel's log, newest at the end.
+// The logs of the kernel and of the app, newest at the end.
 import { cleanup, Clipboard, resource, signal, View, type Resource } from "nsh";
 import { Kernel, type LogLine } from "app-native";
 import { PageBar } from "./PageBar";
@@ -12,13 +12,16 @@ import { List } from "./ui/list";
 
 const REFRESH_MS = 1000;
 
-type Source = "recent" | "problems";
+type Source = "recent" | "problems" | "app";
 
 const SOURCES: { value: Source; label: string; testID: string }[] = [
-  { value: "recent", label: "全部", testID: "log-all" },
+  { value: "recent", label: "内核", testID: "log-all" },
   // Of the last weeks, where the others are of the last minutes.
   { value: "problems", label: "警告和错误", testID: "log-problems" },
+  { value: "app", label: "云帆", testID: "log-app" },
 ];
+
+const READ = { recent: Kernel.logs, problems: Kernel.problems, app: Kernel.journal };
 
 const search = signal("");
 const source = signal<Source>("recent");
@@ -27,7 +30,7 @@ export function Logs() {
   const paused = signal(false);
   const copied = signal(false);
   const log: Resource<LogLine[]> = resource(source, async (from) => {
-    const next = await (from === "problems" ? Kernel.problems() : Kernel.logs());
+    const next = await READ[from]();
     const before = log();
     // An equal list would still draw the rows again.
     return before && mark(before) === mark(next) ? before : next;
@@ -70,8 +73,8 @@ export function Logs() {
       >
         {(line: () => LogLine) => (
           <View class="flex-row gap-3 px-4 py-0.5">
-            <Label kind="note" class={`tabular-nums ${source() === "problems" ? "w-28" : "w-16"}`}>
-              {source() === "problems" ? `${line().date.slice(5)} ${line().time}` : line().time}
+            <Label kind="note" class={`tabular-nums ${source() === "recent" ? "w-16" : "w-28"}`}>
+              {source() === "recent" ? line().time : `${line().date.slice(5)} ${line().time}`}
             </Label>
             <Label kind="note" tone={levelTone(line().level)} class="w-12">
               {line().level}

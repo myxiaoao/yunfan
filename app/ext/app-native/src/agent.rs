@@ -1,7 +1,7 @@
 //! Answers what other programs ask of the app, as far as the user allows.
 
 use crate::kernel::{self, lock};
-use crate::{records, rules, services, settings};
+use crate::{journal, records, rules, services, settings};
 use anyhow::{Context, bail};
 use core_lib::agent::{self, SOCKET};
 use core_lib::api::{Group, Monitor, path};
@@ -267,6 +267,7 @@ impl Plan {
         }
         if self.changed {
             change()?;
+            journal::info(&format!("命令行或 AI 工具：{}", self.what));
             lock(&DONE).push(self.what.clone());
         }
         reply["done"] = json!(self.what);

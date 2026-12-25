@@ -176,6 +176,7 @@ function backend() {
     },
     "Kernel.logs": () => state.logs,
     "Kernel.problems": () => state.problems,
+    "Kernel.journal": () => [{ date: "2026-01-02", time: "10:00:02", level: "INFO", message: "内核已启动" }],
     "Kernel.closed": () => state.closed,
     "Kernel.clearClosed": () => {
       state.closed = [];
@@ -1150,6 +1151,9 @@ test("shows and filters the log", async () => {
   await app.waitUntil(() => !app.texts().includes("sing-box started"));
   await app.waitFor("text:last week");
   expect(app.texts()).toContain("01-01 09:00:00");
+  await app.press("id:log-app");
+  await app.waitFor("text:内核已启动");
+  expect(app.texts()).toContain("01-02 10:00:02");
   await app.press("id:log-all");
   await app.waitFor("text:dial timeout");
   await app.press("id:log-pause");
