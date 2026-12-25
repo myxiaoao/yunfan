@@ -83,8 +83,13 @@ fn act(dir: &Path, tool: &str, arguments: &Value) -> anyhow::Result<Value> {
         "select" => select(&text("group"), &text("member"), is_dry),
         "set_mode" => set_mode(&text("mode"), is_dry),
         "add_rule" => {
-            let rule =
-                NewRule { kind: &text("kind"), value: &text("value"), target: &text("target"), note: &text("note") };
+            let rule = NewRule {
+                kind: &text("kind"),
+                value: &text("value"),
+                target: &text("target"),
+                note: &text("note"),
+                minutes: arguments["minutes"].as_u64(),
+            };
             add_rule(dir, &rule, is_dry)
         }
         _ => bail!("没有这个操作：{tool}"),
@@ -129,7 +134,7 @@ fn nodes() -> anyhow::Result<Value> {
 
 fn list_rules(dir: &Path, search: &str) -> anyhow::Result<Value> {
     let rules = core_lib::rules::list(&kernel::load_template(dir)?);
-    let rule = |r: core_lib::rules::Rule| json!({ "kind": r.label, "value": r.value, "target": r.target, "note": r.note, "group": r.group });
+    let rule = |r: core_lib::rules::Rule| json!({ "kind": r.label, "value": r.value, "target": r.target, "note": r.note, "group": r.group, "until": r.until });
     Ok(rules.into_iter().map(rule).filter(|r| has(r, search)).collect())
 }
 
@@ -217,17 +222,23 @@ struct NewRule<'a> {
     value: &'a str,
     target: &'a str,
     note: &'a str,
+    /// How long it stays; for good without it.
+    minutes: Option<u64>,
 }
 
 fn add_rule(dir: &Path, rule: &NewRule, is_dry: bool) -> anyhow::Result<Value> {
-    let NewRule { kind, value, target, note } = *rule;
+    let NewRule { kind, value, target, note, minutes } = *rule;
     // The kernel's own check comes later, and names no target.
     let before = kernel::load_template(dir)?;
     let targets = core_lib::rules::targets(&before);
     if !targets.iter().any(|t| t == target) {
         bail!("没有「{target}」，可以用的有：{}", targets.join("、"));
     }
-    let add = |t: &mut Value| core_lib::rules::add(t, kind, value, target, note, "");
+    let until = minutes.map(rules::end_after).transpose()?;
+    let add = |t: &mut Value| match until {
+        Some(end) => core_lib::rules::add_until(t, kind, value, target, note, end),
+        None => core_lib::rules::add(t, kind, value, target, note, ""),
+    };
     let mut after = before.clone();
     add(&mut after)?;
     kernel::check_rules(dir, &after)?;
@@ -236,9 +247,12 @@ fn add_rule(dir: &Path, rule: &NewRule, is_dry: bool) -> anyhow::Result<Value> {
     let groups = kernel::api().and_then(|a| a.groups()).unwrap_or_default();
     let plan = Plan {
         changed: before != after,
-        what: format!("添加规则「{value}」走 {target}"),
+        what: format!(
+            "添加规则「{value}」走 {target}{}",
+            minutes.map(|m| format!("，{m} 分钟后到期")).unwrap_or_default()
+        ),
         details: json!({
-            "rule": new.map(|r| format!("{} {}", r.label, r.value)), "to": target,
+            "rule": new.map(|r| format!("{} {}", r.label, r.value)), "to": target, "until": until,
             "replaces": old.map(|r| r.target),
             "path": path(&groups, target),
             // Rules decide when a connection opens.

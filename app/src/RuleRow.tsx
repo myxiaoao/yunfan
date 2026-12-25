@@ -2,9 +2,20 @@
 import { View } from "nsh";
 import type { MenuItem } from "nsh/desktop";
 import type { Rule } from "app-native";
-import { count, dateTime } from "./format";
+import { count, dateTime, duration } from "./format";
 import { startEditingRule, startNewGroup } from "./RuleEditors";
-import { assignRule, moveRule, removeRule, ruleGroups, rules, saving, setTarget, targetName, targets } from "./rules";
+import {
+  assignRule,
+  keepRule,
+  moveRule,
+  removeRule,
+  ruleGroups,
+  rules,
+  saving,
+  setTarget,
+  targetName,
+  targets,
+} from "./rules";
 import { Clipped } from "./ui/clipped";
 import { Label } from "./ui/label";
 import { ListRow } from "./ui/list";
@@ -25,6 +36,16 @@ export function RuleRow(props: { of: Rule }) {
       </Label>
       <Clipped class="flex-1" text={props.of.value || "以上都没有命中的流量"} />
       <If when={props.of.note}>{(note) => <Clipped kind="note" class="flex-1" text={note()} />}</If>
+      <If when={props.of.until}>
+        {(until) => (
+          <Clipped
+            kind="note"
+            class="tabular-nums"
+            text={`剩 ${duration(until() - Date.now())}`}
+            detail={`${dateTime(until())} 自动删除，恢复原来的规则。`}
+          />
+        )}
+      </If>
       {/* Lanes of their own keep the notes in line. */}
       <View class="w-16 items-end">
         <If when={props.of.hits > 0}>
@@ -64,6 +85,13 @@ function actions(rule: Rule): MenuItem[] {
   const at = all.findIndex((r) => r.key === rule.key);
   const isBeside = (i: number) => all[i]?.group === rule.group;
   const others = ruleGroups().filter((g) => g.name !== rule.group);
+  if (rule.until != null) {
+    return [
+      { label: "改为一直有效", onSelect: () => void keepRule(rule.key) },
+      { type: "separator" },
+      { label: "删除", destructive: true, onSelect: () => void removeRule(rule) },
+    ];
+  }
   return [
     { label: rule.simple ? "修改条件和备注…" : "修改备注…", onSelect: () => startEditingRule(rule) },
     {

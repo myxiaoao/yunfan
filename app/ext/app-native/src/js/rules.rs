@@ -25,6 +25,8 @@ pub struct Rule {
     pub last_hit: Option<f64>,
     /// What `edit` can change besides the note, or `null` for a rule with more to it.
     pub simple: Option<Condition>,
+    /// Unix milliseconds at which it ends; `null` for one that stays.
+    pub until: Option<f64>,
 }
 
 /// Rules shown together under a title.
@@ -78,6 +80,7 @@ impl Rules {
             target: r.target,
             note: r.note,
             group: r.group,
+            until: r.until.map(|t| t as f64 * 1000.0),
             simple: simple(r.simple),
         };
         Ok(rules.into_iter().map(rule).collect())
@@ -114,6 +117,21 @@ impl Rules {
         let c = condition;
         in_dir(move |dir| rules::change(dir, |t| core_lib::rules::add(t, &c.kind, &c.value, &target, &note, &group)))
             .await
+    }
+
+    /// Adds one before all others that ends after so many minutes.
+    pub async fn add_for(condition: Condition, target: String, note: String, minutes: u32) -> Result<(), String> {
+        let c = condition;
+        in_dir(move |dir| {
+            let end = rules::end_after(minutes.into())?;
+            rules::change(dir, |t| core_lib::rules::add_until(t, &c.kind, &c.value, &target, &note, end))
+        })
+        .await
+    }
+
+    /// Makes one stay that would end.
+    pub async fn keep(key: String) -> Result<(), String> {
+        in_dir(move |dir| rules::change(dir, |t| core_lib::rules::keep(t, &key))).await
     }
 
     /// Sends what a rule matches somewhere else.

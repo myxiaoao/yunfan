@@ -11,7 +11,7 @@ use core_lib::hits::Follower;
 use core_lib::lan::Share;
 use core_lib::process::{Process, new_addresses, stop_leftover};
 use core_lib::slots::{self, Slots};
-use core_lib::subscription::Store;
+use core_lib::subscription::{Store, now};
 use core_lib::{health, lan, lookup, options, ports, rule_sets, rules, sleep};
 use serde_json::{Value, json};
 use std::collections::{HashMap, VecDeque};
@@ -76,6 +76,9 @@ static BY_SPEED: Mutex<Vec<String>> = Mutex::new(vec![]);
 static SHARED: Mutex<Option<Vec<Ipv4Addr>>> = Mutex::new(None);
 /// Others this Mac has now, and since when.
 static MOVED: Mutex<Option<(Vec<Ipv4Addr>, Instant)>> = Mutex::new(None);
+
+/// When the next rule of the last config ends.
+static NEXT_END: Mutex<Option<u64>> = Mutex::new(None);
 
 /// The last delay of each tested node; `None` for one that did not answer.
 static DELAYS: LazyLock<Mutex<HashMap<String, Option<u32>>>> = LazyLock::new(Mutex::default);
@@ -183,6 +186,10 @@ pub fn poll(dir: &Path) -> Result<Option<Snapshot>, String> {
         devices::note(&own, snapshot);
     }
     follow_network(dir);
+    if lock(&NEXT_END).take_if(|end| *end <= now()).is_some() {
+        let dir = dir.to_owned();
+        std::thread::spawn(move || journal::failed("清除到期的规则失败", crate::rules::expire(&dir)));
+    }
     if let Some(snapshot) = &snapshot {
         records::add(dir, snapshot);
         let mut closed = lock(&CLOSED);
@@ -255,6 +262,7 @@ pub fn check_rules(dir: &Path, template: &Value) -> anyhow::Result<()> {
 fn write_config(dir: &Path, api: &Api, test: &TestEntry) -> anyhow::Result<()> {
     let store = Store::load(&dir.join(STORE_FILE))?;
     let mut template = template(dir, api)?;
+    *lock(&NEXT_END) = rules::next_end(&template);
     let by_speed = groups::list(&template).into_iter().filter(|g| g.choice == Choice::Speed);
     let by_speed: Vec<String> = by_speed.map(|g| g.name).collect();
     let config = dir.join(CONFIG_FILE);
@@ -820,6 +828,16 @@ mod tests {
             records::with(dir, |r| r.hits.of(&rule.condition).count)
         };
         assert_eq!((hits("完整域名"), hits("端口")), (2, 1));
+
+        // One that ends goes by itself, and the rule for good decides again. No connection minds either.
+        let passing = |t: &mut Value| rules::add_until(t, "domain", "c.example", "DIRECT", "", now() + 2);
+        crate::rules::change(dir, passing).unwrap();
+        let ways = || rules::list(&load_template(dir).unwrap()).into_iter().filter(|r| r.value == "c.example").count();
+        assert_eq!((ways(), config() == before), (2, true));
+        std::thread::sleep(Duration::from_secs(3));
+        poll(dir).unwrap();
+        std::thread::sleep(moment);
+        assert_eq!((ways(), config() == before), (1, true));
 
         // The sets come from files, and a new one is used without a reload.
         assert!(crate::rule_sets::update(dir, |_| true).unwrap());

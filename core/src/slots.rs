@@ -8,7 +8,7 @@
 use crate::config;
 use crate::destination::Destination;
 use crate::rule_sets;
-use crate::rules::{GROUP, NOTE, REJECT, bare, rules, rules_mut, target, targets, write};
+use crate::rules::{REJECT, bare, rules, rules_mut, strip, target, targets};
 use crate::subscription::write_private;
 use anyhow::{Context, Result};
 use serde_json::{Value, json};
@@ -164,8 +164,7 @@ fn item(rule: &Value) -> Item {
         Some(target) => Item::Plain(plain, way(&target)),
         None => {
             let mut rule = rule.clone();
-            write(&mut rule, NOTE, "");
-            write(&mut rule, GROUP, "");
+            strip(&mut rule);
             Item::Fixed(rule)
         }
     }

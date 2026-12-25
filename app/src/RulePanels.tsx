@@ -21,6 +21,15 @@ const KINDS = [
 /** Its value is one of the sets there are. */
 const RULE_SET = { value: "rule_set", label: "规则集", hint: "" };
 
+/** How long a new rule stays. */
+const TIMES: { value: number | null; label: string }[] = [
+  { value: null, label: "一直有效" },
+  { value: 60, label: "1 小时" },
+  { value: 8 * 60, label: "8 小时" },
+  { value: 24 * 60, label: "1 天" },
+  { value: 7 * 24 * 60, label: "7 天" },
+];
+
 export type Panel = "add" | "lookup" | null;
 
 /** Kept while other pages show, so a look at the log does not cost what was typed. */
@@ -30,6 +39,7 @@ const draft = signal({
   target: "DIRECT",
   note: "",
   group: "",
+  minutes: null as number | null,
 });
 const asked = signal("");
 
@@ -97,8 +107,8 @@ export function AddForm() {
   // A group goes with its last rule.
   const group = () => (ruleGroups().some((g) => g.name === draft().group) ? draft().group : "");
   const add = async () => {
-    const { condition, target, note } = draft();
-    if (await addRule({ condition, target, note, group: group() }))
+    const { condition, target, note, minutes } = draft();
+    if (await addRule({ condition, target, note, group: group(), minutes }))
       draft.set({ ...draft(), condition: { ...condition, value: "" }, note: "" });
   };
   const places = () => [
@@ -134,13 +144,24 @@ export function AddForm() {
           onSubmit={add}
         />
         <Select
-          testID="new-group"
-          accessibilityLabel="分组"
+          testID="new-time"
+          accessibilityLabel="有效期"
           disabled={saving()}
-          of={places()}
-          value={group()}
-          onChange={({ value }) => draft.set({ ...draft(), group: value })}
+          of={TIMES}
+          value={draft().minutes}
+          onChange={({ value }) => draft.set({ ...draft(), minutes: value })}
         />
+        {/* One that ends is with its like, before all others. */}
+        <If when={draft().minutes === null}>
+          <Select
+            testID="new-group"
+            accessibilityLabel="分组"
+            disabled={saving()}
+            of={places()}
+            value={group()}
+            onChange={({ value }) => draft.set({ ...draft(), group: value })}
+          />
+        </If>
         <Button testID="add-rule" variant="primary" label="添加" busy={saving()} onPress={add} />
       </View>
     </View>

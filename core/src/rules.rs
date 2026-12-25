@@ -1,7 +1,7 @@
 //! The routing rules of the user's template.
 //!
-//! A rule may also have two keys of the app's own, which the kernel never sees: `note`, a few words
-//! about it, and `group`, the name of the group it is shown in. `rule_groups` of the template says
+//! A rule may also have keys of the app's own, which the kernel never sees: `note`, a few words about
+//! it, `group`, the name of the group it is shown in, and `until`, the unix second at which it ends. `rule_groups` of the template says
 //! more about the groups by their names.
 
 use crate::ports;
@@ -16,6 +16,9 @@ const FINAL: &str = "final";
 pub const OTHERS: &str = "其他流量";
 pub(crate) const NOTE: &str = "note";
 pub(crate) const GROUP: &str = "group";
+const UNTIL: &str = "until";
+/// The group of the rules that end.
+pub const PASSING: &str = "临时规则";
 /// The values of one rule that are named; an import can bring thousands.
 const SHOWN: usize = 30;
 /// What a rule can be made of. `port` also takes a range.
@@ -33,6 +36,8 @@ pub struct Rule {
     pub note: String,
     /// The group it is in, or empty.
     pub group: String,
+    /// The unix second at which it ends.
+    pub until: Option<u64>,
     /// What it matches as the config has it, which stays the same in another place.
     pub condition: String,
     /// What [`edit`] can change: the kind and the value of a rule as [`add`] makes them.
@@ -56,6 +61,7 @@ pub fn list(template: &Value) -> Vec<Rule> {
                 target: target(rule)?,
                 note,
                 group,
+                until: until(rule),
                 condition,
                 simple: simple(rule),
             })
@@ -70,6 +76,7 @@ pub fn list(template: &Value) -> Vec<Rule> {
             note: String::new(),
             // It ends the last group: what that leaves is what it takes.
             group: rules.last().map(|r| r.group.clone()).unwrap_or_default(),
+            until: None,
             condition: String::new(),
             simple: None,
         });
@@ -109,14 +116,51 @@ pub fn parts_of(rule: &Value) -> Option<(String, String, String)> {
 pub fn add(template: &mut Value, kind: &str, value: &str, target: &str, note: &str, group: &str) -> Result<()> {
     let mut rule = condition(template, kind, value)?;
     let rules = rules_mut(template)?;
-    let same = rules.iter().position(|r| has_condition(r, &rule)).map(|i| rules.remove(i));
-    let old_note = same.as_ref().and_then(|r| r[NOTE].as_str()).unwrap_or_default();
+    let same: Vec<Value> = rules.extract_if(.., |r| has_condition(r, &rule)).collect();
+    let old_note = same.iter().find_map(|r| r[NOTE].as_str()).unwrap_or_default();
     write(&mut rule, NOTE, if note.trim().is_empty() { old_note } else { note });
     write(&mut rule, GROUP, group);
     set(&mut rule, target);
     let in_group = rules.iter().position(|r| !group.is_empty() && r[GROUP] == group);
     rules.insert(in_group.unwrap_or_else(|| first(rules)), rule);
     Ok(())
+}
+
+/// Adds a rule that ends at the unix second `end`, before all others. The rule with the same condition
+/// that does not end stays, and decides again after that.
+pub fn add_until(template: &mut Value, kind: &str, value: &str, target: &str, note: &str, end: u64) -> Result<()> {
+    let mut rule = condition(template, kind, value)?;
+    let rules = rules_mut(template)?;
+    rules.retain(|r| until(r).is_none() || !has_condition(r, &rule));
+    write(&mut rule, NOTE, note);
+    write(&mut rule, GROUP, PASSING);
+    rule[UNTIL] = json!(end);
+    set(&mut rule, target);
+    rules.insert(first(rules), rule);
+    Ok(())
+}
+
+/// Makes a rule stay that would end.
+pub fn keep(template: &mut Value, key: &str) -> Result<()> {
+    let index = find(template, key)?;
+    let rule = rules_mut(template)?.remove(index);
+    let (kind, value, target) = parts_of(&rule).context("这条规则不能在这里修改")?;
+    add(template, &kind, &value, &target, rule[NOTE].as_str().unwrap_or_default(), "")
+}
+
+/// Takes out the rules that have ended by `now`, and gives them in words.
+pub fn expire(template: &mut Value, now: u64) -> Result<Vec<String>> {
+    let has_ended = |r: &mut Value| until(r).is_some_and(|end| end <= now);
+    Ok(rules_mut(template)?.extract_if(.., has_ended).map(|r| describe(&r)).collect())
+}
+
+/// When the next rule ends.
+pub fn next_end(template: &Value) -> Option<u64> {
+    rules(template).iter().filter_map(until).min()
+}
+
+fn until(rule: &Value) -> Option<u64> {
+    rule[UNTIL].as_u64()
 }
 
 /// Changes a rule's note, and with `matching`, its kind and value, what it matches. It stays in its
@@ -128,10 +172,13 @@ pub fn edit(template: &mut Value, key: &str, matching: Option<(&str, &str)>, not
     if let Some(mut rule) = matching {
         let old = &rules[index];
         let target = target(old).filter(|_| simple(old).is_some()).context("这条规则不能在这里修改")?;
-        if rules.iter().enumerate().any(|(i, r)| i != index && has_condition(r, &rule)) {
+        if rules.iter().enumerate().any(|(i, r)| i != index && until(r) == until(old) && has_condition(r, &rule)) {
             bail!("已有相同条件的规则");
         }
         write(&mut rule, GROUP, old[GROUP].as_str().unwrap_or_default());
+        if let Some(end) = until(old) {
+            rule[UNTIL] = json!(end);
+        }
         set(&mut rule, &target);
         rules[index] = rule;
     }
@@ -194,9 +241,15 @@ pub fn condition_of(rule: &Value) -> String {
 pub(crate) fn bare(rule: &Value) -> Value {
     let mut rule = rule.clone();
     clear_target(&mut rule);
-    write(&mut rule, NOTE, "");
-    write(&mut rule, GROUP, "");
+    strip(&mut rule);
     rule
+}
+
+/// Takes out the keys of the app's own.
+pub(crate) fn strip(rule: &mut Value) {
+    if let Some(rule) = rule.as_object_mut() {
+        [NOTE, GROUP, UNTIL].iter().for_each(|key| drop(rule.shift_remove(*key)));
+    }
 }
 
 /// Sets a key of the app's own; an empty text takes it out.

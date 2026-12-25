@@ -267,14 +267,19 @@ function subjects(c: Connection): Subject[] {
   ];
 }
 
+/** The time of a rule that is only to try something. */
+const HOUR = 60;
+
 function sendTo(subject: Subject, onDone?: () => void): MenuItem[] {
-  return targets().map((t) => ({
-    label: targetName(t),
-    onSelect: () => {
-      void addRule({ condition: { kind: subject.kind, value: subject.value }, target: t });
-      onDone?.();
-    },
-  }));
+  const ways = (minutes?: number) =>
+    targets().map((t) => ({
+      label: targetName(t),
+      onSelect: () => {
+        void addRule({ condition: { kind: subject.kind, value: subject.value }, target: t, minutes });
+        onDone?.();
+      },
+    }));
+  return [...ways(), { type: "separator" }, { label: "只改 1 小时", submenu: ways(HOUR) }];
 }
 
 function menu(c: Connection): MenuItem[] {

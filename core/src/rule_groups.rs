@@ -1,7 +1,7 @@
 //! The groups the rules are shown in. A group is the rules in a row that name it, so the order the
 //! kernel goes by stays the one on the screen.
 
-use crate::rules::{GROUP, NOTE, find, rules, rules_mut, target, write};
+use crate::rules::{self, GROUP, find, rules, rules_mut, target, write};
 use anyhow::{Context, Result, bail};
 use serde_json::{Map, Value, json};
 
@@ -106,8 +106,7 @@ pub fn strip(config: &mut Value) {
         config.shift_remove(DETAILS);
     }
     for rule in config["route"]["rules"].as_array_mut().into_iter().flatten() {
-        write(rule, NOTE, "");
-        write(rule, GROUP, "");
+        rules::strip(rule);
     }
 }
 

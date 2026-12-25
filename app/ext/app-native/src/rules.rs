@@ -2,23 +2,53 @@
 
 use crate::kernel::{TEMPLATE_FILE, apply_template, load_template, lock};
 use crate::{backups, journal, settings, subscriptions};
+use anyhow::bail;
 use core_lib::backup::Backup;
-use core_lib::groups;
-use core_lib::subscription::write_private;
+use core_lib::subscription::{now, write_private};
+use core_lib::{groups, rules};
 use serde_json::Value;
 use std::path::Path;
 use std::sync::Mutex;
 
+const MOST_MINUTES: u64 = 30 * 24 * 60;
+
 static TEMPLATE: Mutex<()> = Mutex::new(());
 
-/// Changes the template and puts it to use. One the kernel refuses is undone.
+/// Changes the template and puts it to use, with a backup. One the kernel refuses is undone.
 pub fn change(dir: &Path, f: impl FnOnce(&mut Value) -> anyhow::Result<()>) -> anyhow::Result<()> {
+    change_with(dir, f, || backups::keep(dir))
+}
+
+/// Takes out the rules that have ended. No backup: it would only push out those of what the user did.
+pub fn expire(dir: &Path) -> anyhow::Result<()> {
+    if rules::next_end(&load_template(dir)?).is_none_or(|end| end > now()) {
+        return Ok(());
+    }
+    let mut ended = vec![];
+    change_with(dir, |t| rules::expire(t, now()).map(|all| ended = all), || Ok(()))?;
+    ended.iter().for_each(|rule| journal::info(&format!("临时规则已到期：{rule}")));
+    Ok(())
+}
+
+/// The unix second that is so many minutes from now.
+pub fn end_after(minutes: u64) -> anyhow::Result<u64> {
+    if !(1..=MOST_MINUTES).contains(&minutes) {
+        bail!("有效期应在 1 分钟到 30 天之间");
+    }
+    Ok(now() + minutes * 60)
+}
+
+fn change_with(
+    dir: &Path,
+    f: impl FnOnce(&mut Value) -> anyhow::Result<()>,
+    keep: impl FnOnce() -> anyhow::Result<()>,
+) -> anyhow::Result<()> {
     let _template = lock(&TEMPLATE);
     std::fs::create_dir_all(dir)?;
     let before = load_template(dir)?;
     let mut after = before.clone();
     f(&mut after)?;
-    backups::keep(dir)?;
+    keep()?;
     save(dir, &after)?;
     let result = apply_template(dir).inspect_err(|_| {
         let _ = save(dir, &before);

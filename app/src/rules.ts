@@ -1,6 +1,7 @@
 // The routing rules as the window shows them.
 import { batch, Storage } from "nsh";
 import { Rules, type Condition, type Rule, type RuleGroup, type Way } from "app-native";
+import { duration } from "./format";
 import { message, refreshGroups } from "./kernel";
 import { loadRuleSets } from "./rule-sets";
 import { state } from "./state";
@@ -71,6 +72,19 @@ async function loadRules(moves = false) {
     setTargets(nextTargets);
     setHitsSince(since);
   });
+  followEnds(nextRules);
+}
+
+/** How long the kernel takes at most to drop a rule that ended. */
+const DROP_MS = 3000;
+let endTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** Reads the rules again when one ends, and each minute before that: the page shows what is left. */
+function followEnds(all: Rule[]) {
+  clearTimeout(endTimer);
+  const next = Math.min(...all.flatMap((r) => (r.until == null ? [] : [r.until])));
+  if (next === Infinity) return;
+  endTimer = setTimeout(() => void reloadRules(), Math.min(60_000, Math.max(0, next - Date.now()) + DROP_MS));
 }
 
 /** For a change that was made elsewhere. */
@@ -95,17 +109,24 @@ export interface NewRule {
   note?: string;
   /** Without one the rule goes before all others. */
   group?: string;
+  /** It ends after this time, and the one it stood in for decides again. */
+  minutes?: number | null;
 }
 
-export async function addRule({ condition, target, note = "", group = "" }: NewRule): Promise<boolean> {
-  const added = await save(() => Rules.add(condition, target, note, group));
-  if (added) tell({ text: `已添加「${condition.value}」走 ${targetName(target)}，对新连接生效` });
+export async function addRule({ condition, target, note = "", group = "", minutes }: NewRule): Promise<boolean> {
+  const added = await save(() =>
+    minutes ? Rules.addFor(condition, target, note, minutes) : Rules.add(condition, target, note, group),
+  );
+  const time = minutes ? `，${duration(minutes * 60_000)}后自动恢复` : "，对新连接生效";
+  if (added) tell({ text: `已添加「${condition.value}」走 ${targetName(target)}${time}` });
   return added;
 }
 
 export const setTarget = (key: string, target: string) => save(() => Rules.setTarget(key, target));
 export const editRule = (key: string, condition: Condition | null, note: string) =>
   save(() => Rules.edit(key, condition, note));
+/** Makes one stay that would end. */
+export const keepRule = (key: string) => save(() => Rules.keep(key));
 export const moveRule = (key: string, before: string | null) => save(() => Rules.moveBefore(key, before));
 export const assignRule = (key: string, group: string) => save(() => Rules.assign(key, group));
 export const shiftGroup = (name: string, up: boolean) => save(() => Rules.shiftGroup(name, up));

@@ -130,6 +130,7 @@ pub const TOOLS: &[Tool] = &[
             ("value", "string", false, "What it matches"),
             ("target", "string", false, "A policy group, DIRECT or REJECT"),
             ("note", "string", true, "Why it is there"),
+            ("minutes", "integer", true, "Ends after this time; the rule that was there before then decides again"),
             DRY_RUN,
         ],
     },

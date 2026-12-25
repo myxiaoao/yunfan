@@ -1,4 +1,4 @@
-use core_lib::rules::{add, add_modes, edit, explain, list, move_before, put_back, remove, set_target, targets};
+use core_lib::rules::{self, add, add_modes, edit, explain, list, move_before, put_back, remove, set_target, targets};
 use serde_json::{Value, json};
 
 fn template() -> Value {
@@ -195,4 +195,40 @@ fn adds_rules_of_each_kind() {
     let key = list(&t).remove(0).key;
     edit(&mut t, &key, Some(("port", "22")), "").unwrap();
     assert_eq!(t["route"]["rules"][0], json!({ "port": [22], "action": "route", "outbound": "DIRECT" }));
+}
+
+#[test]
+fn some_rules_end() {
+    let mut t = json!({ "outbounds": [], "route": { "rules": [
+        { "action": "sniff" },
+        { "domain_suffix": ["a.example"], "action": "route", "outbound": "DIRECT", "note": "own" },
+    ], "final": "PROXY" } });
+    let before = t.clone();
+    let shown = |t: &Value| list(t).into_iter().map(|r| (r.target, r.until)).collect::<Vec<_>>();
+    rules::add_until(&mut t, "domain_suffix", "a.example", "REJECT", "", 100).unwrap();
+    rules::add_until(&mut t, "domain_suffix", "b.example", "REJECT", "", 200).unwrap();
+    // The one it stands in for stays, and a second takes the place of the first.
+    rules::add_until(&mut t, "domain_suffix", "a.example", "PROXY", "", 150).unwrap();
+    let proxy = |until| ("PROXY".to_owned(), until);
+    assert_eq!(shown(&t), [proxy(Some(150)), ("REJECT".into(), Some(200)), ("DIRECT".into(), None), proxy(None)]);
+    assert_eq!((list(&t)[0].group.as_str(), rules::next_end(&t)), (rules::PASSING, Some(150)));
+    // The kernel hears nothing of it.
+    let config = core_lib::config::build(&t, &[], &[]).unwrap().config;
+    assert!(!config.to_string().contains("until"));
+
+    let mut kept = t.clone();
+    let key = list(&kept)[1].key.clone();
+    rules::keep(&mut kept, &key).unwrap();
+    let of_b = list(&kept).into_iter().find(|r| r.value == "b.example").unwrap();
+    assert_eq!((of_b.until, of_b.group.as_str()), (None, ""));
+
+    assert!(rules::expire(&mut t, 149).unwrap().is_empty());
+    assert_eq!(rules::expire(&mut t, 200).unwrap(), ["域名 a.example", "域名 b.example"]);
+    assert_eq!((t, rules::next_end(&before)), (before.clone(), None));
+    // One for good takes the place of both.
+    let mut t = before;
+    rules::add_until(&mut t, "domain_suffix", "a.example", "REJECT", "", 100).unwrap();
+    add(&mut t, "domain_suffix", "a.example", "PROXY", "", "").unwrap();
+    assert_eq!(shown(&t), [proxy(None), proxy(None)]);
+    assert_eq!(list(&t)[0].note, "own");
 }

@@ -258,6 +258,16 @@ function backend() {
         ...state.rules,
       ];
     },
+    "Rules.addFor": (condition: Condition, target: string, note: string, minutes: number) => {
+      const until = Date.now() + minutes * 60_000;
+      state.rules = [
+        { key: "passing", label: "域名", value: condition.value, target, note, group: "临时规则", hits: 0, until },
+        ...state.rules,
+      ];
+    },
+    "Rules.keep": (key: string) => {
+      state.rules = state.rules.map((r) => (r.key === key ? { ...r, until: null, group: "" } : r));
+    },
     "Rules.edit": (key: string, condition: Condition | null, note: string) => {
       state.rules = state.rules.map((r) => (r.key === key ? { ...r, value: condition?.value ?? r.value, note } : r));
     },
@@ -1001,6 +1011,24 @@ test("lets other devices of the network in", async () => {
   await app.waitUntil(() => state.settings.forwarding);
   await app.press("id:tun");
   await says("暂时不能作为网关");
+});
+
+test("adds a rule that ends", async () => {
+  const { state, options } = backend();
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-rules");
+  await app.press("id:open-add");
+  await app.type("id:rule-value", "b.example");
+  await app.press("id:new-time");
+  await app.press("role:option[1 小时]");
+  expect(app.layout("id:new-group")).toBeNull();
+  await app.press("id:add-rule");
+  await app.waitFor("text:已添加「b.example」走 直连，1 小时后自动恢复");
+  await app.waitUntil(() => app.texts().some((t) => /^剩 (1 小时|59 分钟)$/.test(t)));
+  await app.press("id:more-b.example");
+  await app.press("role:menuitem[改为一直有效]");
+  await app.waitUntil(() => !app.texts().some((t) => t.startsWith("剩 ")));
+  expect(state.rules[0]!.until).toBeNull();
 });
 
 test("sends a device its own way", async () => {
