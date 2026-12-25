@@ -131,8 +131,20 @@ test("opens pages only from the chosen country", async () => {
   mock.timers.reset();
   assert.equal(isOpen(), false);
 
-  // Without the port or the wish there is nothing to guard.
+  // Without the port or the wish there is nothing to guard, though nothing answers yet.
   await turnOff();
+  let answer;
+  globalThis.fetch = () => new Promise((_, fail) => (answer = fail));
+  const waiting = check();
+  for (let i = 0; i < 20; i++) await Promise.resolve();
+  assert.deepEqual([isOpen(), state.lasting, state.alarm, state.badge], [true, [], false, ""]);
+  mock.timers.enable({ apis: ["setTimeout"] });
+  answer(new Error("no network"));
+  comesOutIn("JP");
+  for (let i = 0; i < 20; i++) await Promise.resolve();
+  mock.timers.runAll();
+  await waiting;
+  mock.timers.reset();
   comesOutIn("JP");
   await check();
   assert.deepEqual([isOpen(), state.lasting, state.alarm, state.badge], [true, [], false, ""]);

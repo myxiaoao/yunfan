@@ -50,12 +50,13 @@ export async function check() {
   const guards = on && country !== "";
   // Closed before the look: what changed may have changed the exit.
   if (guards) await setBlock(true);
-  const found = await exit().catch(() => pause(RETRY_MS).then(exit).catch(() => null));
-  if (!guards) {
+  else {
+    // Opened before the look too: that takes long when nothing answers.
     await Promise.all([setBlock(false), setPass(false), chrome.alarms.clear(ALARM)]);
     await mark("");
-    return found;
   }
+  const found = await exit().catch(() => pause(RETRY_MS).then(exit).catch(() => null));
+  if (!guards) return found;
   await chrome.alarms.create(ALARM, { periodInMinutes: EVERY_MINUTES });
   const isRight = found?.country === country;
   await setPass(isRight);
