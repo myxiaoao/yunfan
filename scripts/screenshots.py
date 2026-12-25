@@ -135,6 +135,11 @@ def main():
         (mock / "nsh.json").write_text(json.dumps(meta | {"id": "local.yunfan.screenshots", "name": "YunfanScreenshots"}))
         for file in (mock / "src").rglob("*.ts*"):
             file.write_text(file.read_text().replace('from "app-native"', 'from "./stub"'))
+        # A picture is taken once all is still, which the boat never is.
+        motion = mock / "src/ui/motion.ts"
+        moving = "const isWatched = () => focusedWindow() !== null && !reduceMotion();"
+        assert moving in motion.read_text()
+        motion.write_text(motion.read_text().replace(moving, "const isWatched = () => false;"))
         quiet = "export const notify = (..._: unknown[]) => {};\nexport const askToNotify = async () => {};\n"
         (mock / "src/notify.ts").write_text(quiet)
         (mock / "src/stub.ts").write_text(stub())
