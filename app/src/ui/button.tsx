@@ -1,8 +1,9 @@
 // What people press.
 import { createMotion, effect, Text, View, type JSX } from "nsh";
 import { Button as BaseButton, Toggle, ToggleGroup } from "nsh/base";
-import { Icon } from "./icon";
-import { PRESS, SWAP, TINT } from "./motion";
+import { Hint } from "./clipped";
+import { Icon, type IconName } from "./icon";
+import { PRESS, PRESS_ICON, SWAP, TINT } from "./motion";
 
 /** The ring the keyboard's focus shows, the same on every control. */
 export const FOCUS_RING = "focus-visible:ring-2 focus-visible:ring-ring";
@@ -65,6 +66,21 @@ export function Button(props: ButtonProps) {
           <Icon name="loader" class={`animate-spin motion-reduce:animate-none ${SPINNER[variant()]}`} />
         </View>
       </If>
+    </BaseButton>
+  );
+}
+
+/** An action that is an icon alone, whose name the pointer resting on it shows. */
+export function IconButton(props: { icon: IconName; label: string; testID?: string; onPress: () => void }) {
+  return (
+    <BaseButton
+      testID={props.testID}
+      accessibilityLabel={props.label}
+      tooltip={<Hint text={props.label} />}
+      onPress={props.onPress}
+      class={`size-8 items-center justify-center rounded-md ${PRESS_ICON} ${FOCUS_RING} ${SURFACE.secondary}`}
+    >
+      <Icon name={props.icon} class="tint-secondary-foreground" />
     </BaseButton>
   );
 }

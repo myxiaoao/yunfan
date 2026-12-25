@@ -1,8 +1,11 @@
 // Tells once of what will need the user: subscriptions that end or fail, and rule sets that fail.
 import { cleanup, Storage } from "nsh";
-import { RuleSets, Subscriptions, type Subscription } from "app-native";
+import { RuleSets, Subscriptions, type RuleSet, type Subscription } from "app-native";
 import { bytes, date } from "./format";
+import type { Page } from "./navigation";
 import { notify } from "./notify";
+import { ruleSets } from "./rule-sets";
+import { subscriptions } from "./subscriptions";
 
 /** A download that failed once may only have met a bad moment. */
 const MAX_FAILURES = 3;
@@ -39,6 +42,18 @@ export function remindersOf(s: Subscription): Reminder[] {
   return found;
 }
 
+/** What needs the user on a page, for the sidebar to point there; empty when nothing does. */
+export function attentionOn(page: Page): string {
+  if (page === "subscriptions")
+    return subscriptions()
+      .flatMap((s) => remindersOf(s).map((r) => `${s.name} ${r.text}`))
+      .join("；");
+  const failing = page === "rules" ? failingSets(ruleSets()) : 0;
+  return failing ? `${failing} 个规则集连续更新失败` : "";
+}
+
+const failingSets = (sets: RuleSet[]) => sets.filter((s) => s.failures >= MAX_FAILURES).length;
+
 /** Looks now and then while the caller lives: an end comes nearer without any change. */
 export function keepReminding() {
   const look = () => void remind().catch(() => {});
@@ -51,19 +66,15 @@ export function keepReminding() {
 }
 
 async function remind() {
-  const [subscriptions, sets, stored] = await Promise.all([
-    Subscriptions.list(),
-    RuleSets.list(),
-    Storage.getItem(TOLD),
-  ]);
+  const [listed, sets, stored] = await Promise.all([Subscriptions.list(), RuleSets.list(), Storage.getItem(TOLD)]);
   const told = stored ? (JSON.parse(stored) as string[]) : [];
   const tell = (id: string, title: string, reminders: Reminder[]) => {
     const news = reminders.filter((r) => !told.includes(r.key)).map((r) => r.text);
     if (news.length) notify(title, news.join("；"), id);
     return reminders.map((r) => r.key);
   };
-  const keys = subscriptions.flatMap((s) => tell(`subscription-${s.id}`, `订阅「${s.name}」`, remindersOf(s)));
-  const failing = sets.filter((s) => s.failures >= MAX_FAILURES).length;
+  const keys = listed.flatMap((s) => tell(`subscription-${s.id}`, `订阅「${s.name}」`, remindersOf(s)));
+  const failing = failingSets(sets);
   if (failing) {
     const text = `${failing} 个规则集连续更新失败，仍在使用之前的版本`;
     keys.push(...tell("rule-sets", "规则集没有更新", [{ key: "rule-sets", text }]));

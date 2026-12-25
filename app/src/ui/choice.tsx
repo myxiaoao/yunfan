@@ -2,6 +2,7 @@
 import { Text, View } from "nsh";
 import { Radio, RadioGroup, Switch as BaseSwitch, Tab, Tabs as BaseTabs } from "nsh/base";
 import { FOCUS_RING, SIZE } from "./button";
+import { Hint } from "./clipped";
 import { Icon, type IconName } from "./icon";
 import { MOVE, TINT } from "./motion";
 
@@ -106,7 +107,8 @@ export function Tabs<T>(props: {
 
 /** The pages of the window, down its side. `compact` has the names under the icons. */
 export function NavTabs<T>(props: {
-  of: (Choice<T> & { icon: IconName })[];
+  /** `attention` is what needs the user there, or empty. */
+  of: (Choice<T> & { icon: IconName; attention?: string })[];
   value: T;
   compact: boolean;
   accessibilityLabel: string;
@@ -124,6 +126,8 @@ export function NavTabs<T>(props: {
           <Tab
             testID={tab().testID}
             selected={props.value === tab().value}
+            accessibilityDescription={tab().attention || undefined}
+            tooltip={<Hint text={tab().attention ?? ""} />}
             onPress={() => props.onChange({ value: tab().value })}
             class={`group items-center rounded-md px-2 hover:bg-foreground/5 active:bg-foreground/15 ${props.compact ? "gap-0.5 py-1.5" : "min-h-8 flex-row gap-2"} ${TINT} ${FOCUS_RING}`}
           >
@@ -131,6 +135,9 @@ export function NavTabs<T>(props: {
             <Text class={`text-foreground ${props.compact ? "text-xs" : "text-sm"} group-selected:font-medium`}>
               {tab().label}
             </Text>
+            <If when={tab().attention}>
+              <View class={`absolute end-2 size-1.5 rounded-full bg-warning ${props.compact ? "top-2" : ""}`} />
+            </If>
           </Tab>
         )}
       </Each>

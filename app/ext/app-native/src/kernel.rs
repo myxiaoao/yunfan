@@ -4,7 +4,7 @@ use crate::{records, settings};
 use anyhow::{Context, bail};
 use core_lib::api::{Api, Connection, Group, Monitor, Snapshot, node_behind, path};
 use core_lib::config::{self, Skipped};
-use core_lib::delay::{self, TestEntry};
+use core_lib::delay::{self, Quality, TestEntry};
 use core_lib::destination::Destination;
 use core_lib::hits::Follower;
 use core_lib::process::{Process, new_addresses, stop_leftover};
@@ -329,6 +329,17 @@ pub fn come_back(switches: Vec<Switch>) -> anyhow::Result<()> {
     let groups = api.groups()?;
     let is_as_left = |s: &Switch| groups.iter().any(|g| g.name == s.group && g.now == s.to);
     switches.iter().filter(|s| is_as_left(s)).try_for_each(|s| api.select(&s.group, &s.from))
+}
+
+/// How the network does without a node, and through `node` when that is one.
+pub fn check_network(dir: &Path, node: &str) -> anyhow::Result<(Quality, Option<Quality>)> {
+    let entry = kernel().as_ref().map(|r| r.test.clone()).context("内核未运行")?;
+    let nodes = lock(&NODES).clone();
+    let index = nodes.iter().position(|n| n == node);
+    let url = options::read_test(&load_template(dir)?).url;
+    // The direct way comes after the nodes in the config.
+    let local = delay::direct_quality(&entry, nodes.len());
+    Ok((local, index.map(|index| delay::quality(&entry, index, &url))))
 }
 
 /// Whether a node answers, as a delay test asks it.

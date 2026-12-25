@@ -19,6 +19,8 @@ export function Select<T>(props: {
   /** In a row of many, where a filled control on each would drown what they are about. */
   quiet?: boolean;
   disabled?: boolean;
+  /** Takes the room its neighbours leave. */
+  fill?: boolean;
   /** The side of the window it stands at, from which its list opens (the end). */
   align?: "start" | "end";
   testID?: string;
@@ -30,6 +32,7 @@ export function Select<T>(props: {
     <BaseSelect
       {...LIST}
       cover={false}
+      class={props.fill ? "flex-1" : undefined}
       align={props.align ?? "end"}
       popupClass={`${POPUP} ${POP.popupClass} ${props.align === "start" ? "origin-top-left" : ""}`}
       accessibilityLabel={props.accessibilityLabel}

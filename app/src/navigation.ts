@@ -16,9 +16,12 @@ export const PAGES: { value: Page; label: string; icon: IconName }[] = [
 ];
 
 const [page, setPage] = state<Page>("nodes");
+/** What the rules page shows: the rules, the programs with their own, or the lists rules name. */
+export type RulesView = "rules" | "programs" | "sets";
+const [rulesView, setRulesView] = state<RulesView>("rules");
 /** Whether the window lists the keys it knows. */
 const [shortcutsShown, setShortcutsShown] = state(false);
-export { page, setShortcutsShown, shortcutsShown };
+export { page, rulesView, setRulesView, setShortcutsShown, shortcutsShown };
 
 /** Shows a page, with what may have changed outside the app read again. */
 export function openPage(next: Page) {

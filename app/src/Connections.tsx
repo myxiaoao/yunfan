@@ -7,6 +7,7 @@ import { DoneNotice } from "./DoneNotice";
 import { disconnect, snapshot, status } from "./kernel";
 import { PageBar } from "./PageBar";
 import { addRule, rulesProblem, targetName, targets } from "./rules";
+import { matches } from "./search";
 import { TrafficView } from "./TrafficView";
 import { Button } from "./ui/button";
 import { Tabs } from "./ui/choice";
@@ -102,9 +103,8 @@ function ConnectionTable() {
     closed.mutate([]);
   };
   const shown = () => {
-    const wanted = search().trim().toLowerCase();
     const all = showClosed() ? (closed() ?? []) : snapshot().connections;
-    return sorted(all.filter((c) => `${c.host} ${c.process} ${node(c)} ${c.rule}`.toLowerCase().includes(wanted)));
+    return sorted(all.filter((c) => matches(`${c.host} ${c.process} ${node(c)} ${c.rule}`, search())));
   };
   const row = (c: Connection) => ({
     host: c.host,

@@ -2,9 +2,32 @@
 
 use super::{attempt, in_dir, run};
 use crate::{kernel, records, settings};
+use core_lib::health::{Verdict, verdict};
 use nsh_core::prelude::*;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
+
+/// How a way to the network does when it is asked several times.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct Quality {
+    pub asked: u32,
+    pub lost: u32,
+    /// Milliseconds an answer takes on average, or `null` without any.
+    pub average: Option<u32>,
+    /// Milliseconds the answers differ by on average.
+    pub jitter: u32,
+}
+
+/// Where a slow or broken connection comes from.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct NetworkCheck {
+    /// `good`, `offline`, `local` for what lies before the node, or `node`.
+    pub verdict: String,
+    /// Without a node.
+    pub local: Quality,
+    /// Through the node, or `null` without one.
+    pub node: Option<Quality>,
+}
 
 /// A connection through the kernel.
 #[derive(Debug, Clone, PartialEq, JsObject)]
@@ -167,6 +190,24 @@ impl Kernel {
     pub async fn come_back(switches: Vec<Switch>) -> Result<(), String> {
         let switch = |s: Switch| kernel::Switch { group: s.group, from: s.from, to: s.to };
         attempt(move || kernel::come_back(switches.into_iter().map(switch).collect())).await
+    }
+
+    /// Whether the network or `node` is to blame for a slow connection.
+    pub async fn check_network(node: String) -> Result<NetworkCheck, String> {
+        let (local, through) = in_dir(move |dir| kernel::check_network(dir, &node)).await?;
+        let verdict = match verdict(&local, through.as_ref()) {
+            Verdict::Good => "good",
+            Verdict::Offline => "offline",
+            Verdict::Local => "local",
+            Verdict::Node => "node",
+        };
+        let quality = |q: core_lib::delay::Quality| Quality {
+            asked: q.asked,
+            lost: q.lost,
+            average: q.average,
+            jitter: q.jitter,
+        };
+        Ok(NetworkCheck { verdict: verdict.into(), local: quality(local), node: through.map(quality) })
     }
 
     /// Whether a node answers now.

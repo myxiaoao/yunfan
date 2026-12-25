@@ -9,6 +9,7 @@ import { draft, editPolicy, policyProblem, removePolicy, savingPolicy } from "./
 import { PageBar } from "./PageBar";
 import { PolicyEditor } from "./PolicyEditor";
 import { targetName } from "./rules";
+import { matches } from "./search";
 import { Button, ChosenMark, Disclosure, Option, Options } from "./ui/button";
 import { Tabs } from "./ui/choice";
 import { Clipped } from "./ui/clipped";
@@ -37,8 +38,8 @@ const byDelay = signal(true);
 const showAlike = signal(false);
 const search = signal("");
 
-const wanted = () => search().trim().toLowerCase();
-const isWanted = (member: Member) => `${member.name} ${targetName(member.name)}`.toLowerCase().includes(wanted());
+const wanted = () => search().trim();
+const isWanted = (member: Member) => matches(`${member.name} ${targetName(member.name)}`, search());
 
 const isTestingAll = () => testing().includes(ALL);
 const isTesting = (group: string) => isTestingAll() || testing().includes(group);

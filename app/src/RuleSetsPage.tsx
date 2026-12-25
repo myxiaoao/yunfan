@@ -14,9 +14,9 @@ import {
   updateRuleSet,
   updating,
 } from "./rule-sets";
+import { ViewTabs } from "./RulesTabs";
 import { changing, setRuleSetMinutes, settings } from "./settings";
 import { Button } from "./ui/button";
-import { Tabs } from "./ui/choice";
 import { Clipped } from "./ui/clipped";
 import { confirm } from "./ui/dialog";
 import { TextField } from "./ui/field";
@@ -34,20 +34,6 @@ const INTERVALS: { value: number | null; label: string }[] = [
   { value: 1440, label: "每天更新" },
   { value: 10_080, label: "每周更新" },
 ];
-const VIEWS = [
-  { value: false, label: "规则", testID: "show-rules" },
-  { value: true, label: "规则集", testID: "show-rule-sets" },
-];
-
-/** Whether the page shows the rule sets rather than the rules. */
-export const showSets = signal(false);
-
-export function ViewTabs() {
-  return (
-    <Tabs accessibilityLabel="规则页内容" of={VIEWS} value={showSets()} onChange={({ value }) => showSets.set(value)} />
-  );
-}
-
 const isUpdating = (name: string) => updating().includes(ALL_SETS) || updating().includes(name);
 
 export function RuleSetsPage() {

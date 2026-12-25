@@ -173,14 +173,15 @@ export async function test(group: string) {
   });
 }
 
-/** Follows the kernel while the caller lives. `shown` is the page in sight, if any. */
-export function keepFresh(shown: () => Page | null) {
+/** Follows the kernel while the caller lives. `shown` is the page in sight, if any; `listed` tells
+ * whether it lists connections. */
+export function keepFresh(shown: () => Page | null, listed: () => boolean) {
   let busy = false;
   const timer = setInterval(async () => {
     if (busy || !isRunning()) return;
     busy = true;
     try {
-      const next = await Kernel.poll(shown() === "connections");
+      const next = await Kernel.poll(listed());
       // The user may have stopped it meanwhile.
       if (next && isRunning()) setSnapshot(next);
       // The sidebar names the node in use on every page.

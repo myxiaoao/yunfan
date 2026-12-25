@@ -7,6 +7,7 @@ import type {
   Group,
   KernelOptions,
   LogLine,
+  NetworkCheck,
   NodeFilter,
   Policy,
   Rule,
@@ -19,6 +20,7 @@ import type {
   UpdateState,
 } from "app-native";
 import { expect, open, test } from "nsh/test";
+import { matches } from "./src/search";
 import theme from "./theme.json";
 
 const connection: Connection = {
@@ -107,6 +109,11 @@ function backend() {
     ] as LogLine[],
     problems: [{ date: "2026-01-01", time: "09:00:00", level: "ERROR", message: "last week" }] as LogLine[],
     closed: [] as Connection[],
+    check: {
+      verdict: "node",
+      local: { asked: 6, lost: 0, average: 18, jitter: 3 },
+      node: { asked: 6, lost: 3, average: 900, jitter: 240 },
+    } as NetworkCheck,
     /** The nodes that do not answer; `null` without a network. */
     failing: [] as string[] | null,
     /** Whether the nodes that were left answer again. */
@@ -167,6 +174,13 @@ function backend() {
       state.closed = [];
     },
     "Kernel.failingNodes": () => state.failing,
+    "Kernel.checkNetwork": (node: string) => {
+      state.calls.push(`check ${node}`);
+      return state.check;
+    },
+    "Kernel.setMode": (mode: string) => {
+      state.mode = mode;
+    },
     "Kernel.substitute": () => "AUTO",
     "Kernel.leave": (node: string) => {
       state.calls.push(`leave ${node}`);
@@ -224,6 +238,9 @@ function backend() {
     "Rules.moveBefore": (key: string, before: string | null) => void state.calls.push(`move ${key} ${before}`),
     "Rules.remove": (key: string) => {
       state.rules = state.rules.filter((r) => r.key !== key);
+    },
+    "Rules.setTarget": (key: string, target: string) => {
+      state.rules = state.rules.map((r) => (r.key === key ? { ...r, target } : r));
     },
     "Rules.putBack": (key: string) => void state.calls.push(`put back ${key}`),
     "Rules.lookup": (text: string) => {
@@ -1291,4 +1308,55 @@ test("names the node in use beside every page", async () => {
   await app.waitFor("text:JP");
   state.mode = "direct";
   await app.waitFor("text:直连");
+});
+
+test("tells whether the network or the node is slow", async () => {
+  const { state, options } = backend();
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:toggle");
+  await app.waitFor("text:HK");
+  await app.press("id:page-logs");
+  await app.press("id:check-network");
+  await app.waitFor("text:节点不稳定");
+  expect(state.calls).toContain("check A / HK");
+  expect(app.texts()).toContain("波动 240 ms · 丢失 3/6");
+  state.check = { verdict: "offline", local: { asked: 6, lost: 6, average: null, jitter: 0 }, node: null };
+  await app.press("id:check-again");
+  await app.waitFor("text:连不上网络");
+  expect(app.texts()).toContain("没有响应");
+  expect(app.layout("id:choose-node")).toBeNull();
+});
+
+test("sends a program its own way and takes it back", async () => {
+  const { state, options } = backend();
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:toggle");
+  await app.press("id:page-rules");
+  await app.press("id:show-programs");
+  await app.waitFor("text:app0");
+  const send = async (way: string) => {
+    await app.press("id:program-app0");
+    await app.press(`role:option[${way}]`);
+    await app.clock!.runFor(300);
+  };
+  await send("拦截");
+  await app.waitUntil(() => state.rules[0]!.value === "app0");
+  expect(state.rules[0]).toMatchObject({ target: "REJECT", simple: { kind: "process_name", value: "app0" } });
+  await send("直连");
+  await app.waitUntil(() => state.rules[0]!.target === "DIRECT");
+  await send("按其他规则");
+  await app.waitUntil(() => state.rules.every((r) => r.value !== "app0"));
+  // Rules mean nothing in the other modes, and the page says so.
+  state.mode = "global";
+  await app.waitFor("text:现在是「全局代理」，规则暂时不生效。");
+  await app.press("id:back-to-rules");
+  await app.waitUntil(() => state.mode === "rule");
+  await app.press("id:show-rules");
+});
+
+test("finds what has all words and none of those with a minus", () => {
+  expect(matches("Google Chrome Helper", "chrome goo")).toBe(true);
+  expect(matches("Google Chrome Helper", "chrome -helper")).toBe(false);
+  expect(matches("Google Chrome", " chrome  - -helper ")).toBe(true);
+  expect(matches("anything", " ")).toBe(true);
 });

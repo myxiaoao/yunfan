@@ -1,6 +1,38 @@
 //! Whether the nodes in use answer, and what to use instead.
 
 use crate::api::{Group, path};
+use crate::delay::Quality;
+
+/// Where a slow or broken connection comes from.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Verdict {
+    Good,
+    /// Nothing answers, with a node or without.
+    Offline,
+    /// What lies before the node: the Wi-Fi, the router or the provider.
+    Local,
+    Node,
+}
+
+/// A third of the answers lost is felt on every page.
+const MAX_LOST: f32 = 1.0 / 3.0;
+
+fn is_good(quality: &Quality, max_average: u32, max_jitter: u32) -> bool {
+    let is_heard = (quality.lost as f32) < quality.asked as f32 * MAX_LOST;
+    is_heard && quality.average.is_some_and(|a| a <= max_average) && quality.jitter <= max_jitter
+}
+
+/// `node` is `None` when no node is in use.
+pub fn verdict(local: &Quality, node: Option<&Quality>) -> Verdict {
+    let node_answers = node.is_some_and(|n| n.average.is_some());
+    if local.average.is_none() && !node_answers {
+        return Verdict::Offline;
+    }
+    if !is_good(local, 150, 60) {
+        return Verdict::Local;
+    }
+    if node.is_none_or(|n| is_good(n, 600, 200)) { Verdict::Good } else { Verdict::Node }
+}
 
 fn find<'a>(groups: &'a [Group], name: &str) -> Option<&'a Group> {
     groups.iter().find(|g| g.name == name)
@@ -46,6 +78,20 @@ mod tests {
     fn group(name: &str, selectable: bool, members: &[&str]) -> Group {
         let members: Vec<String> = members.iter().map(|m| m.to_string()).collect();
         Group { name: name.into(), selectable, now: members[0].clone(), members }
+    }
+
+    #[test]
+    fn tells_the_network_from_the_node() {
+        let line = |average, lost, jitter| Quality { asked: 6, lost, average, jitter };
+        let (good, slow, dead) = (line(Some(20), 0, 5), line(Some(900), 0, 5), line(None, 6, 0));
+        assert_eq!(verdict(&good, Some(&line(Some(180), 1, 20))), Verdict::Good);
+        assert_eq!(verdict(&good, None), Verdict::Good);
+        assert_eq!(verdict(&good, Some(&slow)), Verdict::Node);
+        assert_eq!(verdict(&good, Some(&dead)), Verdict::Node);
+        // A bad network makes the node look bad too.
+        assert_eq!(verdict(&slow, Some(&slow)), Verdict::Local);
+        assert_eq!(verdict(&line(Some(20), 2, 5), Some(&good)), Verdict::Local);
+        assert_eq!(verdict(&dead, Some(&dead)), Verdict::Offline);
     }
 
     #[test]

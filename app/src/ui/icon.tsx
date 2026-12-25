@@ -1,5 +1,6 @@
 // The app's icons, from Lucide (ISC license).
 import { Image } from "nsh";
+import activity from "./icons/activity.svg";
 import arrowDown from "./icons/arrow-down.svg";
 import arrowLeftRight from "./icons/arrow-left-right.svg";
 import arrowUp from "./icons/arrow-up.svg";
@@ -16,6 +17,7 @@ import settings from "./icons/settings-2.svg";
 import { MOVE } from "./motion";
 
 export const ICONS = {
+  activity,
   arrowDown,
   arrowLeftRight,
   arrowUp,

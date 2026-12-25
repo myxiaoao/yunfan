@@ -1,7 +1,7 @@
 // Every control in every look and state, to judge a change of `ui` before the pages use it. It is no
 // part of the app: `nsh dev src/Gallery.tsx` shows it.
 import { mount, setColorScheme, signal, View, type JSX } from "nsh";
-import { Button, ChosenMark, Disclosure, Option, Options } from "./ui/button";
+import { Button, ChosenMark, Disclosure, IconButton, Option, Options } from "./ui/button";
 import { Choices, NavTabs, Switch, Tabs } from "./ui/choice";
 import { Clipped } from "./ui/clipped";
 import { Dialog } from "./ui/dialog";
@@ -79,6 +79,7 @@ function Gallery() {
           <Select accessibilityLabel="安静的选择" quiet of={THREE} value={at()} onChange={choose} />
           <Dropdown label="菜单" items={MENU} />
           <Dropdown accessibilityLabel="更多操作" items={MENU} />
+          <IconButton icon="activity" label="图标按钮" onPress={() => {}} />
           <Dropdown accessibilityLabel="不可用" disabled items={MENU} />
           <Combobox
             accessibilityLabel="查找"
@@ -182,7 +183,7 @@ function Gallery() {
                 <NavTabs
                   compact={compact()}
                   accessibilityLabel="页面"
-                  of={THREE.map((t) => ({ ...t, icon: "server" as const }))}
+                  of={THREE.map((t) => ({ ...t, icon: "server" as const, attention: t.value ? "" : "需要处理" }))}
                   value={at()}
                   onChange={choose}
                 />

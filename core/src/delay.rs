@@ -49,6 +49,53 @@ pub fn is_online(entry: &TestEntry, index: usize) -> bool {
     agent(entry, &user(index), TIMEOUT).is_some_and(|a| a.get(DIRECT_URL).call().is_ok())
 }
 
+/// How a way to the network does when it is asked several times.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Quality {
+    pub asked: u32,
+    pub lost: u32,
+    /// Milliseconds an answer takes on average; `None` without any.
+    pub average: Option<u32>,
+    /// Milliseconds from one answer to the next that they differ on average.
+    pub jitter: u32,
+}
+
+impl Quality {
+    /// `None` for each answer that did not come.
+    fn of(answers: &[Option<u32>]) -> Self {
+        let came: Vec<u32> = answers.iter().flatten().copied().collect();
+        let mean = |sum: u32, count: usize| sum.checked_div(count as u32);
+        let steps = came.windows(2).map(|pair| pair[0].abs_diff(pair[1]));
+        Self {
+            asked: answers.len() as u32,
+            lost: (answers.len() - came.len()) as u32,
+            average: mean(came.iter().sum(), came.len()),
+            jitter: mean(steps.sum(), came.len().saturating_sub(1)).unwrap_or(0),
+        }
+    }
+}
+
+/// Asks for `url` through the node at `index` again and again, without waiting for the answers: a
+/// dead node takes no longer than one that loses a single one.
+pub fn quality(entry: &TestEntry, index: usize, url: &str) -> Quality {
+    const TIMES: u32 = 6;
+    const APART: Duration = Duration::from_millis(150);
+    let ask = |i| {
+        std::thread::sleep(APART * i);
+        measure(entry, &user(index), url)
+    };
+    let answers: Vec<_> = std::thread::scope(|scope| {
+        let asked: Vec<_> = (0..TIMES).map(|i| scope.spawn(move || ask(i))).collect();
+        asked.into_iter().map(|a| a.join().ok().flatten()).collect()
+    });
+    Quality::of(&answers)
+}
+
+/// The same without a node. `index` is that of the direct way in the config.
+pub fn direct_quality(entry: &TestEntry, index: usize) -> Quality {
+    quality(entry, index, DIRECT_URL)
+}
+
 /// For downloads through the running kernel, the way the template has for them.
 pub fn downloader(entry: &TestEntry) -> Option<ureq::Agent> {
     agent(entry, DOWNLOAD, DOWNLOAD_TIMEOUT)
@@ -100,6 +147,13 @@ mod tests {
             answers += 1;
         }
         answers
+    }
+
+    #[test]
+    fn sums_up_several_answers() {
+        let quality = Quality::of(&[Some(20), None, Some(30), Some(10)]);
+        assert_eq!(quality, Quality { asked: 4, lost: 1, average: Some(20), jitter: 15 });
+        assert_eq!(Quality::of(&[None, None]), Quality { asked: 2, lost: 2, ..Quality::default() });
     }
 
     #[test]

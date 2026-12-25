@@ -5,11 +5,14 @@ import type { MenuItem } from "nsh/desktop";
 import type { Rule } from "app-native";
 import { DoneNotice } from "./DoneNotice";
 import { dateTime } from "./format";
+import { rulesView } from "./navigation";
 import { PageBar } from "./PageBar";
+import { ProgramsPage } from "./ProgramsPage";
 import { EditGroupRow, EditRuleRow, isEdited, NewGroupRow, startEditingGroup } from "./RuleEditors";
 import { AddForm, addTo, Lookup, panel, type Panel } from "./RulePanels";
 import { RuleRow } from "./RuleRow";
-import { RuleSetsPage, showSets, ViewTabs } from "./RuleSetsPage";
+import { RuleSetsPage } from "./RuleSetsPage";
+import { areRulesOff, ModeNotice, ViewTabs } from "./RulesTabs";
 import {
   clearHits,
   collapse,
@@ -23,6 +26,7 @@ import {
   shiftGroup,
   targetName,
 } from "./rules";
+import { matches } from "./search";
 import { Button, Disclosure } from "./ui/button";
 import { Clipped } from "./ui/clipped";
 import { SearchField } from "./ui/field";
@@ -56,24 +60,31 @@ function runsOf(list: Rule[]): Run[] {
   return runs;
 }
 
-const text = (r: Rule) =>
-  `${r.label} ${r.value} ${r.note} ${r.group} ${targetName(r.target)} ${r.target}`.toLowerCase();
+const text = (r: Rule) => `${r.label} ${r.value} ${r.note} ${r.group} ${targetName(r.target)} ${r.target}`;
 
 /** The window's width that holds how the rules work beside their number. */
 const ROOM_FOR_ORDER = 1100;
 
 export function RulesPage() {
   return (
-    <If when={showSets()} else={<RuleList />}>
-      <RuleSetsPage />
-    </If>
+    <>
+      <If when={rulesView() === "rules"}>
+        <RuleList />
+      </If>
+      <If when={rulesView() === "programs"}>
+        <ProgramsPage />
+      </If>
+      <If when={rulesView() === "sets"}>
+        <RuleSetsPage />
+      </If>
+    </>
   );
 }
 
 function RuleList() {
-  const wanted = () => search().trim().toLowerCase();
+  const wanted = () => search().trim();
   // The last rule is not counted: no line of the kernel's log names it.
-  const isShown = (r: Rule) => text(r).includes(wanted()) && (!onlyIdle() || (r.hits === 0 && r.key !== "final"));
+  const isShown = (r: Rule) => matches(text(r), search()) && (!onlyIdle() || (r.hits === 0 && r.key !== "final"));
   const runs = () => runsOf(rules().filter(isShown));
   /** Whether a run shows its rules: a search shows what it found. */
   const isOpen = (run: Run) => wanted() !== "" || onlyIdle() || !collapsed().includes(run.name);
@@ -114,7 +125,8 @@ function RuleList() {
         <Button testID="open-add" label="添加规则…" expanded={panel() === "add"} onPress={() => flip("add")} />
         <Dropdown testID="rules-more" accessibilityLabel="规则页的更多操作" items={more()} />
       </PageBar>
-      <Above when={panel() !== null || onlyIdle() || rulesProblem() !== ""}>
+      <Above when={panel() !== null || onlyIdle() || areRulesOff() || rulesProblem() !== ""}>
+        <ModeNotice />
         <If when={panel() === "add"}>
           <OpenForm>
             <AddForm />

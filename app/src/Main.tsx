@@ -2,6 +2,7 @@ import { View } from "nsh";
 import { Connections } from "./Connections";
 import { Logs } from "./Logs";
 import { page } from "./navigation";
+import { NetworkCheck } from "./NetworkCheck";
 import { Nodes } from "./Nodes";
 import { RulesPage } from "./RulesPage";
 import { SettingsPage } from "./SettingsPage";
@@ -35,6 +36,7 @@ export function Main() {
           <SettingsPage />
         </If>
       </View>
+      <NetworkCheck />
       <Shortcuts />
     </View>
   );

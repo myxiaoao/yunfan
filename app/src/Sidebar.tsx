@@ -5,6 +5,9 @@ import { delayText, rate } from "./format";
 import { currentNode, linesOf } from "./groups";
 import { mode, modeLabel, MODES, setMode, snapshot, status, statusText, toggle } from "./kernel";
 import { openPage, page, PAGES } from "./navigation";
+import { checkNetwork } from "./network";
+import { attentionOn } from "./reminders";
+import { IconButton } from "./ui/button";
 import { NavTabs, Switch } from "./ui/choice";
 import { Clipped } from "./ui/clipped";
 import { Icon, type IconName } from "./ui/icon";
@@ -31,7 +34,7 @@ export function Sidebar() {
       <NavTabs
         compact={isCompact()}
         accessibilityLabel="页面"
-        of={PAGES.map((p) => ({ ...p, testID: `page-${p.value}` }))}
+        of={PAGES.map((p) => ({ ...p, testID: `page-${p.value}`, attention: attentionOn(p.value) }))}
         value={page()}
         onChange={({ value }) => openPage(value)}
       />
@@ -71,15 +74,19 @@ function State() {
             <Speed icon="arrowUp" of={snapshot().uploadRate} label="上传速度" />
           </View>
         </View>
-        <Select
-          testID="mode"
-          align="start"
-          accessibilityLabel="模式"
-          of={MODES.map((m) => ({ value: m.mode, label: m.label }))}
-          value={mode()}
-          other={modeLabel()}
-          onChange={({ value }) => void setMode(value)}
-        />
+        <View class="flex-row gap-2">
+          <Select
+            testID="mode"
+            fill
+            align="start"
+            accessibilityLabel="模式"
+            of={MODES.map((m) => ({ value: m.mode, label: m.label }))}
+            value={mode()}
+            other={modeLabel()}
+            onChange={({ value }) => void setMode(value)}
+          />
+          <IconButton testID="check-network" icon="activity" label="检查网络…" onPress={checkNetwork} />
+        </View>
       </If>
     </View>
   );

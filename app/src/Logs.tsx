@@ -2,6 +2,7 @@
 import { cleanup, Clipboard, resource, signal, View, type Resource } from "nsh";
 import { Kernel, type LogLine } from "app-native";
 import { PageBar } from "./PageBar";
+import { matches } from "./search";
 import { Button } from "./ui/button";
 import { Tabs } from "./ui/choice";
 import { SearchField } from "./ui/field";
@@ -34,10 +35,7 @@ export function Logs() {
   const timer = setInterval(() => !paused() && log.refetch(), REFRESH_MS);
   cleanup(() => clearInterval(timer));
 
-  const shown = () => {
-    const wanted = search().trim().toLowerCase();
-    return (log() ?? []).filter((l) => l.message.toLowerCase().includes(wanted));
-  };
+  const shown = () => (log() ?? []).filter((l) => matches(l.message, search()));
   const copy = async () => {
     await Clipboard.writeText(
       shown()

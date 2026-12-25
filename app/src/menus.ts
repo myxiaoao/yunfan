@@ -1,9 +1,11 @@
 // Menus the tray, the menu bar and the window share.
+import { Clipboard } from "nsh";
 import type { MenuItem } from "nsh/desktop";
 import type { Group } from "app-native";
 import { delayText } from "./format";
 import { alikeGroups, shortList } from "./groups";
 import { groups, mode, modeLabel, MODES, select, setMode, status, toggle } from "./kernel";
+import { checkNetwork } from "./network";
 import { openPage, page, PAGES, setShortcutsShown } from "./navigation";
 import { APPEARANCES, changing, setAppearance, setSystemProxy, setTun, settings } from "./settings";
 import { finder } from "./ui/keys";
@@ -47,8 +49,16 @@ function groupMenus(): MenuItem[] {
   return [...own.map(groupMenu), ...others];
 }
 
-/** All that is done with the proxy without the window. */
-export function proxyMenu(): MenuItem[] {
+/** Lets a terminal use the proxy, which goes by these and not by the system's setting. */
+const terminalCommand = (port: number) =>
+  `export https_proxy=http://127.0.0.1:${port} http_proxy=http://127.0.0.1:${port} all_proxy=socks5://127.0.0.1:${port}`;
+
+/** All that is done with the proxy without a page. `show` opens the window. */
+export function proxyMenu(show: () => void): MenuItem[] {
+  const check = () => {
+    show();
+    void checkNetwork();
+  };
   return [
     { label: isRunning() ? "停止内核" : "启动内核", disabled: status().kind === "starting", onSelect: toggle },
     { label: `模式：${modeLabel()}`, disabled: !isRunning(), submenu: modeMenu() },
@@ -60,6 +70,13 @@ export function proxyMenu(): MenuItem[] {
       checked: settings().systemProxy,
       disabled: changing(),
       onSelect: () => void setSystemProxy(!settings().systemProxy),
+    },
+    { type: "separator" },
+    { label: "检查网络…", disabled: !isRunning(), onSelect: check },
+    {
+      label: "复制终端代理命令",
+      disabled: !settings().port,
+      onSelect: () => void Clipboard.writeText(terminalCommand(settings().port ?? 0)),
     },
   ];
 }
@@ -129,7 +146,7 @@ export function applicationMenu(show: () => void): MenuItem[] {
         onSelect: () => go(p.value),
       })),
     },
-    { label: "代理", submenu: proxyMenu() },
+    { label: "代理", submenu: proxyMenu(show) },
     {
       label: "窗口",
       submenu: [

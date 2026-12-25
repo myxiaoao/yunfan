@@ -3,6 +3,7 @@ import { View, type JSX } from "nsh";
 import { away, failure, failureProblem, leave, leaving, returnTo, type Away, type Failure } from "./health";
 import { advice, dismissFailed, failed, status, toggle } from "./kernel";
 import { openPage } from "./navigation";
+import { checkNetwork } from "./network";
 import { Button } from "./ui/button";
 import { Notice } from "./ui/notice";
 import { Toolbar } from "./ui/title-bar";
@@ -67,6 +68,7 @@ function NodeNotice(props: { of: Failure }) {
         text={`节点 ${props.of.node} 没有响应。`}
         detail={failureProblem() ? `切换失败：${failureProblem()}` : undefined}
       >
+        <Button testID="check-node" label="检查网络…" onPress={checkNetwork} />
         <If when={props.of.substitute}>
           {(substitute) => (
             <Button testID="leave-node" label={`切换到 ${substitute()}`} busy={leaving()} onPress={leave} />

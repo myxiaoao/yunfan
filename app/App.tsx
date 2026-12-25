@@ -46,7 +46,7 @@ function App() {
       tooltip: `云帆 · ${statusText()}`,
       menu: [
         { label: "显示窗口", onSelect: show },
-        ...proxyMenu(),
+        ...proxyMenu(show),
         { type: "separator" },
         { role: "quit", label: "退出云帆" },
       ],
