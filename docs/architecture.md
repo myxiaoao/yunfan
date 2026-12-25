@@ -49,6 +49,10 @@ sing-box 重新加载配置时会断开全部连接。所以普通规则不写�
 
 sing-box 没有限速功能。端口设置了限速时，由云帆监听这个端口，限速后转发到内核实际监听的另一个端口。见 `core/src/relay.rs`。
 
+## TUN 拦截 IPv6
+
+开启时给 TUN 加一个 IPv6 地址，并由 `config::build` 在所有规则之前加两条：私有地址直连，其余拒绝。必须在 `sniff` 之前，否则连接已经建立，软件不会改用 IPv4；还要设置 `no_drop`，否则拒绝次数多了以后内核不再回应，软件要等到超时。用户自己给 TUN 写了 IPv6 地址时不加。
+
 ## 内核进程
 
 - 内核文件在数据目录中，从 sing-box 的发布页下载并核对 SHA-256。
@@ -65,6 +69,7 @@ sing-box 没有限速功能。端口设置了限速时，由云帆监听这个�
 | `template.json` | 规则、策略组和端口等 |
 | `subscriptions.json` | 订阅和节点 |
 | `settings.json`、`storage.json` | 设置、界面状态 |
+| `system-proxy`、`system-dns.json` | 云帆改动系统代理和系统 DNS 期间的记录，用来恢复原来的设置 |
 | `config.json`、`rules/`、`rule-sets/` | 生成的配置、规则文件和下载的规则集 |
 | `backups/` | 自动备份 |
 | `traffic.json`、`rule-hits.json`、`services.json` | 流量、命中次数、节点出口 |
