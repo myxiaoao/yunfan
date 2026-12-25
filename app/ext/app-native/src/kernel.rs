@@ -1227,6 +1227,19 @@ mod tests {
         assert!(wrong.unwrap_err().to_string().contains("配置无效"));
         assert_eq!((way("e.example"), config() == before), ("规则集 mine".into(), true));
 
+        // A service brings the sets it needs, and uses one that is there already.
+        let names = || rule_sets::list(&load_template(dir).unwrap(), dir).into_iter().map(|s| s.name);
+        let sets = [("again".to_owned(), url.clone()), ("more".to_owned(), format!("{url}?more"))];
+        let add = |t: &mut Value, name: &str| rules::add(t, "rule_set", name, "REJECT", "", "Service");
+        crate::rule_sets::add_with_rules(dir, &sets, add).unwrap();
+        assert!(names().any(|n| n == "more") && !names().any(|n| n == "again"));
+        let first: Vec<String> =
+            rules::list(&load_template(dir).unwrap()).into_iter().map(|r| r.value).take(2).collect();
+        assert_eq!(first, ["set", "more"]);
+        crate::rules::change(dir, |t| rule_groups::remove(t, "Service")).unwrap();
+        crate::rules::change(dir, |t| rule_sets::remove(t, "more")).unwrap();
+        crate::rules::change(dir, |t| rules::add(t, "rule_set", "set", "REJECT", "", "")).unwrap();
+
         // The sets come from files, and a new one is used without a reload.
         assert!(crate::rule_sets::update(dir, |_| true).unwrap());
         assert!(config().contains("rule-sets"));
