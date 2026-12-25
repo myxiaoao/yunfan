@@ -14,6 +14,7 @@ import rss from "./icons/rss.svg";
 import scrollText from "./icons/scroll-text.svg";
 import server from "./icons/server.svg";
 import settings from "./icons/settings-2.svg";
+import x from "./icons/x.svg";
 import { MOVE } from "./motion";
 
 export const ICONS = {
@@ -31,6 +32,7 @@ export const ICONS = {
   scrollText,
   server,
   settings,
+  x,
 };
 const SIZE = { sm: "size-3", md: "size-4" };
 

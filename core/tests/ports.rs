@@ -3,7 +3,7 @@ use core_lib::groups;
 use core_lib::options;
 use core_lib::parse::parse;
 use core_lib::ports::{Port, list, remove, save};
-use core_lib::rules::{add_modes, explain};
+use core_lib::rules::{add_modes, explain, make, parts_of};
 use core_lib::subscription::Store;
 use serde_json::{Value, json};
 
@@ -20,7 +20,7 @@ fn template() -> Value {
 }
 
 fn port(port: u16, outbound: &str) -> Port {
-    Port { port, outbound: outbound.into(), note: " work ".into() }
+    Port { port, outbound: outbound.into(), rules: vec![], note: " work ".into() }
 }
 
 #[test]
@@ -66,6 +66,36 @@ fn leads_one_way_before_rules_and_modes() {
     assert_eq!(rules.iter().filter(|r| is_added(r)).count(), 3);
     assert_eq!(rules[3], json!({ "action": "sniff" }));
     assert_eq!(explain("inbound=port-7901 => route(TV)"), "代理端口 7901");
+}
+
+#[test]
+fn has_rules_of_its_own() {
+    let mut t = template();
+    let rule = |kind: &str, value: &str, target: &str| make(&template(), kind, value, target).unwrap();
+    let rules = vec![
+        rule("domain_suffix", "a.example", "DIRECT"),
+        rule("ip_cidr", "10.0.0.0/8", "TV"),
+        rule("domain", "b.example", "REJECT"),
+        rule("port", "443", "A / gone"),
+    ];
+    assert_eq!(parts_of(&rules[0]), Some(("domain_suffix".into(), "a.example".into(), "DIRECT".into())));
+    // Without a way for the rest, that goes on to the user's other rules.
+    save(&mut t, None, &Port { rules, ..port(7901, "") }).unwrap();
+    assert!(save(&mut t, None, &port(7902, "")).is_err());
+    let config = build(&t, &[], &[]).unwrap().config;
+    let steps = config["route"]["rules"].as_array().unwrap();
+    assert_eq!(
+        steps[0],
+        json!({ "domain_suffix": ["a.example"], "action": "route", "outbound": "DIRECT", "inbound": ["port-7901"] })
+    );
+    assert_eq!(steps[1], json!({ "inbound": ["port-7901"], "action": "resolve" }));
+    assert_eq!(
+        (&steps[2]["outbound"], &steps[3]["action"], &steps[4]["action"]),
+        (&json!("TV"), &json!("reject"), &json!("reject"))
+    );
+    assert_eq!((steps[4].get("outbound"), &steps[5]), (None, &json!({ "action": "sniff" })));
+    assert!(groups::remove(&mut t, "TV").unwrap_err().to_string().contains("端口 7901"));
+    assert_eq!(explain("inbound=port-7901 domain_suffix=a.example => route(DIRECT)"), "代理端口 7901：域名 a.example");
 }
 
 #[test]

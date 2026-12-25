@@ -993,7 +993,7 @@ test("gives a port a way of its own", async () => {
   await app.type("id:port-note", "work");
   await app.press("id:save-port-way");
   await app.waitFor("text:127.0.0.1:7901");
-  expect(state.ports).toEqual([{ port: 7901, target: "A / JP", note: "work" }]);
+  expect(state.ports).toEqual([{ port: 7901, target: "A / JP", note: "work", rules: [] }]);
   expect(app.texts()).toContain("work，走 A / JP");
   expect(app.layout("id:port-number")).toBeNull();
 
@@ -1009,9 +1009,15 @@ test("gives a port a way of its own", async () => {
   await choose("修改…");
   await app.clear("id:port-number");
   await app.type("id:port-number", "7950");
+  // Its own rules, of which an empty one is none.
+  await app.press("id:add-port-rule");
+  await app.type("id:rule-value", "a.example");
+  await app.press("id:add-port-rule");
   await app.press("id:save-port-way");
   await app.waitFor("text:127.0.0.1:7950");
-  expect(state.ports).toEqual([{ port: 7950, target: "A / JP", note: "work" }]);
+  const rules = [{ kind: "domain_suffix", value: "a.example", target: "DIRECT" }];
+  expect(state.ports).toEqual([{ port: 7950, target: "A / JP", note: "work", rules }]);
+  expect(app.texts()).toContain("work，先按自己的 1 条规则，其余走 A / JP");
 
   app.onDialog(() => "删除");
   await app.press("id:port-more-7950");
@@ -1021,7 +1027,7 @@ test("gives a port a way of its own", async () => {
 
 test("says when the way of a port is gone", async () => {
   const { state, options } = backend();
-  state.ports = [{ port: 7901, target: "A / old", note: "" }];
+  state.ports = [{ port: 7901, target: "A / old", note: "", rules: [] }];
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:page-settings");
   await app.waitFor("text:「A / old」已不存在，连接会被拒绝");

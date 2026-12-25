@@ -7,13 +7,27 @@ use core_lib::{groups, ports};
 use nsh_core::prelude::*;
 use std::collections::HashMap;
 
-/// A local port whose traffic all goes one way.
+/// A rule of one port alone.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct PortRule {
+    /// What it matches, as the `kind` of a `Condition`.
+    pub kind: String,
+    /// The value that goes with the kind.
+    pub value: String,
+    /// A group, a node, `DIRECT` or `REJECT`.
+    pub target: String,
+}
+
+/// A local port with a way of its own.
 #[derive(Debug, Clone, PartialEq, JsObject)]
 pub struct Port {
     /// Its number.
     pub port: u32,
-    /// A group, a node or `DIRECT`, by the name it has in the groups.
+    /// A group, a node or `DIRECT`, by the name it has in the groups. Empty leaves what its own rules do not
+    /// match to the user's other rules.
     pub target: String,
+    /// Its own rules, first match first.
+    pub rules: Vec<PortRule>,
     /// What it is for.
     pub note: String,
 }
@@ -26,7 +40,15 @@ pub struct Ports;
 impl Ports {
     /// All of them, in their order.
     pub async fn list() -> Result<Vec<Port>, String> {
-        let port = |p: ports::Port| Port { port: p.port.into(), target: p.outbound, note: p.note };
+        let rule = |r: &serde_json::Value| {
+            core_lib::rules::parts_of(r).map(|(kind, value, target)| PortRule { kind, value, target })
+        };
+        let port = |p: ports::Port| Port {
+            port: p.port.into(),
+            rules: p.rules.iter().filter_map(rule).collect(),
+            target: p.outbound,
+            note: p.note,
+        };
         let ports = in_dir(|dir| Ok(ports::list(&kernel::load_template(dir)?))).await?;
         Ok(ports.into_iter().map(port).collect())
     }
@@ -45,9 +67,13 @@ impl Ports {
     pub async fn save(old: Option<u32>, port: Port) -> Result<(), String> {
         in_dir(move |dir| {
             let number = u16::try_from(port.port).ok().context("端口应在 1024 到 65535 之间")?;
-            let wanted = ports::Port { port: number, outbound: port.target, note: port.note };
             kernel::check_port(dir, number)?;
-            rules::change(dir, |t| ports::save(t, old.and_then(|o| o.try_into().ok()), &wanted))
+            rules::change(dir, |t| {
+                let own = port.rules.iter().map(|r| core_lib::rules::make(t, &r.kind, &r.value, &r.target));
+                let rules = own.collect::<anyhow::Result<_>>()?;
+                let wanted = ports::Port { port: number, outbound: port.target, rules, note: port.note };
+                ports::save(t, old.and_then(|o| o.try_into().ok()), &wanted)
+            })
         })
         .await
     }

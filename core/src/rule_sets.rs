@@ -5,6 +5,7 @@
 
 use crate::import::{list, readable};
 use crate::kernel;
+use crate::ports;
 use crate::subscription::{RETRY_SECONDS, now, write_private};
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
@@ -130,6 +131,10 @@ pub fn remove(template: &mut Value, name: &str) -> Result<()> {
         .map(|rules| rules.as_array().into_iter().flatten().filter(|r| names_set(r, name)).count());
     if count[0] > 0 {
         bail!("还有 {} 条规则在使用「{name}」，删除这些规则后才能删除", count[0]);
+    }
+    let mut ports = ports::list(template).into_iter();
+    if let Some(port) = ports.find(|p| p.rules.iter().any(|r| names_set(r, name))) {
+        bail!("端口 {} 的规则在使用「{name}」，不能删除", port.port);
     }
     if count[1] > 0 {
         bail!("DNS 分流在使用「{name}」，不能删除");

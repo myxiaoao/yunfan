@@ -1,5 +1,6 @@
 // The local ports with a way of their own, beside the one all programs share.
-import { Ports, type Port } from "app-native";
+import { Ports, type Port, type PortRule } from "app-native";
+import { loadRuleSets } from "./rule-sets";
 import { change, changing } from "./settings";
 import { state } from "./state";
 
@@ -10,6 +11,8 @@ export interface PortDraft {
   port: string;
   target: string;
   note: string;
+  /** Its own rules, first match first. */
+  rules: PortRule[];
 }
 
 /** A number few programs take, for the first; the next ones count on. */
@@ -21,8 +24,16 @@ const [portTargets, setPortTargets] = state<string[]>([]);
 const [portDraft, setPortDraft] = state<PortDraft | null>(null);
 export { portDraft, ports, portTargets };
 
+const changeRules = (f: (rules: PortRule[]) => PortRule[]) => changePort({ rules: f(portDraft()?.rules ?? []) });
+export const addPortRule = () =>
+  changeRules((rules) => [...rules, { kind: "domain_suffix", value: "", target: "DIRECT" }]);
+export const changePortRule = (at: number, part: Partial<PortRule>) =>
+  changeRules((rules) => rules.map((r, i) => (i === at ? { ...r, ...part } : r)));
+export const removePortRule = (at: number) => changeRules((rules) => rules.filter((_, i) => i !== at));
+
 /** Reads them anew: groups and subscriptions change their names on other pages. */
 export async function loadPorts() {
+  void loadRuleSets();
   const [list, targets] = await Promise.all([Ports.list(), Ports.targets()]);
   setPorts(list);
   setPortTargets(targets);
@@ -30,7 +41,7 @@ export async function loadPorts() {
 
 export function newPort() {
   const port = String(Math.max(FIRST_PORT - 1, ...ports().map((p) => p.port)) + 1);
-  setPortDraft({ old: null, port, target: "", note: "" });
+  setPortDraft({ old: null, port, target: "", note: "", rules: [] });
 }
 
 export const editPort = (of: Port) => setPortDraft({ ...of, old: of.port, port: String(of.port) });
@@ -44,7 +55,9 @@ export async function savePort() {
   const now = portDraft();
   if (!now || changing()) return;
   const { old, port, target, note } = now;
-  if (await act(() => Ports.save(old, { port: Number(port), target, note }))) closePort();
+  // A row that was never filled in is no rule.
+  const rules = now.rules.filter((r) => r.value.trim() !== "");
+  if (await act(() => Ports.save(old, { port: Number(port), target, note, rules }))) closePort();
 }
 
 export const removePort = (port: number) => act(() => Ports.remove(port));

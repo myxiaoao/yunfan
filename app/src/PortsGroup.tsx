@@ -1,11 +1,13 @@
 // The settings of the ports with a way of their own.
 import { Clipboard, signal, View } from "nsh";
 import type { MenuItem } from "nsh/desktop";
-import { Ports, type Port } from "app-native";
+import { Ports, type Port, type PortRule } from "app-native";
 import { message } from "./kernel";
 import { terminalCommand } from "./menus";
 import {
+  addPortRule,
   changePort,
+  changePortRule,
   closePort,
   editPort,
   loadPorts,
@@ -14,12 +16,14 @@ import {
   ports,
   portTargets,
   removePort,
+  removePortRule,
   savePort,
 } from "./ports";
 import { ProblemOf } from "./SettingRow";
+import { ConditionFields } from "./RulePanels";
 import { targetName } from "./rules";
 import { changing, reportProblem } from "./settings";
-import { Button } from "./ui/button";
+import { Button, IconButton } from "./ui/button";
 import { confirm } from "./ui/dialog";
 import { Field, TextField } from "./ui/field";
 import { onEscape } from "./ui/keys";
@@ -45,7 +49,10 @@ export function PortsGroup() {
   return (
     <Group>
       <Item>
-        <Row title="固定线路的端口" detail="连接这个端口的软件只走指定的线路，不受规则和模式影响。">
+        <Row
+          title="固定线路的端口"
+          detail="连接这个端口的软件走指定的线路，不受规则页和模式影响。端口也可以有自己的规则。"
+        >
           <If when={ports().length}>
             <Button testID="show-extension" label="浏览器扩展…" onPress={() => void showExtension()} />
           </If>
@@ -93,9 +100,16 @@ async function remove(port: Port) {
 
 function PortRow(props: { of: Port }) {
   const detail = () => {
-    const isGone = portTargets().length > 0 && !portTargets().includes(props.of.target);
-    const way = isGone ? `「${props.of.target}」已不存在，连接会被拒绝` : `走 ${targetName(props.of.target)}`;
-    return [props.of.note, way].filter((p) => p !== "").join("，");
+    const { target, rules } = props.of;
+    const isGone = target !== "" && portTargets().length > 0 && !portTargets().includes(target);
+    const own = rules.length ? `先按自己的 ${rules.length} 条规则` : "";
+    const rest = own && target ? "其余" : "";
+    const way = isGone
+      ? `「${target}」已不存在，连接会被拒绝`
+      : target
+        ? `${rest}走 ${targetName(target)}`
+        : "其余按规则页";
+    return [props.of.note, own, way].filter((p) => p !== "").join("，");
   };
   const actions = (): MenuItem[] => [
     { label: "复制地址", onSelect: () => void Clipboard.writeText(`127.0.0.1:${props.of.port}`) },
@@ -133,7 +147,12 @@ function PortFields() {
     closePort();
   };
   onEscape(close);
-  const now = () => portDraft() ?? { old: null, port: "", target: "", note: "" };
+  const now = () => portDraft() ?? { old: null, port: "", target: "", note: "", rules: [] };
+  const ways = () => [
+    // Without rules of its own it would be the port that is there already.
+    ...(now().rules.length ? [{ value: "", title: "按规则页" }] : []),
+    ...portTargets().map((t) => ({ value: t, title: targetName(t) })),
+  ];
   return (
     <View class="gap-4 pt-1">
       <View class="flex-row gap-3">
@@ -148,13 +167,13 @@ function PortFields() {
             onSubmit={savePort}
           />
         </Field>
-        <Field title="线路">
+        <Field title={now().rules.length ? "其余流量的线路" : "线路"}>
           <Combobox
             testID="port-target"
             inputTestID="port-target-search"
             accessibilityLabel="线路"
             placeholder="策略组或节点"
-            items={portTargets().map((t) => ({ value: t, title: targetName(t) }))}
+            items={ways()}
             value={now().target}
             onChange={({ value }) => changePort({ target: value })}
             empty="没有符合的策略组或节点"
@@ -173,6 +192,23 @@ function PortFields() {
           </Field>
         </View>
       </View>
+      <Field title="自己的规则" detail="从上往下匹配，都没有命中的走上面选的线路。只影响这个端口。">
+        <View class="gap-2 pt-1">
+          <Each of={now().rules} key="index">
+            {(rule, at) => <OwnRule of={rule()} at={at()} />}
+          </Each>
+          <View class="flex-row">
+            <Button
+              testID="add-port-rule"
+              label="添加规则"
+              onPress={() => {
+                glide();
+                addPortRule();
+              }}
+            />
+          </View>
+        </View>
+      </Field>
       <View class="flex-row items-center justify-end gap-2">
         <View class="flex-1">
           <ProblemOf subject="ports" />
@@ -180,6 +216,37 @@ function PortFields() {
         <Button testID="cancel-port" label="取消" disabled={changing()} onPress={close} />
         <Button testID="save-port-way" variant="primary" label="保存" busy={changing()} onPress={savePort} />
       </View>
+    </View>
+  );
+}
+
+function OwnRule(props: { of: PortRule; at: number }) {
+  const targets = () => ["REJECT", ...portTargets()].map((t) => ({ value: t, title: targetName(t) }));
+  return (
+    <View class="flex-row items-center gap-2">
+      <ConditionFields
+        of={props.of}
+        onChange={(condition) => changePortRule(props.at, condition)}
+        onSubmit={() => void savePort()}
+      />
+      <Combobox
+        class="w-40"
+        testID={`port-rule-target-${props.at}`}
+        accessibilityLabel="去向"
+        items={targets()}
+        value={props.of.target}
+        onChange={({ value }) => changePortRule(props.at, { target: value })}
+        empty="没有符合的策略组或节点"
+      />
+      <IconButton
+        testID={`remove-port-rule-${props.at}`}
+        icon="x"
+        label="删除这条规则"
+        onPress={() => {
+          glide();
+          removePortRule(props.at);
+        }}
+      />
     </View>
   );
 }

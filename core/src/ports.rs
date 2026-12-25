@@ -1,9 +1,10 @@
-//! Local ports with a way of their own: what comes in on one goes through one group or node, whatever
-//! the rules and the mode say. The template keeps them under a key of the app's own.
+//! Local ports with a way of their own: what comes in on one goes by the port's own rules, and then
+//! through one group or node, whatever the user's other rules and the mode say. The template keeps them under a key of the app's own.
 
 use crate::config::{self, tag_prefix};
 use crate::groups;
 use crate::options;
+use crate::rules::{self, REJECT};
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -15,8 +16,12 @@ pub(crate) const MARK: &str = "port-";
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Port {
     pub port: u16,
-    /// A group, a node or the direct way, by its tag.
+    /// A group, a node or the direct way, by its tag. Empty for a port with rules of its own that leaves
+    /// the rest to the user's other rules.
     pub outbound: String,
+    /// As the template has rules, the first match first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rules: Vec<Value>,
     /// What it is for.
     #[serde(default)]
     pub note: String,
@@ -37,8 +42,8 @@ pub fn save(template: &mut Value, old: Option<u16>, port: &Port) -> Result<()> {
     if old != Some(port.port) && all.iter().any(|p| p.port == port.port) {
         bail!("已经有端口 {}", port.port);
     }
-    if port.outbound.is_empty() {
-        bail!("请选择线路");
+    if port.outbound.is_empty() && port.rules.is_empty() {
+        bail!("请选择线路，或者添加这个端口自己的规则");
     }
     let port = Port { note: port.note.trim().to_owned(), ..port.clone() };
     match old {
@@ -59,12 +64,51 @@ pub(crate) fn rename_subscription(template: &mut Value, old: &str, new: &str) ->
     let (old, new) = (tag_prefix(old), tag_prefix(new));
     let mut any = false;
     for port in template[KEY].as_array_mut().into_iter().flatten() {
-        if let Some(node) = port["outbound"].as_str().and_then(|o| o.strip_prefix(&old)) {
-            port["outbound"] = json!(format!("{new}{node}"));
-            any = true;
+        any |= rename_node(port, &old, &new);
+        for rule in port.get_mut("rules").and_then(Value::as_array_mut).into_iter().flatten() {
+            any |= rename_node(rule, &old, &new);
         }
     }
     any
+}
+
+fn rename_node(way: &mut Value, old: &str, new: &str) -> bool {
+    let node = way["outbound"].as_str().and_then(|o| o.strip_prefix(old)).map(|node| format!("{new}{node}"));
+    node.map(|node| way["outbound"] = json!(node)).is_some()
+}
+
+impl Port {
+    /// Whether anything of it leads to `outbound`.
+    pub(crate) fn uses(&self, outbound: &str) -> bool {
+        self.outbound == outbound || self.rules.iter().any(|r| r["outbound"] == outbound)
+    }
+
+    /// Its rules in the config, and what takes the rest.
+    fn steps(&self, known: &[String]) -> Vec<Value> {
+        let inbound = json!([format!("{MARK}{}", self.port)]);
+        let mut steps = vec![];
+        let mut is_resolved = false;
+        for rule in &self.rules {
+            // A name matches no network until it is looked up.
+            if rule.get("ip_cidr").is_some() && !is_resolved {
+                steps.push(json!({ "inbound": inbound, "action": "resolve" }));
+                is_resolved = true;
+            }
+            let mut step = rule.clone();
+            step["inbound"] = inbound.clone();
+            steps.push(step);
+        }
+        if !self.outbound.is_empty() {
+            steps.push(json!({ "inbound": inbound, "action": "route", "outbound": self.outbound }));
+        }
+        for step in &mut steps {
+            let is_gone = step["outbound"].as_str().is_some_and(|o| !known.iter().any(|k| k == o));
+            if is_gone {
+                rules::set(step, REJECT);
+            }
+        }
+        steps
+    }
 }
 
 /// Opens the ports in a config that has all its outbounds. A way that is gone takes no traffic:
@@ -77,13 +121,7 @@ pub(crate) fn open(config: &mut Value) -> Result<()> {
     }
     let known = groups::choices(config);
     let tag = |p: &Port| format!("{MARK}{}", p.port);
-    let rules: Vec<Value> = ports
-        .iter()
-        .map(|p| match known.contains(&p.outbound) {
-            true => json!({ "inbound": [tag(p)], "action": "route", "outbound": p.outbound }),
-            false => json!({ "inbound": [tag(p)], "action": "reject" }),
-        })
-        .collect();
+    let rules: Vec<Value> = ports.iter().flat_map(|p| p.steps(&known)).collect();
     let mut inbounds = config["inbounds"].as_array().cloned().unwrap_or_default();
     inbounds.extend(
         ports.iter().map(|p| json!({ "type": "mixed", "tag": tag(p), "listen": config::LOCAL, "listen_port": p.port })),

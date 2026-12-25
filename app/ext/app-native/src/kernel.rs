@@ -927,7 +927,12 @@ mod tests {
         assert_eq!(way("b.example"), "完整域名 b.example");
 
         // A port of its own way goes it whatever the mode says, and closes again.
-        let own = |outbound: &str| ports::Port { port: free(), outbound: outbound.into(), note: String::new() };
+        let own = |outbound: &str| ports::Port {
+            port: free(),
+            outbound: outbound.into(),
+            rules: vec![],
+            note: String::new(),
+        };
         let (direct, dead, gone) = (own("DIRECT"), own("Own / HK"), own("Own / gone"));
         for port in [&direct, &dead, &gone] {
             crate::rules::change(dir, |t| ports::save(t, None, port)).unwrap();
@@ -943,6 +948,17 @@ mod tests {
             std::thread::sleep(Duration::from_millis(500));
             assert_eq!(target.accept().is_ok(), arrives, "{}", port.outbound);
         }
+        // Its own rules come before the way for the rest, which is a node that is not there.
+        let own = vec![rules::make(&json!({}), "port", &to.to_string(), "DIRECT").unwrap()];
+        crate::rules::change(dir, |t| ports::save(t, Some(dead.port), &ports::Port { rules: own, ..dead.clone() }))
+            .unwrap();
+        let mut stream = std::net::TcpStream::connect(("127.0.0.1", dead.port)).unwrap();
+        write!(stream, "CONNECT 127.0.0.1:{to} HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").unwrap();
+        std::thread::sleep(Duration::from_millis(500));
+        assert!(target.accept().is_ok());
+        let open = Monitor::new(api().unwrap()).poll().unwrap().connections;
+        let rule = open.iter().map(explain).find(|r| r.contains(&dead.port.to_string()));
+        assert_eq!(rule, Some(format!("代理端口 {}：端口 {to}", dead.port)));
         set_mode("rule").unwrap();
         crate::rules::change(dir, |t| ports::remove(t, direct.port)).unwrap();
         assert!(std::net::TcpStream::connect(("127.0.0.1", direct.port)).is_err());

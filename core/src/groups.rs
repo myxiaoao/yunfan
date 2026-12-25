@@ -243,7 +243,7 @@ fn uses(template: &Value, name: &str) -> Vec<String> {
     }
     let holders = list(template).into_iter().filter(|g| g.members.iter().any(|m| m == name));
     uses.extend(holders.map(|g| format!("策略组「{}」", g.name)));
-    let ports = ports::list(template).into_iter().filter(|p| p.outbound == name);
+    let ports = ports::list(template).into_iter().filter(|p| p.uses(name));
     uses.extend(ports.map(|p| format!("端口 {} ", p.port)));
     if named_in(&template["dns"], name) {
         uses.push(" DNS ".into());

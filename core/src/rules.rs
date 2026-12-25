@@ -91,6 +91,19 @@ pub fn targets(template: &Value) -> Vec<String> {
     targets
 }
 
+/// A rule on its own, as [`add`] makes them.
+pub fn make(template: &Value, kind: &str, value: &str, target: &str) -> Result<Value> {
+    let mut rule = condition(template, kind, value)?;
+    set(&mut rule, target);
+    Ok(rule)
+}
+
+/// The kind, the value and the target of such a rule.
+pub fn parts_of(rule: &Value) -> Option<(String, String, String)> {
+    let (kind, value) = simple(rule)?;
+    Some((kind, value, target(rule)?))
+}
+
 /// Adds a rule in place of any with the same condition, whose note it takes over when it has none:
 /// before the others of its group, or before all without one.
 pub fn add(template: &mut Value, kind: &str, value: &str, target: &str, note: &str, group: &str) -> Result<()> {
@@ -349,6 +362,10 @@ pub fn explain(rule: &str) -> String {
     let condition = rule.split(" => ").next().unwrap_or(rule);
     if condition == FINAL {
         return OTHERS.into();
+    }
+    // A port's own rule has the port before its condition.
+    if let Some((port, own)) = condition.split_once(' ').filter(|(p, _)| p.starts_with("inbound=")) {
+        return format!("{}：{}", explain(port), explain(own));
     }
     match condition.split_once('=') {
         Some((field, value)) if label(field) != field && !value.contains([' ', '(']) => {
