@@ -74,9 +74,10 @@ export function Choices<T>(props: {
 
 const TAB = `group flex-row items-center justify-center active:bg-secondary-active/60 ${TINT} ${FOCUS_RING}`;
 
-/** Which view shows below. */
+/** Which view shows below. A line marks it, as a fill would make it one more of the buttons beside it. */
 export function Tabs<T>(props: {
-  of: Choice<T>[];
+  /** `attention` is what needs the user there, or empty. */
+  of: (Choice<T> & { attention?: string })[];
   value: T;
   accessibilityLabel: string;
   onChange: (e: { value: T }) => void;
@@ -86,17 +87,22 @@ export function Tabs<T>(props: {
       <BaseTabs
         accessibilityLabel={props.accessibilityLabel}
         class="flex-row gap-1"
-        indicatorClass="inset-y-0 rounded-md bg-secondary"
+        indicatorClass="bottom-0 h-0.5 rounded-full bg-foreground"
       >
         <Each of={props.of} key="index">
           {(tab) => (
             <Tab
               testID={tab().testID}
               selected={props.value === tab().value}
+              accessibilityDescription={tab().attention || undefined}
+              tooltip={<Hint text={tab().attention ?? ""} />}
               onPress={() => props.onChange({ value: tab().value })}
               class={`${TAB} ${SIZE.md}`}
             >
-              <Text class={`group-selected:text-foreground ${LABEL}`}>{tab().label}</Text>
+              <Text class={`group-selected:font-medium group-selected:text-foreground ${LABEL}`}>{tab().label}</Text>
+              <If when={tab().attention}>
+                <View class="absolute end-1 top-1.5 size-1.5 rounded-full bg-warning" />
+              </If>
             </Tab>
           )}
         </Each>

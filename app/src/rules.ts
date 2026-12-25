@@ -2,7 +2,7 @@
 import { batch, Storage } from "nsh";
 import { Rules, type Condition, type Rule, type RuleGroup, type Way } from "app-native";
 import { duration } from "./format";
-import { message, refreshGroups } from "./kernel";
+import { isRunning, message, mode, refreshGroups } from "./kernel";
 import { targetName } from "./names";
 import { loadRuleSets } from "./rule-sets";
 import { state } from "./state";
@@ -120,9 +120,13 @@ export async function addRule({ condition, target, note = "", group = "", minute
   const added = await save(() =>
     minutes ? Rules.addFor(condition, target, note, minutes) : Rules.add(condition, target, note, group),
   );
-  const start = isPaused(group) ? `，启用分组「${group}」后生效` : "，对新连接生效";
-  const time = minutes ? `，${duration(minutes * 60_000)}后自动恢复` : start;
-  if (added) tell({ text: `已添加「${condition.value}」走 ${targetName(target)}${time}` });
+  const start = () => {
+    if (isRunning() && mode() !== "rule") return "，改回“按规则”后生效";
+    if (minutes) return "";
+    return isPaused(group) ? `，启用分组「${group}」后生效` : "，对新连接生效";
+  };
+  const end = minutes ? `，${duration(minutes * 60_000)}后自动恢复` : "";
+  if (added) tell({ text: `已添加「${condition.value}」走 ${targetName(target)}${start()}${end}` });
   return added;
 }
 

@@ -23,21 +23,25 @@ import { ListRow } from "./ui/list";
 import { Dropdown } from "./ui/menu";
 import { Select } from "./ui/select";
 
-export function RuleRow(props: { of: Rule }) {
+export function RuleRow(props: { of: Rule; still?: boolean }) {
   // The last rule takes everything left: it can go elsewhere, but not away.
   const isFinal = () => props.of.key === "final";
-  /** A rule that does not count for now can still be changed. */
-  const faint = () => (isPaused(props.of.group) ? "opacity-50" : "");
+  /** A rule that does not count for now can still be changed, so it stays readable. */
+  const isOff = () => isPaused(props.of.group);
   const choices = () =>
     targets()
       .filter((t) => !isFinal() || t !== "REJECT")
       .map((t) => ({ value: t, label: targetName(t) }));
   return (
-    <ListRow nested menu={saving() || isFinal() ? undefined : actions(props.of)}>
-      <Label kind="note" class={`w-14 ${faint()}`}>
+    <ListRow nested divided={isFinal()} menu={saving() || isFinal() ? undefined : actions(props.of, props.still)}>
+      <Label kind="note" class="w-14">
         {props.of.label}
       </Label>
-      <Clipped class={`flex-1 ${faint()}`} text={props.of.value || "以上都没有命中的流量"} />
+      <Clipped
+        class="flex-1"
+        tone={isOff() ? "muted" : undefined}
+        text={props.of.value || (rules().length > 1 ? "以上都没有命中的流量" : "全部流量，还没有其他规则")}
+      />
       <If when={props.of.note}>{(note) => <Clipped kind="note" class="flex-1" text={note()} />}</If>
       <If when={props.of.until}>
         {(until) => (
@@ -65,6 +69,7 @@ export function RuleRow(props: { of: Rule }) {
           testID={`target-${props.of.value}`}
           accessibilityLabel={`${props.of.label} ${props.of.value} 的去向`}
           quiet
+          muted={isOff()}
           disabled={saving()}
           of={choices()}
           value={props.of.target}
@@ -76,17 +81,29 @@ export function RuleRow(props: { of: Rule }) {
         testID={`more-${props.of.value}`}
         accessibilityLabel={`${props.of.label} ${props.of.value} 的更多操作`}
         disabled={saving() || isFinal()}
-        items={actions(props.of)}
+        items={actions(props.of, props.still)}
       />
     </ListRow>
   );
 }
 
-function actions(rule: Rule): MenuItem[] {
+function actions(rule: Rule, still = false): MenuItem[] {
   // All but the last rule, whose place is fixed. Rules move among those of their group.
   const all = rules().filter((r) => r.key !== "final");
   const at = all.findIndex((r) => r.key === rule.key);
   const isBeside = (i: number) => all[i]?.group === rule.group;
+  // Rules of a group stand together, so its ends are where its neighbours change.
+  let [first, last] = [at, at];
+  while (isBeside(first - 1)) first--;
+  while (isBeside(last + 1)) last++;
+  const move = (before: number) => void moveRule(rule.key, all[before]?.key ?? null);
+  const moves: MenuItem[] = [
+    { label: "移到本组最前", disabled: at === first, onSelect: () => move(first) },
+    { label: "上移", disabled: at === first, onSelect: () => move(at - 1) },
+    { label: "下移", disabled: at === last, onSelect: () => move(at + 2) },
+    { label: "移到本组最后", disabled: at === last, onSelect: () => move(last + 1) },
+    { type: "separator" },
+  ];
   const others = ruleGroups().filter((g) => g.name !== rule.group);
   if (rule.until != null) {
     return [
@@ -106,9 +123,7 @@ function actions(rule: Rule): MenuItem[] {
       ],
     },
     { type: "separator" },
-    { label: "上移", disabled: !isBeside(at - 1), onSelect: () => void moveRule(rule.key, all[at - 1]?.key ?? null) },
-    { label: "下移", disabled: !isBeside(at + 1), onSelect: () => void moveRule(rule.key, all[at + 2]?.key ?? null) },
-    { type: "separator" },
+    ...(still ? [] : moves),
     { label: "删除", destructive: true, onSelect: () => void removeRule(rule) },
   ];
 }

@@ -151,12 +151,8 @@ function Card(props: { of: Subscription }) {
   const editing = signal(false);
   const id = () => props.of.id;
   const working = () => busy().includes(id());
-  /** What needs the user, but for the failure, which has its own words below. */
-  const ending = () =>
-    remindersOf(props.of)
-      .filter((r) => !r.isFailure)
-      .map((r) => r.text)
-      .join("；");
+  /** Whether it ends soon. A failure has its own words below. */
+  const isEnding = () => remindersOf(props.of).some((r) => !r.isFailure);
   /** Opens or closes a part of the card. */
   const flip = (part: Signal<boolean>) => {
     glide();
@@ -170,6 +166,14 @@ function Card(props: { of: Subscription }) {
       action: "删除",
     });
     if (goOn) run(() => Subscriptions.remove(id()));
+  };
+  const removeNode = async (index: number, name: string) => {
+    const goOn = await confirm({
+      title: `删除节点「${name}」？`,
+      description: "它的链接只在这里。之后可以在设置的“备份”中恢复。",
+      action: "删除",
+    });
+    if (goOn) run(() => Subscriptions.removeNode(id(), index, name));
   };
   const actions = (): MenuItem[] => [
     { label: "编辑…", disabled: editing(), onSelect: () => flip(editing) },
@@ -195,6 +199,7 @@ function Card(props: { of: Subscription }) {
         <If when={!props.of.manual}>
           <Button
             testID={`update-${props.of.name}`}
+            accessibilityLabel={`更新 ${props.of.name}`}
             label="更新"
             busy={working()}
             onPress={() => run(() => Subscriptions.update(id()))}
@@ -211,7 +216,9 @@ function Card(props: { of: Subscription }) {
         <EditForm of={props.of} onDone={() => flip(editing)} />
       </If>
       <View class="gap-2">
-        <Label kind="detail">{details(props.of)}</Label>
+        <If when={allowance(props.of)}>
+          {(text) => <Label tone={isEnding() ? "warning" : undefined}>{text()}</Label>}
+        </If>
         <If when={props.of.total}>
           {(total) => (
             <Meter
@@ -221,8 +228,8 @@ function Card(props: { of: Subscription }) {
             />
           )}
         </If>
+        <Label kind="note">{details(props.of)}</Label>
       </View>
-      <If when={ending()}>{(text) => <Label tone="warning">{text()}</Label>}</If>
       <If when={props.of.error}>
         {(error) => (
           <Problem text={`${props.of.nodes.length ? "更新失败，仍在使用上次的节点" : "下载失败"}：${error()}`} />
@@ -246,6 +253,7 @@ function Card(props: { of: Subscription }) {
         <Button
           testID={`nodes-${props.of.name}`}
           variant="ghost"
+          accessibilityLabel={`${open() ? "收起" : "查看"} ${props.of.name} 的节点`}
           label={open() ? "收起节点" : "查看节点"}
           expanded={open()}
           onPress={() => flip(open)}
@@ -257,9 +265,7 @@ function Card(props: { of: Subscription }) {
             <NodeRow
               of={node()}
               disabled={working()}
-              onRemove={
-                props.of.manual ? () => run(() => Subscriptions.removeNode(id(), index(), node().name)) : undefined
-              }
+              onRemove={props.of.manual ? () => void removeNode(index(), node().name) : undefined}
             />
           )}
         </Each>
@@ -369,9 +375,10 @@ function NodeRow(props: { of: Node; disabled: boolean; onRemove?: () => void }) 
         {(remove) => (
           <Button
             testID={`remove-node-${props.of.name}`}
+            accessibilityLabel={`删除节点 ${props.of.name}`}
             variant="ghost"
             size="sm"
-            label="删除"
+            label="删除…"
             disabled={props.disabled}
             onPress={() => remove()()}
           />
@@ -381,11 +388,20 @@ function NodeRow(props: { of: Node; disabled: boolean; onRemove?: () => void }) 
   );
 }
 
+/** What is left of it: the thing people come to look for. */
+function allowance(s: Subscription): string {
+  const parts: string[] = [];
+  if (s.used != null) {
+    const left = s.total == null ? "" : ` / ${bytes(s.total)}，还剩 ${bytes(Math.max(0, s.total - s.used))}`;
+    parts.push(`已用 ${bytes(s.used)}${left}`);
+  }
+  if (s.expire != null) parts.push(s.expire <= Date.now() ? `已在 ${date(s.expire)} 到期` : `${date(s.expire)} 到期`);
+  return parts.join("，");
+}
+
 function details(s: Subscription): string {
   const unusable = s.nodes.filter((n) => n.issue != null).length;
   const parts = [`${s.nodes.length} 个节点${unusable ? `（${unusable} 个不可用）` : ""}`];
-  if (s.used != null) parts.push(`已用 ${bytes(s.used)}${s.total == null ? "" : ` / ${bytes(s.total)}`}`);
-  if (s.expire != null) parts.push(`${date(s.expire)} 到期`);
   if (!s.manual) parts.push(s.updated == null ? "从未更新成功" : `更新于 ${dateTime(s.updated)}`);
   return parts.join(" · ");
 }

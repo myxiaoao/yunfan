@@ -2,6 +2,7 @@
 import { signal, View } from "nsh";
 import type { Condition } from "app-native";
 import { ruleSets } from "./rule-sets";
+import { RightsNotice } from "./RulesTabs";
 import { addRule, findWay, finding, ruleGroups, saving, targetName, targets, way } from "./rules";
 import { Button } from "./ui/button";
 import { TextField } from "./ui/field";
@@ -14,7 +15,7 @@ const KINDS = [
   { value: "domain_suffix", label: "域名", hint: "example.com，包括它的子域名" },
   { value: "domain", label: "完整域名", hint: "www.example.com，不包括子域名" },
   { value: "domain_keyword", label: "域名包含", hint: "域名中的一段文字，例如 google" },
-  { value: "process_name", label: "进程", hint: "进程名，例如 WeChat" },
+  { value: "process_name", label: "软件", hint: "进程名，例如 WeChat" },
   { value: "ip_cidr", label: "IP", hint: "IP 或网段，例如 10.0.0.0/8" },
   { value: "port", label: "端口", hint: "443，或 8000-9000 这样的范围" },
 ];
@@ -108,6 +109,9 @@ export function ConditionFields(props: {
   );
 }
 
+/** Whether a rule looks at the program. */
+export const isAboutProgram = (condition: Condition | null | undefined) => condition?.kind === "process_name";
+
 export function AddForm() {
   onEscape(() => panel.set(null));
   // A group goes with its last rule.
@@ -170,6 +174,9 @@ export function AddForm() {
         </If>
         <Button testID="add-rule" variant="primary" label="添加" busy={saving()} onPress={add} />
       </View>
+      <If when={isAboutProgram(draft().condition)}>
+        <RightsNotice />
+      </If>
     </View>
   );
 }
@@ -194,7 +201,7 @@ export function Lookup() {
       </View>
       <If when={way()}>
         {(found) => (
-          <Label testID="way" class="px-1 select-text">
+          <Label testID="way" class="px-1 select-text" live>
             {`命中「${found().condition}」，走 ${found().path.map(targetName).join(" → ")}`}
           </Label>
         )}

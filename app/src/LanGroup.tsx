@@ -3,6 +3,7 @@ import { signal, View } from "nsh";
 import { ProblemOf } from "./SettingRow";
 import { changing, setShare, setShareLogin, settings, type Share } from "./settings";
 import { Button } from "./ui/button";
+import { confirm, confirmDiscard } from "./ui/dialog";
 import { TextField } from "./ui/field";
 import { onEscape } from "./ui/keys";
 import { glide } from "./ui/motion";
@@ -12,7 +13,7 @@ import { Group, Item, Row } from "./ui/surface";
 const SHARES: { value: Share; label: string }[] = [
   { value: "off", label: "关闭" },
   { value: "proxy", label: "共享代理端口" },
-  { value: "gateway", label: "作为网关" },
+  { value: "gateway", label: "作为网关（实验）" },
 ];
 const TRUSTED = "只在可信的网络开启。";
 const FOR_ALL = `同一网络的任何设备都能使用，${TRUSTED}`;
@@ -22,8 +23,11 @@ const login = signal<{ user: string; password: string } | null>(null);
 const isTyping = () => login() !== null;
 
 function LoginFields(props: { onDone: () => void }) {
-  onEscape(() => props.onDone());
   const now = () => login() ?? { user: "", password: "" };
+  onEscape(async () => {
+    const isChanged = now().user !== settings().shareUser || now().password !== "";
+    if (!isChanged || (await confirmDiscard("代理密码"))) props.onDone();
+  });
   const save = async () => {
     if (await setShareLogin(now().user, now().password)) props.onDone();
   };
@@ -57,6 +61,15 @@ function LoginFields(props: { onDone: () => void }) {
   );
 }
 
+async function removeLogin() {
+  const goOn = await confirm({
+    title: "移除代理密码？",
+    description: "同一网络的任何设备都能使用这台电脑的代理。",
+    action: "移除",
+  });
+  if (goOn) await setShareLogin("", "");
+}
+
 export function LanGroup() {
   const flip = () => {
     glide();
@@ -65,7 +78,7 @@ export function LanGroup() {
   const share = () => settings().share as Share;
   const isGateway = () => share() === "gateway" && settings().tun;
   const detail = () => {
-    if (share() === "off") return "让手机、电视、游戏机使用这台电脑的代理。";
+    if (share() === "off") return `让手机、电视、游戏机使用这台电脑的代理。开启后，${FOR_ALL}`;
     const address = settings().addresses.join(" 或 ");
     if (!address) return "这台电脑没有连接局域网，连接后自动开放。";
     if (isGateway())
@@ -106,12 +119,7 @@ export function LanGroup() {
             }
           >
             <If when={settings().shareUser}>
-              <Button
-                testID="clear-login"
-                label="取消密码"
-                disabled={changing()}
-                onPress={() => void setShareLogin("", "")}
-              />
+              <Button testID="clear-login" label="移除密码…" disabled={changing()} onPress={() => void removeLogin()} />
             </If>
             <Button testID="edit-login" label="修改…" expanded={isTyping()} disabled={changing()} onPress={flip} />
           </Row>

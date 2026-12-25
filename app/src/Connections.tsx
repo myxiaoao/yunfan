@@ -2,9 +2,10 @@
 import { cleanup, resource, signal, View, type Resource } from "nsh";
 import { Menu, type MenuItem } from "nsh/desktop";
 import { Kernel, type Connection } from "app-native";
-import { deviceAt, loadDevices } from "./devices";
+import { deviceAt, devices, loadDevices } from "./devices";
 import { DevicesView } from "./DevicesView";
 import { bytes, dateTime, duration, rate } from "./format";
+import { linesOf } from "./groups";
 import { DoneNotice } from "./DoneNotice";
 import { disconnect, snapshot, status } from "./kernel";
 import { PageBar } from "./PageBar";
@@ -21,14 +22,15 @@ import { Above, Problem } from "./ui/layout";
 import { Dropdown } from "./ui/menu";
 import { Table, type DataTableColumn, type DataTableContextMenu, type DataTableSort } from "./ui/table";
 
+/** Together no wider than the smallest window has room for, or the last one is cut. */
 const COLUMNS: DataTableColumn[] = [
-  { key: "host", title: "目标", width: 140, grow: 1, sortable: true },
-  { key: "process", title: "进程或设备", width: 84, grow: 1, sortable: true },
+  { key: "host", title: "目标", width: 124, grow: 1, sortable: true },
+  { key: "process", title: "软件或设备", width: 84, grow: 1, sortable: true },
   { key: "node", title: "节点", width: 96, grow: 1, sortable: true },
   { key: "rule", title: "规则", width: 84, grow: 1, sortable: true },
   { key: "download", title: "下载", width: 104, align: "end", sortable: true },
   { key: "upload", title: "上传", width: 104, align: "end", sortable: true },
-  { key: "start", title: "时长", width: 80, align: "end", sortable: true },
+  { key: "start", title: "时长", width: 76, align: "end", sortable: true },
 ];
 
 const REFRESH_MS = 1000;
@@ -82,7 +84,10 @@ function sorted(connections: Connection[]): Connection[] {
 }
 
 function ViewTabs() {
-  return <Tabs accessibilityLabel="连接页内容" of={VIEWS} value={view()} onChange={({ value }) => view.set(value)} />;
+  // Few people let other devices in, and for the others the view would only be in the way.
+  const hasDevices = () => settings().share !== "off" || !!devices()?.length || view() === "devices";
+  const views = () => VIEWS.filter((v) => v.value !== "devices" || hasDevices());
+  return <Tabs accessibilityLabel="连接页内容" of={views()} value={view()} onChange={({ value }) => view.set(value)} />;
 }
 
 export function Connections() {
@@ -110,7 +115,7 @@ function ConnectionTable() {
     return before && next.length === before.length && next[0]?.id === before[0]?.id ? before : next;
   });
   const timer = setInterval(() => showClosed() && closed.refetch(), REFRESH_MS);
-  if (settings().share !== "off") void loadDevices();
+  void loadDevices();
   cleanup(() => clearInterval(timer));
   const clearClosed = () => {
     Kernel.clearClosed();
@@ -123,7 +128,8 @@ function ConnectionTable() {
   const row = (c: Connection) => ({
     host: c.host,
     process: maker(c),
-    node: node(c),
+    // The subscription in front of it would take the room, and is among the details.
+    node: linesOf(node(c)).title,
     rule: c.rule,
     // An ended connection has no speed: what it moved in all says more.
     download: showClosed() ? bytes(c.downloadTotal) : rate(c.download),
@@ -156,7 +162,7 @@ function ConnectionTable() {
         <ViewTabs />
         <SearchField
           value={search()}
-          placeholder="搜索目标、进程、节点或规则"
+          placeholder="搜索目标、软件、节点或规则"
           onChange={({ value }) => search.set(value)}
         />
         <Label kind="detail" class="px-1 tabular-nums">
@@ -195,7 +201,7 @@ function Details(props: { of: Connection; onClose: () => void }) {
     ...(c.address ? [["目标 IP", c.address] as [string, string]] : []),
     ["来源", [deviceAt(c.source), c.source].filter((p) => p !== "").join("，")],
     ["协议", c.network.toUpperCase()],
-    ["进程", c.processPath || "未知"],
+    ["软件", c.processPath || "未知"],
     ["规则", c.rule],
     // The kernel lists the node first; people read the way the traffic goes.
     ["线路", [...c.chain].reverse().map(targetName).join(" → ")],

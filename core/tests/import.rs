@@ -89,7 +89,7 @@ fn adds_a_clash_config() {
             "IP 10.0.0.0/8 > DIRECT",
             "组合 协议 UDP 且 端口 443 > REJECT",
             "端口 8000–9000 > Main",
-            "进程 curl > PROXY",
+            "软件 curl > PROXY",
             "其他流量  > PROXY",
         ]
     );

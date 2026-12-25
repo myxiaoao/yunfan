@@ -657,13 +657,23 @@ test("goes back to a backup, exports and imports", async () => {
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:page-settings");
   await app.press("id:settings-general");
-  await app.press("id:restore");
-  await app.press("role:menuitem[2026-01-02 03:04  2 条规则，1 个订阅]");
+  let answer = "取消";
+  app.onDialog(() => answer);
+  const restore = async () => {
+    await app.press("id:restore");
+    await app.press("role:menuitem[2026-01-02 03:04  2 条规则，1 个订阅]");
+    await app.clock!.runFor(300);
+  };
+  await restore();
+  expect(state.calls.some((c) => c.startsWith("restore"))).toBe(false);
+  answer = "恢复";
+  await restore();
   await app.waitFor("text:已恢复到 2026-01-02 03:04。恢复前的内容也留了备份。");
   expect(state.calls).toContain(`restore ${state.backups[0]!.time}`);
   await app.press("id:export");
-  await app.waitFor("text:已导出。文件中有订阅链接，不要发给别人。");
+  await app.waitFor("text:已导出。文件里有订阅链接和密码，不要发给别人。");
   expect(state.calls).toContain("export /tmp/backup.json");
+  answer = "替换";
   await app.press("id:import");
   await app.waitFor("text:这不是云帆的备份文件");
 });
@@ -856,7 +866,7 @@ test("lists, searches and adds rules", async () => {
   await app.press("id:open-add");
   expect(app.texts()).toContain("直连");
   await app.press("id:rule-kind");
-  await app.press("role:option[进程]");
+  await app.press("role:option[软件]");
   await app.clock!.runFor(200);
   await app.type("id:rule-value", "bad name");
   await app.press("id:add-rule");
@@ -901,6 +911,18 @@ test("changes, moves and removes rules, and looks an address up", async () => {
   await app.waitUntil(() => state.calls.includes("move 0 null"));
   await choose("cn", "上移");
   await app.waitUntil(() => state.calls.includes("move 1 0"));
+  await choose("cn", "移到本组最前");
+  await choose("a.example", "移到本组最后");
+  await app.waitUntil(() => state.calls.filter((c) => c === "move 0 null").length === 2);
+  expect(state.calls.filter((c) => c === "move 1 0").length).toBe(2);
+  // Among those a search found there is no telling where it would go.
+  await app.type("id:search", "cn");
+  await app.press("id:more-cn");
+  await app.waitFor("role:menuitem[删除]");
+  expect(app.layout("role:menuitem[移到本组最前]")).toBeNull();
+  await app.keyboard.press("escape");
+  await app.clock!.runFor(200);
+  await app.clear("id:search");
 
   await choose("a.example", "修改条件和备注…");
   await app.waitFor("text:保存");
@@ -1026,7 +1048,8 @@ test("tells how often rules are met, and which never are", async () => {
   expect(app.texts()).not.toContain("a.example");
   // The last rule is not counted, so it does not look idle.
   expect(app.texts()).not.toContain("以上都没有命中的流量");
-  await choose("menuitem", "重新开始统计命中");
+  app.onDialog(() => "清零");
+  await choose("menuitem", "重新开始统计命中…");
   await app.waitFor("text:a.example");
   await app.press("id:show-all-rules");
   await app.waitFor("text:以上都没有命中的流量");
@@ -1183,12 +1206,12 @@ test("lets other devices of the network in", async () => {
   await app.press("id:settings-sharing");
   await choose("共享代理端口");
   await says("代理设为 192.168.1.5，端口 7890");
-  await choose("作为网关");
+  await choose("作为网关（实验）");
   await app.waitFor("text:作为网关需要先开启 TUN 模式");
   expect(state.settings.share).toBe("proxy");
   await app.press("id:side-tun");
   await app.waitUntil(() => state.settings.tun);
-  await choose("作为网关");
+  await choose("作为网关（实验）");
   await says("把网关和 DNS 都设为 192.168.1.5");
   expect(app.layout("id:forward")).toBeNull();
 
@@ -1201,6 +1224,7 @@ test("lets other devices of the network in", async () => {
   await app.press("id:save-login");
   await says("用户名 tv。");
   expect(app.layout("id:login-user")).toBeNull();
+  app.onDialog(() => "移除");
   await app.press("id:clear-login");
   await says("没有密码。");
 
@@ -1240,7 +1264,8 @@ test("sets a mode and a way for a network", async () => {
   await app.waitFor("id:network-name");
   await app.press("id:cancel-network");
   await app.press("id:network-more-公司");
-  await app.press("role:menuitem[删除]");
+  app.onDialog(() => "删除");
+  await app.press("role:menuitem[删除…]");
   await app.waitUntil(() => state.networks.length === 0);
 });
 
@@ -1265,14 +1290,18 @@ test("adds a rule that ends", async () => {
 test("sends a device its own way", async () => {
   const { state, options } = backend();
   const app = await open("./src/Preview.tsx", options);
+  // Who lets no devices in has no view of them.
+  await app.press("id:page-connections");
+  expect(app.layout("id:show-devices")).toBeNull();
+  state.settings.share = "proxy";
+  await app.press("id:page-settings");
   await app.press("id:page-connections");
   await app.press("id:show-devices");
-  await app.waitFor("text:开放给局域网设备后，可以在这里看到它们，并单独指定线路。");
-  state.settings.share = "proxy";
   const mac = "00:1b:0c:0d:0e:0f";
   const seen = { ip: "192.168.1.9", connections: 2, upload: 0, download: 2048, last: Date.now() };
   state.devices = [{ key: mac, name: "", target: "", ...seen }];
   await app.press("id:open-share");
+  await app.waitFor("id:share");
   await app.press("id:page-connections");
   await app.waitFor("text:192.168.1.9");
   expect(app.texts()).toContain("2 个连接");
@@ -1329,6 +1358,7 @@ test("gives a port a way of its own", async () => {
   await choose("修改…");
   await app.clear("id:port-number");
   await app.type("id:port-number", "7950");
+  await app.press("id:port-more-options");
   await app.type("id:port-user", "me");
   await app.press("id:save-port-way");
   await app.waitFor("text:请填写密码");
@@ -1455,7 +1485,7 @@ test("takes nodes put in by hand, and tells what a subscription needs", async ()
   Object.assign(state.subscriptions[0]!, { used: 2000, expire: Date.parse("2020-01-01T00:00:00") });
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:page-subscriptions");
-  await app.waitFor("text:已在 2020-01-01 到期；流量还剩 48 B");
+  await app.waitFor("text:已用 2.0 KB / 2.0 KB，还剩 48 B，已在 2020-01-01 到期");
   await app.press("id:open-add-subscription");
   await app.press("id:by-hand");
   await app.type("id:add-name", "Own");
@@ -1473,6 +1503,7 @@ test("takes nodes put in by hand, and tells what a subscription needs", async ()
   await app.press("id:save-edit");
   await app.waitUntil(() => state.subscriptions[1]!.nodes.length === 2);
   await app.press("id:nodes-Own");
+  app.onDialog(() => "删除");
   await app.press("id:remove-node-one");
   await app.waitUntil(() => state.subscriptions[1]!.nodes.length === 1);
   expect(state.subscriptions[1]!.nodes[0]!.name).toBe("two");
@@ -1547,6 +1578,21 @@ test("asks before typed text is lost, and closes on Escape", async () => {
   await edit("cn", "修改备注…");
   expect(asked[2]).toBe("放弃对规则「域名 a.example」的修改？");
   expect(app.layout("id:rule-value")).not.toBeNull();
+
+  // The longest form of all, by the key and by the button that opened it.
+  await app.press("id:page-settings");
+  await app.press("id:settings-sharing");
+  await app.press("id:add-port");
+  await app.waitFor("id:port-note");
+  await app.type("id:port-note", "x");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => asked[3] === "放弃对新端口的修改？");
+  await app.press("id:add-port");
+  await app.waitUntil(() => asked.length === 5);
+  expect(app.layout("id:port-note")).not.toBeNull();
+  answer = "放弃修改";
+  await app.press("id:add-port");
+  await app.waitUntil(() => app.layout("id:port-note") === null);
 });
 
 test("tells of a change without moving the rules", async () => {
@@ -1693,7 +1739,8 @@ test("shows, adds, disables and removes subscriptions", async () => {
   const { state, options } = backend();
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:page-subscriptions");
-  await app.waitFor("text:2 个节点（1 个不可用） · 已用 1.0 KB / 2.0 KB · 从未更新成功");
+  await app.waitFor("text:2 个节点（1 个不可用） · 从未更新成功");
+  expect(app.texts()).toContain("已用 1.0 KB / 2.0 KB，还剩 1.0 KB");
   await app.press("id:nodes-A");
   await app.waitFor("text:不支持 ssr 协议");
 
@@ -1998,6 +2045,58 @@ test("shows a flag once, and a city without a Chinese name as it is", async () =
   await app.waitFor("text:🇯🇵 日本 Nagano");
   await app.waitFor("text:日本 大阪");
   await app.waitFor("text:台湾");
+});
+
+test("claims no more of a service than its answer", async () => {
+  const { state, options } = backend();
+  const exit = { ip: "203.0.113.7", country: "JP", city: "Tokyo", at: 1, refused: [] };
+  state.exits = [
+    { node: "A / HK", works: ["Netflix"], unknown: ["ChatGPT", "Claude"], ...exit },
+    { node: "A / JP", works: ["Netflix", "Claude"], unknown: [], ...exit },
+  ];
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:toggle");
+  await app.waitFor("text:🇯🇵 日本 东京 · 支持 Netflix");
+  expect(app.texts()).toContain("🇯🇵 日本 东京 · 服务都支持");
+});
+
+test("says that rules about programs do nothing without the permission", async () => {
+  const { state, options } = backend();
+  const app = await open("./src/Preview.tsx", options);
+  const notice = "内核没有 root 权限，看不到连接属于哪个软件，按软件的规则不会生效。";
+  await app.press("id:page-rules");
+  await app.press("id:open-add");
+  expect(app.texts()).not.toContain(notice);
+  await app.press("id:rule-kind");
+  await app.press("role:option[软件]");
+  await app.waitFor(`text:${notice}`);
+  await app.press("id:see-rights");
+  await app.press("id:authorize");
+  await app.waitUntil(() => state.settings.authorized);
+  await app.press("id:page-rules");
+  await app.waitUntil(() => !app.texts().includes(notice));
+});
+
+test("counts all rules of a group that is removed, and never the last one", async () => {
+  const { state, options } = backend();
+  const app = await open("./src/Preview.tsx", options);
+  const asked: string[] = [];
+  app.onDialog((dialog) => {
+    asked.push(dialog.title ?? "");
+    return "取消";
+  });
+  state.rules = state.rules.map((r) => ({ ...r, group: "Own" }));
+  await app.press("id:page-rules");
+  await app.waitFor("text:2 条 · 全部直连");
+  // The last rule is in no group, so it stays when they are folded.
+  await app.press("id:rules-Own");
+  await app.waitUntil(() => !app.texts().includes("a.example"));
+  expect(app.texts()).toContain("以上都没有命中的流量");
+  await app.type("id:search", "a.example");
+  await app.press("id:group-more-Own");
+  await app.press("role:menuitem[删除分组和规则…]");
+  await app.waitUntil(() => asked.length === 1);
+  expect(asked[0]).toBe("删除分组「Own」和其中的 2 条规则？");
 });
 
 test("lets other programs ask only when the user allows it", async () => {

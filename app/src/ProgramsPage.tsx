@@ -7,7 +7,7 @@ import { linesOf } from "./groups";
 import { snapshot } from "./kernel";
 import { PageBar } from "./PageBar";
 import { addRule, isPaused, removeRule, rules, rulesProblem, saving, setTarget, targetName, targets } from "./rules";
-import { areRulesOff, ModeNotice, ViewTabs } from "./RulesTabs";
+import { areRulesOff, isBlind, ModeNotice, RightsNotice, ViewTabs } from "./RulesTabs";
 import { matches } from "./search";
 import { Clipped } from "./ui/clipped";
 import { SearchField } from "./ui/field";
@@ -55,7 +55,8 @@ export function ProgramsPage() {
   };
   const nothing = () => {
     if (!seen()) return "";
-    return search().trim() ? `没有符合「${search().trim()}」的软件` : "还没有软件通过云帆上网";
+    if (search().trim()) return `没有符合「${search().trim()}」的软件`;
+    return isBlind() ? "授权后，这里会列出上网的软件。" : "还没有软件通过云帆上网";
   };
   return (
     <View class="flex-1">
@@ -66,8 +67,9 @@ export function ProgramsPage() {
           {saving() ? "正在保存" : `最近 ${DAYS} 天 ${programs().length} 个`}
         </Label>
       </PageBar>
-      <Above when={areRulesOff() || rulesProblem() !== ""}>
+      <Above when={areRulesOff() || isBlind() || rulesProblem() !== ""}>
         <ModeNotice />
+        <RightsNotice />
         <Problem text={rulesProblem()} />
       </Above>
       <List

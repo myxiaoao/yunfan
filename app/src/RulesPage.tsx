@@ -64,6 +64,8 @@ function runsOf(list: Rule[]): Run[] {
   return runs;
 }
 
+/** Whether it is the rule that takes what no other did. */
+const isRest = (r: Rule) => r.key === "final";
 const text = (r: Rule) => `${r.label} ${r.value} ${r.note} ${r.group} ${targetName(r.target)} ${r.target}`;
 
 /** The window's width that holds how the rules work beside their number. */
@@ -88,17 +90,21 @@ export function RulesPage() {
 function RuleList() {
   const wanted = () => search().trim();
   // The last rule is not counted: no line of the kernel's log names it.
-  const isShown = (r: Rule) => matches(text(r), search()) && (!onlyIdle() || (r.hits === 0 && r.key !== "final"));
-  const runs = () => runsOf(rules().filter(isShown));
+  const isShown = (r: Rule) => matches(text(r), search()) && (!onlyIdle() || (r.hits === 0 && !isRest(r)));
+  const runs = () => runsOf(rules().filter((r) => !isRest(r) && isShown(r)));
+  /** It takes what all groups leave, so it is in none of them. */
+  const rest = () => rules().filter((r) => isRest(r) && isShown(r));
   /** Whether a run shows its rules: a search shows what it found. */
   const isOpen = (run: Run) => wanted() !== "" || onlyIdle() || !collapsed().includes(run.name);
   const items = (): Item[] => {
     // Without any group, titles would only repeat that there is none.
-    if (!ruleGroups().length) return runs().flatMap((run) => run.rules.map((rule) => ({ rule })));
-    return runs().flatMap((run): Item[] => [{ run }, ...(isOpen(run) ? run.rules.map((rule) => ({ rule })) : [])]);
+    const last = rest().map((rule) => ({ rule }));
+    if (!ruleGroups().length) return [...runs().flatMap((run) => run.rules.map((rule) => ({ rule }))), ...last];
+    const rows = (run: Run) => (isOpen(run) ? run.rules.map((rule) => ({ rule })) : []);
+    return [...runs().flatMap((run): Item[] => [{ run }, ...rows(run)]), ...last];
   };
   const titles = () => items().flatMap((item, i) => (item.run ? [i] : []));
-  const count = () => runs().reduce((sum, run) => sum + run.rules.length, 0);
+  const count = () => runs().reduce((sum, run) => sum + run.rules.length, rest().length);
   const nothing = () => {
     if (wanted()) return `没有符合「${search().trim()}」的规则`;
     return onlyIdle() ? "所有规则都命中过" : "还没有规则";
@@ -115,7 +121,7 @@ function RuleList() {
     },
     { type: "separator" },
     { label: "只看没命中过的规则", checked: onlyIdle(), onSelect: () => onlyIdle.set(!onlyIdle()) },
-    { label: "重新开始统计命中", onSelect: () => void clearHits() },
+    { label: "重新开始统计命中…", onSelect: () => void askToClearHits() },
   ];
   return (
     <View class="flex-1">
@@ -162,7 +168,12 @@ function RuleList() {
         empty={<Empty text={nothing()} onClear={wanted() ? () => search.set("") : undefined} />}
       >
         {(item: () => Item) => (
-          <If when={item().run} else={<If when={item().rule}>{(rule) => <RuleItem of={rule()} />}</If>}>
+          <If
+            when={item().run}
+            else={
+              <If when={item().rule}>{(rule) => <RuleItem of={rule()} still={wanted() !== "" || onlyIdle()} />}</If>
+            }
+          >
             {(run) => <GroupTitle of={run()} open={isOpen(run())} />}
           </If>
         )}
@@ -172,14 +183,24 @@ function RuleList() {
   );
 }
 
-/** A rule, or in its place what changes it. */
-function RuleItem(props: { of: Rule }) {
+async function askToClearHits() {
+  const goOn = await confirm({
+    title: "重新开始统计命中次数？",
+    description: "现在的次数会清零，不能恢复。规则不受影响。",
+    action: "清零",
+  });
+  if (goOn) await clearHits();
+}
+
+/** A rule, or in its place what changes it. `still` is one among those a search found, which has no place
+ * to move to: its neighbours in the list are not those it is beside. */
+function RuleItem(props: { of: Rule; still: boolean }) {
   const isEditedAs = (what: "rule" | "new-group") => isEdited(what, props.of.key);
   return (
     <If
       when={isEditedAs("rule")}
       else={
-        <If when={isEditedAs("new-group")} else={<RuleRow of={props.of} />}>
+        <If when={isEditedAs("new-group")} else={<RuleRow of={props.of} still={props.still} />}>
           <NewGroupRow />
         </If>
       }
@@ -189,7 +210,9 @@ function RuleItem(props: { of: Rule }) {
   );
 }
 
-async function remove(name: string, count: number) {
+async function remove(name: string) {
+  // All of it goes, also what a search leaves out of sight.
+  const count = rules().filter((r) => r.group === name && !isRest(r)).length;
   const goOn = await confirm({
     title: `删除分组「${name}」和其中的 ${count} 条规则？`,
     description: "之后可以在设置的“备份”中恢复。",
@@ -226,7 +249,7 @@ function GroupTitle(props: { of: Run; open: boolean }) {
         onSelect: () => void shiftGroup(name(), false),
       },
       { type: "separator" },
-      { label: "删除分组和规则…", destructive: true, onSelect: () => void remove(name(), props.of.rules.length) },
+      { label: "删除分组和规则…", destructive: true, onSelect: () => void remove(name()) },
     ];
   };
   return (
@@ -235,7 +258,7 @@ function GroupTitle(props: { of: Run; open: boolean }) {
       else={
         <ListTitle menu={name() && !saving() ? actions() : undefined}>
           <Disclosure testID={`rules-${name()}`} expanded={props.open} onPress={flip}>
-            <Label kind="heading" class={isOff() ? "opacity-50" : ""}>
+            <Label kind="heading" tone={isOff() ? "muted" : undefined}>
               {name() || "未分组"}
             </Label>
             <Clipped kind="note" class="flex-1" text={detail()} />

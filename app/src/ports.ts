@@ -3,6 +3,8 @@ import { Ports, type Port, type PortRule } from "app-native";
 import { loadRuleSets } from "./rule-sets";
 import { change, changing } from "./settings";
 import { state } from "./state";
+import { confirmDiscard } from "./ui/dialog";
+import { glide } from "./ui/motion";
 
 /** A port while it is put in. */
 export interface PortDraft {
@@ -57,17 +59,39 @@ export async function loadPorts() {
   setPortTargets(targets);
 }
 
+/** The draft as it was when it opened. */
+let opened = "";
+
+async function open(next: PortDraft) {
+  if (!(await leavePort())) return;
+  opened = JSON.stringify(next);
+  glide();
+  setPortDraft(next);
+}
+
 export function newPort() {
   const port = String(Math.max(FIRST_PORT - 1, ...ports().map((p) => p.port)) + 1);
-  setPortDraft({ ...NO_DRAFT, port });
+  return open({ ...NO_DRAFT, port });
 }
 
 const limitText = (limit: number) => (limit ? String(limit) : "");
 export const editPort = (of: Port) => {
   const [down, up] = [limitText(of.down), limitText(of.up)];
-  setPortDraft({ ...of, old: of.port, port: String(of.port), password: "", down, up });
+  return open({ ...of, old: of.port, port: String(of.port), password: "", down, up });
 };
-export const closePort = () => setPortDraft(null);
+export const closePort = () => {
+  glide();
+  setPortDraft(null);
+};
+/** Closes the draft, after asking when something in it would be lost; whether it is closed. */
+export async function leavePort(): Promise<boolean> {
+  const now = portDraft();
+  if (!now) return true;
+  const isChanged = JSON.stringify(now) !== opened;
+  if (isChanged && !(await confirmDiscard(now.old ? `端口 ${now.old}` : "新端口"))) return false;
+  closePort();
+  return true;
+}
 export const changePort = (part: Partial<PortDraft>) => {
   const now = portDraft();
   if (now) setPortDraft({ ...now, ...part });

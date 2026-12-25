@@ -2,7 +2,7 @@
 import { Text, View } from "nsh";
 import { Combobox as BaseCombobox, Select as BaseSelect } from "nsh/base";
 import { FOCUS_RING, SIZE, SURFACE } from "./button";
-import { INPUT } from "./field";
+import { INPUT, PLACEHOLDER } from "./field";
 import { Icon } from "./icon";
 import { POPUP, POPUP_ITEM } from "./menu";
 import { POP, PRESS } from "./motion";
@@ -18,6 +18,8 @@ export function Select<T>(props: {
   other?: string;
   /** In a row of many, where a filled control on each would drown what they are about. */
   quiet?: boolean;
+  /** For something that does not count for now. */
+  muted?: boolean;
   disabled?: boolean;
   /** Takes the room its neighbours leave. */
   fill?: boolean;
@@ -47,7 +49,9 @@ export function Select<T>(props: {
           testID={props.testID}
           class={`flex-row items-center gap-1 disabled:opacity-50 ${props.quiet ? SURFACE.ghost : SURFACE.secondary} ${SIZE.md} pe-2 ${PRESS} ${FOCUS_RING}`}
         >
-          <Text class="grow text-sm text-secondary-foreground">{label()}</Text>
+          <Text class={`grow text-sm ${props.muted ? "text-muted-foreground" : "text-secondary-foreground"}`}>
+            {label()}
+          </Text>
           <Icon name="chevronDown" />
         </View>
       }
@@ -81,7 +85,7 @@ export function Combobox(props: {
       placeholder={props.placeholder}
       disabled={props.disabled}
       class={`flex-row items-center disabled:opacity-50 ${INPUT} ${props.class ?? "w-56"}`}
-      inputClass="flex-1 text-sm text-foreground"
+      inputClass={`flex-1 text-sm text-foreground ${PLACEHOLDER}`}
       popupClass={`max-h-72 ${POPUP} ${POP.popupClass}`}
       triggerButton={<Icon name="chevronDown" />}
       empty={<Text class="p-3 text-center text-sm text-muted-foreground">{props.empty}</Text>}

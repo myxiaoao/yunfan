@@ -43,7 +43,7 @@ state.rules = [
   rule("域名", "nas.example.com", "家里的 NAS", "自己的设备", "DIRECT", 326),
   rule("IP", "192.0.2.0/24", "办公室", "自己的设备", "DIRECT", 41),
   rule("规则集", "ai", "ChatGPT、Claude 等", "AI", "节点选择", 1842),
-  rule("进程", "Code Helper", "编辑器插件", "AI", "节点选择", 275),
+  rule("软件", "Code Helper", "编辑器插件", "AI", "节点选择", 275),
   rule("规则集", "ads", "", "广告拦截", "REJECT", 9310),
   rule("域名包含", "tracker", "统计脚本", "广告拦截", "REJECT", 604),
   rule("规则集", "cn", "国内网站", "国内", "DIRECT", 28_417),

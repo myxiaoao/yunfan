@@ -41,6 +41,8 @@ export interface ButtonProps {
   busy?: boolean;
   /** For a button that shows something in place: whether it does now. */
   expanded?: boolean;
+  /** Its name for the screen reader, where several of one label stand in a list. */
+  accessibilityLabel?: string;
   testID?: string;
   onPress: () => void;
 }
@@ -51,7 +53,7 @@ export function Button(props: ButtonProps) {
   return (
     <BaseButton
       testID={props.testID}
-      accessibilityLabel={props.label}
+      accessibilityLabel={props.accessibilityLabel ?? props.label}
       disabled={props.disabled || props.busy}
       busy={props.busy}
       expanded={props.expanded}

@@ -10,6 +10,7 @@ import {
   changePortRule,
   closePort,
   editPort,
+  leavePort,
   loadPorts,
   newPort,
   NO_DRAFT,
@@ -21,10 +22,11 @@ import {
   savePort,
 } from "./ports";
 import { ProblemOf } from "./SettingRow";
-import { ConditionFields } from "./RulePanels";
+import { ConditionFields, isAboutProgram } from "./RulePanels";
+import { RightsNotice } from "./RulesTabs";
 import { targetName } from "./rules";
 import { changing, reportProblem } from "./settings";
-import { Button, IconButton } from "./ui/button";
+import { Button, Disclosure, IconButton } from "./ui/button";
 import { confirm } from "./ui/dialog";
 import { Field, TextField } from "./ui/field";
 import { onEscape } from "./ui/keys";
@@ -62,11 +64,7 @@ export function PortsGroup() {
             label="添加端口…"
             expanded={isAdding()}
             disabled={changing()}
-            onPress={() => {
-              glide();
-              if (isAdding()) closePort();
-              else newPort();
-            }}
+            onPress={() => void (isAdding() ? leavePort() : newPort())}
           />
         </Row>
         <If when={isShown()}>
@@ -126,10 +124,7 @@ function PortRow(props: { of: Port }) {
     { type: "separator" },
     {
       label: "修改…",
-      onSelect: () => {
-        glide();
-        editPort(props.of);
-      },
+      onSelect: () => void editPort(props.of),
     },
     { label: "删除…", destructive: true, onSelect: () => void remove(props.of) },
   ];
@@ -151,13 +146,13 @@ function PortRow(props: { of: Port }) {
 }
 
 function PortFields() {
-  const close = () => {
-    glide();
-    closePort();
-  };
-  onEscape(close);
+  onEscape(() => void leavePort());
   const now = () => portDraft() ?? NO_DRAFT;
-  const hasPassword = () => ports().some((p) => p.port === now().old && p.user !== "");
+  /** Open from the start for a port that has any of it. */
+  const showsMore = signal(!!(now().user || now().down || now().up));
+  const moreSummary = () =>
+    [now().user ? "需要密码" : "", now().down || now().up ? "有限速" : ""].filter((p) => p !== "").join("，") ||
+    "没有设置";
   const ways = () => [
     // Without rules of its own it would be the port that is there already.
     ...(now().rules.length ? [{ value: "", title: "按规则页" }] : []),
@@ -219,6 +214,44 @@ function PortFields() {
           </View>
         </View>
       </Field>
+      <If when={now().rules.some(isAboutProgram)}>
+        <RightsNotice />
+      </If>
+      <View class="flex-row">
+        <Disclosure
+          testID="port-more-options"
+          expanded={showsMore()}
+          onPress={() => {
+            glide();
+            showsMore.set(!showsMore());
+          }}
+        >
+          <Label>密码和限速</Label>
+          <Label kind="note" class="flex-1">
+            {moreSummary()}
+          </Label>
+        </Disclosure>
+      </View>
+      <If when={showsMore()}>
+        <MoreFields />
+      </If>
+      <View class="flex-row items-center justify-end gap-2">
+        <View class="flex-1">
+          <ProblemOf subject="ports" />
+        </View>
+        <Button testID="cancel-port" label="取消" disabled={changing()} onPress={closePort} />
+        <Button testID="save-port-way" variant="primary" label="保存" busy={changing()} onPress={savePort} />
+      </View>
+    </View>
+  );
+}
+
+/** What few ports have: a password, and limits. */
+function MoreFields() {
+  const now = () => portDraft() ?? NO_DRAFT;
+  const hasPassword = () => ports().some((p) => p.port === now().old && p.user !== "");
+  return (
+    <>
       <Field title="密码" detail="不填用户名就不需要密码。云帆的浏览器扩展不支持有密码的端口。">
         <View class="flex-row gap-3 pt-1">
           <TextField
@@ -262,14 +295,7 @@ function PortFields() {
           TCP。限速由云帆转发来实现，所以连接页显示的软件是云帆，按软件的规则对这个端口不起作用。
         </Label>
       </View>
-      <View class="flex-row items-center justify-end gap-2">
-        <View class="flex-1">
-          <ProblemOf subject="ports" />
-        </View>
-        <Button testID="cancel-port" label="取消" disabled={changing()} onPress={close} />
-        <Button testID="save-port-way" variant="primary" label="保存" busy={changing()} onPress={savePort} />
-      </View>
-    </View>
+    </>
   );
 }
 

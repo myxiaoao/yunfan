@@ -57,12 +57,14 @@ export function exitCountries(): { country: string; count: number }[] {
   return [...counts].sort((a, b) => b[1] - a[1]).map(([country, count]) => ({ country, count }));
 }
 
-/** `🇭🇰 香港 · 不支持 ChatGPT`: the place, and what is missing there. Empty before a check. */
+/** `🇭🇰 香港 · 不支持 ChatGPT`: the place, and what is missing there, or what is sure to work when not all
+ * gave an answer. Empty before a check. */
 export function exitLine(node: string): string {
   const exit = exits().get(node);
   if (!exit?.ip) return "";
+  const works = exit.unknown.length ? `支持 ${exit.works.join("、")}` : "服务都支持";
   const missing = exit.refused.length ? `不支持 ${exit.refused.join("、")}` : "";
-  return [flaggedPlace(exit), missing || (exit.works.length ? "服务都支持" : "")].filter((p) => p !== "").join(" · ");
+  return [flaggedPlace(exit), missing || (exit.works.length ? works : "")].filter((p) => p !== "").join(" · ");
 }
 
 /** What a search can find a node by: its place, and what takes visitors from there. */

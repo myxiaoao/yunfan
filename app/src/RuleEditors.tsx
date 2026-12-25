@@ -2,7 +2,8 @@
 // while other pages show.
 import { signal, View, type JSX } from "nsh";
 import type { Condition, Rule } from "app-native";
-import { ConditionFields } from "./RulePanels";
+import { ConditionFields, isAboutProgram } from "./RulePanels";
+import { RightsNotice } from "./RulesTabs";
 import { assignRule, editGroup, editRule, saving } from "./rules";
 import { Button } from "./ui/button";
 import { confirmDiscard } from "./ui/dialog";
@@ -109,6 +110,9 @@ export function EditRuleRow() {
         />
         <Actions label="保存" onSave={save} />
       </View>
+      <If when={isAboutProgram(current("rule")?.condition)}>
+        <RightsNotice />
+      </If>
     </Editor>
   );
 }

@@ -2,6 +2,7 @@
 import { cleanup, View } from "nsh";
 import type { MenuItem } from "nsh/desktop";
 import type { Network } from "app-native";
+import { MAIN } from "./groups";
 import { groups, message, MODES } from "./kernel";
 import {
   changeNetwork,
@@ -9,6 +10,7 @@ import {
   currentRouter,
   editNetwork,
   isKnown,
+  leaveNetwork,
   loadNetworks,
   networkDraft,
   networks,
@@ -23,13 +25,10 @@ import { Button } from "./ui/button";
 import { Field, TextField } from "./ui/field";
 import { onEscape } from "./ui/keys";
 import { Dropdown } from "./ui/menu";
-import { glide } from "./ui/motion";
 import { Combobox, Select } from "./ui/select";
 import { Group, Item, Row } from "./ui/surface";
 
 const REFRESH_MS = 5000;
-/** The group whose member a network can choose: the one most traffic goes through. */
-const MAIN = "PROXY";
 const SAME = "不改变";
 
 export function NetworksGroup() {
@@ -53,11 +52,7 @@ export function NetworksGroup() {
             label="设置当前网络…"
             expanded={isNew()}
             disabled={changing() || (!isNew() && (!router() || isKnown(router()!)))}
-            onPress={() => {
-              glide();
-              if (isNew()) closeNetwork();
-              else newNetwork();
-            }}
+            onPress={() => void (isNew() ? leaveNetwork() : newNetwork())}
           />
         </Row>
         <If when={isNew()}>
@@ -81,14 +76,8 @@ function NetworkRow(props: { of: Network }) {
     return [mode, way].filter((p) => p).join("，");
   };
   const actions = (): MenuItem[] => [
-    {
-      label: "修改…",
-      onSelect: () => {
-        glide();
-        editNetwork(props.of);
-      },
-    },
-    { label: "删除", destructive: true, onSelect: () => void removeNetwork(props.of.router) },
+    { label: "修改…", onSelect: () => void editNetwork(props.of) },
+    { label: "删除…", destructive: true, onSelect: () => void removeNetwork(props.of) },
   ];
   return (
     <Item>
@@ -108,11 +97,7 @@ function NetworkRow(props: { of: Network }) {
 }
 
 function NetworkFields() {
-  const close = () => {
-    glide();
-    closeNetwork();
-  };
-  onEscape(close);
+  onEscape(() => void leaveNetwork());
   const now = () => networkDraft() ?? { router: "", name: "", mode: "", target: "" };
   const members = () => {
     const own = groups().find((g) => g.name === MAIN)?.members ?? [];
@@ -161,7 +146,7 @@ function NetworkFields() {
         <View class="flex-1">
           <ProblemOf subject="networks" />
         </View>
-        <Button testID="cancel-network" label="取消" disabled={changing()} onPress={close} />
+        <Button testID="cancel-network" label="取消" disabled={changing()} onPress={closeNetwork} />
         <Button testID="save-network" variant="primary" label="保存" busy={changing()} onPress={saveNetwork} />
       </View>
     </View>

@@ -4,12 +4,13 @@ import type { MenuItem } from "nsh/desktop";
 import type { Device } from "app-native";
 import { devices, devicesProblem, loadDevices, saveDevice, savingDevice, titleOf } from "./devices";
 import { dateTime, rate } from "./format";
-import { openPage } from "./navigation";
+import { openSettings } from "./navigation";
 import { PageBar } from "./PageBar";
 import { targetName, targets } from "./rules";
 import { settings } from "./settings";
 import { Button } from "./ui/button";
 import { Clipped } from "./ui/clipped";
+import { confirmDiscard } from "./ui/dialog";
 import { TextField } from "./ui/field";
 import { onEscape } from "./ui/keys";
 import { Label } from "./ui/label";
@@ -31,7 +32,7 @@ export function DevicesView(props: { tabs: JSX.Element }) {
   const isShared = () => settings().share !== "off";
   const nothing = () => {
     if (!devices()) return "";
-    if (isShared()) return "还没有设备使用这台电脑的代理。按“设置 → 网络 → 局域网设备”里的说明设置其他设备。";
+    if (isShared()) return "还没有设备使用这台电脑的代理。按“设置 → 端口和共享”里的说明设置其他设备。";
     return "开放给局域网设备后，可以在这里看到它们，并单独指定线路。";
   };
   return (
@@ -41,10 +42,15 @@ export function DevicesView(props: { tabs: JSX.Element }) {
         <Label kind="detail" class="flex-1 px-1 tabular-nums">
           {devices()?.length ? `${devices()!.length} 个设备` : ""}
         </Label>
-        <Button testID="open-share" label="局域网设置" onPress={() => openPage("settings")} />
+        <Button testID="open-share" label="局域网设置" onPress={() => openSettings("sharing")} />
       </PageBar>
-      <Above when={devicesProblem() !== "" || (!isShared() && !!devices()?.length)}>
+      <Above when={devicesProblem() !== "" || !!devices()?.length}>
         <Problem text={devicesProblem()} />
+        <If when={isShared() && devices()?.length}>
+          <Label kind="note" class="px-1">
+            改动线路后，现有连接会断开。
+          </Label>
+        </If>
         <If when={!isShared() && devices()?.length}>
           <Label kind="note" class="px-1">
             现在没有对局域网设备开放，下面的线路暂时不起作用。
@@ -126,7 +132,10 @@ function DeviceRow(props: { of: Device }) {
 
 function NameRow(props: { of: Device }) {
   const close = () => naming.set(null);
-  onEscape(close);
+  onEscape(async () => {
+    const isChanged = naming()?.name !== props.of.name;
+    if (!isChanged || (await confirmDiscard(`「${titleOf(props.of)}」的名称`))) close();
+  });
   const save = async () => {
     if (await saveDevice(props.of, { name: naming()?.name ?? "" })) close();
   };

@@ -45,7 +45,7 @@ fn new_rules_win_and_replace_the_same_condition() {
     add(&mut t, "domain_suffix", "www.a.example", "PROXY", "", "").unwrap();
     assert_eq!(t["route"]["rules"][0], json!({ "action": "sniff" }));
     let rules = shown(&t);
-    assert_eq!(rules[..2], [pair("域名 www.a.example", "PROXY"), pair("进程 curl", "REJECT")]);
+    assert_eq!(rules[..2], [pair("域名 www.a.example", "PROXY"), pair("软件 curl", "REJECT")]);
     assert_eq!(rules.len(), 6);
     assert!(add(&mut t, "domain_suffix", "https://", "DIRECT", "", "").is_err());
     assert!(add(&mut t, "nope", "x", "DIRECT", "", "").is_err());
@@ -85,7 +85,7 @@ fn edits_a_rule_in_its_place() {
     assert!(edit(&mut t, &key, Some(("domain_suffix", "a.example")), "").is_err());
     edit(&mut t, &key, Some(("process_name", "curl")), "").unwrap();
     edit(&mut t, &key, Some(("process_name", "wget")), "").unwrap();
-    assert_eq!(shown(&t)[0], pair("进程 wget", "REJECT"));
+    assert_eq!(shown(&t)[0], pair("软件 wget", "REJECT"));
 }
 
 #[test]

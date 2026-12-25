@@ -9,12 +9,15 @@ import { TINT } from "./motion";
 /** The frame of what takes text. It shows where the text goes, also to those who came by pointer. */
 export const INPUT = `border border-input focus:border-ring focus:ring-2 focus:ring-ring/40 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/40 ${SIZE.md} ${TINT}`;
 
+/** What to put in is often said nowhere else, so it reads as well as any other text. */
+export const PLACEHOLDER = "placeholder:text-muted-foreground";
+
 /** `class` places it among its neighbours; the look is its own. */
 export function TextField(props: InputProps & { accessibilityLabel: string }) {
   const [own, rest] = split(props, ["class"]);
   return (
     <Input
-      class={`text-sm text-foreground ${INPUT} ${props.multiline ? "min-h-20 py-1.5" : "py-1"} ${own.class ?? ""}`}
+      class={`text-sm text-foreground ${PLACEHOLDER} ${INPUT} ${props.multiline ? "min-h-20 py-1.5" : "py-1"} ${own.class ?? ""}`}
       {...rest}
     />
   );

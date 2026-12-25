@@ -14,8 +14,8 @@ import {
   exitWords,
 } from "./exits";
 import { delayText, rate } from "./format";
-import { ALL, groups, select, status, test, tested, testing } from "./kernel";
-import { alikeGroups, linesOf, rank } from "./groups";
+import { ALL, groups, mode, modeLabel, select, setMode, status, test, tested, testing } from "./kernel";
+import { alikeGroups, linesOf, MAIN, rank } from "./groups";
 import { NextStep } from "./NextStep";
 import { draft, editPolicy, policyProblem, removePolicy, savingPolicy } from "./policies";
 import { PageBar } from "./PageBar";
@@ -24,7 +24,7 @@ import { targetName } from "./rules";
 import { matches } from "./search";
 import { step } from "./steps";
 import { Button, ChosenMark, Disclosure, Option, Options } from "./ui/button";
-import { Tabs } from "./ui/choice";
+import { Choices } from "./ui/choice";
 import { Clipped } from "./ui/clipped";
 import { confirm } from "./ui/dialog";
 import { SearchField } from "./ui/field";
@@ -33,6 +33,7 @@ import { Empty, Page, Problem } from "./ui/layout";
 import { popup } from "./ui/list";
 import { Dropdown } from "./ui/menu";
 import { glide } from "./ui/motion";
+import { Notice } from "./ui/notice";
 import { Card } from "./ui/surface";
 
 const FAST_MS = 200;
@@ -82,7 +83,7 @@ export function Nodes() {
     <View class="flex-1">
       <PageBar>
         <If when={groups().length}>
-          <Tabs
+          <Choices
             accessibilityLabel="节点顺序"
             of={ORDERS}
             value={byDelay()}
@@ -99,6 +100,7 @@ export function Nodes() {
       <Page>
         <If when={groups().length} else={<NoNodes />}>
           <NextStep />
+          <ModeNotice />
           <Problem text={exitsProblem()} />
           <If when={checkingExits()}>
             <Label kind="note" class="px-1">
@@ -156,6 +158,18 @@ export function Nodes() {
         </If>
       </Page>
     </View>
+  );
+}
+
+/** Says how much a choice here does, in a mode that leaves the rules out. */
+function ModeNotice() {
+  const what = () => (mode() === "direct" ? "选择的节点暂时不起作用" : `只有 ${MAIN} 的选择起作用，其他策略组暂时不用`);
+  return (
+    <If when={mode() !== "rule"}>
+      <Notice text={`现在是「${modeLabel()}」，${what()}。`}>
+        <Button testID="back-to-rules" label="改回按规则" onPress={() => void setMode("rule")} />
+      </Notice>
+    </If>
   );
 }
 
@@ -257,9 +271,7 @@ function GroupCard(props: { group: Group }) {
     <Card>
       <View class="flex-row items-center gap-3 px-3 py-2" onContextMenu={popup(actions)}>
         <Disclosure testID={`group-${name()}`} expanded={isOpen()} onPress={flip}>
-          <Label kind="title" class="w-24">
-            {name()}
-          </Label>
+          <Clipped kind="title" class="w-36" text={name()} />
           <Label kind="detail" class="flex-1 truncate">
             {targetName(props.group.now) + automatic()}
           </Label>
@@ -267,7 +279,13 @@ function GroupCard(props: { group: Group }) {
             {`${props.group.members.length} 项`}
           </Label>
         </Disclosure>
-        <Button testID={`test-${name()}`} label="测速" busy={isTesting(name())} onPress={() => test(name())} />
+        <Button
+          testID={`test-${name()}`}
+          label="测速"
+          accessibilityLabel={`${name()} 测速`}
+          busy={isTesting(name())}
+          onPress={() => test(name())}
+        />
         <Dropdown
           testID={`policy-more-${name()}`}
           accessibilityLabel={`${name()} 的更多操作`}
@@ -277,6 +295,9 @@ function GroupCard(props: { group: Group }) {
       </View>
       <If when={isOpen()}>
         <View class="gap-2 px-3 pb-3">
+          <If when={name() === MAIN}>
+            <Label kind="note">默认的线路：没有命中规则的流量都从这里走。</Label>
+          </If>
           <Options cards accessibilityLabel={`${name()} 的线路`} disabled={!props.group.selectable}>
             <Each of={shown()} key={(m: Member) => m.name}>
               {(member) => (

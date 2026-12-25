@@ -61,7 +61,7 @@ function nodeBehind(name: string): string {
 }
 
 /** The group that takes what no rule sends elsewhere by name. */
-const MAIN = "PROXY";
+export const MAIN = "PROXY";
 
 /** The node most of the traffic goes through, with its delay; none while no group is known. */
 export function currentNode(): Member | null {
