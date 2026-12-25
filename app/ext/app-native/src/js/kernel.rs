@@ -171,9 +171,10 @@ impl Kernel {
 
     /// Rejects with the reason when it ended by itself. Gives `null` when it cannot be read now, and
     /// lists the connections with `connections`. Those that ended between two calls go to `closed`.
-    pub async fn poll(connections: bool) -> Result<Option<Snapshot>, String> {
+    /// With `only_alive` it looks for no more than whether it runs, and gives `null`.
+    pub async fn poll(connections: bool, only_alive: bool) -> Result<Option<Snapshot>, String> {
         let dir: PathBuf = nsh_core::data_dir().ok_or("没有数据目录")?;
-        let snapshot = run(move || kernel::poll(&dir)).await??;
+        let snapshot = run(move || kernel::poll(&dir, only_alive)).await??;
         Ok(snapshot.map(|s| Snapshot {
             upload: s.upload_total as f64,
             download: s.download_total as f64,
@@ -204,8 +205,9 @@ impl Kernel {
     }
 
     /// Tests the nodes in use, and gives those that do not answer; `null` when the network is down.
-    pub async fn failing_nodes() -> Result<Option<Vec<String>>, String> {
-        in_dir(kernel::failing_nodes).await
+    /// Unless the user sees the delays, those that just sent something or that nobody uses are left out.
+    pub async fn failing_nodes(is_seen: bool) -> Result<Option<Vec<String>>, String> {
+        in_dir(move |dir| kernel::failing_nodes(dir, is_seen)).await
     }
 
     /// The automatic group that can take over from a node, when there is one.

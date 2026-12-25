@@ -284,17 +284,22 @@ export async function testNode(node: string) {
 /** Without a window only the menu of the tray tells of the node and the mode, which also change by
  * themselves: every so many looks are enough for that. */
 const UNSEEN_LOOKS = 10;
+/** Nor does anything show what goes through, but for the speed beside the tray. */
+const UNSEEN_POLLS = 5;
 
 /** Follows the kernel while the caller lives. `shown` is the page in sight, if any; `listed` tells
  * whether it lists connections. */
-export function keepFresh(shown: () => Page | null, listed: () => boolean) {
+export function keepFresh(shown: () => Page | null, listed: () => boolean, showsSpeed: () => boolean) {
   let busy = false;
+  let looks = 0;
   let unseen = 0;
   const timer = setInterval(async () => {
     if (busy || !isRunning()) return;
     busy = true;
     try {
-      const next = await Kernel.poll(listed());
+      // Each time all the same: whether it still runs, as the traffic goes around it otherwise.
+      const isIdle = !shown() && !showsSpeed() && ++looks % UNSEEN_POLLS !== 0;
+      const next = await Kernel.poll(listed(), isIdle);
       // The user may have stopped it meanwhile.
       if (next && isRunning()) setSnapshot(next);
       // The sidebar names the node in use on every page.

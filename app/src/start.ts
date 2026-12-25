@@ -6,7 +6,7 @@ import { keepFresh } from "./kernel";
 import { rulesView, type Page } from "./navigation";
 import { keepReminding } from "./reminders";
 import { keepRuleSets } from "./rule-sets";
-import { open } from "./settings";
+import { open, settings } from "./settings";
 import { keepSteps } from "./steps";
 import { load } from "./subscriptions";
 
@@ -15,8 +15,8 @@ export function start(shown: () => Page | null) {
   void load().catch(() => {});
   void open();
   const listed = () => shown() === "connections" || (shown() === "rules" && rulesView() === "programs");
-  keepFresh(shown, listed);
-  keepHealthy();
+  keepFresh(shown, listed, () => settings().traySpeed);
+  keepHealthy(() => shown() !== null);
   keepRuleSets();
   keepReminding();
   keepAnswering();

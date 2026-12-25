@@ -3,6 +3,7 @@ import { cleanup } from "nsh";
 import { Agent } from "app-native";
 import { message, refreshGroups } from "./kernel";
 import { reloadRules } from "./rules";
+import { settings } from "./settings";
 import { state } from "./state";
 
 const LOOK_MS = 1000;
@@ -17,6 +18,7 @@ export { installNote, lastDone };
 export function keepAnswering() {
   void Agent.listen().catch((e) => setInstallNote({ text: message(e), isProblem: true }));
   const timer = setInterval(async () => {
+    if (settings().agent === "off") return;
     const what = (await Agent.done().catch(() => [])).at(-1);
     if (!what) return;
     setLastDone({ what, at: Date.now() });

@@ -168,6 +168,8 @@ function backend() {
     } as ImportReport,
     /** What was changed for other programs. */
     done: [] as string[],
+    /** What each look at the kernel asked for. */
+    polls: [] as string[],
     /** The kernel's starts and stops. */
     calls: [] as string[],
     logs: [
@@ -227,7 +229,11 @@ function backend() {
     "Kernel.start": () => void state.calls.push(state.settings.tun ? "start tun" : "start"),
     "Kernel.stop": () => void state.calls.push("stop"),
     "Kernel.cleanUp": () => void state.calls.push("clean up"),
-    "Kernel.poll": () => state.poll(),
+    "Kernel.poll": (_listed: boolean, onlyAlive: boolean) => {
+      state.polls.push(onlyAlive ? "alive" : "all");
+      const next = state.poll();
+      return onlyAlive ? null : next;
+    },
     "Kernel.memory": () => ({
       app: 82 * 2 ** 20,
       kernel: state.calls.some((c) => c.startsWith("start")) ? 41 * 2 ** 20 : null,
@@ -2666,6 +2672,23 @@ test("keeps the menu of the tray up to date without a window", async () => {
   state.mode = "direct";
   await app.clock!.runFor(11_000);
   expect(tray.menu[0]!.label).toBe("运行中 · 全部直连 · 直连");
+});
+
+test("asks the kernel for less while nothing shows it", async () => {
+  const { state, options } = backend();
+  state.settings.autoStart = true;
+  const app = await open("./App.tsx", options);
+  await app.clock!.runFor(1000);
+  const polled = async () => {
+    state.polls = [];
+    await app.clock!.runFor(10_000);
+    return state.polls.filter((p) => p === "all").length;
+  };
+  expect(await polled()).toBe(2);
+  // Whether it runs is looked at as often as ever.
+  expect(state.polls.length).toBe(10);
+  await app.keyboard.press("mod+1");
+  expect(await polled()).toBe(10);
 });
 
 test("shows the speed in the menu bar in few letters, while the kernel runs", async () => {

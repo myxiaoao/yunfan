@@ -53,12 +53,12 @@ let misses = new Map<string, number>();
 /** How often in a row the nodes that were left answered. */
 const answered = new Map<string, number>();
 
-/** Tests the nodes in use while the caller lives. */
-export function keepHealthy() {
+/** Tests the nodes in use while the caller lives. `isSeen` tells whether the window shows their delays. */
+export function keepHealthy(isSeen: () => boolean) {
   let timer: ReturnType<typeof setTimeout>;
   let ended = false;
   const look = async () => {
-    await check();
+    await check(isSeen());
     const isUnsure = [...misses.values()].some((n) => n < MAX_MISSES);
     if (!ended) timer = setTimeout(look, isUnsure ? RETRY_MS : CHECK_MS);
   };
@@ -75,10 +75,10 @@ export function keepHealthy() {
   });
 }
 
-async function check() {
+async function check(isSeen: boolean) {
   // Without the rules all of it still goes through a node, but for the mode that uses none.
   const applies = status().kind === "running" && mode() !== "direct";
-  const failing = applies ? await Kernel.failingNodes().catch(() => null) : [];
+  const failing = applies ? await Kernel.failingNodes(isSeen).catch(() => null) : [];
   // Without a network the nodes are not to blame.
   if (!failing) return;
   if (applies) await comeBack();

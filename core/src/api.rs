@@ -8,6 +8,7 @@ use serde::Deserialize;
 use serde_json::json;
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader};
+use std::sync::LazyLock;
 use std::time::{Duration, Instant};
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(3);
@@ -165,7 +166,17 @@ impl Api {
     }
 
     fn get(&self, path: &str, timeout: Duration) -> Result<String> {
-        let mut response = Self::agent(timeout).get(self.url(path)).header("Authorization", self.token()).call()?;
+        self.get_by(&Self::agent(timeout), path)
+    }
+
+    /// The same over a connection that stays open, for what is asked again and again.
+    fn get_often(&self, path: &str) -> Result<String> {
+        static AGENT: LazyLock<ureq::Agent> = LazyLock::new(|| Api::agent(REQUEST_TIMEOUT));
+        self.get_by(&AGENT, path)
+    }
+
+    fn get_by(&self, agent: &ureq::Agent, path: &str) -> Result<String> {
+        let mut response = agent.get(self.url(path)).header("Authorization", self.token()).call()?;
         Ok(response.body_mut().read_to_string()?)
     }
 
@@ -174,7 +185,7 @@ impl Api {
     }
 
     pub fn groups(&self) -> Result<Vec<Group>> {
-        let groups: RawGroups = serde_json::from_str(&self.get("/group", REQUEST_TIMEOUT)?)?;
+        let groups: RawGroups = serde_json::from_str(&self.get_often("/group")?)?;
         let group = |g: RawProxy| Group { name: g.name, selectable: g.kind == "Selector", now: g.now, members: g.all };
         Ok(groups.proxies.into_iter().map(group).collect())
     }
@@ -220,7 +231,7 @@ impl Api {
 
     /// `rule`, `global` or `direct`.
     pub fn mode(&self) -> Result<String> {
-        let config: RawConfig = serde_json::from_str(&self.get("/configs", REQUEST_TIMEOUT)?)?;
+        let config: RawConfig = serde_json::from_str(&self.get_often("/configs")?)?;
         Ok(config.mode.to_lowercase())
     }
 
@@ -264,7 +275,7 @@ impl Monitor {
     }
 
     pub fn poll(&mut self) -> Result<Snapshot> {
-        let raw = serde_json::from_str(&self.api.get("/connections", REQUEST_TIMEOUT)?)?;
+        let raw = serde_json::from_str(&self.api.get_often("/connections")?)?;
         let elapsed = self.at.elapsed();
         self.at = Instant::now();
         Ok(self.advance(raw, elapsed))
@@ -340,6 +351,12 @@ pub(crate) fn process_name(path: &str) -> &str {
     path.rsplit('/').next().unwrap_or_default()
 }
 
+/// Whether a line of the live log tells of a new connection that is not one of our own tests.
+pub fn is_new_connection(line: &str) -> bool {
+    let test = format!("[{TEST_INBOUND}]");
+    (line.contains("inbound connection to ") || line.contains("inbound packet connection to ")) && !line.contains(&test)
+}
+
 /// The outermost app that a program is in: its helpers are often apps themselves.
 pub(crate) fn app_of(path: &str) -> Option<&str> {
     path.split('/').find(|part| part.ends_with(".app"))
@@ -365,6 +382,14 @@ mod tests {
         let helper = "/Applications/A B.app/Contents/Frameworks/B Helper.app/Contents/MacOS/B Helper (me)";
         assert_eq!((app_of(helper), process_name(helper)), (Some("A B.app"), "B Helper"));
         assert_eq!(app_of("/usr/bin/curl (me)"), None);
+    }
+
+    #[test]
+    fn tells_connections_from_our_own_tests() {
+        assert!(is_new_connection("[7 0ms] inbound/tun[tun]: inbound connection to 198.19.0.9:443"));
+        assert!(is_new_connection("[7 0ms] inbound/tun[tun]: inbound packet connection to 198.19.0.9:443"));
+        assert!(!is_new_connection("[7 0ms] inbound/http[delay-test]: inbound connection to a.example:443"));
+        assert!(!is_new_connection("[7 1ms] outbound/direct[DIRECT]: outbound connection to a.example:443"));
     }
 
     fn raw(connections: &str) -> RawSnapshot {

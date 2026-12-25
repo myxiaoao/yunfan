@@ -2,6 +2,7 @@
 
 use crate::api::{Connection, Group, node_behind, path};
 use crate::delay::Quality;
+use std::time::Duration;
 
 /// Where a slow or broken connection comes from.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -47,6 +48,15 @@ pub fn verdict(local: &Quality, node: Option<&Quality>) -> Verdict {
 
 fn find<'a>(groups: &'a [Group], name: &str) -> Option<&'a Group> {
     groups.iter().find(|g| g.name == name)
+}
+
+/// Data that came so lately says that a node works, as well as a test does.
+const LATELY: Duration = Duration::from_secs(15);
+
+/// Whether a node has to be tested while nobody looks: a test wakes the network up. `failed` is what the
+/// last one said, `is_busy` whether there was a new connection since, and `heard` when data last came.
+pub fn needs_test(failed: bool, is_busy: bool, heard: Option<Duration>) -> bool {
+    heard.is_none_or(|ago| ago > LATELY) && (failed || is_busy)
 }
 
 /// The groups on the way from `target` to its node, or none when the kernel chooses on the way: it
@@ -132,6 +142,15 @@ mod tests {
         let auto = |g: &str| (g.to_owned(), "AUTO".to_owned());
         assert_eq!(rescue(&groups, &targets, "a"), [auto("PROXY"), auto("AI")]);
         assert_eq!(rescue(&groups, &targets, "b"), []);
+    }
+
+    #[test]
+    fn tests_a_node_only_when_that_tells_something() {
+        let ago = |seconds| Some(Duration::from_secs(seconds));
+        assert!(needs_test(false, true, None) && needs_test(false, true, ago(60)));
+        assert!(!needs_test(false, true, ago(5)) && !needs_test(true, true, ago(5)));
+        // Nobody misses a node that nobody uses, but one that failed is asked until it is back.
+        assert!(!needs_test(false, false, None) && needs_test(true, false, None));
     }
 
     #[test]

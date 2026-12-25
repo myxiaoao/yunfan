@@ -2,7 +2,7 @@
 
 use crate::{devices, journal, networks, records, relays, services, settings, speed};
 use anyhow::{Context, bail};
-use core_lib::api::{Api, Connection, Group, Monitor, Snapshot, node_behind, path};
+use core_lib::api::{Api, Connection, Group, Monitor, Snapshot, is_new_connection, node_behind, path};
 use core_lib::config::{self, Skipped};
 use core_lib::delay::{self, Quality, TestEntry};
 use core_lib::destination::Destination;
@@ -98,6 +98,13 @@ static NEXT_END: Mutex<Option<u64>> = Mutex::new(None);
 
 /// The last delay of each tested node; `None` for one that did not answer.
 static DELAYS: LazyLock<Mutex<HashMap<String, Option<u32>>>> = LazyLock::new(Mutex::default);
+
+/// When data last came from each node.
+static HEARD: LazyLock<Mutex<HashMap<String, Instant>>> = LazyLock::new(Mutex::default);
+/// Whether there was a new connection since the last look at the nodes in use.
+static BUSY: AtomicBool = AtomicBool::new(true);
+/// The nodes that did not answer in that look.
+static SILENT: Mutex<Vec<String>> = Mutex::new(vec![]);
 
 /// Connections that ended, newest first, with when they did.
 static CLOSED: Mutex<VecDeque<(Connection, SystemTime)>> = Mutex::new(VecDeque::new());
@@ -219,9 +226,9 @@ pub fn replacing<T>(f: impl FnOnce() -> T) -> T {
     result
 }
 
-/// `Err` when no kernel runs any more. `None` when it cannot be read now.
-pub fn poll(dir: &Path) -> Result<Option<Snapshot>, String> {
-    let _ = core_lib::log::trim(dir);
+/// `Err` when no kernel runs any more. `None` when it cannot be read now, or with `only_alive`, which asks
+/// the kernel nothing.
+pub fn poll(dir: &Path, only_alive: bool) -> Result<Option<Snapshot>, String> {
     let mut guard = kernel();
     // Asked with the lock held: the kernel cannot go or come back meanwhile.
     if REPLACING.load(Ordering::Relaxed) {
@@ -235,8 +242,12 @@ pub fn poll(dir: &Path) -> Result<Option<Snapshot>, String> {
         return Err(reason);
     }
     running.wake(sleep::total());
+    if only_alive {
+        return Ok(None);
+    }
     let snapshot = running.monitor.as_mut().and_then(|m| m.poll().ok());
     drop(guard);
+    let _ = core_lib::log::trim(dir);
     if let (Some(own), Some(snapshot)) = (lock(&SHARED).clone(), &snapshot) {
         devices::note(&own, snapshot);
     }
@@ -248,6 +259,8 @@ pub fn poll(dir: &Path) -> Result<Option<Snapshot>, String> {
     }
     if let Some(snapshot) = &snapshot {
         records::add(dir, snapshot);
+        let heard = snapshot.moved_by.iter().filter(|(_, _, moved)| moved.1 > 0);
+        lock(&HEARD).extend(heard.map(|(node, _, _)| (node.clone(), Instant::now())));
         let mut closed = lock(&CLOSED);
         for connection in &snapshot.ended {
             closed
@@ -415,6 +428,9 @@ fn count_hits(dir: &Path, api: &Api) {
     while runs(api) {
         let mut follower = Follower::default();
         for line in api.follow_log().into_iter().flatten() {
+            if is_new_connection(&line) {
+                BUSY.store(true, Ordering::Relaxed);
+            }
             let Some((index, to)) = follower.read(&line) else { continue };
             let rules = lock(&RULES);
             let rule = rules.0.get(index).filter(|r| !config::is_added(r));
@@ -424,7 +440,8 @@ fn count_hits(dir: &Path, api: &Api) {
                 records::with(dir, |r| r.hits.count(condition));
             }
         }
-        // It ends when the kernel reloads.
+        // It ends when the kernel reloads, and misses some meanwhile.
+        BUSY.store(true, Ordering::Relaxed);
         std::thread::sleep(Duration::from_secs(1));
     }
 }
@@ -472,15 +489,21 @@ pub fn test_delays(dir: &Path, group: Option<&str>) -> anyhow::Result<()> {
 
 /// Tests the nodes the rules lead to by the user's choice. Gives those that do not answer, or
 /// `None` when that says nothing because the network itself is down. Closes what is left on a dead node
-/// that an automatic group used before.
-pub fn failing_nodes(dir: &Path) -> anyhow::Result<Option<Vec<String>>> {
+/// that an automatic group used before. Unless the user sees the delays, only nodes in doubt are tested.
+pub fn failing_nodes(dir: &Path, is_seen: bool) -> anyhow::Result<Option<Vec<String>>> {
     let (entry, nodes) = test_entry()?;
     let (groups, targets) = (api()?.groups()?, targets(dir)?);
     let used = health::in_use(&groups, &targets);
     let connections = kernel().as_ref().and_then(|r| Some(r.monitor.as_ref()?.connections().to_vec()));
     let connections = connections.unwrap_or_default();
     let left = health::left_behind(&groups, &connections);
-    let is_wanted = |node: &str| used.contains(&node) || left.iter().any(|(_, n)| *n == node);
+    let is_busy = BUSY.swap(false, Ordering::Relaxed);
+    let (heard, silent) = (lock(&HEARD).clone(), lock(&SILENT).clone());
+    let in_doubt = |node: &str| {
+        let ago = heard.get(node).map(Instant::elapsed);
+        is_seen || health::needs_test(silent.iter().any(|s| s == node), is_busy, ago)
+    };
+    let is_wanted = |node: &str| (used.contains(&node) || left.iter().any(|(_, n)| *n == node)) && in_doubt(node);
     let wanted: Vec<usize> = (0..nodes.len()).filter(|i| is_wanted(&nodes[*i])).collect();
     let failing = Mutex::new(vec![]);
     let url = options::read_test(&load_template(dir)?).url;
@@ -491,6 +514,7 @@ pub fn failing_nodes(dir: &Path) -> anyhow::Result<Option<Vec<String>>> {
         }
     });
     let mut failing = std::mem::take(&mut *lock(&failing));
+    *lock(&SILENT) = failing.clone();
     // The direct way comes after the nodes in the config.
     if !failing.is_empty() && !delay::is_online(&entry, nodes.len()) {
         return Ok(None);
@@ -767,16 +791,17 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         // SAFETY: the only test of this binary that runs without being asked for.
         unsafe { std::env::set_var("SING_BOX", concat!(env!("CARGO_MANIFEST_DIR"), "/tests/mock-kernel.py")) };
-        assert!(poll(dir.path()).is_err());
+        assert!(poll(dir.path(), false).is_err());
         start(dir.path()).unwrap();
-        assert_eq!(poll(dir.path()).unwrap().unwrap().connections.len(), 3);
+        assert_eq!(poll(dir.path(), false).unwrap().unwrap().connections.len(), 3);
+        assert!(poll(dir.path(), true).unwrap().is_none());
         // An update that stops it is not taken for a crash.
         replacing(|| {
             stop();
-            assert!(poll(dir.path()).unwrap().is_none());
+            assert!(poll(dir.path(), false).unwrap().is_none());
             start(dir.path()).unwrap();
         });
-        assert!(poll(dir.path()).unwrap().is_some());
+        assert!(poll(dir.path(), false).unwrap().is_some());
         assert!(memory().unwrap().1.is_some());
 
         // A long sleep closes all connections, once, and a short one none.
@@ -946,13 +971,13 @@ mod tests {
 
         terminate();
         let deadline = Instant::now() + Duration::from_secs(5);
-        while poll(dir.path()).is_ok() {
+        while poll(dir.path(), false).is_ok() {
             assert!(Instant::now() < deadline);
             std::thread::sleep(Duration::from_millis(20));
         }
         start(dir.path()).unwrap();
         stop();
-        assert!(poll(dir.path()).is_err());
+        assert!(poll(dir.path(), false).is_err());
     }
 
     #[test]
@@ -988,12 +1013,12 @@ mod tests {
         std::fs::write(dir.path().join(TEMPLATE_FILE), template.to_string()).unwrap();
 
         start(dir.path()).unwrap();
-        assert_eq!(failing_nodes(dir.path()).unwrap(), Some(vec!["A / dead".to_owned()]));
+        assert_eq!(failing_nodes(dir.path(), true).unwrap(), Some(vec!["A / dead".to_owned()]));
         assert_eq!(substitutes(dir.path(), "A / dead").unwrap(), [("PROXY".to_owned(), "AUTO".to_owned())]);
         leave(dir.path(), "A / dead").unwrap();
         let groups = api().unwrap().groups().unwrap();
         assert_eq!(node_behind(&groups, "PROXY"), "DIRECT");
-        assert_eq!(failing_nodes(dir.path()).unwrap(), Some(vec![]));
+        assert_eq!(failing_nodes(dir.path(), true).unwrap(), Some(vec![]));
         stop();
     }
 
@@ -1231,7 +1256,7 @@ mod tests {
         let ways = || rules::list(&load_template(dir).unwrap()).into_iter().filter(|r| r.value == "c.example").count();
         assert_eq!((ways(), config() == before), (2, true));
         std::thread::sleep(Duration::from_secs(3));
-        poll(dir).unwrap();
+        poll(dir, false).unwrap();
         std::thread::sleep(moment);
         assert_eq!((ways(), config() == before), (1, true));
 
