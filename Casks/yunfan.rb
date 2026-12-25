@@ -35,6 +35,6 @@ cask "yunfan" do
 
     Before you uninstall it, turn off "登录时打开云帆" in its settings, and
     if you used TUN mode, take back the kernel's permission to run as root
-    with "撤销授权…" under "设置 → 内核".
+    with "撤销授权…" under "设置 → 内核和节点".
   EOS
 end

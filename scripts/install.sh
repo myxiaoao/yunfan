@@ -18,7 +18,9 @@ quit() {
 }
 # The TUN's address, when the one before had it.
 has_tun() { ifconfig | grep -q 'inet 198.18.0.1'; }
-back() { for _ in {1..25}; do has_tun && return 0; sleep 1; done; return 1; }
+# Its kernel too: the address alone can be there a moment before that ends.
+has_kernel() { pgrep -f "yunfan/sing-box run" >/dev/null; }
+back() { for _ in {1..25}; do has_tun && has_kernel && sleep 2 && has_kernel && return 0; sleep 1; done; return 1; }
 put() { quit; mkdir -p "$app"; rsync -a --delete "$1/" "$app/"; open -g "$app"; }
 
 if [[ ! -d $app ]] || ! has_tun; then
