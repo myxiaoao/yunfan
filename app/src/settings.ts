@@ -19,6 +19,9 @@ const [settings, setSettings] = state<SettingsState>({
   ruleSetMinutes: null,
   autoSwitch: false,
   agent: "off",
+  share: "off",
+  addresses: [],
+  forwarding: false,
   authorized: false,
 });
 /** What the window looks like: as the system does, or always the same. */
@@ -38,6 +41,7 @@ export type Subject =
   | "bypass"
   | "port"
   | "ports"
+  | "share"
   | "delay-test"
   | "rule-sets"
   | "auto-switch"
@@ -126,6 +130,9 @@ export const setRuleSetMinutes = (minutes: number | null) =>
   change("rule-sets", () => Settings.setRuleSetMinutes(minutes));
 export const setAutoSwitch = (on: boolean) => change("auto-switch", () => Settings.setAutoSwitch(on));
 export const setAgent = (access: AgentAccess) => change("agent", () => Settings.setAgent(access));
+/** What other devices of the network may use. */
+export type Share = "off" | "proxy" | "gateway";
+export const setShare = (share: Share) => change("share", () => Settings.setShare(share));
 export const setAutoStart = (on: boolean) => change("auto-start", () => Settings.setAutoStart(on));
 export const setTraySpeed = (on: boolean) => change("tray-speed", () => Settings.setTraySpeed(on));
 export const setOpenAtLogin = (on: boolean) => change("open-at-login", () => Application.setLaunchAtLogin(on));

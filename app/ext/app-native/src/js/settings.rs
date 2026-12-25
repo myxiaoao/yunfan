@@ -1,7 +1,7 @@
 //! The settings, and updates of the kernel.
 
 use super::{in_dir, run};
-use crate::{kernel, rules, settings, updates};
+use crate::{kernel, lan, rules, settings, updates};
 use anyhow::Context as _;
 use nsh_core::prelude::*;
 
@@ -100,6 +100,12 @@ pub struct SettingsState {
     pub auto_switch: bool,
     /// What other programs may ask of the app: `off`, `read` or `control`.
     pub agent: String,
+    /// What other devices of the network may use: `off`, `proxy` or `gateway`.
+    pub share: String,
+    /// The addresses of this Mac for them.
+    pub addresses: Vec<String>,
+    /// Whether the system passes on what they send, which a gateway needs. A restart of the Mac ends it.
+    pub forwarding: bool,
     /// Whether the kernel may run as root, which a TUN needs.
     pub authorized: bool,
 }
@@ -126,6 +132,9 @@ impl Settings {
                 rule_set_minutes: settings.rule_set_minutes.map(|m| m as u32),
                 auto_switch: settings.auto_switch,
                 agent: serde_json::to_value(settings.agent)?.as_str().unwrap_or_default().to_owned(),
+                share: serde_json::to_value(settings.share)?.as_str().unwrap_or_default().to_owned(),
+                addresses: core_lib::lan::addresses().iter().map(ToString::to_string).collect(),
+                forwarding: core_lib::lan::is_forwarding(),
                 authorized: settings::is_authorized(dir),
             })
         })
@@ -259,6 +268,12 @@ impl Settings {
             tun,
         };
         in_dir(move |dir| rules::change(dir, |t| core_lib::options::write(t, &wanted))).await
+    }
+
+    /// Lets other devices use the kernel: `off`, `proxy` or `gateway`. The last asks for an administrator's
+    /// password, and so does leaving it.
+    pub async fn set_share(share: String) -> Result<(), String> {
+        in_dir(move |dir| lan::set(dir, serde_json::from_value(share.into())?)).await
     }
 
     /// Asks for an administrator's password, in the system's own dialog, to let the kernel run as root.

@@ -12,6 +12,7 @@
 
 use crate::delay::{self, TestEntry};
 use crate::groups;
+use crate::lan;
 use crate::ports;
 use crate::rule_groups;
 use crate::subscription::Subscription;
@@ -83,6 +84,7 @@ pub fn build(template: &Value, subscriptions: &[Subscription], skipped: &[Skippe
     }
     config["outbounds"] = Value::Array(outbounds);
     ports::open(&mut config)?;
+    lan::open(&mut config)?;
     Ok(Built { config, nodes: entries.into_iter().map(|e| e.tag).collect() })
 }
 
@@ -114,7 +116,7 @@ pub fn add_delay_test(built: &mut Built, entry: &TestEntry) {
     let ways: Vec<_> = ways.chain(download_way(&built.config).map(|tag| (delay::DOWNLOAD.into(), tag))).collect();
     let users: Vec<Value> =
         ways.iter().map(|(user, _)| json!({ "username": user, "password": entry.password })).collect();
-    let mut rules: Vec<Value> = ways
+    let rules: Vec<Value> = ways
         .iter()
         .map(
             |(user, tag)| json!({ "inbound": [TEST_INBOUND], "auth_user": [user], "action": "route", "outbound": tag }),
@@ -126,14 +128,19 @@ pub fn add_delay_test(built: &mut Built, entry: &TestEntry) {
         "type": "http", "tag": TEST_INBOUND, "listen": LOCAL, "listen_port": entry.port, "users": users,
     }));
     config["inbounds"] = Value::Array(inbounds);
+    put_first(config, rules);
+}
+
+/// Puts rules before all others, also those of the modes.
+pub(crate) fn put_first(config: &mut Value, mut rules: Vec<Value>) {
     rules.extend(config["route"]["rules"].as_array().cloned().unwrap_or_default());
     config["route"]["rules"] = Value::Array(rules);
 }
 
 /// Whether the app added a rule for one of its own inbounds: it is none of the user's rules.
 pub fn is_added(rule: &Value) -> bool {
-    let inbound = rule["inbound"][0].as_str().unwrap_or_default();
-    inbound == TEST_INBOUND || inbound.starts_with(ports::MARK)
+    let inbound = rule["inbound"][0].as_str().or(rule["rules"][0]["inbound"][0].as_str()).unwrap_or_default();
+    inbound == TEST_INBOUND || inbound.starts_with(ports::MARK) || inbound.starts_with(lan::MARK)
 }
 
 /// Where the kernel would download rule sets through.

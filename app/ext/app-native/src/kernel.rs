@@ -8,14 +8,15 @@ use core_lib::delay::{self, Quality, TestEntry};
 use core_lib::destination::Destination;
 use core_lib::groups::{self, Choice};
 use core_lib::hits::Follower;
+use core_lib::lan::Share;
 use core_lib::process::{Process, new_addresses, stop_leftover};
 use core_lib::slots::{self, Slots};
 use core_lib::subscription::Store;
-use core_lib::{health, lookup, options, ports, rule_sets, rules, sleep};
+use core_lib::{health, lan, lookup, options, ports, rule_sets, rules, sleep};
 use serde_json::{Value, json};
 use std::collections::{HashMap, VecDeque};
 use std::io::ErrorKind;
-use std::net::{IpAddr, TcpListener};
+use std::net::{IpAddr, Ipv4Addr, TcpListener};
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
@@ -26,6 +27,8 @@ pub const TEMPLATE_FILE: &str = "template.json";
 pub const STORE_FILE: &str = "subscriptions.json";
 /// Ended connections that are kept.
 const MAX_CLOSED: usize = 500;
+/// How long an address stays before it is the one of a new network.
+const SETTLED: Duration = Duration::from_secs(5);
 /// A shorter sleep leaves the connections alone: they may well outlive it.
 const LONG_SLEEP: Duration = Duration::from_secs(60);
 
@@ -68,6 +71,11 @@ static RULES: Mutex<(Vec<Value>, Slots)> = Mutex::new((vec![], Slots::EMPTY));
 
 /// The groups that the app keeps on the fastest download.
 static BY_SPEED: Mutex<Vec<String>> = Mutex::new(vec![]);
+
+/// The addresses other devices reach the kernel at, when they may.
+static SHARED: Mutex<Option<Vec<Ipv4Addr>>> = Mutex::new(None);
+/// Others this Mac has now, and since when.
+static MOVED: Mutex<Option<(Vec<Ipv4Addr>, Instant)>> = Mutex::new(None);
 
 /// The last delay of each tested node; `None` for one that did not answer.
 static DELAYS: LazyLock<Mutex<HashMap<String, Option<u32>>>> = LazyLock::new(Mutex::default);
@@ -132,6 +140,28 @@ pub fn apply_template(dir: &Path) -> anyhow::Result<()> {
     write_config(dir, &api, &test)
 }
 
+/// Listens at the new addresses once this Mac has kept them for a moment: a change of the network
+/// goes through a few.
+fn follow_network(dir: &Path) {
+    let Some(before) = lock(&SHARED).clone() else { return };
+    let now = lan::addresses();
+    let mut moved = lock(&MOVED);
+    if now == before || now.is_empty() {
+        *moved = None;
+        return;
+    }
+    let since = match moved.take() {
+        Some((addresses, since)) if addresses == now => since,
+        _ => Instant::now(),
+    };
+    if since.elapsed() < SETTLED {
+        *moved = Some((now, since));
+        return;
+    }
+    let dir = dir.to_owned();
+    std::thread::spawn(move || journal::failed("更换局域网地址失败", apply(&dir)));
+}
+
 /// `Err` when no kernel runs any more. `None` when it cannot be read now.
 pub fn poll(dir: &Path) -> Result<Option<Snapshot>, String> {
     let _ = core_lib::log::trim(dir);
@@ -144,6 +174,8 @@ pub fn poll(dir: &Path) -> Result<Option<Snapshot>, String> {
     }
     running.wake(sleep::total());
     let snapshot = running.monitor.as_mut().and_then(|m| m.poll().ok());
+    drop(guard);
+    follow_network(dir);
     if let Some(snapshot) = &snapshot {
         records::add(dir, snapshot);
         let mut closed = lock(&CLOSED);
@@ -502,9 +534,13 @@ fn template(dir: &Path, api: &Api) -> anyhow::Result<Value> {
     rules::add_modes(&mut template)?;
     rule_sets::use_files(&mut template, dir);
     groups::place(&mut template, &services::places(dir));
-    if !settings::load(dir)?.tun {
+    let settings = settings::load(dir)?;
+    if !settings.tun {
         config::remove_tun(&mut template);
     }
+    let addresses = lan::addresses();
+    lan::share(&mut template, settings.share, &addresses);
+    *lock(&SHARED) = (settings.share != Share::Off).then_some(addresses);
     template["experimental"] = json!({
         "clash_api": { "external_controller": format!("127.0.0.1:{}", api.port), "secret": api.secret },
         "cache_file": { "enabled": true, "path": "cache.db", "store_fakeip": true },
@@ -823,6 +859,22 @@ mod tests {
         assert!(is_by_speed("Fast") && !is_selectable);
         crate::rules::change(dir, |t| core_lib::groups::remove(t, "Fast")).unwrap();
         assert!(!is_by_speed("Fast"));
+
+        // Other devices reach the proxy at this Mac's own address, and the kernel takes the gateway's config.
+        if let Some(address) = lan::addresses().first() {
+            assert!(std::net::TcpStream::connect((*address, super::port(dir).unwrap())).is_err());
+            crate::lan::set(dir, Share::Proxy).unwrap();
+            assert!(std::net::TcpStream::connect((*address, super::port(dir).unwrap())).is_ok());
+            assert!(crate::lan::set(dir, Share::Gateway).unwrap_err().to_string().contains("TUN"));
+            crate::lan::set(dir, Share::Off).unwrap();
+            let mut template = load_template(dir).unwrap();
+            lan::share(&mut template, Share::Gateway, &[*address]);
+            let built = config::build(&template, &[], &[]).unwrap();
+            assert!(built.config.to_string().contains("lan-dns-"));
+            let file = dir.join("gateway.json");
+            std::fs::write(&file, built.config.to_string()).unwrap();
+            assert_eq!(core_lib::kernel::check(&binary(dir), &file).unwrap(), None);
+        }
 
         // A config of another program, with a set the kernel cannot read and one that is not there.
         let list = dir.join("list.txt");

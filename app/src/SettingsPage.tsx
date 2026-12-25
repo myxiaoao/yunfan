@@ -4,6 +4,7 @@ import { Settings } from "app-native";
 import { AgentRow } from "./AgentRow";
 import { BackupRow } from "./BackupRow";
 import { ImportRow } from "./ImportRow";
+import { LanGroup } from "./LanGroup";
 import { PageBar } from "./PageBar";
 import { PortsGroup } from "./PortsGroup";
 import { ProblemOf, Setting, Switch } from "./SettingRow";
@@ -90,6 +91,7 @@ function Network() {
         <Bypass />
       </Group>
       <PortsGroup />
+      <LanGroup />
       <Group>
         <KernelForm />
       </Group>

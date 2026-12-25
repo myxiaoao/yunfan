@@ -77,7 +77,7 @@ pub(crate) fn open(config: &mut Value) -> Result<()> {
     }
     let known = groups::choices(config);
     let tag = |p: &Port| format!("{MARK}{}", p.port);
-    let mut rules: Vec<Value> = ports
+    let rules: Vec<Value> = ports
         .iter()
         .map(|p| match known.contains(&p.outbound) {
             true => json!({ "inbound": [tag(p)], "action": "route", "outbound": p.outbound }),
@@ -89,9 +89,7 @@ pub(crate) fn open(config: &mut Value) -> Result<()> {
         ports.iter().map(|p| json!({ "type": "mixed", "tag": tag(p), "listen": config::LOCAL, "listen_port": p.port })),
     );
     config["inbounds"] = Value::Array(inbounds);
-    // Before all others, also those of the modes.
-    rules.extend(config["route"]["rules"].as_array().cloned().unwrap_or_default());
-    config["route"]["rules"] = Value::Array(rules);
+    config::put_first(config, rules);
     Ok(())
 }
 

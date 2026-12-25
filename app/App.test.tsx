@@ -87,6 +87,9 @@ function backend() {
       ruleSetMinutes: 1440,
       autoSwitch: false,
       agent: "off",
+      share: "off",
+      addresses: ["192.168.1.5"],
+      forwarding: false,
       authorized: false,
     } as SettingsState,
     options: {
@@ -356,6 +359,10 @@ function backend() {
     "Ports.showExtension": () => void state.calls.push("extension"),
     "Ports.remove": (port: number) => {
       state.ports = state.ports.filter((p) => p.port !== port);
+    },
+    "Settings.setShare": (share: string) => {
+      if (share === "gateway" && !state.settings.tun) throw new Error("作为网关需要先开启 TUN 模式");
+      Object.assign(state.settings, { share, forwarding: share === "gateway" });
     },
     "Settings.setAgent": (access: string) => {
       state.settings.agent = access;
@@ -941,6 +948,36 @@ test("brings in the config of another program", async () => {
   await app.press("id:group-more-Own");
   await app.press("role:menuitem[删除分组和规则…]");
   await app.waitUntil(() => state.rules.length === 1);
+});
+
+test("lets other devices of the network in", async () => {
+  const { state, options } = backend();
+  const app = await open("./src/Preview.tsx", options);
+  const says = (text: string) => app.waitUntil(() => app.texts().some((t) => t.includes(text)));
+  const choose = async (label: string) => {
+    await app.press("id:share");
+    await app.press(`role:option[${label}]`);
+    await app.clock!.runFor(300);
+  };
+  await app.press("id:page-settings");
+  await choose("共享代理端口");
+  await says("代理设为 192.168.1.5，端口 7890");
+  await choose("作为网关");
+  await app.waitFor("text:作为网关需要先开启 TUN 模式");
+  expect(state.settings.share).toBe("proxy");
+  await app.press("id:tun");
+  await app.waitUntil(() => state.settings.tun);
+  await choose("作为网关");
+  await says("把网关和 DNS 都设为 192.168.1.5");
+  expect(app.layout("id:forward")).toBeNull();
+
+  // A restart of the Mac turns the forwarding off, and leaving the TUN makes it a proxy.
+  state.settings.forwarding = false;
+  await app.press("id:system-proxy");
+  await app.press("id:forward");
+  await app.waitUntil(() => state.settings.forwarding);
+  await app.press("id:tun");
+  await says("暂时不能作为网关");
 });
 
 test("gives a port a way of its own", async () => {

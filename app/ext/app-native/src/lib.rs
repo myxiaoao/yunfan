@@ -7,6 +7,7 @@ mod import;
 mod journal;
 mod js;
 mod kernel;
+mod lan;
 mod records;
 mod rule_sets;
 mod rules;

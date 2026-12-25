@@ -3,6 +3,7 @@
 use crate::kernel::{self, binary, lock};
 use anyhow::{Context, bail};
 use core_lib::agent::Access;
+use core_lib::lan::Share;
 use core_lib::subscription::write_private;
 use core_lib::system_proxy;
 use serde::{Deserialize, Serialize};
@@ -42,6 +43,10 @@ pub struct Settings {
     pub auto_switch: bool,
     /// What other programs may ask of the app.
     pub agent: Access,
+    /// What other devices of the network may use.
+    pub share: Share,
+    /// Whether the app made the system pass on their traffic, which it then undoes.
+    pub forwards: bool,
 }
 
 impl Default for Settings {
@@ -58,6 +63,8 @@ impl Default for Settings {
             rule_set_minutes: Some(24 * 60),
             auto_switch: false,
             agent: Access::Off,
+            share: Share::Off,
+            forwards: false,
         }
     }
 }
@@ -80,7 +87,7 @@ pub fn change(dir: &Path, f: impl FnOnce(&mut Settings)) -> anyhow::Result<()> {
 
 /// The settings that need a permission, give one or change the system, which stay as they are when
 /// others come from a backup.
-const OF_THIS_MAC: [&str; 3] = ["tun", "system_proxy", "agent"];
+const OF_THIS_MAC: [&str; 5] = ["tun", "system_proxy", "agent", "share", "forwards"];
 
 /// What a backup keeps.
 pub fn preferences(dir: &Path) -> anyhow::Result<Value> {

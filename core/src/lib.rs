@@ -12,6 +12,7 @@ pub mod hits;
 pub mod import;
 pub mod journal;
 pub mod kernel;
+pub mod lan;
 pub mod log;
 pub mod lookup;
 pub mod options;
