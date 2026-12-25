@@ -52,8 +52,11 @@ export function runsOf(list: Rule[]): Run[] {
 /** Whether it is the rule that takes what no other did. It is in no group. */
 export const isRest = (r: Rule) => r.key === "final";
 
-/** All of them, in the order the kernel goes by. */
+/** All of them, in the order the kernel goes by. Others can stand between two of one name. */
 export const allRuns = () => runsOf(rules().filter((r) => !isRest(r)));
+
+/** The place among them of the one that a rule is in. */
+export const placeOf = (key: string) => allRuns().findIndex((run) => run.rules.some((r) => r.key === key));
 
 /** `5 条 · 全部拦截`, or how many there are when they go to different places. */
 export function summaryOf(run: Run): string {
@@ -168,8 +171,8 @@ export const editRule = (key: string, condition: Condition | null, note: string)
 export const keepRule = (key: string) => save(() => Rules.keep(key));
 export const moveRule = (key: string, before: string | null) => save(() => Rules.moveBefore(key, before));
 export const assignRule = (key: string, group: string) => save(() => Rules.assign(key, group));
-/** Moves a group to this place among the runs. */
-export const moveGroup = (name: string, to: number) => save(() => Rules.moveGroup(name, to));
+/** Moves the run that a rule is in to this place among all. */
+export const moveRun = (key: string, to: number) => save(() => Rules.moveGroup(key, to));
 
 /** Lets the rules of a group count, or not for now. */
 export async function setGroupOn(name: string, on: boolean) {

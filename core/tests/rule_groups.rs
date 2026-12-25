@@ -61,18 +61,30 @@ fn a_rule_changes_its_group() {
 #[test]
 fn groups_move_around_the_kernels_steps() {
     let mut t = template();
-    move_to(&mut t, "B", 0).unwrap();
+    let move_to = |t: &mut Value, value: &str, to: usize| {
+        let key = key(t, value);
+        move_to(t, &key, to).unwrap();
+    };
+    move_to(&mut t, "c", 0);
     assert_eq!(shown(&t), "Bc Bd Aa Ab e ");
     assert_eq!(t["route"]["rules"][4], json!({ "action": "resolve" }));
-    move_to(&mut t, "B", 1).unwrap();
+    // Any rule of it will do.
+    move_to(&mut t, "d", 1);
     assert_eq!(t, template());
     // Past more than one at once, and no further than the end.
-    move_to(&mut t, "A", 9).unwrap();
+    move_to(&mut t, "a", 9);
     assert_eq!(shown(&t), "Bc Bd e Aa Ab ");
     assert_eq!(t["route"]["rules"][4], json!({ "action": "resolve" }));
-    move_to(&mut t, "A", 0).unwrap();
+    move_to(&mut t, "a", 0);
     assert_eq!(shown(&t), "Aa Ab Bc Bd e ");
-    assert!(move_to(&mut t, "none", 0).is_err());
+    // Of a group that stands in two places, the one that is meant.
+    rules::add(&mut t, "process_name", "f", "DIRECT", "", "").unwrap();
+    let k = key(&t, "f");
+    rules::move_before(&mut t, &k, None).unwrap();
+    t["route"]["rules"].as_array_mut().unwrap().last_mut().unwrap()["group"] = json!("A");
+    assert_eq!(shown(&t), "Aa Ab Bc Bd e Af ");
+    move_to(&mut t, "f", 1);
+    assert_eq!(shown(&t), "Aa Ab Af Bc Bd e ");
 }
 
 #[test]

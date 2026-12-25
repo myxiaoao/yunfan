@@ -117,11 +117,14 @@ pub fn edit(template: &mut Value, name: &str, new_name: &str, detail: &str) -> R
     Ok(())
 }
 
-/// Moves a whole group to this place among all, counted from the first, or behind them all.
-pub fn move_to(template: &mut Value, name: &str, to: usize) -> Result<()> {
+/// Moves the rules in a row that are in one group with the rule `key` to this place among all such rows,
+/// counted from the first, or behind them all. A name would not do: others can stand between the rules of
+/// one group.
+pub fn move_to(template: &mut Value, key: &str, to: usize) -> Result<()> {
+    let index = find(template, key)?;
     let all = rules_mut(template)?;
     let mut runs = runs(all);
-    let at = runs.iter().position(|r| r.name == name).context("没有这个分组")?;
+    let at = runs.iter().position(|r| r.at.contains(&index)).context("没有这个分组")?;
     // The places stay, and with them the kernel's own steps between: only who has them changes.
     let places: Vec<usize> = runs.iter().flat_map(|r| r.at.iter().copied()).collect();
     let own = runs.remove(at);

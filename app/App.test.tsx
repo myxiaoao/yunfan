@@ -297,14 +297,18 @@ function backend() {
     "Rules.setGroupOn": (name: string, on: boolean) => {
       state.ruleGroups = state.ruleGroups.map((g) => (g.name === name ? { ...g, on } : g));
     },
-    "Rules.moveGroup": (name: string, to: number) => {
-      state.calls.push(`group ${name} to ${to}`);
-      // Rules in a row without a group count as one, as in the core.
-      const last = state.rules.filter((r) => r.key === "final");
-      const names = [...new Set(state.rules.filter((r) => r.key !== "final").map((r) => r.group))];
-      names.splice(names.indexOf(name), 1);
-      names.splice(to, 0, name);
-      state.rules = [...names.flatMap((n) => state.rules.filter((r) => r.group === n && r.key !== "final")), ...last];
+    "Rules.moveGroup": (key: string, to: number) => {
+      state.calls.push(`group of ${key} to ${to}`);
+      // Rules in a row in one group, or in none, go together, as in the core.
+      const runs: Rule[][] = [];
+      for (const rule of state.rules.filter((r) => r.key !== "final")) {
+        if (runs.at(-1)?.[0]?.group === rule.group) runs.at(-1)!.push(rule);
+        else runs.push([rule]);
+      }
+      const at = runs.findIndex((run) => run.some((r) => r.key === key));
+      runs.splice(to, 0, ...runs.splice(at, 1));
+      state.rules = [...runs.flat(), ...state.rules.filter((r) => r.key === "final")];
+      const names = [...new Set(runs.map((run) => run[0]!.group))];
       state.ruleGroups = names.flatMap((n) => state.ruleGroups.filter((g) => g.name === n));
     },
     "Rules.moveBefore": (key: string, before: string | null) => void state.calls.push(`move ${key} ${before}`),
@@ -1216,16 +1220,16 @@ test("keeps the groups in one place: their order, names, and whether they count"
   const order = () => app.texts().filter((t) => /^(A|B|C|未分组)$/.test(t));
 
   // Dragged past others, to before one and to after one.
-  const height = app.layout("id:row-A")!.height;
-  await app.drag("id:row-C", { x: 0, y: -3 * height });
-  await app.waitUntil(() => state.calls.includes("group C to 0"));
+  const height = app.layout("id:row-a.example")!.height;
+  await app.drag("id:row-c.example", { x: 0, y: -3 * height });
+  await app.waitUntil(() => state.calls.includes("group of c.example to 0"));
   await app.waitUntil(() => order().join() === "C,A,B,未分组");
-  await app.drag("id:row-C", { x: 0, y: 2 * height + 8 });
-  await app.waitUntil(() => state.calls.includes("group C to 2"));
+  await app.drag("id:row-c.example", { x: 0, y: 2 * height + 8 });
+  await app.waitUntil(() => state.calls.includes("group of c.example to 2"));
   // The same without the pointer.
   await app.press("id:group-more-C");
   await app.press("role:menuitem[移到最后]");
-  await app.waitUntil(() => state.calls.includes("group C to 3"));
+  await app.waitUntil(() => state.calls.includes("group of c.example to 3"));
   await app.clock!.runFor(200);
   await app.press("id:group-more-C");
   await expect(app.press("role:menuitem[下移]")).rejects.toMatchObject({ code: "ERR_NSH_TEST_DISABLED" });
@@ -1234,6 +1238,7 @@ test("keeps the groups in one place: their order, names, and whether they count"
 
   await app.press("id:on-A");
   await app.waitFor("text:已停用 · 1 条");
+  await app.waitFor("text:已停用分组「A」，对新连接生效");
   await app.press("id:edit-B");
   await app.clear("id:group-name");
   await app.type("id:group-name", "Mine");
@@ -1247,7 +1252,52 @@ test("keeps the groups in one place: their order, names, and whether they count"
   // Its rules are a press away.
   await app.press("id:see-Mine");
   await app.waitFor("text:b.example");
+  await app.waitFor("text:只显示分组「Mine」的规则");
   expect(app.texts()).not.toContain("n.example");
+  await app.press("id:show-all-rules");
+  await app.waitFor("text:n.example");
+});
+
+test("moves the part of a group that is meant, when others stand between", async () => {
+  const { state, options } = backend();
+  grouped(state);
+  // As when one that ends is added, with a group moved before those that were there.
+  state.rules = [{ ...state.rules[2]!, key: "t.example", value: "t.example", group: "C" }, ...state.rules];
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-rules");
+  await app.press("id:show-groups");
+  await app.waitFor("text:about A");
+  const values = () => state.rules.map((r) => r.value).join(" ");
+  const height = app.layout("id:row-a.example")!.height;
+  // C stands first and last: its last part goes before B, and the first one stays.
+  await app.drag("id:row-c.example", { x: 0, y: -2 * height - 8 });
+  await app.waitUntil(() => state.calls.includes("group of c.example to 2"));
+  await app.waitUntil(() => values().trim() === "t.example a.example c.example b.example n.example");
+  await app.clock!.runFor(300);
+  // Rules without a group can go past others too.
+  await app.drag("id:row-n.example", { x: 0, y: -4 * height });
+  await app.waitUntil(() => values().trim() === "n.example t.example a.example c.example b.example");
+});
+
+test("goes on with a group under its new name", async () => {
+  const { state, options } = backend();
+  grouped(state);
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-rules");
+  await app.press("id:open-add");
+  await app.type("id:rule-value", "new.example");
+  await app.press("id:new-group");
+  await app.press("role:option[B]");
+  await app.press("id:new-group");
+  await app.press("role:option[管理分组…]");
+  await app.press("id:edit-B");
+  await app.type("id:group-name", "2");
+  await app.press("id:save-edit");
+  await app.waitFor("text:B2");
+  await app.press("id:show-rules");
+  await app.press("id:add-rule");
+  await app.waitUntil(() => state.rules.some((r) => r.value === "new.example"));
+  expect(state.rules.find((r) => r.value === "new.example")!.group).toBe("B2");
 });
 
 test("begins a group with a new rule, and leads from there to all groups", async () => {
@@ -1269,7 +1319,7 @@ test("begins a group with a new rule, and leads from there to all groups", async
   await app.type("id:rule-value", "next.example");
   await app.press("id:new-group");
   await app.press("role:option[管理分组…]");
-  await app.waitFor("id:row-A");
+  await app.waitFor("id:row-a.example");
   await app.press("id:show-rules");
   await app.press("id:new-group");
   await app.press("role:option[C]");

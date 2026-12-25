@@ -2,7 +2,7 @@
 // while other pages show.
 import { signal, View, type JSX } from "nsh";
 import type { Condition, Rule } from "app-native";
-import { ConditionFields, isAboutProgram } from "./RulePanels";
+import { ConditionFields, followGroup, isAboutProgram } from "./RulePanels";
 import { RightsNotice } from "./RulesTabs";
 import { assignRule, editGroup, editRule, saving } from "./rules";
 import { Button } from "./ui/button";
@@ -142,9 +142,12 @@ export function NewGroupRow() {
 }
 
 export function EditGroupRow() {
-  const save = () => {
+  const save = async () => {
     const now = current("group");
-    if (now) void finish(editGroup(now.id, now.name, now.detail));
+    if (!now) return;
+    const saved = editGroup(now.id, now.name, now.detail);
+    await finish(saved);
+    if (await saved) followGroup(now.id, now.name.trim());
   };
   return (
     <Editor>

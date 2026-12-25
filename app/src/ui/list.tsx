@@ -32,6 +32,7 @@ export function ListRow(props: { nested?: boolean; divided?: boolean; menu?: Men
 export function MovableRow(props: {
   /** Tells it from the others. */
   id: string;
+  testID?: string;
   /** What follows the pointer. */
   name: string;
   /** Whether it keeps its place, though others go past it. */
@@ -45,7 +46,7 @@ export function MovableRow(props: {
   const line = signal<"top-0" | "bottom-0" | null>(null);
   return (
     <View
-      testID={`row-${props.id}`}
+      testID={props.testID}
       dragValue={props.still ? undefined : props.id}
       dragPreview={
         <View class={`${POPUP} px-3 py-1.5`}>

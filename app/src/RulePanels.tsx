@@ -36,8 +36,8 @@ export type Panel = "add" | "lookup" | null;
 
 /** Kept while other pages show, so a look at the log does not cost what was typed. */
 export const panel = signal<Panel>(null);
-/** What the list of rules is searched for. */
-export const search = signal("");
+/** What alone the list of rules shows: those never met, or those of one group. */
+export const only = signal<"idle" | { group: string } | null>(null);
 const draft = signal({
   condition: { kind: "domain_suffix", value: "" } as Condition,
   target: "DIRECT",
@@ -64,10 +64,25 @@ export function addGroup() {
 
 function openForm(part: Partial<ReturnType<typeof draft>>) {
   glide();
+  // The new one would be out of sight.
+  only.set(null);
   // One that ends is in no group of the user's.
   draft.set({ ...draft(), ...part, minutes: null });
   panel.set("add");
   setRulesView("rules");
+}
+
+/** Shows the rules of one group. */
+export function seeGroup(group: string) {
+  only.set({ group });
+  setRulesView("rules");
+}
+
+/** Goes on with a group under its new name. */
+export function followGroup(old: string, name: string) {
+  if (draft().group === old) draft.set({ ...draft(), group: name });
+  const now = only();
+  if (now && now !== "idle" && now.group === old) only.set({ group: name });
 }
 
 /** What a rule matches: the kind, and the value. */

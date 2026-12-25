@@ -1,16 +1,17 @@
 // The groups of the rules in their order, to name, move, pause and remove them.
 import { View } from "nsh";
 import type { MenuItem } from "nsh/desktop";
-import { setRulesView } from "./navigation";
+import { DoneNotice } from "./DoneNotice";
 import { PageBar } from "./PageBar";
 import { EditGroupRow, isEdited, startEditingGroup } from "./RuleEditors";
-import { addGroup, addTo, search } from "./RulePanels";
+import { addGroup, addTo, seeGroup } from "./RulePanels";
 import { ModeNotice, areRulesOff, ViewTabs } from "./RulesTabs";
 import {
   allRuns,
   isPaused,
   isRest,
-  moveGroup,
+  moveRun,
+  placeOf,
   removeGroup,
   ruleGroups,
   rules,
@@ -42,33 +43,41 @@ async function remove(name: string) {
   if (goOn) await removeGroup(name);
 }
 
-/** What can be done with a group, wherever it shows. */
-export function groupActions(name: string): MenuItem[] {
-  const at = allRuns().findIndex((r) => r.name === name);
+/** What tells a run from others, also from one of the same name. */
+const keyOf = (run: Run) => run.rules[0]?.key ?? "";
+
+/** What can be done with a group, wherever it shows. Rules in a row without one can only be moved. */
+export function groupActions(run: Run): MenuItem[] {
+  const { name } = run;
+  const at = placeOf(keyOf(run));
   const last = allRuns().length - 1;
-  const move = (to: number) => void moveGroup(name, to);
+  const move = (to: number) => void moveRun(keyOf(run), to);
+  const moves: MenuItem[] = [
+    { label: "移到最前", disabled: at <= 0, onSelect: () => move(0) },
+    { label: "上移", disabled: at <= 0, onSelect: () => move(at - 1) },
+    { label: "下移", disabled: at >= last, onSelect: () => move(at + 1) },
+    { label: "移到最后", disabled: at >= last, onSelect: () => move(last) },
+  ];
+  if (!name) return moves;
   return [
     { label: "修改名称和说明…", onSelect: () => startEditingGroup(name, detailOf(name)) },
     { label: "在这里添加规则…", onSelect: () => addTo(name) },
     { label: isPaused(name) ? "启用分组" : "停用分组", onSelect: () => void setGroupOn(name, isPaused(name)) },
     { type: "separator" },
-    { label: "移到最前", disabled: at <= 0, onSelect: () => move(0) },
-    { label: "上移", disabled: at <= 0, onSelect: () => move(at - 1) },
-    { label: "下移", disabled: at >= last, onSelect: () => move(at + 1) },
-    { label: "移到最后", disabled: at >= last, onSelect: () => move(last) },
+    ...moves,
     { type: "separator" },
     { label: "删除分组和规则…", destructive: true, onSelect: () => void remove(name) },
   ];
 }
 
 export function GroupsPage() {
-  /** `id` was let go beside the run at `index`. */
-  const drop = (id: string, index: number, isAfter: boolean) => {
-    const from = allRuns().findIndex((r) => r.name === id);
+  /** The run of the rule `key` was let go beside the one at `index`. */
+  const drop = (key: string, index: number, isAfter: boolean) => {
+    const from = placeOf(key);
     const beside = index + (isAfter ? 1 : 0);
     // Without it, what comes after moves up by one.
     const to = from < beside ? beside - 1 : beside;
-    if (from >= 0 && to !== from) void moveGroup(id, to);
+    if (from >= 0 && to !== from) void moveRun(key, to);
   };
   return (
     <View class="flex-1">
@@ -86,34 +95,32 @@ export function GroupsPage() {
       <List
         each={ruleGroups().length ? allRuns() : []}
         estimatedItemSize={40}
-        keyExtractor={(run: Run) => `${run.name} ${run.rules[0]?.key}`}
+        keyExtractor={keyOf}
         empty={<Empty text="还没有分组。添加规则时可以新建，也可以在规则的“…”里把它移到新分组。" />}
       >
         {(run: () => Run, index: () => number) => (
           <If
             when={isEdited("group", run().name)}
-            else={<GroupRow of={run()} onMove={(id, isAfter) => drop(id, index(), isAfter)} />}
+            else={<GroupRow of={run()} onMove={(key, isAfter) => drop(key, index(), isAfter)} />}
           >
             <EditGroupRow />
           </If>
         )}
       </List>
+      <DoneNotice />
     </View>
   );
 }
 
-function GroupRow(props: { of: Run; onMove: (id: string, isAfter: boolean) => void }) {
+function GroupRow(props: { of: Run; onMove: (key: string, isAfter: boolean) => void }) {
   const name = () => props.of.name;
-  const see = () => {
-    search.set(name());
-    setRulesView("rules");
-  };
   return (
     <MovableRow
-      id={name()}
-      name={name()}
-      still={!name() || saving()}
-      menu={name() && !saving() ? groupActions(name()) : undefined}
+      id={keyOf(props.of)}
+      testID={`row-${keyOf(props.of)}`}
+      name={name() || "未分组"}
+      still={saving()}
+      menu={saving() ? undefined : groupActions(props.of)}
       onMove={props.onMove}
     >
       <Clipped
@@ -126,13 +133,13 @@ function GroupRow(props: { of: Run; onMove: (id: string, isAfter: boolean) => vo
       <Label kind="note" class="tabular-nums">
         {summaryOf(props.of)}
       </Label>
-      <If when={name()} else={<View class="min-h-8" />}>
+      <If when={name()}>
         <Button
           testID={`see-${name()}`}
           variant="ghost"
           accessibilityLabel={`查看 ${name()} 的规则`}
           label="查看"
-          onPress={see}
+          onPress={() => seeGroup(name())}
         />
         <Button
           testID={`edit-${name()}`}
@@ -149,13 +156,13 @@ function GroupRow(props: { of: Run; onMove: (id: string, isAfter: boolean) => vo
           disabled={saving()}
           onChange={({ checked }) => void setGroupOn(name(), checked)}
         />
-        <Dropdown
-          testID={`group-more-${name()}`}
-          accessibilityLabel={`${name()} 的更多操作`}
-          disabled={saving()}
-          items={groupActions(name())}
-        />
       </If>
+      <Dropdown
+        testID={`group-more-${name()}`}
+        accessibilityLabel={`${name() || "未分组"} 的更多操作`}
+        disabled={saving()}
+        items={groupActions(props.of)}
+      />
     </MovableRow>
   );
 }

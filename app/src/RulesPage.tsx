@@ -10,7 +10,7 @@ import { rulesView } from "./navigation";
 import { PageBar } from "./PageBar";
 import { ProgramsPage } from "./ProgramsPage";
 import { EditGroupRow, EditRuleRow, isEdited, NewGroupRow } from "./RuleEditors";
-import { AddForm, Lookup, panel, search, type Panel } from "./RulePanels";
+import { AddForm, Lookup, only, panel, type Panel } from "./RulePanels";
 import { RuleRow } from "./RuleRow";
 import { RuleSetsPage } from "./RuleSetsPage";
 import { areRulesOff, ModeNotice, ViewTabs } from "./RulesTabs";
@@ -48,7 +48,13 @@ import { OpenForm } from "./ui/surface";
 type Item = { run: Run; rule?: undefined } | { rule: Rule; run?: undefined };
 
 /** Kept while other pages show. */
-const onlyIdle = signal(false);
+const search = signal("");
+const onlyIdle = () => only() === "idle";
+/** The group whose rules alone show. */
+const onlyGroup = () => {
+  const now = only();
+  return now && now !== "idle" ? now.group : null;
+};
 
 /** The last rule only stands with the group before it. */
 const text = (r: Rule) =>
@@ -79,12 +85,13 @@ export function RulesPage() {
 function RuleList() {
   const wanted = () => search().trim();
   // The last rule is not counted: no line of the kernel's log names it.
-  const isShown = (r: Rule) => matches(text(r), search()) && (!onlyIdle() || (r.hits === 0 && !isRest(r)));
+  const isMeant = (r: Rule) => (onlyIdle() ? r.hits === 0 : onlyGroup() === null || r.group === onlyGroup());
+  const isShown = (r: Rule) => matches(text(r), search()) && (!only() || (isMeant(r) && !isRest(r)));
   const runs = () => runsOf(rules().filter((r) => !isRest(r) && isShown(r)));
   /** It takes what all groups leave, so it is in none of them. */
   const rest = () => rules().filter((r) => isRest(r) && isShown(r));
   /** Whether a run shows its rules: a search shows what it found. */
-  const isOpen = (run: Run) => wanted() !== "" || onlyIdle() || !collapsed().includes(run.name);
+  const isOpen = (run: Run) => wanted() !== "" || !!only() || !collapsed().includes(run.name);
   const items = (): Item[] => {
     // Without any group, titles would only repeat that there is none.
     const last = rest().map((rule) => ({ rule }));
@@ -96,6 +103,7 @@ function RuleList() {
   const count = () => runs().reduce((sum, run) => sum + run.rules.length, rest().length);
   const nothing = () => {
     if (wanted()) return `没有符合「${search().trim()}」的规则`;
+    if (onlyGroup() !== null) return `分组「${onlyGroup()}」里没有规则`;
     return onlyIdle() ? "所有规则都命中过" : "还没有规则";
   };
   const flip = (next: Panel) => {
@@ -105,11 +113,11 @@ function RuleList() {
   const more = (): MenuItem[] => [
     {
       label: collapsed().length ? "全部展开" : "全部收起",
-      disabled: !ruleGroups().length || onlyIdle() || !!wanted(),
+      disabled: !ruleGroups().length || !!only() || !!wanted(),
       onSelect: () => collapse(collapsed().length ? [] : runs().map((r) => r.name)),
     },
     { type: "separator" },
-    { label: "只看没命中过的规则", checked: onlyIdle(), onSelect: () => onlyIdle.set(!onlyIdle()) },
+    { label: "只看没命中过的规则", checked: onlyIdle(), onSelect: () => only.set(onlyIdle() ? null : "idle") },
     { label: "重新开始统计命中…", onSelect: () => void askToClearHits() },
   ];
   return (
@@ -124,7 +132,7 @@ function RuleList() {
         <Button testID="open-add" label="添加规则…" expanded={panel() === "add"} onPress={() => flip("add")} />
         <Dropdown testID="rules-more" accessibilityLabel="规则页的更多操作" items={more()} />
       </PageBar>
-      <Above when={panel() !== null || onlyIdle() || areRulesOff() || rulesProblem() !== ""}>
+      <Above when={panel() !== null || !!only() || areRulesOff() || rulesProblem() !== ""}>
         <ModeNotice />
         <If when={panel() === "add"}>
           <OpenForm>
@@ -141,7 +149,12 @@ function RuleList() {
             text={`从 ${dateTime(hitsSince())} 起没有命中过的规则`}
             detail="统计时间短的话，平时少用的规则也会在这里，删除前先核对。"
           >
-            <Button testID="show-all-rules" label="显示全部" onPress={() => onlyIdle.set(false)} />
+            <Button testID="show-all-rules" label="显示全部" onPress={() => only.set(null)} />
+          </Notice>
+        </If>
+        <If when={onlyGroup() !== null}>
+          <Notice text={`只显示分组「${onlyGroup()}」的规则`}>
+            <Button testID="show-all-rules" label="显示全部" onPress={() => only.set(null)} />
           </Notice>
         </If>
         <Problem text={rulesProblem()} />
@@ -209,7 +222,7 @@ function GroupTitle(props: { of: Run; open: boolean }) {
     <If
       when={isEdited("group", name())}
       else={
-        <ListTitle menu={name() && !saving() ? groupActions(name()) : undefined}>
+        <ListTitle menu={name() && !saving() ? groupActions(props.of) : undefined}>
           <Disclosure testID={`rules-${name()}`} expanded={props.open} onPress={flip}>
             <Label kind="heading" tone={isOff() ? "muted" : undefined}>
               {name() || "未分组"}
@@ -233,7 +246,7 @@ function GroupTitle(props: { of: Run; open: boolean }) {
               testID={`group-more-${name()}`}
               accessibilityLabel={`${name()} 的更多操作`}
               disabled={saving()}
-              items={groupActions(name())}
+              items={groupActions(props.of)}
             />
           </If>
         </ListTitle>
