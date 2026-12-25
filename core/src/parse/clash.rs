@@ -14,6 +14,9 @@ pub fn node(p: &Value) -> Node {
 }
 
 fn outbound(p: &Value, protocol: &str) -> Convert<Value> {
+    if text(p, "dialer-proxy").is_some() {
+        return Err("暂不支持链式代理".into());
+    }
     let mut o = Map::new();
     let kind = match protocol {
         "ss" => "shadowsocks",

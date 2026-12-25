@@ -1,0 +1,146 @@
+//! The config of Surge, and its modules.
+
+use super::rule::{Reader, fields, unquote};
+use super::{Draft, Group, Rule};
+use crate::groups::Choice;
+use crate::parse;
+use serde_json::json;
+use std::collections::{BTreeMap, HashMap};
+
+const DIRECT: &str = "DIRECT";
+/// What only works by reading what HTTPS hides, or runs programs.
+const NEVER: [&str; 7] = ["mitm", "script", "url rewrite", "header rewrite", "body rewrite", "map local", "panel"];
+
+/// Whether a line is the title of a section.
+pub fn is_surge(text: &str) -> bool {
+    text.lines().any(|l| section(l).is_some_and(|s| ["general", "proxy", "proxy group", "rule"].contains(&s.as_str())))
+        || text.lines().any(|l| l.starts_with("#!name"))
+}
+
+fn section(line: &str) -> Option<String> {
+    Some(line.trim().strip_prefix('[')?.strip_suffix(']')?.trim().to_lowercase())
+}
+
+pub fn read(text: &str) -> Draft {
+    let (mut draft, mut reader) = (Draft::default(), Reader::default());
+    let mut at = String::new();
+    let mut left_out: BTreeMap<String, usize> = BTreeMap::new();
+    for line in text.lines().map(str::trim) {
+        if let Some(about) = line.strip_prefix("#!") {
+            draft.is_module = true;
+            draft.name = draft
+                .name
+                .or(about.strip_prefix("name").and_then(|n| n.trim().strip_prefix('=')).map(|n| n.trim().to_owned()));
+            continue;
+        }
+        if let Some(section) = section(line) {
+            at = section;
+            continue;
+        }
+        let line = without_comment(line);
+        if line.is_empty() {
+            continue;
+        }
+        match at.as_str() {
+            "rule" => match reader.rule(line) {
+                Ok((condition, policy)) => draft.rules.push(Rule { condition, policy }),
+                Err(why) => draft.skip(line, why),
+            },
+            "proxy" | "proxy group" => {
+                let Some((name, value)) = line.split_once('=') else { continue };
+                let name = unquote(name).to_owned();
+                if at == "proxy" { proxy(name, value, &mut draft) } else { group(name, value, &mut draft) }
+            }
+            section => *left_out.entry(section.to_owned()).or_default() += 1,
+        }
+    }
+    for (section, count) in left_out {
+        let why = if NEVER.contains(&section.as_str()) {
+            "需要解密 HTTPS 或运行脚本，云帆不做"
+        } else {
+            "保持云帆现在的设置"
+        };
+        draft.skip(format!("[{section}] 的 {count} 行"), why);
+    }
+    draft.sets = reader.sets;
+    draft
+}
+
+/// A comment begins a line or follows a space, as addresses have `//` and `#` too.
+fn without_comment(line: &str) -> &str {
+    if line.starts_with(['#', ';']) || line.starts_with("//") {
+        return "";
+    }
+    let ends = [" #", " //", " ;"].iter().filter_map(|mark| line.find(mark));
+    line[..ends.min().unwrap_or(line.len())].trim()
+}
+
+/// `name = trojan, server, 443, password=…`
+fn proxy(name: String, value: &str, draft: &mut Draft) {
+    let fields = fields(value);
+    let kind = fields[0].to_lowercase();
+    match kind.as_str() {
+        "direct" => return drop(draft.aliases.insert(name, DIRECT.into())),
+        "reject" | "reject-drop" | "reject-no-drop" | "reject-tinygif" => {
+            return drop(draft.aliases.insert(name, "REJECT".into()));
+        }
+        _ => {}
+    }
+    let (named, placed): (Vec<&str>, Vec<&str>) = fields.iter().skip(1).partition(|f| f.contains('='));
+    let options: HashMap<String, &str> =
+        named.iter().filter_map(|f| f.split_once('=')).map(|(k, v)| (k.trim().to_lowercase(), unquote(v))).collect();
+    let get = |key: &str| options.get(key).copied();
+    let is_on = |key: &str| get(key) == Some("true") || get(key) == Some("1");
+    let (user, password) = (get("username").or(placed.get(2).copied()), get("password").or(placed.get(3).copied()));
+    let (protocol, tls) = match kind.as_str() {
+        "socks5-tls" => ("socks5", true),
+        "https" => ("http", true),
+        "tuic-v5" => ("tuic", true),
+        other => (other, is_on("tls")),
+    };
+    // Surge writes the header as `Host:a.example`, and several with `|` between.
+    let host = get("ws-headers").and_then(|h| h.split('|').find_map(|h| h.trim().strip_prefix("Host:")));
+    draft.nodes.push(parse::clash_node(&json!({
+        "name": name, "type": protocol, "server": placed.first(), "port": placed.get(1),
+        "uuid": get("uuid").or(user), "username": user, "password": password,
+        "cipher": get("encrypt-method"), "tls": tls, "sni": get("sni"), "skip-cert-verify": is_on("skip-cert-verify"),
+        "alpn": get("alpn").map(|a| a.split(',').collect::<Vec<_>>()), "down": get("download-bandwidth"),
+        "network": is_on("ws").then_some("ws"),
+        "ws-opts": { "path": get("ws-path"), "headers": host.map(|h| json!({ "Host": h.trim().trim_matches('"') })) },
+        "plugin": get("obfs").map(|_| "obfs"), "plugin-opts": { "mode": get("obfs"), "host": get("obfs-host") },
+        "dialer-proxy": get("underlying-proxy"),
+    })));
+}
+
+/// `name = select, A, B, policy-path=https://…`
+fn group(name: String, value: &str, draft: &mut Draft) {
+    let fields = fields(value);
+    let kind = fields[0].to_lowercase();
+    let choice = match kind.as_str() {
+        "select" => Choice::User,
+        "url-test" => Choice::Delay,
+        "fallback" | "load-balance" | "smart" => {
+            draft.skip(format!("策略组 {name} 的类型 {kind}"), "改为选延迟最低的节点");
+            Choice::Delay
+        }
+        _ => return draft.skip(format!("策略组 {name}"), format!("不支持 {kind} 类型")),
+    };
+    let mut group = Group { name, choice, members: vec![], providers: vec![], all: false, filter: String::new() };
+    for field in fields.iter().skip(1).filter(|f| !f.is_empty()) {
+        match field.split_once('=').map(|(k, v)| (k.trim().to_lowercase(), unquote(v))) {
+            None => group.members.push(unquote(field).to_owned()),
+            Some((key, url)) if key == "policy-path" && url.starts_with("http") => {
+                draft.providers.push((group.name.clone(), url.to_owned()));
+                group.providers.push(group.name.clone());
+            }
+            Some((key, _)) if key == "policy-path" => {
+                draft.skip(format!("策略组 {} 的 policy-path", group.name), "只能导入网址");
+            }
+            Some((key, value)) if key == "policy-regex-filter" => group.filter = value.to_owned(),
+            Some((key, value)) if key == "include-all-proxies" => group.all = value == "true" || value == "1",
+            // How it is tested, which is the same for all groups here.
+            Some(_) => {}
+        }
+    }
+    draft.groups.push(group);
+}

@@ -23,6 +23,7 @@ import {
   rules,
   rulesProblem,
   saving,
+  removeGroup,
   shiftGroup,
   targetName,
 } from "./rules";
@@ -33,6 +34,7 @@ import { SearchField } from "./ui/field";
 import { Label } from "./ui/label";
 import { Above, Empty, Problem } from "./ui/layout";
 import { List, ListTitle } from "./ui/list";
+import { confirm } from "./ui/dialog";
 import { Dropdown } from "./ui/menu";
 import { glide } from "./ui/motion";
 import { Notice } from "./ui/notice";
@@ -185,6 +187,15 @@ function RuleItem(props: { of: Rule }) {
   );
 }
 
+async function remove(name: string, count: number) {
+  const goOn = await confirm({
+    title: `删除分组「${name}」和其中的 ${count} 条规则？`,
+    description: "之后可以在设置的“备份”中恢复。",
+    action: "删除",
+  });
+  if (goOn) await removeGroup(name);
+}
+
 function GroupTitle(props: { of: Run; open: boolean }) {
   const name = () => props.of.name;
   const detail = () => ruleGroups().find((g) => g.name === name())?.detail ?? "";
@@ -210,6 +221,8 @@ function GroupTitle(props: { of: Run; open: boolean }) {
         disabled: at >= ruleGroups().length - 1,
         onSelect: () => void shiftGroup(name(), false),
       },
+      { type: "separator" },
+      { label: "删除分组和规则…", destructive: true, onSelect: () => void remove(name(), props.of.rules.length) },
     ];
   };
   return (

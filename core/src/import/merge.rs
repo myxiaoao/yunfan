@@ -1,0 +1,306 @@
+//! Adds what a file has to the user's own template and subscriptions.
+
+use super::{Draft, Group, Rule, Skipped};
+use crate::groups::{self, Choice, Nodes};
+use crate::rule_sets;
+use crate::rules::{self, GROUP, REJECT, bare, rules_mut, target, write};
+use crate::subscription::Store;
+use anyhow::{Context, Result};
+use serde_json::{Map, Value, json};
+use std::collections::{HashMap, HashSet};
+
+/// More rules than this come as fewer, each with many values: nobody goes through them one by one.
+const MANY: usize = 300;
+/// The group that takes what no rule sends elsewhere by name.
+const MAIN: &str = "PROXY";
+
+/// What came of it.
+#[derive(Debug, Default)]
+pub struct Report {
+    /// The name of its nodes, and of its group of rules.
+    pub name: String,
+    pub nodes: usize,
+    /// The names of new subscriptions.
+    pub subscriptions: Vec<String>,
+    /// The names of new groups.
+    pub groups: Vec<String>,
+    /// The names of new sets, which are still to be downloaded.
+    pub sets: Vec<String>,
+    pub rules: usize,
+    /// Rules that were there already.
+    pub known: usize,
+    /// Whether rules of an earlier import made room.
+    pub replaces: bool,
+    pub skipped: Vec<Skipped>,
+}
+
+/// `name` is for a file that has none of its own.
+pub fn merge(mut draft: Draft, name: &str, template: &mut Value, store: &mut Store) -> Result<Report> {
+    let name = clean(draft.name.as_deref().filter(|n| !n.is_empty()).unwrap_or(name));
+    let mut report = Report { skipped: std::mem::take(&mut draft.skipped), ..Report::default() };
+    let owner = add_nodes(&mut draft, &name, store, &mut report)?;
+    let providers = add_subscriptions(&draft, store, &mut report)?;
+    let names = Names { nodes: draft.nodes.iter().map(|n| n.name.clone()).collect(), owner, providers };
+    add_groups(&mut draft, &names, template, &mut report);
+    let sets = add_sets(&draft, template, &mut report)?;
+    add_rules(&draft, &name, &sets, template, &mut report)?;
+    report.name = name;
+    Ok(report)
+}
+
+/// What the file's names became.
+struct Names {
+    nodes: HashSet<String>,
+    /// The subscription that holds the file's own nodes.
+    owner: Option<String>,
+    providers: HashMap<String, String>,
+}
+
+/// ` / ` stands between a subscription and its node, so no name has it.
+fn clean(name: &str) -> String {
+    name.replace(" / ", "/").trim().to_owned()
+}
+
+fn add_nodes(draft: &mut Draft, name: &str, store: &mut Store, report: &mut Report) -> Result<Option<String>> {
+    for node in &draft.nodes {
+        if let Err(why) = &node.outbound {
+            report.skipped.push(Skipped { what: format!("节点 {}", node.name), why: why.clone() });
+        }
+    }
+    draft.nodes.retain(|n| n.outbound.is_ok());
+    report.nodes = draft.nodes.len();
+    if draft.nodes.is_empty() {
+        return Ok(None);
+    }
+    store.put_manual(name, draft.nodes.clone()).map(Some)
+}
+
+/// Gives the name here for each name there.
+fn add_subscriptions(draft: &Draft, store: &mut Store, report: &mut Report) -> Result<HashMap<String, String>> {
+    let mut names = HashMap::new();
+    for (name, url) in &draft.providers {
+        let known = store.subscriptions.iter().find(|s| s.url == *url).map(|s| s.name.clone());
+        let own = match known {
+            Some(known) => known,
+            None => {
+                let free = store.unused_name(&clean(name));
+                store.add(&free, url)?;
+                report.subscriptions.push(free.clone());
+                free
+            }
+        };
+        names.insert(name.clone(), own);
+    }
+    Ok(names)
+}
+
+fn add_groups(draft: &mut Draft, names: &Names, template: &mut Value, report: &mut Report) {
+    let mut left = std::mem::take(&mut draft.groups);
+    // What is only a name for refusing is no group here.
+    left.retain(|g| {
+        let refuses = g.members.first().is_some_and(|m| is_reject(m));
+        if refuses {
+            draft.aliases.insert(g.name.clone(), REJECT.into());
+        }
+        !refuses
+    });
+    // A group can only hold those that are there, so the ones that others hold come first.
+    loop {
+        let waiting: HashSet<String> = left.iter().map(|g| clean(&g.name)).collect();
+        let (ready, rest): (Vec<Group>, Vec<Group>) =
+            left.into_iter().partition(|g| !g.members.iter().any(|m| waiting.contains(&clean(m))));
+        left = rest;
+        if ready.is_empty() {
+            break;
+        }
+        for group in ready {
+            let name = clean(&group.name);
+            // One of the same name does its work: the user made it.
+            if groups::choices(template).contains(&name) {
+                continue;
+            }
+            match groups::save(template, None, &group_of(&group, &name, draft, names, template)) {
+                Ok(()) => report.groups.push(name),
+                Err(e) => report.skipped.push(Skipped { what: format!("策略组 {name}"), why: format!("{e:#}") }),
+            }
+        }
+    }
+    let circular =
+        left.into_iter().map(|g| Skipped { what: format!("策略组 {}", g.name), why: "互相包含".into() });
+    report.skipped.extend(circular);
+}
+
+fn group_of(group: &Group, name: &str, draft: &Draft, names: &Names, template: &Value) -> groups::Group {
+    let known = groups::choices(template);
+    let members = group.members.iter().filter_map(|m| outbound(m, draft, template)).filter(|m| known.contains(m));
+    let own: Vec<&String> = group.members.iter().filter(|m| names.nodes.contains(*m)).collect();
+    let mut subscriptions: Vec<String> =
+        group.providers.iter().filter_map(|p| names.providers.get(p).cloned()).collect();
+    if group.all {
+        subscriptions.extend(names.providers.values().cloned());
+    }
+    let mut filter = group.filter.clone();
+    if let Some(owner) = names.owner.as_ref().filter(|_| group.all || !own.is_empty()) {
+        // The nodes by their names, unless that is all of them.
+        if subscriptions.is_empty() && !group.all && own.len() < names.nodes.len() {
+            let names: Vec<_> = own.iter().map(|n| fancy_regex::escape(n).into_owned()).collect();
+            filter = format!("^(?:{})$", names.join("|"));
+        }
+        subscriptions.push(owner.clone());
+    }
+    subscriptions.sort();
+    subscriptions.dedup();
+    let nodes = (!subscriptions.is_empty()).then(|| Nodes { filter, subscriptions, countries: vec![] });
+    let mut members: Vec<String> = members.collect();
+    let mut seen = HashSet::new();
+    members.retain(|m| seen.insert(m.clone()));
+    // The kernel tests all members of such a group, and the direct way would always win.
+    if group.choice != Choice::User {
+        members.retain(|m| known.iter().position(|k| k == m) != direct_index(template));
+    }
+    groups::Group { name: name.to_owned(), choice: group.choice, members, nodes }
+}
+
+fn direct_index(template: &Value) -> Option<usize> {
+    template["outbounds"].as_array()?.iter().position(|o| o["type"] == "direct")
+}
+
+fn is_reject(policy: &str) -> bool {
+    policy == "REJECT" || policy.starts_with("REJECT-")
+}
+
+/// What a name of the file leads to here: a group, the direct way or [`REJECT`].
+fn outbound(policy: &str, draft: &Draft, template: &Value) -> Option<String> {
+    let policy = draft.aliases.get(policy).map_or(policy, String::as_str);
+    if is_reject(policy) {
+        return Some(REJECT.into());
+    }
+    let known = groups::choices(template);
+    if policy == "DIRECT" {
+        return known.get(direct_index(template)?).cloned();
+    }
+    Some(clean(policy)).filter(|p| known.contains(p))
+}
+
+/// Gives the name here for the address of each set.
+fn add_sets(draft: &Draft, template: &mut Value, report: &mut Report) -> Result<HashMap<String, String>> {
+    let mut names = HashMap::new();
+    for (url, name) in &draft.sets {
+        let name = match rule_sets::name_of(template, url) {
+            Some(known) => known,
+            None => {
+                let name = rule_sets::add_foreign(template, name, url)?;
+                report.sets.push(name.clone());
+                name
+            }
+        };
+        names.insert(url.clone(), name);
+    }
+    Ok(names)
+}
+
+fn add_rules(
+    draft: &Draft,
+    name: &str,
+    sets: &HashMap<String, String>,
+    template: &mut Value,
+    report: &mut Report,
+) -> Result<()> {
+    let before = rules_mut(template)?.len();
+    rules_mut(template)?.retain(|r| r[GROUP] != name);
+    report.replaces = rules_mut(template)?.len() < before;
+    let mut known: HashSet<String> = rules::rules(template).iter().map(|r| bare(r).to_string()).collect();
+    let mut unknown: HashSet<&str> = HashSet::new();
+    let mut new: Vec<(Value, String)> = vec![];
+    for Rule { condition, policy } in &draft.rules {
+        let to = match outbound(policy, draft, template) {
+            Some(to) => to,
+            None => {
+                let main = draft.is_module.then(|| main_way(template)).flatten();
+                if unknown.insert(policy) {
+                    let why = main
+                        .as_ref()
+                        .map_or("没有导入，相关规则已跳过".into(), |m| format!("在云帆中没有，改走 {m}"));
+                    report.skipped.push(Skipped { what: format!("策略 {policy}"), why });
+                }
+                let Some(main) = main else { continue };
+                main
+            }
+        };
+        let mut condition = condition.clone();
+        name_sets(&mut condition, sets);
+        if known.insert(condition.to_string()) {
+            new.push((condition, to));
+        } else {
+            report.known += 1;
+        }
+    }
+    report.rules = new.len();
+    if new.len() > MANY {
+        new = joined(new);
+    }
+    let rules = rules_mut(template)?;
+    let end = rules.iter().rposition(|r| target(r).is_some()).map_or(rules.len(), |i| i + 1);
+    let new = new.into_iter().map(|(mut rule, to)| {
+        write(&mut rule, GROUP, name);
+        rules::set(&mut rule, &to);
+        rule
+    });
+    rules.splice(end..end, new);
+    Ok(())
+}
+
+/// Where modules send what the user's own config decides.
+fn main_way(template: &Value) -> Option<String> {
+    let known = groups::choices(template);
+    if known.iter().any(|k| k == MAIN) {
+        Some(MAIN.into())
+    } else {
+        template["route"]["final"].as_str().map(str::to_owned)
+    }
+}
+
+/// Puts the names of the sets in the place of their addresses.
+fn name_sets(condition: &mut Value, names: &HashMap<String, String>) {
+    for part in condition.get_mut("rules").and_then(Value::as_array_mut).into_iter().flatten() {
+        name_sets(part, names);
+    }
+    if let Some(name) = condition["rule_set"][0].as_str().and_then(|url| names.get(url)) {
+        condition["rule_set"] = json!([name]);
+    }
+    // Asking for what is not there puts a `null` in its place.
+    if let Some(condition) = condition.as_object_mut().filter(|c| c.get("rule_set").is_some_and(Value::is_null)) {
+        condition.shift_remove("rule_set");
+    }
+}
+
+/// Makes one rule of those in a row that look at the same thing and lead to the same place.
+fn joined(rules: Vec<(Value, String)>) -> Vec<(Value, String)> {
+    let mut joined: Vec<(Map<String, Value>, String)> = vec![];
+    for (condition, to) in rules {
+        let Value::Object(condition) = condition else { continue };
+        let single = |c: &Map<String, Value>| (c.len() == 1).then(|| c.keys().next().cloned()).flatten();
+        if let Some((last, way)) = joined.last_mut()
+            && *way == to
+            && let Some(field) = single(&condition).filter(|f| Some(f) == single(last).as_ref())
+            && let (Some(Value::Array(all)), Some(Value::Array(new))) = (last.get_mut(&field), condition.get(&field))
+        {
+            all.extend(new.iter().cloned());
+            continue;
+        }
+        joined.push((condition, to));
+    }
+    joined.into_iter().map(|(condition, to)| (Value::Object(condition), to)).collect()
+}
+
+/// Takes sets that could not be downloaded out again, with the rules that name them. Gives how many
+/// rules that were.
+pub fn drop_sets(template: &mut Value, names: &[String]) -> Result<usize> {
+    let rules = rules_mut(template)?;
+    let before = rules.len();
+    rules.retain(|r| !names.iter().any(|n| rule_sets::names_set(r, n)));
+    let count = before - rules.len();
+    let sets = template["route"]["rule_set"].as_array_mut().context("模板缺少规则集")?;
+    sets.retain(|s| !names.iter().any(|n| s["tag"] == n.as_str()));
+    Ok(count)
+}

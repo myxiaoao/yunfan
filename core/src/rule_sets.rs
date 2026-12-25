@@ -3,6 +3,7 @@
 //!
 //! A set without a file stays as the template has it, and the kernel downloads it by itself.
 
+use crate::import::list;
 use crate::kernel;
 use crate::subscription::{RETRY_SECONDS, now, write_private};
 use anyhow::{Context, Result, bail};
@@ -18,6 +19,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 const FOLDER: &str = "rule-sets";
+/// The key of the app's own for a set in the words of Clash or Surge, which the app puts in the kernel's.
+const FOREIGN: &str = "list";
 /// Where the common sets are.
 const COMMON: &str = "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite/{name}.srs";
 const STATE_FILE: &str = "state.json";
@@ -94,6 +97,29 @@ pub fn add(template: &mut Value, name: &str, url: &str) -> Result<()> {
     Ok(())
 }
 
+/// The set that comes from this address.
+pub(crate) fn name_of(template: &Value, url: &str) -> Option<String> {
+    let mut sets = template["route"]["rule_set"].as_array().into_iter().flatten();
+    sets.find(|s| remote_url(s).as_deref() == Some(url)).and_then(|s| s["tag"].as_str().map(str::to_owned))
+}
+
+/// Adds one of another program, under this name or one like it. Gives the name.
+pub(crate) fn add_foreign(template: &mut Value, name: &str, url: &str) -> Result<String> {
+    let name = name.trim().replace(char::is_whitespace, "-");
+    let is_free =
+        |n: &String| template["route"]["rule_set"].as_array().into_iter().flatten().all(|s| s["tag"] != n.as_str());
+    let mut names = std::iter::once(name.clone()).chain((2..).map(|n| format!("{name}-{n}")));
+    let name = names.find(is_free).unwrap_or_default();
+    add(template, &name, url)?;
+    let path = url.split('?').next().unwrap_or(url);
+    if !path.ends_with(".srs") && !path.ends_with(".json") {
+        let set = template["route"]["rule_set"].as_array_mut().and_then(|s| s.last_mut()).context("没有这个规则集")?;
+        set["format"] = json!("source");
+        set[FOREIGN] = json!(true);
+    }
+    Ok(name)
+}
+
 /// Removes one that no rule names.
 pub fn remove(template: &mut Value, name: &str) -> Result<()> {
     let count = [&template["route"]["rules"], &template["dns"]["rules"]]
@@ -110,7 +136,7 @@ pub fn remove(template: &mut Value, name: &str) -> Result<()> {
     Ok(())
 }
 
-fn names_set(rule: &Value, name: &str) -> bool {
+pub(crate) fn names_set(rule: &Value, name: &str) -> bool {
     let sets = &rule["rule_set"];
     let has_it = *sets == name || sets.as_array().is_some_and(|all| all.iter().any(|s| s == name));
     has_it || rule["rules"].as_array().is_some_and(|rules| rules.iter().any(|r| names_set(r, name)))
@@ -121,7 +147,13 @@ pub fn use_files(config: &mut Value, dir: &Path) {
     // Asking by index would put a `null` where there are none.
     let sets = config.pointer_mut("/route/rule_set").and_then(Value::as_array_mut);
     for set in sets.into_iter().flatten() {
-        let Some(path) = remote_url(set).map(|url| file(dir, &url)).filter(|p| p.exists()) else { continue };
+        let Some(path) = remote_url(set).map(|url| file(dir, &url)).filter(|p| p.exists()) else {
+            // The kernel could not read what it would download. Until the app has, nothing is in it.
+            if set.get(FOREIGN).is_some() {
+                *set = json!({ "type": "inline", "tag": set["tag"], "rules": [{ "domain": ["nothing.invalid"] }] });
+            }
+            continue;
+        };
         *set = json!({ "type": "local", "tag": set["tag"], "format": format(set), "path": path });
     }
 }
@@ -144,7 +176,7 @@ pub fn update(template: &Value, dir: &Path, names: &[String], agent: &ureq::Agen
                     let path = file(dir, url);
                     let had_file = path.exists();
                     let etag = states.lock().ok().and_then(|s| s.get(&id(url))?.etag.clone()).filter(|_| had_file);
-                    let result = download(agent, url, etag, &path, format(set), binary);
+                    let result = download(agent, url, etag, &path, set, binary);
                     let (Ok(mut states), Ok(mut is_new)) = (states.lock(), is_new.lock()) else { return };
                     *is_new |= result.is_ok() && !had_file;
                     states.entry(id(url)).or_default().apply(result);
@@ -179,7 +211,7 @@ fn download(
     url: &str,
     etag: Option<String>,
     path: &Path,
-    format: &str,
+    set: &Value,
     binary: &Path,
 ) -> Result<Option<String>> {
     let mut response = ask(agent, url, etag.as_deref())?;
@@ -187,12 +219,15 @@ fn download(
         return Ok(etag);
     }
     let new_etag = response.headers().get("etag").and_then(|h| h.to_str().ok()).map(str::to_owned);
-    let bytes = response.body_mut().with_config().limit(MAX_SIZE).read_to_vec().context("下载失败")?;
+    let mut bytes = response.body_mut().with_config().limit(MAX_SIZE).read_to_vec().context("下载失败")?;
+    if set.get(FOREIGN).is_some() {
+        bytes = serde_json::to_vec(&list::to_source(&String::from_utf8_lossy(&bytes))?)?;
+    }
     // Another name than `write_private` uses for its own.
     let new = path.with_extension("new");
     write_private(&new, &bytes)?;
     let result =
-        check(binary, &new, format).context("下载的不是有效的规则集").and_then(|()| Ok(fs::rename(&new, path)?));
+        check(binary, &new, format(set)).context("下载的不是有效的规则集").and_then(|()| Ok(fs::rename(&new, path)?));
     if result.is_err() {
         let _ = fs::remove_file(&new);
     }

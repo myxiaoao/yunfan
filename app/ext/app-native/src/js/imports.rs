@@ -1,0 +1,69 @@
+//! The configs of other programs.
+
+use super::in_dir;
+use crate::import;
+use core_lib::import::Report;
+use nsh_core::prelude::*;
+
+/// Something that was left out.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct LeftOut {
+    /// What it was, in the words of the file.
+    pub what: String,
+    /// Why.
+    pub why: String,
+}
+
+/// What a config adds to what there is.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct ImportReport {
+    /// The name of its nodes and of its group of rules.
+    pub name: String,
+    /// How many nodes it has.
+    pub nodes: u32,
+    /// The names of new subscriptions.
+    pub subscriptions: Vec<String>,
+    /// The names of new policy groups.
+    pub groups: Vec<String>,
+    /// How many new rule sets there are to download.
+    pub sets: u32,
+    /// How many rules it adds.
+    pub rules: u32,
+    /// How many of its rules are there already.
+    pub known: u32,
+    /// Whether its rules take the place of those of an earlier import.
+    pub replaces: bool,
+    /// What is left out.
+    pub skipped: Vec<LeftOut>,
+}
+
+fn report(r: Report) -> ImportReport {
+    ImportReport {
+        name: r.name,
+        nodes: r.nodes as u32,
+        subscriptions: r.subscriptions,
+        groups: r.groups,
+        sets: r.sets.len() as u32,
+        rules: r.rules as u32,
+        known: r.known as u32,
+        replaces: r.replaces,
+        skipped: r.skipped.into_iter().map(|s| LeftOut { what: s.what, why: s.why }).collect(),
+    }
+}
+
+/// Brings in configs of Clash, mihomo and Surge, and Surge modules. They are added to what there is.
+#[module]
+pub struct Imports;
+
+#[module]
+impl Imports {
+    /// What a file or an address would add. Nothing changes yet.
+    pub async fn look(from: String) -> Result<ImportReport, String> {
+        in_dir(move |dir| import::look(dir, &from)).await.map(report)
+    }
+
+    /// Adds what was looked at last. A backup is kept, and all is undone when the kernel refuses it.
+    pub async fn add() -> Result<ImportReport, String> {
+        in_dir(import::bring_in).await.map(report)
+    }
+}

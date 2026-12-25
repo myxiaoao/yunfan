@@ -58,11 +58,20 @@ pub struct Fetched {
 
 /// Blocks; call it off the UI thread.
 pub fn fetch(url: &str) -> Result<Fetched> {
-    let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(30))).build().into();
-    let mut response = agent.get(url).header("User-Agent", USER_AGENT).call().context("下载失败")?;
+    let mut response = ask(url)?;
     let usage = response.headers().get("subscription-userinfo").and_then(|h| h.to_str().ok()).map(parse_usage);
     let body = response.body_mut().read_to_string().context("读取失败")?;
     Ok(Fetched { nodes: parse::parse(&body)?, usage })
+}
+
+/// The text behind an address, asked for as a subscription is.
+pub fn download(url: &str) -> Result<String> {
+    ask(url)?.body_mut().read_to_string().context("读取失败")
+}
+
+fn ask(url: &str) -> Result<ureq::http::Response<ureq::Body>> {
+    let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(30))).build().into();
+    agent.get(url).header("User-Agent", USER_AGENT).call().context("下载失败")
 }
 
 fn parse_usage(header: &str) -> Usage {
@@ -140,6 +149,27 @@ impl Store {
         subscription.interval = None;
         subscription.nodes = nodes;
         Ok(())
+    }
+
+    /// Puts these nodes in the place of those that were put in under this name, or adds them. Gives the
+    /// name they have, another one when a subscription has it.
+    pub(crate) fn put_manual(&mut self, name: &str, nodes: Vec<Node>) -> Result<String> {
+        if let Some(same) = self.subscriptions.iter_mut().find(|s| s.name == name && s.is_manual()) {
+            same.nodes = nodes;
+            return Ok(name.to_owned());
+        }
+        let name = self.unused_name(name);
+        let subscription = self.push(&name, "")?;
+        subscription.interval = None;
+        subscription.nodes = nodes;
+        Ok(name)
+    }
+
+    /// This name, with a number when it is taken.
+    pub(crate) fn unused_name(&self, name: &str) -> String {
+        let is_free = |name: &String| self.subscriptions.iter().all(|s| s.name != *name);
+        let mut names = std::iter::once(name.to_owned()).chain((2..).map(|n| format!("{name} {n}")));
+        names.find(is_free).unwrap_or_default()
     }
 
     /// Adds more nodes to those put in by hand.

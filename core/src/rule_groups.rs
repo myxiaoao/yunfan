@@ -90,6 +90,16 @@ pub fn shift(template: &mut Value, name: &str, up: bool) -> Result<()> {
     Ok(())
 }
 
+/// Removes a group with its rules.
+pub fn remove(template: &mut Value, name: &str) -> Result<()> {
+    if list(template).iter().all(|g| g.name != name) {
+        bail!("没有这个分组");
+    }
+    rules_mut(template)?.retain(|r| r[GROUP] != name);
+    tidy(template);
+    Ok(())
+}
+
 /// Takes out what is only for the user: the kernel refuses keys it does not know.
 pub fn strip(config: &mut Value) {
     if let Some(config) = config.as_object_mut() {

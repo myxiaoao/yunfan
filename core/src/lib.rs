@@ -9,6 +9,7 @@ pub mod destination;
 pub mod groups;
 pub mod health;
 pub mod hits;
+pub mod import;
 pub mod journal;
 pub mod kernel;
 pub mod log;

@@ -3,6 +3,7 @@
 mod agent;
 mod backups;
 mod groups;
+mod import;
 mod journal;
 mod js;
 mod kernel;
@@ -16,9 +17,10 @@ mod subscriptions;
 mod updates;
 
 use js::{
-    agent::Agent, agent::Exits, backups::Backups, policies::Policies, ports::Ports, subscriptions::Subscriptions,
+    agent::Agent, agent::Exits, backups::Backups, imports::Imports, kernel::Kernel, policies::Policies, ports::Ports,
+    rules::RuleSets, rules::Rules, settings::Settings, settings::Updates, subscriptions::Subscriptions,
+    traffic::Traffic,
 };
-use js::{kernel::Kernel, rules::RuleSets, rules::Rules, settings::Settings, settings::Updates, traffic::Traffic};
 use nsh_core::prelude::*;
 
 #[native_module("app-native")]
@@ -26,5 +28,5 @@ fn native(registry: &mut Registry) {
     registry.module::<Kernel>().module::<Subscriptions>().module::<Settings>();
     registry.module::<Rules>().module::<Updates>().module::<Backups>();
     registry.module::<RuleSets>().module::<Policies>().module::<Traffic>();
-    registry.module::<Agent>().module::<Exits>().module::<Ports>();
+    registry.module::<Agent>().module::<Exits>().module::<Ports>().module::<Imports>();
 }

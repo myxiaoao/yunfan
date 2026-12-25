@@ -26,8 +26,13 @@ pub fn change(dir: &Path, f: impl FnOnce(&mut Value) -> anyhow::Result<()>) -> a
     journal::failed("修改没有生效，已撤销", result)
 }
 
-/// Puts a backup in the place of what there is, which is kept as one itself.
+/// Goes back to a backup.
 pub fn restore(dir: &Path, wanted: &Backup) -> anyhow::Result<()> {
+    journal::failed("恢复备份失败", replace(dir, wanted)).inspect(|()| journal::info("已恢复备份"))
+}
+
+/// Puts `wanted` in the place of what there is, which is kept as a backup itself.
+pub fn replace(dir: &Path, wanted: &Backup) -> anyhow::Result<()> {
     let _template = lock(&TEMPLATE);
     std::fs::create_dir_all(dir)?;
     let before = backups::current(dir)?;
@@ -40,10 +45,9 @@ pub fn restore(dir: &Path, wanted: &Backup) -> anyhow::Result<()> {
         })?;
         backup.settings.as_ref().map_or(Ok(()), |s| settings::restore(dir, s))
     };
-    let result = put(wanted).and_then(|()| apply_template(dir)).inspect_err(|_| {
+    put(wanted).and_then(|()| apply_template(dir)).inspect_err(|_| {
         let _ = put(&before);
-    });
-    journal::failed("恢复备份失败", result).inspect(|()| journal::info("已恢复备份"))
+    })
 }
 
 /// Lets the groups follow a subscription's new name. The caller puts it to use.

@@ -19,6 +19,9 @@ pub struct Node {
     pub outbound: std::result::Result<Value, String>,
 }
 
+/// The nodes of a Clash config that is read already.
+pub(crate) use clash::{node as clash_node, parse as clash_nodes};
+
 pub fn parse(body: &str) -> Result<Vec<Node>> {
     let body = body.trim_start_matches('\u{feff}').trim();
     let nodes = if body.starts_with('{') {

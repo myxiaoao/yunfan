@@ -1,0 +1,216 @@
+use core_lib::config::build;
+use core_lib::groups::{self, Choice};
+use core_lib::import::{Report, drop_sets, merge, read};
+use core_lib::rules::list;
+use core_lib::subscription::Store;
+use serde_json::{Value, json};
+
+fn template() -> Value {
+    json!({
+        "outbounds": [
+            { "type": "direct", "tag": "DIRECT" },
+            { "type": "selector", "tag": "NODE", "nodes": {} },
+            { "type": "selector", "tag": "PROXY", "outbounds": ["NODE", "DIRECT"] },
+        ],
+        "route": {
+            "rules": [
+                { "action": "sniff" },
+                { "domain_suffix": ["mine.example"], "action": "route", "outbound": "DIRECT", "group": "Own" },
+            ],
+            "rule_set": [{ "type": "remote", "tag": "goo", "format": "binary",
+                "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite/google.srs" }],
+            "final": "PROXY",
+        },
+    })
+}
+
+fn import(text: &str, template: &mut Value, store: &mut Store) -> Report {
+    merge(read(text).unwrap(), "file", template, store).unwrap()
+}
+
+/// Condition and target of each rule, in words.
+fn shown(template: &Value) -> Vec<String> {
+    list(template).into_iter().map(|r| format!("{} {} > {}", r.label, r.value, r.target)).collect()
+}
+
+const CLASH: &str = r#"
+port: 7890
+proxies:
+  - { name: HK 01, type: trojan, server: a.example, port: 443, password: p }
+  - { name: "JP (1)", type: trojan, server: b.example, port: 443, password: p }
+  - { name: old, type: ssr, server: c.example, port: 1 }
+proxy-providers:
+  air: { type: http, url: "https://sub.example/x?token=1" }
+proxy-groups:
+  - { name: Main, type: select, proxies: [Auto, Some, DIRECT, "HK 01", "JP (1)"] }
+  - { name: Auto, type: url-test, proxies: ["HK 01", "JP (1)"], url: "https://t.example", interval: 300 }
+  - { name: Some, type: fallback, proxies: ["JP (1)"] }
+  - { name: Air, type: select, use: [air], filter: "(?i)hk" }
+  - { name: Ads, type: select, proxies: [REJECT, DIRECT] }
+  - { name: PROXY, type: select, proxies: [Main] }
+  - { name: Loop, type: select, proxies: [Pool] }
+  - { name: Pool, type: select, proxies: [Loop] }
+rule-providers:
+  ads: { type: http, behavior: domain, url: "https://r.example/ads.yaml", format: yaml }
+  apple: { type: http, behavior: domain, url: "https://x.example/meta-rules-dat/meta/geo/geosite/apple.mrs", format: mrs }
+  bad: { type: http, behavior: domain, url: "https://r.example/bad.mrs", format: mrs }
+rules:
+  - DOMAIN-SUFFIX,mine.example,Main
+  - RULE-SET,ads,Ads
+  - RULE-SET,apple,DIRECT
+  - RULE-SET,bad,DIRECT
+  - GEOSITE,google,Air
+  - GEOIP,CN,DIRECT,no-resolve
+  - IP-CIDR,10.0.0.0/8,DIRECT,no-resolve
+  - AND,((NETWORK,UDP),(DST-PORT,443)),REJECT
+  - DST-PORT,8000-9000,Main
+  - PROCESS-NAME,curl,PROXY
+  - DOMAIN,x.example,Loop
+  - SCRIPT,x,DIRECT
+  - MATCH,Main
+"#;
+
+#[test]
+fn adds_a_clash_config() {
+    let (mut t, mut store) = (template(), Store::default());
+    let report = import(CLASH, &mut t, &mut store);
+    assert_eq!((report.name.as_str(), report.nodes, report.known, report.replaces), ("file", 2, 1, false));
+    assert_eq!(report.subscriptions, ["air"]);
+    assert_eq!(report.groups, ["Auto", "Some", "Air", "Main"]);
+    assert_eq!(report.sets, ["ads", "apple", "geoip-cn"]);
+    assert_eq!(
+        shown(&t),
+        [
+            "域名 mine.example > DIRECT",
+            "规则集 ads > REJECT",
+            "规则集 apple > DIRECT",
+            "规则集 goo > Air",
+            "规则集 geoip-cn > DIRECT",
+            "IP 10.0.0.0/8 > DIRECT",
+            "组合 协议 UDP 且 端口 443 > REJECT",
+            "端口 8000–9000 > Main",
+            "进程 curl > PROXY",
+            "其他流量  > PROXY",
+        ]
+    );
+    let sets = t["route"]["rule_set"].as_array().unwrap();
+    assert_eq!(sets[1]["list"], true);
+    assert!(sets[2]["url"].as_str().unwrap().ends_with("/sing/geo/geosite/apple.srs") && sets[2].get("list").is_none());
+
+    // What was left out is said, and what it was.
+    let skipped = |what: &str| report.skipped.iter().find(|s| s.what.contains(what)).map(|s| s.why.as_str());
+    assert!(skipped("节点 old").unwrap().contains("ssr"));
+    assert_eq!(skipped("策略组 Loop"), Some("互相包含"));
+    assert!(skipped("RULE-SET,bad").unwrap().contains("mrs"));
+    assert!(skipped("策略 Loop").is_some() && skipped("SCRIPT").is_some() && skipped("MATCH").is_some());
+    assert_eq!(skipped("策略组 Some"), Some("改为选延迟最低的节点"));
+
+    // The groups hold what they did there.
+    let all = groups::list(&t);
+    let group = |name: &str| all.iter().find(|g| g.name == name).unwrap();
+    assert_eq!(
+        (group("Main").choice, group("Main").members.clone()),
+        (Choice::User, vec!["Auto".into(), "Some".into(), "DIRECT".into()])
+    );
+    let config = build(&t, &store.subscriptions, &[]).unwrap().config;
+    let made = |tag: &str| {
+        config["outbounds"].as_array().unwrap().iter().find(|o| o["tag"] == tag).unwrap()["outbounds"].clone()
+    };
+    assert_eq!(made("Auto"), json!(["file / HK 01", "file / JP (1)"]));
+    assert_eq!(made("Some"), json!(["file / JP (1)"]));
+    assert_eq!(group("Air").nodes.as_ref().unwrap().subscriptions, ["air"]);
+
+    // The same file again changes nothing but its own.
+    let (before, nodes) = (t.clone(), store.subscriptions[0].nodes.len());
+    let again = import(CLASH, &mut t, &mut store);
+    assert_eq!((t, store.subscriptions.len(), store.subscriptions[0].nodes.len()), (before, 2, nodes));
+    assert!(again.replaces && again.groups.is_empty() && again.sets.is_empty() && again.subscriptions.is_empty());
+}
+
+const SURGE: &str = r#"
+[General]
+dns-server = 1.1.1.1
+[Proxy]
+On = direct
+HK = trojan, a.example, 443, password="p,1", sni=b.example // the first
+Web = https, c.example, 8443, me, pw
+VM = vmess, d.example, 443, username=0233d11c-15a4-47d3-ade3-48ffca0ce119, tls=true, ws=true, ws-path=/w, ws-headers=Host:e.example
+Chained = trojan, a.example, 443, password=p, underlying-proxy=HK
+[Proxy Group]
+Pick = select, HK, On, policy-path=https://sub.example/s, policy-regex-filter=HK
+[Rule]
+# a comment
+DOMAIN-SET,https://r.example/sites.txt,Pick
+DOMAIN-SUFFIX,a.example,"Pick"
+NOT,((DOMAIN,b.example)),On
+USER-AGENT,Safari*,Pick
+FINAL,Pick,dns-failed
+[MITM]
+hostname = *.example
+"#;
+
+#[test]
+fn adds_a_surge_config() {
+    let (mut t, mut store) = (template(), Store::default());
+    let report = import(SURGE, &mut t, &mut store);
+    assert_eq!((report.nodes, report.rules, report.sets.clone()), (3, 3, vec!["sites".to_owned()]));
+    let nodes = &store.subscriptions[0].nodes;
+    let node = |i: usize| nodes[i].outbound.as_ref().unwrap();
+    assert_eq!((&node(0)["password"], &node(0)["tls"]["server_name"]), (&json!("p,1"), &json!("b.example")));
+    assert_eq!(
+        (&node(1)["type"], &node(1)["username"], &node(1)["tls"]["enabled"]),
+        (&json!("http"), &json!("me"), &json!(true))
+    );
+    assert_eq!(node(2)["transport"], json!({ "type": "ws", "path": "/w", "headers": { "Host": "e.example" } }));
+    let pick = groups::list(&t).pop().unwrap();
+    assert_eq!(
+        (pick.members, pick.nodes.unwrap().subscriptions),
+        (vec!["DIRECT".to_owned()], vec!["Pick".to_owned(), "file".to_owned()])
+    );
+    assert_eq!(
+        shown(&t)[1..4],
+        ["规则集 sites > Pick", "域名 a.example > Pick", "组合 非（完整域名 b.example） > DIRECT"]
+    );
+    let why = |what: &str| report.skipped.iter().find(|s| s.what.contains(what)).unwrap().why.clone();
+    assert!(why("USER-AGENT").contains("HTTPS") && why("[mitm]").contains("HTTPS") && why("Chained").contains("链式"));
+}
+
+#[test]
+fn adds_a_module_whose_policies_are_not_here() {
+    let module = "#!name=Block Ads\n#!desc=x\n[Rule]\nDOMAIN-SUFFIX,ads.example,REJECT-TINYGIF\nDOMAIN,b.example,Other\n[Script]\na = type=http";
+    let (mut t, mut store) = (template(), Store::default());
+    let report = import(module, &mut t, &mut store);
+    assert_eq!((report.name.as_str(), report.rules), ("Block Ads", 2));
+    assert_eq!(shown(&t)[1..3], ["域名 ads.example > REJECT", "完整域名 b.example > PROXY"]);
+    assert_eq!(list(&t)[1].group, "Block Ads");
+    assert!(report.skipped.iter().any(|s| s.why.contains("改走 PROXY")));
+}
+
+#[test]
+fn makes_few_rules_of_very_many() {
+    let mut text = "rules:\n".to_owned();
+    (0..1000).for_each(|i| {
+        text += &format!("  - DOMAIN-SUFFIX,s{i}.example,{}\n", if i < 600 { "DIRECT" } else { "PROXY" })
+    });
+    let (mut t, mut store) = (template(), Store::default());
+    assert_eq!(import(&text, &mut t, &mut store).rules, 1000);
+    let rules = list(&t);
+    assert_eq!(rules.len(), 4);
+    assert!(rules[1].value.ends_with("、s29.example 等 600 个"));
+}
+
+#[test]
+fn takes_out_sets_that_did_not_come() {
+    let (mut t, mut store) = (template(), Store::default());
+    import(CLASH, &mut t, &mut store);
+    let before = list(&t).len();
+    assert_eq!(drop_sets(&mut t, &["ads".into()]).unwrap(), 1);
+    assert_eq!((list(&t).len(), t["route"]["rule_set"].as_array().unwrap().len()), (before - 1, 3));
+}
+
+#[test]
+fn refuses_what_is_no_config() {
+    for text in ["", "hello", "<html></html>", "a: 1", "proxies: []", "[General]\nx = 1", "{}"] {
+        assert!(read(text).is_err(), "{text}");
+    }
+}

@@ -16,6 +16,8 @@ const FINAL: &str = "final";
 pub const OTHERS: &str = "其他流量";
 pub(crate) const NOTE: &str = "note";
 pub(crate) const GROUP: &str = "group";
+/// The values of one rule that are named; an import can bring thousands.
+const SHOWN: usize = 30;
 /// What a rule can be made of. `port` also takes a range.
 const KINDS: [&str; 7] = ["domain_suffix", "domain", "domain_keyword", "process_name", "ip_cidr", "port", "rule_set"];
 
@@ -289,7 +291,7 @@ fn clear_target(rule: &mut Value) {
     }
 }
 
-fn set(rule: &mut Value, target: &str) {
+pub(crate) fn set(rule: &mut Value, target: &str) {
     clear_target(rule);
     if target == REJECT {
         rule["action"] = json!("reject");
@@ -375,7 +377,11 @@ fn label(field: &str) -> &str {
 
 fn values(field: &str, value: &Value) -> String {
     match value {
-        Value::Array(items) => items.iter().map(|v| values(field, v)).collect::<Vec<_>>().join("、"),
+        Value::Array(items) => {
+            let shown: Vec<_> = items.iter().take(SHOWN).map(|v| values(field, v)).collect();
+            let rest = if items.len() > SHOWN { format!(" 等 {} 个", items.len()) } else { String::new() };
+            shown.join("、") + &rest
+        }
         Value::String(text) => plain(field, text),
         other => other.to_string(),
     }

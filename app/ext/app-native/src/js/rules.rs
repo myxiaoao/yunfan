@@ -140,6 +140,11 @@ impl Rules {
         in_dir(move |dir| rules::change(dir, |t| core_lib::rule_groups::edit(t, &name, &new_name, &detail))).await
     }
 
+    /// Removes a group with its rules.
+    pub async fn remove_group(name: String) -> Result<(), String> {
+        in_dir(move |dir| rules::change(dir, |t| core_lib::rule_groups::remove(t, &name))).await
+    }
+
     /// Moves a group past the one before it, or after it when not `up`.
     pub async fn shift_group(name: String, up: bool) -> Result<(), String> {
         in_dir(move |dir| rules::change(dir, |t| core_lib::rule_groups::shift(t, &name, up))).await

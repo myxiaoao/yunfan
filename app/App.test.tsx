@@ -6,6 +6,7 @@ import type {
   DelayTest,
   Exit,
   Group,
+  ImportReport,
   KernelOptions,
   LogLine,
   NetworkCheck,
@@ -112,6 +113,17 @@ function backend() {
     mode: "rule",
     ports: [] as Port[],
     exits: [] as Exit[],
+    found: {
+      name: "other",
+      nodes: 2,
+      subscriptions: [],
+      groups: ["Mine"],
+      sets: 0,
+      rules: 45,
+      known: 1,
+      replaces: false,
+      skipped: Array.from({ length: 7 }, (_, i) => ({ what: `SCRIPT,${i}`, why: "不支持 SCRIPT 规则" })),
+    } as ImportReport,
     /** What was changed for other programs. */
     done: [] as string[],
     /** The kernel's starts and stops. */
@@ -322,6 +334,18 @@ function backend() {
     "Policies.preview": (filter: NodeFilter) => {
       if (filter.pattern.includes("(?i)(") || filter.countries.includes("JP")) return ["A / HK"];
       return ["A / HK", "A / JP"];
+    },
+    "Imports.look": (from: string) => {
+      if (from.includes("bad")) throw new Error("这不是 Clash 或 Surge 的配置");
+      state.calls.push(`look ${from}`);
+      return state.found;
+    },
+    "Imports.add": () => {
+      state.calls.push("import");
+      return { ...state.found, rules: state.found.rules - 1 };
+    },
+    "Rules.removeGroup": (name: string) => {
+      state.rules = state.rules.filter((r) => r.group !== name);
     },
     "Ports.list": () => state.ports,
     "Ports.targets": () => ["DIRECT", "PROXY", "NODE", "A / HK", "A / JP"],
@@ -888,6 +912,34 @@ test("stays quick with hundreds of nodes", async () => {
   await app.press("id:all-NODE");
   await app.waitFor("id:member-Air / Node 1");
   expect(app.layout("id:all-NODE")).toBeNull();
+});
+
+test("brings in the config of another program", async () => {
+  const { state, options } = backend();
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-settings");
+  await app.press("id:settings-general");
+  await app.press("id:import-address");
+  await app.type("id:import-url", "https://bad.example");
+  await app.press("id:import-look");
+  await app.waitFor("text:这不是 Clash 或 Surge 的配置");
+  await app.press("id:import-address");
+  await app.press("id:import-file");
+  await app.waitFor("text:将从「other」添加 2 个节点、1 个策略组、45 条规则");
+  expect(state.calls).toContain("look /tmp/other.json");
+  expect(app.texts()).toContain("7 项没有照搬");
+  expect(app.texts()).not.toContain("SCRIPT,6：不支持 SCRIPT 规则");
+  await app.press("id:import-all-skipped");
+  await app.waitFor("text:SCRIPT,6：不支持 SCRIPT 规则");
+  expect(state.calls).not.toContain("import");
+  await app.press("id:add-import");
+  await app.waitFor("text:已从「other」添加 2 个节点、1 个策略组、44 条规则");
+  await app.press("id:see-import");
+  await app.waitFor("id:group-more-Own");
+  app.onDialog(() => "删除");
+  await app.press("id:group-more-Own");
+  await app.press("role:menuitem[删除分组和规则…]");
+  await app.waitUntil(() => state.rules.length === 1);
 });
 
 test("gives a port a way of its own", async () => {

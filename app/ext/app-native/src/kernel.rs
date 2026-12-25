@@ -824,6 +824,43 @@ mod tests {
         crate::rules::change(dir, |t| core_lib::groups::remove(t, "Fast")).unwrap();
         assert!(!is_by_speed("Fast"));
 
+        // A config of another program, with a set the kernel cannot read and one that is not there.
+        let list = dir.join("list.txt");
+        std::fs::write(&list, "+.three.example\n").unwrap();
+        let served = TcpListener::bind("127.0.0.1:0").unwrap();
+        let host = served.local_addr().unwrap();
+        std::thread::spawn(move || {
+            for stream in served.incoming() {
+                let mut stream = stream.unwrap();
+                let read = stream.read(&mut [0; 4096]);
+                let _ = read;
+                let body = std::fs::read(&list).unwrap();
+                let head = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+                stream.write_all(&[head.as_bytes(), &body].concat()).unwrap();
+            }
+        });
+        let other = dir.join("other.yaml");
+        let text = format!(
+            "proxies:\n  - {{ name: N, type: trojan, server: 127.0.0.1, port: 1, password: p }}\n\
+             proxy-groups:\n  - {{ name: Mine, type: select, proxies: [N, DIRECT] }}\n\
+             rule-providers:\n  three: {{ type: http, url: 'http://{host}/three.txt' }}\n  \
+             gone: {{ type: http, url: 'http://127.0.0.1:1/x.txt' }}\n\
+             rules:\n  - RULE-SET,three,Mine\n  - RULE-SET,gone,Mine\n  - DOMAIN,d.example,Mine\n"
+        );
+        std::fs::write(&other, text).unwrap();
+        let before = load_template(dir).unwrap();
+        let report = crate::import::look(dir, other.to_str().unwrap()).unwrap();
+        assert_eq!((report.rules, report.sets.len(), load_template(dir).unwrap() == before), (3, 2, true));
+        let report = crate::import::bring_in(dir).unwrap();
+        assert_eq!((report.name.as_str(), report.rules, report.sets.clone()), ("other", 2, vec!["three".to_owned()]));
+        assert_eq!((way("a.three.example"), way("d.example")), ("规则集 three".into(), "完整域名 d.example".into()));
+        assert_eq!(
+            super::groups().unwrap().iter().find(|g| g.name == "Mine").unwrap().members,
+            ["DIRECT", "other / N"]
+        );
+        crate::rules::change(dir, |t| core_lib::rule_groups::remove(t, "other")).unwrap();
+        assert_eq!(way("b.example"), "完整域名 b.example");
+
         // Another port, but none that is taken.
         let (new, taken) = (free(), TcpListener::bind("127.0.0.1:0").unwrap());
         assert!(check_port(dir, taken.local_addr().unwrap().port()).is_err());

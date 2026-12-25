@@ -110,6 +110,8 @@ export const moveRule = (key: string, before: string | null) => save(() => Rules
 export const assignRule = (key: string, group: string) => save(() => Rules.assign(key, group));
 export const shiftGroup = (name: string, up: boolean) => save(() => Rules.shiftGroup(name, up));
 
+export const removeGroup = (name: string) => save(() => Rules.removeGroup(name));
+
 export async function editGroup(name: string, newName: string, detail: string): Promise<boolean> {
   const edited = await save(() => Rules.editGroup(name, newName, detail));
   if (edited && collapsed().includes(name)) collapse(collapsed().map((n) => (n === name ? newName.trim() : n)));

@@ -3,6 +3,7 @@ import { resource, signal, View } from "nsh";
 import { Settings } from "app-native";
 import { AgentRow } from "./AgentRow";
 import { BackupRow } from "./BackupRow";
+import { ImportRow } from "./ImportRow";
 import { PageBar } from "./PageBar";
 import { PortsGroup } from "./PortsGroup";
 import { ProblemOf, Setting, Switch } from "./SettingRow";
@@ -142,6 +143,7 @@ function General() {
         <AgentRow />
       </Group>
       <Group>
+        <ImportRow />
         <BackupRow />
       </Group>
       <Verse />
