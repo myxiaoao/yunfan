@@ -170,7 +170,7 @@ function General() {
         <Setting of="auto-start" title="打开云帆时启动内核" detail="打开后直接开始代理。">
           <Switch id="auto-start" label="打开云帆时启动内核" on={settings().autoStart} onChange={setAutoStart} />
         </Setting>
-        <Setting of="tray-speed" title="菜单栏显示网速" detail="在菜单栏图标旁显示下载和上传速度。">
+        <Setting of="tray-speed" title="菜单栏显示网速" detail="在菜单栏图标旁用两行小字显示上传和下载速度。">
           <Switch id="tray-speed" label="菜单栏显示网速" on={settings().traySpeed} onChange={setTraySpeed} />
         </Setting>
       </Group>

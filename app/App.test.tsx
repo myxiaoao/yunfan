@@ -135,6 +135,8 @@ function backend() {
     ] as RuleSet[],
     update: { installed: "1.0.0", latest: "1.0.0", newer: false } as UpdateState,
     release: null as AppRelease | null,
+    /** Whether the menu bar says that the kernel runs, and what stands beside that. */
+    menuBar: "",
     mode: "rule",
     /** Where the last rule leads, and global mode. */
     mainWay: "PROXY",
@@ -262,6 +264,8 @@ function backend() {
       if (!name) throw new Error("请填写规则集名称，不能有空格");
       state.ruleSets = [...state.ruleSets, { name, url: url || "https://common.example", updated: 1, failures: 0 }];
     },
+    "MenuBar.show": (running: boolean, upper: string, lower: string) =>
+      void (state.menuBar = `${running ? "on" : "off"} ${upper} ${lower}`.trim()),
     "RuleSets.addOwn": (name: string, text: string) => {
       if (!text) throw new Error("请至少填写一行");
       state.ruleSets = [...state.ruleSets, { name, url: null, text, failures: 0 }];
@@ -2518,6 +2522,43 @@ test("keeps the menu of the tray up to date without a window", async () => {
   state.mode = "direct";
   await app.clock!.runFor(11_000);
   expect(tray.menu[0]!.label).toBe("运行中 · 全部直连 · 直连");
+});
+
+test("shows the speed in the menu bar in few letters, while the kernel runs", async () => {
+  const { state, options } = backend();
+  const speed = { uploadRate: 0, downloadRate: 0 };
+  const { poll } = state;
+  state.poll = () => ({ ...(poll() as object), ...speed });
+  let sets = 0;
+  const desktop = { ...options.modules["nsh/desktop"], "Tray.set": () => void sets++ };
+  state.settings.traySpeed = true;
+  const app = await open("./App.tsx", {
+    ...options,
+    modules: { ...options.modules, "nsh/desktop": desktop },
+  });
+  await app.waitUntil(() => state.menuBar === "off");
+  await app.reopen();
+  await app.press("id:toggle");
+  await app.waitUntil(() => state.menuBar === "on ↑0B ↓0B");
+  await app.clock!.runFor(2000);
+  const before = sets;
+  for (const [up, down, text] of [
+    [999, 1000, "↑999B ↓1.0K"],
+    [44_954, 10_445, "↑44K ↓10K"],
+    [1_022_900, 10_000_000, "↑999K ↓9.5M"],
+    [1_023_600, 123_000_000, "↑1.0M ↓117M"],
+  ] as const) {
+    Object.assign(speed, { uploadRate: up, downloadRate: down });
+    await app.waitUntil(() => state.menuBar === `on ${text}`);
+  }
+  // Setting the tray again would close a menu that is open.
+  expect(sets).toBe(before);
+  await app.press("id:page-settings");
+  await app.press("id:settings-general");
+  await app.press("id:tray-speed");
+  await app.waitUntil(() => state.menuBar === "on");
+  await app.press("id:toggle");
+  await app.waitUntil(() => state.menuBar === "off");
 });
 
 test("tells whether the network or the node is slow", async () => {

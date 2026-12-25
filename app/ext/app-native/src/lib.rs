@@ -9,6 +9,7 @@ mod journal;
 mod js;
 mod kernel;
 mod lan;
+mod menu_bar;
 mod networks;
 mod records;
 mod relays;
@@ -22,8 +23,8 @@ mod updates;
 
 use js::{
     agent::Agent, agent::Exits, backups::Backups, devices::Devices, imports::Imports, kernel::Kernel,
-    networks::Networks, policies::Policies, ports::Ports, rules::RuleSets, rules::Rules, settings::Settings,
-    settings::Updates, subscriptions::Subscriptions, traffic::Traffic,
+    menu_bar::MenuBar, networks::Networks, policies::Policies, ports::Ports, rules::RuleSets, rules::Rules,
+    settings::Settings, settings::Updates, subscriptions::Subscriptions, traffic::Traffic,
 };
 use nsh_core::prelude::*;
 
@@ -38,5 +39,6 @@ fn native(registry: &mut Registry) {
         .module::<Ports>()
         .module::<Imports>()
         .module::<Devices>()
-        .module::<Networks>();
+        .module::<Networks>()
+        .module::<MenuBar>();
 }

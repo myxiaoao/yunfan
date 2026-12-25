@@ -10,6 +10,16 @@ export function bytes(n: number): string {
 
 export const rate = (n: number) => (n ? `${bytes(n)}/s` : "–");
 
+/** The same in the few letters the menu bar has room for, four at most: `512B`, `9.8K`, `102K`. */
+export function shortRate(n: number): string {
+  let value = n;
+  for (const unit of ["B", "K", "M"]) {
+    if (value < 999.5) return `${unit === "B" || value >= 9.95 ? Math.round(value) : value.toFixed(1)}${unit}`;
+    value /= 1024;
+  }
+  return `${value.toFixed(1)}G`;
+}
+
 /** What a delay test gave: 0 is a node that did not answer. */
 export const delayText = (ms: number) => (ms ? `${ms} ms` : "超时");
 
