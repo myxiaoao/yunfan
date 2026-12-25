@@ -29,6 +29,15 @@ export function Above(props: { when: boolean; children?: JSX.Element }) {
   );
 }
 
+/** A long part of a dialog, which scrolls by itself. */
+export function Tall(props: { children?: JSX.Element }) {
+  return (
+    <Scroll class="max-h-80 rounded-lg border border-border" contentClass="gap-2 p-3">
+      {props.children}
+    </Scroll>
+  );
+}
+
 /** What went wrong; nothing while `text` is empty. */
 export function Problem(props: { text: string }) {
   return (

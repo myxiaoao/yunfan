@@ -22,6 +22,7 @@ const [settings, setSettings] = state<SettingsState>({
   ruleSetMinutes: null,
   autoSwitch: false,
   agent: "off",
+  agentUsage: false,
   share: "off",
   shareUser: "",
   addresses: [],
@@ -155,6 +156,7 @@ export const setRuleSetMinutes = (minutes: number | null) =>
   change("rule-sets", () => Settings.setRuleSetMinutes(minutes));
 export const setAutoSwitch = (on: boolean) => change("auto-switch", () => Settings.setAutoSwitch(on));
 export const setAgent = (access: AgentAccess) => change("agent", () => Settings.setAgent(access));
+export const setAgentUsage = (on: boolean) => change("agent", () => Settings.setAgentUsage(on));
 /** What other devices of the network may use. */
 export type Share = "off" | "proxy" | "gateway";
 export const setShare = (share: Share) => change("share", () => Settings.setShare(share));

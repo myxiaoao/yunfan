@@ -5,6 +5,19 @@ use crate::{agent, services};
 use core_lib::services::Answer;
 use nsh_core::prelude::*;
 
+/// Changes of the rules that an AI tool wants, for the user to decide on.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct Proposal {
+    /// Names it for `decide`.
+    pub id: f64,
+    /// Why, in the words of the tool.
+    pub reason: String,
+    /// The changes in the app's own words.
+    pub changes: Vec<String>,
+    /// Whether all connections end for them.
+    pub closes_connections: bool,
+}
+
 /// Lets the command line and AI tools ask the app, as far as `Settings.setAgent` allows.
 #[module]
 pub struct Agent;
@@ -19,6 +32,23 @@ impl Agent {
     /// What was changed for others since the last call, in words.
     pub async fn done() -> Result<Vec<String>, String> {
         run(agent::done).await
+    }
+
+    /// What waits for the user, or `null`.
+    pub async fn proposal() -> Result<Option<Proposal>, String> {
+        let one =
+            |(id, reason, changes, closes_connections)| Proposal { id: id as f64, reason, changes, closes_connections };
+        Ok(run(agent::waiting).await?.map(one))
+    }
+
+    /// Makes the changes of the one with this `id`, or turns them down.
+    pub async fn decide(id: f64, agrees: bool) -> Result<(), String> {
+        in_dir(move |dir| agent::decide(dir, id as u64, agrees)).await
+    }
+
+    /// Takes the last changes back that were made so.
+    pub async fn undo() -> Result<(), String> {
+        in_dir(agent::undo).await
     }
 
     /// Puts the command line into `~/.local/bin`, and gives its path there.

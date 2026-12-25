@@ -1,32 +1,76 @@
 // The command line and AI tools, which ask the app as far as the user allows.
 import { cleanup } from "nsh";
-import { Agent } from "app-native";
+import { focusedWindow } from "nsh/desktop";
+import { Agent, type Proposal } from "app-native";
 import { message, refreshGroups } from "./kernel";
-import { reloadRules } from "./rules";
+import { notify } from "./notify";
+import { reloadRules, tellOfAgent } from "./rules";
 import { settings } from "./settings";
 import { state } from "./state";
 
 const LOOK_MS = 1000;
 
-/** The last thing that was changed by one, and when. */
-const [lastDone, setLastDone] = state<{ what: string; at: number } | null>(null);
+/** How many of the last changes are listed. */
+const KEPT = 10;
+
+/** What was changed by them since the app opened, and when, the last first. */
+const [done, setDone] = state<{ what: string; at: number }[]>([]);
+/** Changes of the rules that wait for the user. */
+const [proposal, setProposal] = state<Proposal | null>(null);
+/** Why they could not be made. */
+const [proposalProblem, setProposalProblem] = state("");
+const [deciding, setDeciding] = state(false);
 /** What came of installing the command. */
 const [installNote, setInstallNote] = state<{ text: string; isProblem: boolean } | null>(null);
-export { installNote, lastDone };
+export { deciding, done, installNote, proposal, proposalProblem };
 
 /** Answers them while the caller lives, and shows what they changed. */
 export function keepAnswering() {
   void Agent.listen().catch((e) => setInstallNote({ text: message(e), isProblem: true }));
   const timer = setInterval(async () => {
     if (settings().agent === "off") return;
-    const what = (await Agent.done().catch(() => [])).at(-1);
-    if (!what) return;
-    setLastDone({ what, at: Date.now() });
+    await lookForProposal();
+    const news = await Agent.done().catch(() => []);
+    if (!news.length) return;
+    setDone([...news.reverse().map((what) => ({ what, at: Date.now() })), ...done()].slice(0, KEPT));
     void refreshGroups();
     void reloadRules();
   }, LOOK_MS);
   cleanup(() => clearInterval(timer));
 }
+
+async function lookForProposal() {
+  const next = await Agent.proposal().catch(() => null);
+  if (deciding() || next?.id === proposal()?.id) return;
+  // One that failed waits no more, but the user has yet to read why.
+  if (!next && proposalProblem()) return;
+  setProposalProblem("");
+  setProposal(next);
+  if (next && !focusedWindow()) notify("AI 工具想修改规则", `${next.changes.length} 处改动，点击查看`, "agent");
+}
+
+/** Makes the changes in sight, or turns them down. */
+export async function decide(agrees: boolean) {
+  const now = proposal();
+  if (!now || deciding()) return;
+  setDeciding(true);
+  setProposalProblem("");
+  try {
+    await Agent.decide(now.id, agrees);
+    setProposal(null);
+    if (agrees) tellOfAgent(now.changes.length, undo);
+  } catch (e) {
+    setProposalProblem(message(e));
+  } finally {
+    setDeciding(false);
+    void reloadRules();
+  }
+}
+
+/** Closes one that could not be made: it waits no more. */
+export const dismissProposal = () => setProposal(null);
+
+const undo = () => Agent.undo();
 
 export async function installCommand() {
   setInstallNote(null);

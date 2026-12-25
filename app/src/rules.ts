@@ -26,7 +26,7 @@ const [saving, setSaving] = state(false);
 const [way, setWay] = state<Way | null>(null);
 const [finding, setFinding] = state(false);
 /** The last change, for the page to tell; `removed` is the key of a rule that can come back. */
-const [done, setDone] = state<{ text: string; removed?: string } | null>(null);
+const [done, setDone] = state<{ text: string; removed?: string; undo?: () => Promise<unknown> } | null>(null);
 export { collapsed, done, finding, hitsSince, ruleGroups, rules, rulesProblem, saving, targets, way };
 
 /** Whether the rules of a group do not count for now. */
@@ -73,10 +73,10 @@ const DONE_MS = 5000;
 let doneTimer: ReturnType<typeof setTimeout> | undefined;
 
 /** Tells of a change: for a moment, or until it is closed when it can be undone. */
-function tell(change: { text: string; removed?: string } | null) {
+function tell(change: ReturnType<typeof done>) {
   clearTimeout(doneTimer);
   setDone(change);
-  if (change && !change.removed) doneTimer = setTimeout(dismissDone, DONE_MS);
+  if (change && !change.removed && !change.undo) doneTimer = setTimeout(dismissDone, DONE_MS);
 }
 
 export function dismissDone() {
@@ -216,6 +216,14 @@ export async function editGroup(name: string, newName: string, detail: string): 
 export async function removeRule(rule: Rule) {
   if (await save(() => Rules.remove(rule.key))) tell({ text: `已删除「${rule.value}」`, removed: rule.key });
 }
+
+/** Tells of changes that an AI tool proposed and the user agreed to, on the page that has them. */
+export function tellOfAgent(count: number, undo: () => Promise<unknown>) {
+  tell({ text: `已应用 ${count} 处规则改动，对新连接生效`, undo });
+}
+
+/** Takes back what is told of. */
+export const undoChange = (undo: () => Promise<unknown>) => save(undo);
 
 /** Puts the removed rule back. */
 export const undoRemove = (key: string) => save(() => Rules.putBack(key));

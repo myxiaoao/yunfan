@@ -5,7 +5,9 @@ use crate::{journal, records, rules, services, settings};
 use anyhow::{Context, bail};
 use core_lib::agent::{self, SOCKET};
 use core_lib::api::{Group, Monitor, path};
+use core_lib::changes::{self, Change};
 use core_lib::health::verdict;
+use core_lib::rule_sets;
 use core_lib::traffic::{Moved, date};
 use serde_json::{Value, json};
 use std::os::unix::fs::PermissionsExt;
@@ -13,6 +15,7 @@ use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 /// A program that connects and says nothing is not waited for.
@@ -66,6 +69,11 @@ fn act(dir: &Path, tool: &str, arguments: &Value) -> anyhow::Result<Value> {
             Ok(json!({ "rule": condition, "path": path }))
         }
         "rules" => list_rules(dir, &text("search")),
+        "rule_sets" => list_sets(dir, &text("address")),
+        "usage" => usage(dir, number("days", 2), &text("search"), number("limit", 100) as usize),
+        "compare" => compare(dir, &text("address")),
+        "edit_rules" => propose(dir, &arguments["changes"], &text("reason"), is_dry),
+        "proposal" => Ok(lock(&PROPOSAL).as_ref().map_or(Value::Null, Proposal::told)),
         "connections" => connections(&text("search"), number("limit", LIMIT) as usize),
         "traffic" => Ok(traffic(dir, number("days", 1) as u32)),
         "problems" => {
@@ -86,6 +94,7 @@ fn act(dir: &Path, tool: &str, arguments: &Value) -> anyhow::Result<Value> {
                 value: &text("value"),
                 target: &text("target"),
                 note: &text("note"),
+                group: &text("group"),
                 minutes: arguments["minutes"].as_u64(),
             };
             add_rule(dir, &rule, is_dry)
@@ -132,8 +141,174 @@ fn list_rules(dir: &Path, search: &str) -> anyhow::Result<Value> {
     let rules = core_lib::rules::list(&template);
     let groups = core_lib::rule_groups::list(&template);
     let is_paused = |name: &str| groups.iter().any(|g| g.name == name && !g.on);
-    let rule = |r: core_lib::rules::Rule| json!({ "kind": r.label, "value": r.value, "target": r.target, "note": r.note, "paused": is_paused(&r.group), "group": r.group, "until": r.until });
-    Ok(rules.into_iter().map(rule).filter(|r| has(r, search)).collect())
+    let rule = |r: core_lib::rules::Rule| {
+        let hit = records::with(dir, |all| all.hits.of(&r.condition));
+        let (kind, value) = r.simple.unzip();
+        json!({
+            "id": changes::id(&r.key), "text": format!("{} {}", r.label, r.value).trim(), "kind": kind, "value": value,
+            "target": r.target, "note": r.note, "group": r.group, "paused": is_paused(&r.group), "until": r.until,
+            "hits": hit.count, "last_hit": (hit.count > 0).then_some(hit.last),
+        })
+    };
+    let rules: Vec<Value> = rules.into_iter().map(rule).filter(|r| has(r, search)).collect();
+    let group = |g: &core_lib::rule_groups::RuleGroup| json!({ "name": g.name, "detail": g.detail, "on": g.on });
+    let groups: Vec<Value> = groups.iter().map(group).collect();
+    Ok(json!({ "hits_since": records::with(dir, |all| all.hits.since), "groups": groups, "rules": rules }))
+}
+
+fn list_sets(dir: &Path, address: &str) -> anyhow::Result<Value> {
+    let template = kernel::load_template(dir)?;
+    let host = core_lib::rules::domain(address).to_lowercase();
+    let with_it = (!host.is_empty()).then(|| rule_sets::with_host(&template, dir, &kernel::binary(dir), &host));
+    let sets = rule_sets::list(&template, dir).into_iter();
+    let wanted = sets.filter(|s| with_it.as_ref().is_none_or(|names| names.contains(&s.name)));
+    // What follows the question mark is often a key.
+    let shown = |url: String| url.split_once('?').map(|(url, _)| format!("{url}?…")).unwrap_or(url);
+    let set = |s: rule_sets::RuleSet| {
+        json!({
+            "used_by": rule_sets::uses(&template, &s.name), "name": s.name, "url": s.url.map(shown), "lines": s.text,
+            "updated": s.state.updated, "error": s.state.error,
+        })
+    };
+    Ok(wanted.map(set).collect())
+}
+
+fn usage(dir: &Path, days: u64, search: &str, limit: usize) -> anyhow::Result<Value> {
+    if !settings::load(dir)?.agent_usage {
+        bail!("没有允许查看访问汇总。请在云帆的“设置 → 通用 → 允许查看访问汇总”中开启");
+    }
+    let days = days.clamp(1, 7) as u32;
+    let found = core_lib::usage::read(dir, &date(days - 1))?;
+    let one = |u: core_lib::usage::Use| json!({ "program": u.program, "host": u.host, "way": u.way, "count": u.count });
+    let uses: Vec<Value> = found.uses.into_iter().map(one).filter(|u| has(u, search)).take(limit).collect();
+    Ok(json!({ "since": found.since, "connections": found.connections, "uses": uses }))
+}
+
+fn compare(dir: &Path, address: &str) -> anyhow::Result<Value> {
+    let (node, direct, through) = kernel::compare(dir, address)?;
+    Ok(json!({ "direct_ms": direct, "node": node, "node_ms": through }))
+}
+
+/// What an AI tool would change, until the user decides, and what became of it.
+struct Proposal {
+    id: u64,
+    reason: String,
+    changes: Vec<Change>,
+    /// The changes in words.
+    lines: Vec<String>,
+    state: State,
+}
+
+enum State {
+    Waiting,
+    Applied,
+    Declined,
+    Failed(String),
+}
+
+static PROPOSAL: Mutex<Option<Proposal>> = Mutex::new(None);
+/// The template before the last ones that were applied, and after.
+static UNDO: Mutex<Option<(Value, Value)>> = Mutex::new(None);
+
+impl Proposal {
+    fn told(&self) -> Value {
+        let (state, error) = match &self.state {
+            State::Waiting => ("waiting", None),
+            State::Applied => ("applied", None),
+            State::Declined => ("declined", None),
+            State::Failed(error) => ("failed", Some(error)),
+        };
+        json!({ "id": self.id, "state": state, "error": error, "changes": self.lines })
+    }
+}
+
+/// Works the changes out and keeps them for the user. A later one takes the place of one that waits.
+fn propose(dir: &Path, wanted: &Value, reason: &str, is_dry: bool) -> anyhow::Result<Value> {
+    let changes = changes::read(wanted)?;
+    let mut after = kernel::load_template(dir)?;
+    let lines = changes::apply(&mut after, &changes)?;
+    kernel::check_rules(dir, &after)?;
+    let closes = changes::reloads(&changes);
+    if is_dry {
+        return Ok(json!({ "dry_run": true, "would": lines, "closes_connections": closes }));
+    }
+    static LAST: AtomicU64 = AtomicU64::new(0);
+    let id = LAST.fetch_add(1, Ordering::Relaxed) + 1;
+    let proposal = Proposal { id, reason: reason.to_owned(), changes, lines, state: State::Waiting };
+    let mut reply = proposal.told();
+    reply["closes_connections"] = json!(closes);
+    reply["next"] = json!("The user has to agree in the Yunfan window. Tell them, and ask `proposal` later.");
+    *lock(&PROPOSAL) = Some(proposal);
+    Ok(reply)
+}
+
+/// The number, the reason, the changes in words, and whether they end all connections, of what waits.
+pub fn waiting() -> Option<(u64, String, Vec<String>, bool)> {
+    let proposal = lock(&PROPOSAL);
+    let p = proposal.as_ref().filter(|p| matches!(p.state, State::Waiting))?;
+    Some((p.id, p.reason.clone(), p.lines.clone(), changes::reloads(&p.changes)))
+}
+
+/// Makes the changes the user saw, or lets go of them. Others may have come in their place meanwhile.
+pub fn decide(dir: &Path, id: u64, agrees: bool) -> anyhow::Result<()> {
+    let wanted = {
+        let mut proposal = lock(&PROPOSAL);
+        let p = proposal.as_mut().filter(|p| p.id == id && matches!(p.state, State::Waiting));
+        let p = p.context("这份改动已经被替换或处理过了")?;
+        if !agrees {
+            p.state = State::Declined;
+            return Ok(());
+        }
+        p.changes.clone()
+    };
+    let result = make(dir, &wanted);
+    if let Some(p) = lock(&PROPOSAL).as_mut().filter(|p| p.id == id) {
+        p.state = match &result {
+            Ok(()) => State::Applied,
+            Err(error) => State::Failed(format!("{error:#}")),
+        };
+    }
+    result
+}
+
+fn make(dir: &Path, wanted: &[Change]) -> anyhow::Result<()> {
+    let mut template = kernel::load_template(dir)?;
+    let before = rule_sets::list(&template, dir);
+    changes::apply(&mut template, wanted)?;
+    let is_new =
+        |s: &rule_sets::RuleSet| s.url.is_some() && before.iter().all(|b| (&b.name, &b.url) != (&s.name, &s.url));
+    let new: Vec<String> = rule_sets::list(&template, dir).into_iter().filter(is_new).map(|s| s.name).collect();
+    if !new.is_empty() {
+        crate::rule_sets::download(dir, &template, &new)?;
+    }
+    let mut kept = None;
+    rules::change(dir, |t| {
+        let before = t.clone();
+        // The rules can have changed since the user looked: then an id fits no more, and nothing is done.
+        changes::apply(t, wanted)?;
+        kept = Some((before, t.clone()));
+        Ok(())
+    })?;
+    *lock(&UNDO) = kept;
+    let what = format!("应用了 AI 工具建议的 {} 处规则改动", wanted.len());
+    journal::info(&what);
+    lock(&DONE).push(what);
+    Ok(())
+}
+
+/// Takes the last ones back, unless something else was changed since.
+pub fn undo(dir: &Path) -> anyhow::Result<()> {
+    let (before, after) = lock(&UNDO).clone().context("没有可以撤销的改动")?;
+    rules::change(dir, |t| {
+        if *t != after {
+            bail!("之后又改过规则，不能直接撤销。可以在“设置 → 通用 → 备份”中恢复");
+        }
+        *t = before;
+        Ok(())
+    })?;
+    *lock(&UNDO) = None;
+    journal::info("撤销了 AI 工具建议的规则改动");
+    Ok(())
 }
 
 fn connections(search: &str, limit: usize) -> anyhow::Result<Value> {
@@ -222,10 +397,11 @@ struct NewRule<'a> {
     note: &'a str,
     /// How long it stays; for good without it.
     minutes: Option<u64>,
+    group: &'a str,
 }
 
 fn add_rule(dir: &Path, rule: &NewRule, is_dry: bool) -> anyhow::Result<Value> {
-    let NewRule { kind, value, target, note, minutes } = *rule;
+    let NewRule { kind, value, target, note, minutes, group } = *rule;
     // The kernel's own check comes later, and names no target.
     let before = kernel::load_template(dir)?;
     let targets = core_lib::rules::targets(&before);
@@ -235,7 +411,7 @@ fn add_rule(dir: &Path, rule: &NewRule, is_dry: bool) -> anyhow::Result<Value> {
     let until = minutes.map(rules::end_after).transpose()?;
     let add = |t: &mut Value| match until {
         Some(end) => core_lib::rules::add_until(t, kind, value, target, note, end),
-        None => core_lib::rules::add(t, kind, value, target, note, ""),
+        None => core_lib::rules::add(t, kind, value, target, note, group),
     };
     let mut after = before.clone();
     add(&mut after)?;

@@ -32,7 +32,7 @@ pub fn set_url(dir: &Path, name: &str, url: &str) -> anyhow::Result<()> {
 }
 
 /// Downloads these sets of `template`, and fails when one does not come.
-fn download(dir: &Path, template: &Value, names: &[String]) -> anyhow::Result<()> {
+pub fn download(dir: &Path, template: &Value, names: &[String]) -> anyhow::Result<()> {
     let _update = lock(&UPDATE);
     rule_sets::update(template, dir, names, &kernel::downloader()?, &binary(dir))?;
     let wanted = rule_sets::list(template, dir).into_iter().filter(|s| names.contains(&s.name));

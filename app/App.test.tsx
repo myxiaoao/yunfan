@@ -17,6 +17,7 @@ import type {
   NodeFilter,
   Policy,
   Port,
+  Proposal,
   Rule,
   RuleGroup,
   RuleSet,
@@ -114,6 +115,7 @@ function backend() {
       ruleSetMinutes: 1440,
       autoSwitch: false,
       agent: "off",
+      agentUsage: false,
       share: "off",
       shareUser: "",
       addresses: ["192.168.1.5"],
@@ -166,6 +168,8 @@ function backend() {
       replaces: false,
       skipped: Array.from({ length: 7 }, (_, i) => ({ what: `SCRIPT,${i}`, why: "不支持 SCRIPT 规则" })),
     } as ImportReport,
+    /** What an AI tool wants to change. */
+    proposal: null as Proposal | null,
     /** What was changed for other programs. */
     done: [] as string[],
     /** What each look at the kernel asked for. */
@@ -509,6 +513,16 @@ function backend() {
     },
     "Agent.listen": () => {},
     "Agent.done": () => state.done.splice(0),
+    "Agent.proposal": () => state.proposal,
+    "Agent.decide": (id: number, agrees: boolean) => {
+      if (state.denied) throw new Error("规则已经变化，请重新读取规则");
+      state.calls.push(`${agrees ? "apply" : "decline"} ${id}`);
+      state.proposal = null;
+    },
+    "Agent.undo": () => void state.calls.push("undo changes"),
+    "Settings.setAgentUsage": (on: boolean) => {
+      state.settings.agentUsage = on;
+    },
     "Agent.install": () => "/home/me/.local/bin/yunfan",
     "Exits.list": () => state.exits,
     "Exits.check": () => {
@@ -3049,7 +3063,55 @@ test("lets other programs ask only when the user allows it", async () => {
   await app.waitUntil(() => state.settings.agent === "control");
   await app.press("id:install-command");
   await app.waitFor("text:已安装到 /home/me/.local/bin/yunfan。在终端输入 yunfan help 查看用法。");
-  state.done = ["NODE 切换到 A / JP"];
+  state.done = ["NODE 切换到 A / JP", "模式改为 rule"];
   await app.clock!.runFor(1500);
   await app.waitUntil(() => app.texts().some((t) => t.includes("NODE 切换到 A / JP")));
+  expect(app.texts().some((t) => t.includes("模式改为 rule"))).toBe(true);
+  await app.press("id:agent-usage");
+  await app.waitUntil(() => state.settings.agentUsage);
+});
+
+test("lets the user decide on the changes an AI tool wants", async () => {
+  const { state, options } = backend();
+  state.settings.agent = "control";
+  const app = await open("./src/Preview.tsx", options);
+  const wants = (id: number) => {
+    state.proposal = {
+      id,
+      reason: "少一条",
+      changes: ["删除「域名 a.example」（走 直连）"],
+      closesConnections: id > 1,
+    };
+  };
+  wants(1);
+  await app.clock!.runFor(1500);
+  await app.waitFor("text:1. 删除「域名 a.example」（走 直连）");
+  expect(app.texts()).toContain("它写的理由：少一条");
+  // Closing it is no yes.
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => state.calls.includes("decline 1"));
+  await app.waitUntil(() => app.layout("id:apply-changes") === null);
+
+  wants(2);
+  await app.clock!.runFor(1500);
+  await app.waitFor("id:apply-changes");
+  expect(app.texts().some((t) => t.includes("现有连接会断开一次"))).toBe(true);
+  await app.press("id:apply-changes");
+  await app.waitUntil(() => state.calls.includes("apply 2"));
+  await app.press("id:undo-change");
+  await app.waitUntil(() => state.calls.includes("undo changes"));
+
+  // One that fits no more says so, and can only be closed.
+  state.denied = true;
+  wants(3);
+  await app.clock!.runFor(1500);
+  await app.press("id:apply-changes");
+  await app.waitFor("text:规则已经变化，请重新读取规则");
+  expect(app.layout("id:apply-changes")).toBeNull();
+  // It waits no more, and still can be read.
+  state.proposal = null;
+  await app.clock!.runFor(3000);
+  expect(app.texts()).toContain("规则已经变化，请重新读取规则");
+  await app.press("id:decline-changes");
+  await app.waitUntil(() => app.layout("id:decline-changes") === null);
 });

@@ -64,6 +64,7 @@ fn arguments(tool: &Tool, values: &[String]) -> Result<Value> {
     }
     for ((name, kind, ..), value) in words.into_iter().zip(values) {
         let value = match *kind {
+            "array" => serde_json::from_str(value).with_context(|| format!("{name} 应为 JSON 数组"))?,
             "integer" => json!(value.parse::<u64>().ok().with_context(|| format!("{name} 应为数字"))?),
             _ => json!(value),
         };
@@ -111,6 +112,10 @@ mod tests {
             json!({ "group": "g", "member": "m", "dry_run": true })
         );
         assert!(arguments(select, &words(&["g", "m", "--now"])).is_err());
+        let edit = tool("edit_rules").unwrap();
+        let changes = arguments(edit, &words(&[r#"[{"op":"remove","id":"1-ab"}]"#, "why"])).unwrap();
+        assert_eq!(changes["changes"][0]["op"], "remove");
+        assert!(arguments(edit, &words(&["no", "why"])).is_err());
         assert_eq!(usage(select), "yunfan select <group> <member> [--dry-run]");
         assert_eq!(usage(tool("test_delays").unwrap()), "yunfan test-delays [group]");
     }

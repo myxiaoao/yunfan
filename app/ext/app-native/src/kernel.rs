@@ -669,6 +669,29 @@ pub fn lookup(dir: &Path, text: &str) -> anyhow::Result<(String, Vec<String>)> {
     Ok((found.condition, way))
 }
 
+/// The node in use for an address, or in general when that goes directly, and how long the address takes
+/// to answer directly and through the node.
+pub fn compare(dir: &Path, address: &str) -> anyhow::Result<(String, Option<u32>, Option<u32>)> {
+    let host = rules::domain(address.trim());
+    if host.is_empty() || host.contains(char::is_whitespace) {
+        bail!("请填写网址或域名");
+    }
+    let (entry, nodes) = test_entry()?;
+    let groups = api()?.groups()?;
+    let (_, way) = lookup(dir, host)?;
+    let index = |node: &str| nodes.iter().position(|n| n == node);
+    let general = main_way("global");
+    let node = way.last().and_then(|n| index(n)).or_else(|| index(node_behind(&groups, &general)));
+    let node = node.context("没有可以比较的节点")?;
+    // The direct way comes after the nodes in the config.
+    let (direct, through) = std::thread::scope(|scope| {
+        let direct = scope.spawn(|| delay::first_answer(&entry, nodes.len(), host));
+        let through = delay::first_answer(&entry, node, host);
+        (direct.join().ok().flatten(), through)
+    });
+    Ok((nodes[node].clone(), direct, through))
+}
+
 /// The last delay of the node behind a member: 0 when it did not answer, `None` when not tested.
 pub fn delay_of(groups: &[Group], member: &str) -> Option<u32> {
     lock(&DELAYS).get(node_behind(groups, member)).map(|d| d.unwrap_or(0))
@@ -905,6 +928,36 @@ mod tests {
         assert!(ask("add_rule", json!({ "kind": "domain", "value": "a.example", "target": "none" })).is_err());
         assert_eq!(crate::agent::done().len(), 2);
 
+        // Changes of the rules wait for the user, and can be taken back.
+        let listed = ask("rules", json!({ "search": "a.example" })).unwrap();
+        let rule = &listed["rules"][0];
+        assert_eq!((&rule["kind"], &rule["value"]), (&json!("domain"), &json!("a.example")));
+        let edit = |note: &str| json!({ "reason": "r", "changes": [{ "op": "note", "id": rule["id"], "note": note }] });
+        let note = || rules::list(&load_template(dir.path()).unwrap())[0].note.clone();
+        ask("edit_rules", edit("one")).unwrap();
+        let (first, ..) = crate::agent::waiting().unwrap();
+        ask("edit_rules", edit("two")).unwrap();
+        assert!(crate::agent::decide(dir.path(), first, true).is_err());
+        let (second, ..) = crate::agent::waiting().unwrap();
+        assert_eq!((ask("proposal", json!({})).unwrap()["state"].as_str(), note()), (Some("waiting"), String::new()));
+        crate::agent::decide(dir.path(), second, true).unwrap();
+        assert_eq!((ask("proposal", json!({})).unwrap()["state"].as_str(), note()), (Some("applied"), "two".into()));
+        assert!(crate::agent::waiting().is_none() && crate::agent::decide(dir.path(), second, true).is_err());
+        crate::agent::undo(dir.path()).unwrap();
+        assert!(note().is_empty() && crate::agent::undo(dir.path()).is_err());
+        crate::agent::done();
+        // What the user visits is allowed apart.
+        assert!(ask("usage", json!({})).is_err());
+        crate::settings::change(dir.path(), |s| s.agent_usage = true).unwrap();
+        assert!(ask("usage", json!({})).unwrap()["uses"].is_array());
+        // To look at a change needs no right to make it.
+        crate::settings::change(dir.path(), |s| s.agent = core_lib::agent::Access::Read).unwrap();
+        let mut dry = edit("three");
+        assert!(ask("edit_rules", dry.clone()).is_err());
+        dry["dry_run"] = json!(true);
+        assert_eq!(ask("edit_rules", dry).unwrap()["closes_connections"], false);
+        crate::settings::change(dir.path(), |s| s.agent = core_lib::agent::Access::Control).unwrap();
+
         // A network has its own mode and way, and leaving it brings back what there was.
         let at = |router: &str, mode: &str, outbound: &str| core_lib::networks::Network {
             router: router.into(),
@@ -1093,6 +1146,9 @@ mod tests {
         assert_eq!((take_lost(), take_lost()), (vec![lost], vec![]));
         put("trojan://p@127.0.0.1:1#other");
         assert_eq!((now("PROXY").as_str(), take_lost()), ("A / other", vec![]));
+        // This needs a network: the node here is dead, and the site answers without it.
+        let (node, direct, through) = compare(dir, "https://www.baidu.com/x").unwrap();
+        assert_eq!((node.as_str(), direct.is_some(), through), ("A / other", true, None));
         api().unwrap().select("PROXY", "自动选择").unwrap();
         crate::subscriptions::change(dir, clear).unwrap();
         apply(dir).unwrap();

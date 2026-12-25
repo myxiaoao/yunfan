@@ -131,6 +131,8 @@ pub struct SettingsState {
     pub auto_switch: bool,
     /// What other programs may ask of the app: `off`, `read` or `control`.
     pub agent: String,
+    /// Whether that includes a summary of what programs connected to.
+    pub agent_usage: bool,
     /// What other devices of the network may use: `off`, `proxy` or `gateway`.
     pub share: String,
     /// The name the proxy port asks them for, or empty when it lets all in. The password stays here.
@@ -167,6 +169,7 @@ impl Settings {
                 rule_set_minutes: settings.rule_set_minutes.map(|m| m as u32),
                 auto_switch: settings.auto_switch,
                 agent: serde_json::to_value(settings.agent)?.as_str().unwrap_or_default().to_owned(),
+                agent_usage: settings.agent_usage,
                 share: serde_json::to_value(settings.share)?.as_str().unwrap_or_default().to_owned(),
                 share_user: settings.login.map(|l| l.user).unwrap_or_default(),
                 addresses: core_lib::lan::addresses().iter().map(ToString::to_string).collect(),
@@ -277,6 +280,11 @@ impl Settings {
             settings::change(dir, |s| s.agent = access)
         })
         .await
+    }
+
+    /// Lets them read a summary of what programs connected to, or not.
+    pub async fn set_agent_usage(on: bool) -> Result<(), String> {
+        in_dir(move |dir| settings::change(dir, |s| s.agent_usage = on)).await
     }
 
     /// How the delay of nodes is tested.

@@ -58,6 +58,8 @@ pub struct Settings {
     pub auto_switch: bool,
     /// What other programs may ask of the app.
     pub agent: Access,
+    /// Whether that includes a summary of what programs connected to.
+    pub agent_usage: bool,
     /// What other devices of the network may use.
     pub share: Share,
     /// What the proxy port asks other devices for; `None` lets all in.
@@ -82,6 +84,7 @@ impl Default for Settings {
             rule_set_minutes: Some(24 * 60),
             auto_switch: false,
             agent: Access::Off,
+            agent_usage: false,
             share: Share::Off,
             login: None,
             forwards: false,
@@ -107,7 +110,8 @@ pub fn change(dir: &Path, f: impl FnOnce(&mut Settings)) -> anyhow::Result<()> {
 
 /// The settings that need a permission, give one or change the system, which stay as they are when
 /// others come from a backup.
-const OF_THIS_MAC: [&str; 7] = ["tun", "public_dns", "system_proxy", "agent", "share", "login", "forwards"];
+const OF_THIS_MAC: [&str; 8] =
+    ["tun", "public_dns", "system_proxy", "agent", "agent_usage", "share", "login", "forwards"];
 
 /// What a backup keeps.
 pub fn preferences(dir: &Path) -> anyhow::Result<Value> {
