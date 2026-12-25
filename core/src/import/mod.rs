@@ -11,6 +11,7 @@ mod rule;
 mod surge;
 
 pub use merge::{Report, drop_sets, merge};
+pub(crate) use rule::readable;
 
 use crate::groups::Choice;
 use crate::parse::Node;

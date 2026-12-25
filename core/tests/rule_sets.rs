@@ -23,11 +23,13 @@ fn serve() -> u16 {
                 "/good" if knows => "HTTP/1.1 304 Not Modified\r\n",
                 "/good" => "HTTP/1.1 200 OK\r\nETag: \"v1\"\r\nContent-Length: 3\r\n",
                 "/bad" => "HTTP/1.1 200 OK\r\nContent-Length: 6\r\n",
+                "/list" => "HTTP/1.1 200 OK\r\nContent-Length: 11\r\n",
                 _ => "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n",
             };
-            let body = match (answer.contains("ETag"), answer.contains(": 6")) {
-                (true, _) => "SRS",
-                (_, true) => "<html>",
+            let body = match answer {
+                a if a.contains("ETag") => "SRS",
+                a if a.contains(": 6") => "<html>",
+                a if a.contains(": 11") => "+.b.example",
                 _ => "",
             };
             write!(stream, "{answer}Connection: close\r\n\r\n{body}").unwrap();
@@ -36,10 +38,10 @@ fn serve() -> u16 {
     port
 }
 
-/// Accepts files that begin as rule sets do.
+/// Accepts files that begin as rule sets do, or are the kernel's own JSON.
 fn kernel(dir: &Path) -> std::path::PathBuf {
     let path = dir.join("kernel");
-    std::fs::write(&path, "#!/bin/sh\nfor file; do :; done\ngrep -q '^SRS' \"$file\"\n").unwrap();
+    std::fs::write(&path, "#!/bin/sh\nfor file; do :; done\ngrep -qE '^(SRS|\\{\"version)' \"$file\"\n").unwrap();
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
     path
 }
@@ -82,6 +84,26 @@ fn downloads_checks_and_uses_files() {
 }
 
 #[test]
+fn takes_lists_of_others_and_its_own_without_an_ending() {
+    let dir = tempfile::tempdir().unwrap();
+    let (port, kernel, agent) = (serve(), kernel(dir.path()), ureq::Agent::new_with_defaults());
+    let mut template = json!({ "route": {} });
+    for path in ["list", "good"] {
+        add(&mut template, path, &format!("http://127.0.0.1:{port}/{path}")).unwrap();
+    }
+    update(&template, dir.path(), &["list".into(), "good".into()], &agent, &kernel).unwrap();
+    let mut config = template.clone();
+    use_files(&mut config, dir.path());
+    let used = &config["route"]["rule_set"];
+    assert_eq!((&used[0]["format"], &used[1]["format"]), (&json!("source"), &json!("binary")));
+    let text = std::fs::read_to_string(used[0]["path"].as_str().unwrap()).unwrap();
+    assert!(text.contains(r#""domain_suffix":["b.example"]"#), "{text}");
+    // One that is not there yet has nothing in it, rather than what the kernel cannot read.
+    use_files(&mut template, tempfile::tempdir().unwrap().path());
+    assert_eq!(template["route"]["rule_set"][0]["type"], "inline");
+}
+
+#[test]
 fn adds_sets_and_removes_those_not_in_use() {
     let mut t = json!({
         "dns": { "rules": [{ "rule_set": ["cn"], "server": "x" }] },
@@ -90,7 +112,16 @@ fn adds_sets_and_removes_those_not_in_use() {
     for (name, url) in [("spotify", ""), ("ads", "https://a.example/ads.json"), ("cn", "http://a.example/cn.srs")] {
         add(&mut t, name, url).unwrap();
     }
+    // The lists of others are marked, and those of a kind nobody else reads are refused.
+    let mut other = t.clone();
+    add(&mut other, "list", "https://a.example/Ads.list?x=1").unwrap();
+    assert_eq!(
+        (&other["route"]["rule_set"][3]["list"], &other["route"]["rule_set"][3]["format"]),
+        (&json!(true), &json!("source"))
+    );
+    assert!(add(&mut other, "mrs", "https://a.example/x.mrs").unwrap_err().to_string().contains("mihomo"));
     let sets = &t["route"]["rule_set"];
+    assert!(sets[0].get("list").is_none());
     assert!(sets[0]["url"].as_str().unwrap().ends_with("/geosite/spotify.srs"));
     assert_eq!((&sets[0]["format"], &sets[1]["format"]), (&json!("binary"), &json!("source")));
     for (name, url) in [("", ""), ("a b", ""), ("ads", ""), ("x", "a.example")] {

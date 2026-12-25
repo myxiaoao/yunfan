@@ -189,7 +189,7 @@ fn add_sets(draft: &Draft, template: &mut Value, report: &mut Report) -> Result<
         let name = match rule_sets::name_of(template, url) {
             Some(known) => known,
             None => {
-                let name = rule_sets::add_foreign(template, name, url)?;
+                let name = rule_sets::add_as(template, name, url)?;
                 report.sets.push(name.clone());
                 name
             }

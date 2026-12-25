@@ -3,7 +3,7 @@
 //!
 //! A set without a file stays as the template has it, and the kernel downloads it by itself.
 
-use crate::import::list;
+use crate::import::{list, readable};
 use crate::kernel;
 use crate::subscription::{RETRY_SECONDS, now, write_private};
 use anyhow::{Context, Result, bail};
@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
@@ -28,6 +29,8 @@ const STATE_FILE: &str = "state.json";
 const WORKERS: usize = 3;
 /// How long to wait before asking again a server that is busy.
 const PATIENCE: [Duration; 2] = [Duration::from_secs(2), Duration::from_secs(6)];
+/// What the kernel's binary sets begin with.
+const BINARY: &[u8] = b"SRS";
 const MAX_SIZE: u64 = 64 << 20;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -75,7 +78,8 @@ pub fn list(template: &Value, dir: &Path) -> Vec<RuleSet> {
     .collect()
 }
 
-/// Adds one to download. Without an address it is one of the common sets, by its name there.
+/// Adds one to download. Without an address it is one of the common sets, by its name there. One in
+/// the words of Clash or Surge is marked, and put in the kernel's as it comes.
 pub fn add(template: &mut Value, name: &str, url: &str) -> Result<()> {
     let (name, url) = (name.trim(), url.trim());
     if name.is_empty() || name.contains(char::is_whitespace) {
@@ -85,14 +89,20 @@ pub fn add(template: &mut Value, name: &str, url: &str) -> Result<()> {
     if !url.starts_with("https://") && !url.starts_with("http://") {
         bail!("网址应以 http:// 或 https:// 开头");
     }
+    let url = readable(&url).map_err(anyhow::Error::msg)?;
     let route = template["route"].as_object_mut().context("模板缺少 route")?;
     let sets = route.entry("rule_set").or_insert_with(|| json!([]));
     let sets = sets.as_array_mut().context("模板的 route.rule_set 格式错误")?;
     if sets.iter().any(|s| s["tag"] == name) {
         bail!("已有同名规则集：{name}");
     }
-    let mut set = json!({ "type": "remote", "tag": name, "url": url, "update_interval": "1d" });
-    set["format"] = json!(format(&set));
+    let path = url.split('?').next().unwrap_or(&url);
+    let is_own = path.ends_with(".srs") || path.ends_with(".json");
+    let format = if path.ends_with(".srs") { "binary" } else { "source" };
+    let mut set = json!({ "type": "remote", "tag": name, "url": url, "update_interval": "1d", "format": format });
+    if !is_own {
+        set[FOREIGN] = json!(true);
+    }
     sets.push(set);
     Ok(())
 }
@@ -103,20 +113,14 @@ pub(crate) fn name_of(template: &Value, url: &str) -> Option<String> {
     sets.find(|s| remote_url(s).as_deref() == Some(url)).and_then(|s| s["tag"].as_str().map(str::to_owned))
 }
 
-/// Adds one of another program, under this name or one like it. Gives the name.
-pub(crate) fn add_foreign(template: &mut Value, name: &str, url: &str) -> Result<String> {
+/// Adds one under this name or one like it, and gives the name.
+pub(crate) fn add_as(template: &mut Value, name: &str, url: &str) -> Result<String> {
     let name = name.trim().replace(char::is_whitespace, "-");
     let is_free =
         |n: &String| template["route"]["rule_set"].as_array().into_iter().flatten().all(|s| s["tag"] != n.as_str());
     let mut names = std::iter::once(name.clone()).chain((2..).map(|n| format!("{name}-{n}")));
     let name = names.find(is_free).unwrap_or_default();
     add(template, &name, url)?;
-    let path = url.split('?').next().unwrap_or(url);
-    if !path.ends_with(".srs") && !path.ends_with(".json") {
-        let set = template["route"]["rule_set"].as_array_mut().and_then(|s| s.last_mut()).context("没有这个规则集")?;
-        set["format"] = json!("source");
-        set[FOREIGN] = json!(true);
-    }
     Ok(name)
 }
 
@@ -154,8 +158,15 @@ pub fn use_files(config: &mut Value, dir: &Path) {
             }
             continue;
         };
-        *set = json!({ "type": "local", "tag": set["tag"], "format": format(set), "path": path });
+        let is_binary = set.get(FOREIGN).is_some() && starts_binary(&path);
+        let format = if is_binary { "binary" } else { format(set) };
+        *set = json!({ "type": "local", "tag": set["tag"], "format": format, "path": path });
     }
+}
+
+fn starts_binary(path: &Path) -> bool {
+    let mut start = [0; BINARY.len()];
+    fs::File::open(path).and_then(|mut f| f.read_exact(&mut start)).is_ok() && start == BINARY
 }
 
 /// Downloads the sets of the template with these names, some at a time. Failures are kept in
@@ -220,14 +231,17 @@ fn download(
     }
     let new_etag = response.headers().get("etag").and_then(|h| h.to_str().ok()).map(str::to_owned);
     let mut bytes = response.body_mut().with_config().limit(MAX_SIZE).read_to_vec().context("下载失败")?;
-    if set.get(FOREIGN).is_some() {
+    // An address without an ending can have a set of the kernel's own behind it.
+    let is_foreign = set.get(FOREIGN).is_some();
+    let format = if is_foreign && bytes.starts_with(BINARY) { "binary" } else { format(set) };
+    if is_foreign && format != "binary" {
         bytes = serde_json::to_vec(&list::to_source(&String::from_utf8_lossy(&bytes))?)?;
     }
     // Another name than `write_private` uses for its own.
     let new = path.with_extension("new");
     write_private(&new, &bytes)?;
     let result =
-        check(binary, &new, format(set)).context("下载的不是有效的规则集").and_then(|()| Ok(fs::rename(&new, path)?));
+        check(binary, &new, format).context("下载的不是有效的规则集").and_then(|()| Ok(fs::rename(&new, path)?));
     if result.is_err() {
         let _ = fs::remove_file(&new);
     }

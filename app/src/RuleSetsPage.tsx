@@ -123,7 +123,8 @@ function AddSet() {
         <Button testID="add-set" variant="primary" label="添加" busy={changingSets()} onPress={add} />
       </View>
       <Label kind="note" class="px-1">
-        网址留空时，按名称从 MetaCubeX 的域名规则库下载。添加后，在“添加规则”里选择它才会生效。
+        网址可以是 sing-box 规则集（.srs、.json），也可以是 Clash 和 Surge 的规则列表，会自动转换。留空时，按名称从 MetaCubeX
+        的域名规则库下载。添加后，在“添加规则”里选择它才会生效。
       </Label>
     </View>
   );

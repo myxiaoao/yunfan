@@ -178,7 +178,7 @@ fn common(kind: &str, name: &str) -> String {
 }
 
 /// The address of the same rules in a form that can be read here.
-fn readable(url: &str) -> Result<String, String> {
+pub fn readable(url: &str) -> Result<String, String> {
     static KNOWN: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"meta-rules-dat.*/(geosite|geoip)/([^/?]+)\.\w+(?:\?.*)?$").expect("valid pattern")
     });
