@@ -42,6 +42,24 @@ fn merges_enabled_subscriptions() {
 }
 
 #[test]
+fn goes_directly_until_there_is_a_node() {
+    let template = json!({ "outbounds": [
+        { "type": "direct", "tag": "DIRECT" },
+        { "type": "selector", "tag": "PROXY", "outbounds": ["AUTO", "DIRECT"], "nodes": {} },
+        { "type": "urltest", "tag": "AUTO", "outbounds": [], "nodes": {} },
+        { "type": "selector", "tag": "HK", "nodes": { "filter": "HK" } },
+    ] });
+    let config = build(&template, &[], &[]).unwrap().config;
+    assert_eq!(group(&config, "PROXY"), &json!(["DIRECT", "AUTO"]));
+    // What holds only nodes still lets nothing out.
+    assert_eq!((group(&config, "AUTO"), group(&config, "HK")), (&json!(["NO-NODE"]), &json!(["NO-NODE"])));
+    // One node anywhere is enough for the user's own order, also where a group stays empty.
+    let config = build(&template, &subscriptions(&[("A", "trojan://p@a.example:443#JP")]), &[]).unwrap().config;
+    assert_eq!(group(&config, "PROXY"), &json!(["AUTO", "DIRECT", "A / JP"]));
+    assert_eq!((group(&config, "AUTO"), group(&config, "HK")), (&json!(["A / JP"]), &json!(["NO-NODE"])));
+}
+
+#[test]
 fn without_tun_no_fake_addresses() {
     let mut config = json!({
         "inbounds": [{ "type": "mixed" }, { "type": "tun" }],

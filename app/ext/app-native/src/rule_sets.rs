@@ -46,3 +46,10 @@ pub fn update(dir: &Path, wanted: impl Fn(&RuleSet) -> bool) -> anyhow::Result<b
     failed.iter().for_each(|(name, error)| journal::warn(&format!("规则集「{name}」更新失败：{error}")));
     Ok(true)
 }
+
+/// Downloads the sets whose time has come. Without a node most cannot be reached, and a failure would
+/// put off the first download by half an hour, so new ones wait for the first node.
+pub fn update_due(dir: &Path, minutes: Option<u64>) -> anyhow::Result<bool> {
+    let has_nodes = kernel::has_nodes();
+    update(dir, |s| s.is_due(minutes) && (has_nodes || s.state.updated.is_some()))
+}

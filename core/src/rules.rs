@@ -286,16 +286,22 @@ fn first(rules: &[Value]) -> usize {
     rules.iter().position(|r| target(r).is_some()).unwrap_or(rules.len())
 }
 
+/// Where global mode sends everything: the group of that name, or where the rules send the rest.
+pub fn global(template: &Value) -> Option<String> {
+    let mut outbounds = template["outbounds"].as_array().into_iter().flatten();
+    let has_own = outbounds.any(|o| o["tag"] == GLOBAL);
+    if has_own { Some(GLOBAL.into()) } else { template["route"]["final"].as_str().map(str::to_owned) }
+}
+
 /// Lets the kernel's mode decide before the rules: `direct` and `global` leave them out.
 pub fn add_modes(config: &mut Value) -> Result<()> {
     let outbounds = config["outbounds"].as_array().context("模板缺少 outbounds")?;
-    let direct = outbounds.iter().find(|o| o["type"] == "direct").map(|o| o["tag"].clone());
-    let has_global = outbounds.iter().any(|o| o["tag"] == GLOBAL);
-    let global = if has_global { json!(GLOBAL) } else { config["route"]["final"].clone() };
+    let direct = outbounds.iter().find(|o| o["type"] == "direct").and_then(|o| o["tag"].as_str().map(str::to_owned));
+    let global = global(config);
     let rules = rules_mut(config)?;
     let at = first(rules);
-    for (mode, target) in [("global", Some(global)), ("direct", direct)] {
-        if let Some(target) = target.filter(Value::is_string) {
+    for (mode, target) in [("global", global), ("direct", direct)] {
+        if let Some(target) = target {
             rules.insert(at, json!({ "clash_mode": mode, "action": "route", "outbound": target }));
         }
     }

@@ -68,9 +68,20 @@
       "type": "selector",
       "tag": "PROXY",
       "outbounds": [
+        "自动选择",
         "DIRECT"
       ],
       "nodes": {},
+      "interrupt_exist_connections": true
+    },
+    {
+      "type": "urltest",
+      "tag": "自动选择",
+      "outbounds": [],
+      "nodes": {},
+      "url": "https://www.gstatic.com/generate_204",
+      "interval": "300s",
+      "tolerance": 50,
       "interrupt_exist_connections": true
     }
   ],
@@ -98,8 +109,61 @@
           }
         ],
         "action": "hijack-dns"
+      },
+      {
+        "ip_cidr": [
+          "10.0.0.0/8",
+          "100.64.0.0/10",
+          "169.254.0.0/16",
+          "172.16.0.0/12",
+          "192.168.0.0/16"
+        ],
+        "note": "路由器、NAS 和公司内网",
+        "group": "局域网",
+        "action": "route",
+        "outbound": "DIRECT"
+      },
+      {
+        "rule_set": [
+          "cn"
+        ],
+        "note": "国内网站",
+        "group": "国内",
+        "action": "route",
+        "outbound": "DIRECT"
+      },
+      {
+        "rule_set": [
+          "geoip-cn"
+        ],
+        "note": "国内 IP",
+        "group": "国内",
+        "action": "route",
+        "outbound": "DIRECT"
       }
     ],
-    "auto_detect_interface": true
+    "auto_detect_interface": true,
+    "rule_set": [
+      {
+        "type": "remote",
+        "tag": "cn",
+        "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite/cn.srs",
+        "format": "binary",
+        "update_interval": "1d",
+        "list": true
+      },
+      {
+        "type": "remote",
+        "tag": "geoip-cn",
+        "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geoip/cn.srs",
+        "format": "binary",
+        "update_interval": "1d",
+        "list": true
+      }
+    ]
+  },
+  "rule_groups": {
+    "局域网": "不经过节点",
+    "国内": "不经过节点，规则集在有节点后自动下载"
   }
 }

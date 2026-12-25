@@ -661,6 +661,8 @@ test("tells of a node that does not answer, and leaves it", async () => {
   state.failing = null;
   await app.clock!.runFor(5 * 60_000);
   expect(app.texts().some((t) => t.includes("没有响应"))).toBe(false);
+  // Without the rules it still goes through the node.
+  state.mode = "global";
   state.failing = ["A / HK"];
   await app.clock!.runFor(100_000);
   await app.waitFor("text:节点 A / HK 没有响应。");

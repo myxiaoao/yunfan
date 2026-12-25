@@ -59,8 +59,8 @@ export function keepHealthy() {
 }
 
 async function check() {
-  // The other modes leave the user's groups out.
-  const applies = status().kind === "running" && mode() === "rule";
+  // Without the rules all of it still goes through a node, but for the mode that uses none.
+  const applies = status().kind === "running" && mode() !== "direct";
   const failing = applies ? await Kernel.failingNodes().catch(() => null) : [];
   // Without a network the nodes are not to blame.
   if (!failing) return;

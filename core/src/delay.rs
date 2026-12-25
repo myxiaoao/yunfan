@@ -83,13 +83,18 @@ impl Quality {
 /// Asks for `url` through the node at `index` again and again, without waiting for the answers: a
 /// dead node takes no longer than one that loses a single one.
 pub fn quality(entry: &TestEntry, index: usize, url: &str) -> Quality {
+    ask_often(|| measure(entry, &user(index), url))
+}
+
+fn ask_often(measure: impl Fn() -> Option<u32> + Sync) -> Quality {
     const TIMES: u32 = 6;
     const APART: Duration = Duration::from_millis(150);
     let ask = |i| {
         std::thread::sleep(APART * i);
-        measure(entry, &user(index), url)
+        measure()
     };
     let answers: Vec<_> = std::thread::scope(|scope| {
+        let ask = &ask;
         let asked: Vec<_> = (0..TIMES).map(|i| scope.spawn(move || ask(i))).collect();
         asked.into_iter().map(|a| a.join().ok().flatten()).collect()
     });
@@ -99,6 +104,12 @@ pub fn quality(entry: &TestEntry, index: usize, url: &str) -> Quality {
 /// The same without a node. `index` is that of the direct way in the config.
 pub fn direct_quality(entry: &TestEntry, index: usize) -> Quality {
     quality(entry, index, DIRECT_URL)
+}
+
+/// The same as this Mac asks for anything else, for a kernel without nodes, which has no entry for tests.
+pub fn plain_quality() -> Quality {
+    let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(TIMEOUT)).build().into();
+    ask_often(|| time(&agent, DIRECT_URL))
 }
 
 /// For downloads through the running kernel, the way the template has for them.
@@ -112,7 +123,11 @@ pub(crate) fn agent(entry: &TestEntry, user: &str, timeout: Duration) -> Option<
 }
 
 fn measure(entry: &TestEntry, user: &str, url: &str) -> Option<u32> {
-    let agent = agent(entry, user, TIMEOUT)?;
+    time(&agent(entry, user, TIMEOUT)?, url)
+}
+
+/// How long the second answer on one connection takes.
+fn time(agent: &ureq::Agent, url: &str) -> Option<u32> {
     let ask = || -> Option<Duration> {
         let start = Instant::now();
         // Read to its end, or the connection is not used again.

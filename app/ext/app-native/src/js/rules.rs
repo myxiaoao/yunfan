@@ -251,7 +251,7 @@ impl RuleSets {
     pub async fn update_due() -> Result<bool, String> {
         in_dir(|dir| {
             let minutes = settings::load(dir)?.rule_set_minutes;
-            rule_sets::update(dir, |s| s.is_due(minutes))
+            rule_sets::update_due(dir, minutes)
         })
         .await
     }

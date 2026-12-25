@@ -120,6 +120,11 @@ pub fn is_by_speed(group: &str) -> bool {
     lock(&BY_SPEED).iter().any(|g| g == group)
 }
 
+/// Whether the last config had any node.
+pub fn has_nodes() -> bool {
+    !lock(&NODES).is_empty()
+}
+
 /// Whether the kernel with this API still runs.
 pub fn runs(api: &Api) -> bool {
     kernel().as_ref().is_some_and(|r| r.api.secret == api.secret)
@@ -454,6 +459,10 @@ pub fn set_mode(mode: &str) -> anyhow::Result<()> {
 /// How the network does without a node, and through `node` when that is one.
 pub fn check_network(dir: &Path, node: &str) -> anyhow::Result<(Quality, Option<Quality>)> {
     let (entry, nodes) = test_entry()?;
+    // Without nodes the kernel has no entry for tests: asked there, a good network would look dead.
+    if nodes.is_empty() {
+        return Ok((delay::plain_quality(), None));
+    }
     let index = nodes.iter().position(|n| n == node);
     let url = options::read_test(&load_template(dir)?).url;
     // The direct way comes after the nodes in the config.
@@ -474,9 +483,14 @@ pub fn answers(dir: &Path, node: &str) -> anyhow::Result<bool> {
     Ok(*lock(&does))
 }
 
-/// Where the rules send traffic.
+/// Where the traffic goes in the mode in use: where the rules send it, or all of it one way.
 fn targets(dir: &Path) -> anyhow::Result<Vec<String>> {
     let mut template = load_template(dir)?;
+    match api()?.mode()?.as_str() {
+        "direct" => return Ok(vec![]),
+        "global" => return Ok(rules::global(&template).into_iter().collect()),
+        _ => {}
+    }
     rule_groups::leave_out_paused(&mut template)?;
     Ok(rules::list(&template).into_iter().map(|r| r.target).collect())
 }
@@ -522,7 +536,7 @@ pub fn check_port(dir: &Path, wanted: u16) -> anyhow::Result<()> {
 pub fn downloader() -> anyhow::Result<ureq::Agent> {
     let entry = kernel().as_ref().map(|r| r.test.clone()).context("启动内核后才能更新")?;
     // Without nodes the kernel has no entry for tests, and nothing to go through.
-    if lock(&NODES).is_empty() {
+    if !has_nodes() {
         return Ok(ureq::Agent::new_with_defaults());
     }
     delay::downloader(&entry).context("无法通过内核下载")
@@ -548,7 +562,8 @@ pub fn terminate() {
     }
 }
 
-/// The user's `template.json`, or a plain one that sends everything through one group.
+/// The user's `template.json`, or the one that comes with the app: the fastest node for everything but
+/// the local network and mainland China.
 pub fn load_template(dir: &Path) -> anyhow::Result<Value> {
     Ok(match std::fs::read(dir.join(TEMPLATE_FILE)) {
         Ok(bytes) => serde_json::from_slice(&bytes).context("template.json 格式错误")?,
@@ -636,7 +651,8 @@ mod tests {
         assert_eq!(crate::subscriptions::load(dir.path()).unwrap().len(), 1);
 
         let groups = api().unwrap().groups().unwrap();
-        assert_eq!((groups[0].name.as_str(), groups[0].now.as_str()), ("PROXY", "DIRECT"));
+        assert_eq!((groups[0].name.as_str(), groups[0].now.as_str()), ("PROXY", "自动选择"));
+        assert_eq!(node_behind(&groups, "PROXY"), "A / n");
         api().unwrap().select("PROXY", "A / n").unwrap();
         let groups = api().unwrap().groups().unwrap();
         assert_eq!(groups[0].now, "A / n");
@@ -791,6 +807,37 @@ mod tests {
         let groups = api().unwrap().groups().unwrap();
         assert_eq!(node_behind(&groups, "PROXY"), "DIRECT");
         assert_eq!(failing_nodes(dir.path()).unwrap(), Some(vec![]));
+        stop();
+    }
+
+    /// The config a new user starts with. Runs the real sing-box too.
+    #[test]
+    #[ignore]
+    fn takes_what_comes_with_the_app() {
+        let dir = tempfile::tempdir().unwrap();
+        let dir = dir.path();
+        let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        crate::rules::change(dir, |t| options::set_port(t, port)).unwrap();
+        // Neither a node nor the rule sets are there yet.
+        start(dir).unwrap();
+        let now = |name: &str| {
+            let groups = api().unwrap().groups().unwrap();
+            groups.iter().find(|g| g.name == name).unwrap().now.clone()
+        };
+        assert_eq!(now("PROXY"), "DIRECT");
+        assert!(!crate::rule_sets::update_due(dir, Some(60)).unwrap());
+        let links = "trojan://p@127.0.0.1:1#dead";
+        crate::subscriptions::change(dir, |store| store.add_manual("A", links)).unwrap();
+        apply(dir).unwrap();
+        assert_eq!((now("PROXY").as_str(), now("自动选择").as_str()), ("自动选择", "A / dead"));
+        // Without its last node the computer is not cut off.
+        let clear = |store: &mut Store| {
+            store.subscriptions.clear();
+            Ok(())
+        };
+        crate::subscriptions::change(dir, clear).unwrap();
+        apply(dir).unwrap();
+        assert_eq!(now("PROXY"), "DIRECT");
         stop();
     }
 

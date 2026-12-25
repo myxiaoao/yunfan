@@ -21,7 +21,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 const FOLDER: &str = "rule-sets";
-/// The key of the app's own for a set in the words of Clash or Surge, which the app puts in the kernel's.
+/// The key of the app's own for a set only the app downloads: one in the words of Clash or Surge, which
+/// it puts in the kernel's, or one that comes with the app. The kernel starts without it.
 const FOREIGN: &str = "list";
 /// Where the common sets are.
 const COMMON: &str = "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite/{name}.srs";
@@ -157,7 +158,8 @@ pub fn use_files(config: &mut Value, dir: &Path) {
     let sets = config.pointer_mut("/route/rule_set").and_then(Value::as_array_mut);
     for set in sets.into_iter().flatten() {
         let Some(path) = remote_url(set).map(|url| file(dir, &url)).filter(|p| p.exists()) else {
-            // The kernel could not read what it would download. Until the app has, nothing is in it.
+            // The kernel could not read what it would download, or not reach it before there is a node.
+            // Until the app has it, nothing is in it.
             if set.get(FOREIGN).is_some() {
                 *set = json!({ "type": "inline", "tag": set["tag"], "rules": [{ "domain": ["nothing.invalid"] }] });
             }

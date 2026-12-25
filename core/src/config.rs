@@ -82,6 +82,9 @@ pub fn build(template: &Value, subscriptions: &[Subscription], skipped: &[Skippe
         }
         outbounds.push(group);
     }
+    if entries.is_empty() {
+        put_empty_last(&mut outbounds);
+    }
     if needs_block {
         outbounds.push(json!({ "type": "block", "tag": EMPTY_GROUP }));
     }
@@ -90,6 +93,18 @@ pub fn build(template: &Value, subscriptions: &[Subscription], skipped: &[Skippe
     let is_shared = lan::open(&mut config)?;
     devices::open(&mut config, is_shared)?;
     Ok(Built { config, nodes: entries.into_iter().map(|e| e.tag).collect() })
+}
+
+/// Without any node there is nothing to go through. A group then starts with a member that leads
+/// somewhere, as the direct way, or the whole computer would be offline until the first subscription.
+/// What the user chose by hand stays chosen: the kernel remembers it.
+fn put_empty_last(outbounds: &mut [Value]) {
+    let leads_nowhere = |o: &&Value| o["outbounds"] == json!([EMPTY_GROUP]);
+    let empty: Vec<Value> = outbounds.iter().filter(leads_nowhere).map(|o| o["tag"].clone()).collect();
+    for members in outbounds.iter_mut().filter_map(|o| o.get_mut("outbounds")?.as_array_mut()) {
+        // A stable sort: the others keep their order.
+        members.sort_by_key(|m| empty.contains(m));
+    }
 }
 
 /// Takes out what only a TUN needs: its inbound, and the fake addresses, which mean nothing to
