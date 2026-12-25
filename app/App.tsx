@@ -5,8 +5,9 @@ import { Kernel } from "app-native";
 import { rate } from "./src/format";
 import { isRunning, snapshot } from "./src/kernel";
 import { Main } from "./src/Main";
-import { applicationMenu, proxyMenu } from "./src/menus";
+import { applicationMenu, proxyMenu, RESTART_APP } from "./src/menus";
 import { openNews, page } from "./src/navigation";
+import { kept } from "./src/relaunch";
 import { settings } from "./src/settings";
 import { start } from "./src/start";
 import { statusText, trayLine } from "./src/status";
@@ -41,6 +42,7 @@ function App() {
     (needs) => needs && show(),
     () => {},
   );
+  void kept().then((before) => before?.window && show());
   Application.on("quit", () => Kernel.terminate());
   const speedShown = () => settings().traySpeed && isRunning();
   let heldUntil = 0;
@@ -60,6 +62,7 @@ function App() {
         { label: "显示窗口", onSelect: show },
         ...proxyMenu(show),
         { type: "separator" },
+        RESTART_APP,
         { role: "quit", label: "退出云帆" },
       ],
     });

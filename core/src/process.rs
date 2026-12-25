@@ -50,6 +50,10 @@ impl Process {
         Some(reason.unwrap_or_else(|| format!("内核已退出：{status}")))
     }
 
+    pub fn id(&self) -> u32 {
+        self.child.id()
+    }
+
     pub fn terminate(&self) {
         self.signal(libc::SIGTERM);
     }
@@ -68,6 +72,19 @@ impl Process {
 fn send(pid: libc::pid_t, signal: libc::c_int) {
     // SAFETY: `kill` touches no memory of ours.
     unsafe { libc::kill(pid, signal) };
+}
+
+/// How many bytes of memory each of these processes takes, `None` for one that is gone. The system tells
+/// us nothing of a kernel that runs as root, but it does tell `ps`.
+pub fn memory_of(ids: &[u32]) -> Result<Vec<Option<u64>>> {
+    let list = ids.iter().map(u32::to_string).collect::<Vec<_>>().join(",");
+    let output = Command::new("/bin/ps").args(["-o", "pid=,rss=", "-p", &list]).output().context("无法读取内存")?;
+    let text = String::from_utf8_lossy(&output.stdout).into_owned();
+    let found = |id: &u32| {
+        let own = text.lines().filter_map(|l| l.trim().split_once(' ')).find(|(pid, _)| *pid == id.to_string())?;
+        Some(own.1.trim().parse::<u64>().ok()? * 1024)
+    };
+    Ok(ids.iter().map(found).collect())
 }
 
 /// Ends the kernel of an earlier run that was killed before it could stop it.
@@ -136,6 +153,15 @@ fn secret() -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_the_memory_of_processes() {
+        // No process has the highest id.
+        let found = memory_of(&[std::process::id(), 99_999, 1]).unwrap();
+        assert!(found[0].unwrap() > 1 << 20 && found[1].is_none());
+        // One of root's, as the kernel is.
+        assert!(found[2].unwrap() > 1 << 20);
+    }
 
     /// Needs the kernel: `SING_BOX=/path/to/sing-box cargo test -- --ignored`.
     #[test]

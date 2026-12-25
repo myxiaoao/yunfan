@@ -5,6 +5,7 @@ import { Kernel, Settings, type DelayTest, type KernelOptions, type SettingsStat
 import { message, refreshGroups, restart, syncProxy, toggle } from "./kernel";
 import theme from "../theme.json";
 import { notify } from "./notify";
+import { kept } from "./relaunch";
 import { state } from "./state";
 
 const [settings, setSettings] = state<SettingsState>({
@@ -69,7 +70,7 @@ export async function open() {
     await read();
     // A proxy left by an app that was killed points to no kernel until one starts.
     await syncProxy();
-    if (settings().autoStart) await toggle();
+    if (settings().autoStart || (await kept())?.kernel) await toggle();
   } catch (e) {
     setSettingsProblem({ of: "page", text: message(e) });
   }

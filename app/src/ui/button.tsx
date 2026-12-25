@@ -73,16 +73,31 @@ export function Button(props: ButtonProps) {
 }
 
 /** An action that is an icon alone, whose name the pointer resting on it shows. */
-export function IconButton(props: { icon: IconName; label: string; testID?: string; onPress: () => void }) {
+export function IconButton(props: {
+  icon: IconName;
+  label: string;
+  /** Without a surface at rest, beside text it belongs to. */
+  quiet?: boolean;
+  disabled?: boolean;
+  /** Its action runs: it turns, and takes no presses until that is done. */
+  busy?: boolean;
+  testID?: string;
+  onPress: () => void;
+}) {
   return (
     <BaseButton
       testID={props.testID}
       accessibilityLabel={props.label}
       tooltip={<Hint text={props.label} />}
+      disabled={props.disabled || props.busy}
+      busy={props.busy}
       onPress={props.onPress}
-      class={`size-8 items-center justify-center rounded-md ${PRESS_ICON} ${FOCUS_RING} ${SURFACE.secondary}`}
+      class={`size-8 items-center justify-center rounded-md disabled:opacity-50 ${PRESS_ICON} ${FOCUS_RING} ${props.quiet ? SURFACE.ghost : SURFACE.secondary}`}
     >
-      <Icon name={props.icon} class="tint-secondary-foreground" />
+      <Icon
+        name={props.busy ? "loader" : props.icon}
+        class={`${props.busy ? "animate-spin motion-reduce:animate-none" : ""} ${props.quiet ? "tint-muted-foreground" : "tint-secondary-foreground"}`}
+      />
     </BaseButton>
   );
 }

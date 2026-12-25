@@ -9,6 +9,7 @@ import chevronDown from "./icons/chevron-down.svg";
 import chevronRight from "./icons/chevron-right.svg";
 import ellipsis from "./icons/ellipsis.svg";
 import loader from "./icons/loader-circle.svg";
+import restart from "./icons/rotate-cw.svg";
 import route from "./icons/route.svg";
 import rss from "./icons/rss.svg";
 import scrollText from "./icons/scroll-text.svg";
@@ -27,6 +28,7 @@ export const ICONS = {
   chevronRight,
   ellipsis,
   loader,
+  restart,
   route,
   rss,
   scrollText,

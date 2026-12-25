@@ -4,10 +4,23 @@ import type { MenuItem } from "nsh/desktop";
 import type { Group } from "app-native";
 import { delayText } from "./format";
 import { alikeGroups, shortList } from "./groups";
-import { groups, isRunning, mode, modeLabel, MODES, select, setMode, status, toggle } from "./kernel";
+import {
+  groups,
+  isRunning,
+  mode,
+  modeLabel,
+  MODES,
+  restart,
+  restarting,
+  select,
+  setMode,
+  status,
+  toggle,
+} from "./kernel";
 import { targetName } from "./names";
 import { checkNetwork } from "./network";
 import { openPage, page, PAGES, setShortcutsShown } from "./navigation";
+import { restartApp } from "./relaunch";
 import { APPEARANCES, changing, setAppearance, setSystemProxy, setTun, settings } from "./settings";
 import { finder } from "./ui/keys";
 import { installed, isMissing } from "./updates";
@@ -62,6 +75,7 @@ export function proxyMenu(show: () => void): MenuItem[] {
     show();
     void checkNetwork();
   };
+  const isChanging = () => status().kind === "starting" || restarting();
   const download = () => {
     openPage("nodes");
     show();
@@ -69,7 +83,8 @@ export function proxyMenu(show: () => void): MenuItem[] {
   return [
     isMissing()
       ? { label: "下载内核…", onSelect: download }
-      : { label: isRunning() ? "停止内核" : "启动内核", disabled: status().kind === "starting", onSelect: toggle },
+      : { label: isRunning() ? "停止内核" : "启动内核", disabled: isChanging(), onSelect: toggle },
+    { label: "重启内核", disabled: !isRunning() || isChanging(), onSelect: () => void restart() },
     { label: `模式：${modeLabel()}`, disabled: !isRunning(), submenu: modeMenu() },
     { label: "切换节点", disabled: !groups().length, submenu: groupMenus() },
     { type: "separator" },
@@ -94,6 +109,8 @@ export function proxyMenu(show: () => void): MenuItem[] {
     },
   ];
 }
+
+export const RESTART_APP: MenuItem = { label: "重启云帆", onSelect: () => void restartApp() };
 
 const PROJECT = "https://github.com/myxiaoao/yunfan";
 
@@ -126,6 +143,7 @@ export function applicationMenu(show: () => void): MenuItem[] {
         { role: "hideOthers", label: "隐藏其他" },
         { role: "showAll", label: "全部显示" },
         { type: "separator" },
+        RESTART_APP,
         { role: "quit", label: "退出云帆" },
       ],
     },

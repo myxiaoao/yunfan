@@ -81,6 +81,9 @@ function Gallery() {
           <Dropdown label="菜单" items={MENU} />
           <Dropdown accessibilityLabel="更多操作" items={MENU} />
           <IconButton icon="activity" label="图标按钮" onPress={() => {}} />
+          <IconButton quiet icon="restart" label="安静的图标按钮" onPress={() => {}} />
+          <IconButton quiet busy icon="restart" label="进行中的图标按钮" onPress={() => {}} />
+          <IconButton disabled icon="activity" label="不可用的图标按钮" onPress={() => {}} />
           <Dropdown accessibilityLabel="不可用" disabled items={MENU} />
           <Combobox
             accessibilityLabel="查找"

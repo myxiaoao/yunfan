@@ -9,7 +9,7 @@ use core_lib::destination::Destination;
 use core_lib::groups::{self, Choice};
 use core_lib::hits::Follower;
 use core_lib::lan::Share;
-use core_lib::process::{Process, new_addresses, stop_leftover};
+use core_lib::process::{Process, memory_of, new_addresses, stop_leftover};
 use core_lib::slots::{self, Slots};
 use core_lib::subscription::{Store, now};
 use core_lib::{health, lan, lookup, options, ports, rule_groups, rule_sets, rules, sleep};
@@ -239,6 +239,14 @@ pub fn poll(dir: &Path) -> Result<Option<Snapshot>, String> {
         closed.truncate(MAX_CLOSED);
     }
     Ok(snapshot)
+}
+
+/// The bytes of memory the app takes, and the kernel while one runs.
+pub fn memory() -> anyhow::Result<(u64, Option<u64>)> {
+    let own = std::process::id();
+    let id = kernel().as_ref().map(|r| r.process.id());
+    let found = memory_of(&[own, id.unwrap_or(own)])?;
+    Ok((found[0].unwrap_or_default(), found[1].filter(|_| id.is_some())))
 }
 
 pub fn closed() -> Vec<(Connection, SystemTime)> {
@@ -671,6 +679,7 @@ mod tests {
             start(dir.path()).unwrap();
         });
         assert!(poll(dir.path()).unwrap().is_some());
+        assert!(memory().unwrap().1.is_some());
 
         // A long sleep closes all connections, once, and a short one none.
         let resets = || std::fs::read_to_string(dir.path().join("resets")).unwrap_or_default().len();

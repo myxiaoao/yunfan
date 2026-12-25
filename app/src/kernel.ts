@@ -1,7 +1,7 @@
 // The kernel's state, shared by the window and the tray.
 import { batch, cleanup } from "nsh";
 import { focusedWindow } from "nsh/desktop";
-import { Kernel, Settings, type Group, type Snapshot } from "app-native";
+import { Kernel, Settings, type Group, type Memory, type Snapshot } from "app-native";
 import { targetName } from "./names";
 import type { Page } from "./navigation";
 import { askToNotify, notify } from "./notify";
@@ -38,9 +38,12 @@ const [testing, setTesting] = state<string[]>([]);
 const [tested, setTested] = state(0);
 /** What the user asked for that did not happen, and why. */
 const [failed, setFailed] = state<{ what: string; reason: string } | null>(null);
+/** Whether the kernel is stopped only to start again. */
+const [restarting, setRestarting] = state(false);
+const [memory, setMemory] = state<Memory | null>(null);
 /** Why the system's proxy could not be set. */
 const [proxyProblem, setProxyProblem] = state("");
-export { failed, groups, mainWay, mode, proxyProblem, snapshot, status, tested, testing };
+export { failed, groups, mainWay, memory, mode, proxyProblem, restarting, snapshot, status, tested, testing };
 
 export const isRunning = () => status().kind === "running";
 
@@ -129,13 +132,27 @@ async function recover(reason: string) {
   else notify("内核已自动重启", `刚才异常退出：${reason}`);
 }
 
-/** Puts settings the kernel reads as it starts to use, if it runs. */
-export async function restart() {
+/** The last restart, which the next one waits for: a setting may change while it goes on. */
+let restarts: Promise<void> = Promise.resolve();
+/** Starts the kernel anew, if it runs: settings it reads as it starts are then in use. */
+export const restart = () => (restarts = restarts.catch(() => {}).then(startAnew));
+
+async function startAnew() {
   // One that is starting read them before they changed.
   await starting;
   if (!isRunning()) return;
-  await toggle();
-  await toggle();
+  setRestarting(true);
+  try {
+    await toggle();
+    await toggle();
+  } finally {
+    setRestarting(false);
+  }
+}
+
+/** Reads how much memory the app and the kernel take. */
+export async function loadMemory() {
+  setMemory(await Kernel.memory().catch(() => null));
 }
 
 /** The groups but for the delays, which change with each test. */

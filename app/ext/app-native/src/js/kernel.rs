@@ -116,6 +116,15 @@ pub struct Switch {
     pub to: String,
 }
 
+/// The bytes of memory that programs take, as the system counts them.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct Memory {
+    /// The app itself.
+    pub app: f64,
+    /// The kernel, or `null` while none runs.
+    pub kernel: Option<f64>,
+}
+
 /// The one sing-box process the app runs.
 #[module]
 pub struct Kernel;
@@ -158,6 +167,12 @@ impl Kernel {
             download_rate: s.download_rate as f64,
             connections: s.connections.into_iter().filter(|_| connections).map(connection).collect(),
         }))
+    }
+
+    /// How much memory the app and the kernel take now.
+    pub async fn memory() -> Result<Memory, String> {
+        let (app, kernel) = attempt(kernel::memory).await?;
+        Ok(Memory { app: app as f64, kernel: kernel.map(|k| k as f64) })
     }
 
     /// The last connections that ended, newest first.

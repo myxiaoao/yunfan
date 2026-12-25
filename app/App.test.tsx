@@ -199,6 +199,10 @@ function backend() {
     "Kernel.stop": () => void state.calls.push("stop"),
     "Kernel.cleanUp": () => void state.calls.push("clean up"),
     "Kernel.poll": () => state.poll(),
+    "Kernel.memory": () => ({
+      app: 82 * 2 ** 20,
+      kernel: state.calls.some((c) => c.startsWith("start")) ? 41 * 2 ** 20 : null,
+    }),
     "Kernel.mode": () => state.mode,
     "Kernel.mainWay": (mode: string) => (mode === "direct" ? "DIRECT" : state.mainWay),
     "Kernel.groups": () => state.groups,
@@ -651,7 +655,7 @@ test("does not take a system proxy that could not be set for one", async () => {
   await app.press("id:toggle");
   await app.press("id:side-system-proxy");
   await app.waitFor("text:设置系统代理失败：requires admin privileges");
-  expect(app.texts()).toContain("没有接管流量，只有设置了代理端口的软件经过云帆");
+  expect(app.texts()).toContain("没有接管流量，仅代理端口可用");
   // Trying again is no success yet: the step of a new user stays, and so does the reason.
   await app.press("id:page-nodes");
   await app.press("id:retry-proxy");
@@ -672,7 +676,7 @@ test("does not take a system proxy that could not be set for one", async () => {
   isRefused = false;
   await app.press("id:retry-proxy");
   await app.waitUntil(() => app.layout("id:retry-proxy") === null);
-  expect(app.texts()).not.toContain("没有接管流量，只有设置了代理端口的软件经过云帆");
+  expect(app.texts()).not.toContain("没有接管流量，仅代理端口可用");
   expect(told).toEqual([]);
 });
 
@@ -696,6 +700,89 @@ test("puts a setting to use that was changed while the kernel started", async ()
   await app.waitUntil(() => state.calls.includes("start tun"));
   await app.waitFor("text:运行中");
   expect(kernelCalls(state.calls)).toEqual(["clean up", "start", "stop", "start tun"]);
+});
+
+test("shows the memory of the kernel and the app, and starts the kernel anew", async () => {
+  const { state, options } = backend();
+  const told: string[] = [];
+  const nsh = { "Notifications.show": (n: { title: string }) => void told.push(n.title) };
+  let goOn: (() => void) | undefined;
+  const native = {
+    ...options.modules["app-native"],
+    "Kernel.stop": async () => {
+      state.calls.push("stop");
+      await new Promise<void>((done) => (goOn = done));
+    },
+  };
+  const app = await open("./src/Preview.tsx", {
+    ...options,
+    modules: { ...options.modules, "app-native": native, nsh },
+  });
+  await app.waitFor("text:内存 82.0 MB");
+  await expect(app.press("id:restart-kernel")).rejects.toMatchObject({ code: "ERR_NSH_TEST_DISABLED" });
+  // The switches stay under the pointer as the kernel comes and goes.
+  const places = () => ["toggle", "side-tun", "mode"].map((id) => app.layout(`id:${id}`)?.y);
+  const before = places();
+  await app.press("id:toggle");
+  await app.waitFor("text:内存 41.0 MB");
+  await app.waitFor("text:HK");
+  expect(places()).toEqual(before);
+  await app.press("id:restart-kernel");
+  await app.waitFor("text:正在重启");
+  // Nothing asks a user to start what starts by itself.
+  expect(app.layout("id:start")).toBeNull();
+  await expect(app.press("id:toggle")).rejects.toMatchObject({ code: "ERR_NSH_TEST_DISABLED" });
+  // What changes meanwhile is put to use after that.
+  await app.press("id:side-tun");
+  await app.waitUntil(() => state.settings.tun);
+  goOn?.();
+  await app.waitUntil(() => state.calls.filter((c) => c === "stop").length === 2);
+  goOn?.();
+  await app.waitFor("text:运行中");
+  expect(kernelCalls(state.calls).at(-1)).toBe("start tun");
+  expect(told).toEqual([]);
+});
+
+test("goes on after the app was restarted as it was before", async () => {
+  const { state, options } = backend();
+  let restarts = 0;
+  const desktop = { ...options.modules["nsh/desktop"], "Application.restart": () => void restarts++ };
+  const modules = { ...options.modules, "nsh/desktop": desktop };
+  const app = await open("./App.tsx", { ...options, modules });
+  await app.reopen();
+  await app.press("id:toggle");
+  await app.waitFor("text:运行中");
+  await app.press("id:restart-app");
+  await app.waitUntil(() => restarts === 1);
+
+  // The kernel starts though the setting does not say so, and the window is back.
+  state.calls.length = 0;
+  const next = await open("./App.tsx", { ...options, modules, storage: app.storage() });
+  await next.waitFor("text:运行中");
+  expect(kernelCalls(state.calls)).toEqual(["clean up", "start"]);
+  // The start after that is one like any other.
+  state.calls.length = 0;
+  const last = await open("./App.tsx", { ...options, modules, storage: next.storage() });
+  await last.clock!.runFor(5000);
+  expect(kernelCalls(state.calls)).toEqual(["clean up"]);
+  expect(last.texts()).toEqual([]);
+});
+
+test("holds the whole sidebar in the smallest window, and in the lowest that names all of it", async () => {
+  for (const [width, height, last] of [
+    [760, 440, "text:HK"],
+    [1080, 590, "id:restart-app"],
+  ] as const) {
+    const { state, options } = backend();
+    state.settings.systemProxy = true;
+    const app = await open("./src/Preview.tsx", { ...options, width, height });
+    await app.press("id:page-logs");
+    await app.press("id:toggle");
+    await app.waitFor("text:HK");
+    const box = app.layout(last)!;
+    expect(box.y + box.height).toBeLessThanOrEqual(height);
+    expect(app.layout("id:side-tun") === null).toBe(width === 760);
+  }
 });
 
 test("finds a font by typing", async () => {
@@ -830,7 +917,7 @@ test("takes a new user from step to step", async () => {
   await app.type("id:add-url", "https://b.example/token");
   await app.press("id:add");
   await app.press("id:start");
-  await app.waitFor("text:没有接管流量，只有设置了代理端口的软件经过云帆");
+  await app.waitFor("text:没有接管流量，仅代理端口可用");
   await app.press("id:page-nodes");
   await app.press("id:step-system-proxy");
   await app.waitUntil(() => state.settings.systemProxy);
@@ -2149,6 +2236,8 @@ test("finds what has all words and none of those with a minus", () => {
 
 test("finds where nodes come out and what works there", async () => {
   const { state, options } = backend();
+  // What takes no traffic is told in the place of where that comes out.
+  state.settings.systemProxy = true;
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:toggle");
   await app.waitFor("id:nodes-more");

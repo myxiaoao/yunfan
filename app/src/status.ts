@@ -1,6 +1,6 @@
 // Whether the traffic goes through a node, in words and in a tone: what the sidebar and the tray tell.
 import { currentNode, linesOf } from "./groups";
-import { isRunning, mainWay, mode, modeLabel, proxyProblem, status } from "./kernel";
+import { isRunning, mainWay, mode, modeLabel, proxyProblem, restarting, status } from "./kernel";
 import { NOWHERE } from "./names";
 import { settings } from "./settings";
 import type { LabelLook } from "./ui/label";
@@ -14,6 +14,7 @@ const usesNoNode = () => mode() !== "direct" && !isByRulesOnly() && currentNode(
 const isRefused = () => currentNode()?.name === NOWHERE;
 
 export function statusText(): string {
+  if (restarting() && ["stopped", "starting"].includes(status().kind)) return "正在重启";
   switch (status().kind) {
     case "stopped":
       return "未运行";
@@ -40,7 +41,7 @@ export function statusNote(): string {
     case "starting":
       return "启动完成前，软件直接上网";
     case "running":
-      if (!takesTraffic()) return "没有接管流量，只有设置了代理端口的软件经过云帆";
+      if (!takesTraffic()) return "没有接管流量，仅代理端口可用";
       if (isRefused()) return "策略组里没有节点，连接会被拒绝";
       if (isByRulesOnly()) return "只有规则指定的流量走节点";
       return usesNoNode() ? "没有使用节点，流量直接出去" : "";

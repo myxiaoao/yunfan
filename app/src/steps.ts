@@ -1,7 +1,7 @@
 // What is left to do for a new user, one step at a time.
 import { effect, Storage } from "nsh";
 import { Subscriptions, Updates } from "app-native";
-import { isRunning, status } from "./kernel";
+import { isRunning, restarting, status } from "./kernel";
 import { state } from "./state";
 import { takesTraffic } from "./status";
 import { isLoaded, subscriptions } from "./subscriptions";
@@ -19,7 +19,7 @@ export function step(): Step | null {
   if (isMissing()) return "install";
   if (!isLoaded()) return null;
   if (!subscriptions().length) return "subscribe";
-  if (status().kind === "stopped") return "start";
+  if (status().kind === "stopped" && !restarting()) return "start";
   return !isDone() && isRunning() && !takesTraffic() ? "take" : null;
 }
 
