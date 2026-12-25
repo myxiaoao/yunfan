@@ -7,7 +7,8 @@ import { DevicesView } from "./DevicesView";
 import { bytes, dateTime, duration, rate } from "./format";
 import { linesOf } from "./groups";
 import { DoneNotice } from "./DoneNotice";
-import { disconnect, snapshot, status } from "./kernel";
+import { siteOf } from "./domains";
+import { disconnect, disconnectAll, snapshot, status } from "./kernel";
 import { PageBar } from "./PageBar";
 import { addRule, rulesProblem, targetName, targets } from "./rules";
 import { matches } from "./search";
@@ -160,10 +161,10 @@ function ConnectionTable() {
       ? [{ label: "清空已关闭的连接", disabled: !closed()?.length, onSelect: clearClosed }]
       : [
           {
-            label: "断开全部连接…",
+            label: search().trim() ? `断开搜索到的 ${shown().length} 个连接…` : "断开全部连接…",
             destructive: true,
-            disabled: !snapshot().connections.length,
-            onSelect: () => void closeAll(),
+            disabled: !shown().length,
+            onSelect: () => void close(search().trim() ? shown().map((c) => c.id) : null),
           },
         ];
   const openMenu = (e: DataTableContextMenu) => {
@@ -261,20 +262,22 @@ function Details(props: { of: Connection; onClose: () => void }) {
   );
 }
 
-async function closeAll() {
-  const count = snapshot().connections.length;
+/** Closes these, or all without any. */
+async function close(ids: string[] | null) {
   const goOn = await confirm({
-    title: `断开全部 ${count} 个连接？`,
+    title: ids ? `断开搜索到的 ${ids.length} 个连接？` : `断开全部 ${snapshot().connections.length} 个连接？`,
     description: "正在进行的下载和远程登录会中断。多数软件会自动重新连接。",
-    action: "全部断开",
+    action: ids ? "断开" : "全部断开",
   });
-  if (goOn) await disconnect();
+  if (goOn) await (ids ? disconnectAll(ids) : disconnect());
 }
 
 interface Subject {
   label: string;
   kind: string;
   value: string;
+  /** The whole site, when the host is only a part of one. */
+  site?: string;
 }
 
 /** What a rule can send elsewhere: where the connection goes, and the program that made it. */
@@ -282,8 +285,11 @@ function subjects(c: Connection): Subject[] {
   const host = c.host.slice(0, c.host.lastIndexOf(":"));
   const isAddress = host.includes(":") || /^[\d.]+$/.test(host);
   return [
-    { label: isAddress ? "这个 IP 改走" : "这个网站改走", kind: isAddress ? "ip_cidr" : "domain_suffix", value: host },
-    ...(c.process ? [{ label: "这个软件改走", kind: "process_name" as const, value: c.process }] : []),
+    isAddress
+      ? { label: "这个 IP 改走", kind: "ip_cidr", value: host }
+      : { label: "这个网站改走", kind: "domain_suffix", value: host, site: siteOf(host) },
+    // With the helpers of the app, which often are what connects.
+    ...(c.process ? [{ label: "这个软件改走", kind: "process_name", value: c.app || c.process }] : []),
   ];
 }
 
@@ -291,15 +297,20 @@ function subjects(c: Connection): Subject[] {
 const HOUR = 60;
 
 function sendTo(subject: Subject, onDone?: () => void): MenuItem[] {
-  const ways = (minutes?: number) =>
+  const ways = (value: string, minutes?: number) =>
     targets().map((t) => ({
       label: targetName(t),
       onSelect: () => {
-        void addRule({ condition: { kind: subject.kind, value: subject.value }, target: t, minutes });
+        void addRule({ condition: { kind: subject.kind, value }, target: t, minutes });
         onDone?.();
       },
     }));
-  return [...ways(), { type: "separator" }, { label: "只改 1 小时", submenu: ways(HOUR) }];
+  return [
+    ...ways(subject.value),
+    { type: "separator" },
+    { label: "只改 1 小时", submenu: ways(subject.value, HOUR) },
+    ...(subject.site ? [{ label: `整个 ${subject.site} 改走`, submenu: ways(subject.site) }] : []),
+  ];
 }
 
 function menu(c: Connection): MenuItem[] {

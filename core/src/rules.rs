@@ -19,11 +19,14 @@ pub(crate) const NOTE: &str = "note";
 pub(crate) const GROUP: &str = "group";
 const UNTIL: &str = "until";
 pub(crate) const FROM: &str = "from";
+const APP: &str = ".app";
 /// The group of the rules that end.
 pub const PASSING: &str = "临时规则";
 /// The values of one rule that are named; an import can bring thousands.
 const SHOWN: usize = 30;
 /// What a rule can be made of. `port` also takes a range.
+///
+/// A program that ends in [`APP`] stands for all that is inside of that app.
 const KINDS: [&str; 7] = ["domain_suffix", "domain", "domain_keyword", "process_name", "ip_cidr", "port", "rule_set"];
 
 #[derive(Debug, Clone, PartialEq)]
@@ -224,7 +227,21 @@ fn condition(template: &Value, kind: &str, value: &str) -> Result<Value> {
     if kind == "rule_set" && !sets.any(|s| s["tag"] == value) {
         bail!("没有规则集「{value}」");
     }
-    if kind == "port" { ports(value) } else { Ok(json!({ kind: [value] })) }
+    match (kind, value.strip_suffix(APP)) {
+        ("port", _) => ports(value),
+        // Many apps leave the network to helpers with names of their own, which are inside the app too.
+        ("process_name", Some(name)) => {
+            Ok(json!({ "process_path_regex": [format!("/{}/", fancy_regex::escape(&format!("{name}{APP}")))] }))
+        }
+        _ => Ok(json!({ kind: [value] })),
+    }
+}
+
+/// The app that a pattern as [`condition`] makes them is about.
+fn app_of(pattern: &str) -> Option<String> {
+    let name = pattern.strip_prefix('/')?.strip_suffix('/')?.replace('\\', "");
+    let is_whole = name.ends_with(APP) && format!("/{}/", fancy_regex::escape(&name)) == pattern;
+    is_whole.then_some(name)
 }
 
 /// `443`, or a range as `8000-9000`.
@@ -283,6 +300,7 @@ fn simple(rule: &Value) -> Option<(String, String)> {
     let value = value.as_str().map(str::to_owned).or(value.as_u64().map(|n| n.to_string()))?;
     match kind.as_str() {
         "port_range" => Some(("port".into(), value.replace(':', "-"))),
+        "process_path_regex" => Some(("process_name".into(), app_of(&value)?)),
         kind => KINDS.contains(&kind).then(|| (kind.to_owned(), value)),
     }
 }
@@ -435,7 +453,10 @@ fn parts(rule: &Value) -> (String, String) {
     let rule = bare(rule);
     let fields = || rule.as_object().into_iter().flatten().filter(|(name, _)| *name != "invert");
     match (fields().count(), fields().next()) {
-        (1, Some((field, value))) if rule["invert"] != true => (label(field).into(), values(field, value)),
+        (1, Some((field, value))) if rule["invert"] != true => {
+            let field = if value[0].as_str().and_then(app_of).is_some() { "process_name" } else { field };
+            (label(field).into(), values(field, value))
+        }
         _ => ("组合".into(), combined(&rule)),
     }
 }
@@ -469,6 +490,7 @@ pub fn explain(rule: &str) -> String {
         return format!("{}：{}", explain(port), explain(own));
     }
     match condition.split_once('=') {
+        Some((_, value)) if let Some(app) = app_of(value) => format!("{} {app}", label("process_name")),
         Some((field, value)) if label(field) != field && !value.contains([' ', '(']) => {
             format!("{} {}", label(field), plain(field, value))
         }
@@ -513,6 +535,7 @@ fn plain(field: &str, value: &str) -> String {
         "port_range" => value.replace(':', "–"),
         "network" => value.to_uppercase(),
         "inbound" => value.strip_prefix(ports::MARK).unwrap_or(value).into(),
+        "process_name" => app_of(value).unwrap_or_else(|| value.into()),
         _ => value.into(),
     }
 }

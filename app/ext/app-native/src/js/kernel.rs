@@ -40,6 +40,8 @@ pub struct Connection {
     pub process: String,
     /// The program's file and its user.
     pub process_path: String,
+    /// The app that the program is in, as `A.app`, or empty.
+    pub app: String,
     /// The node it goes through, then the groups that led to it.
     pub chain: Vec<String>,
     /// The rule that chose the node, in words.
@@ -316,6 +318,7 @@ fn connection(c: core_lib::api::Connection) -> Connection {
         host: c.host,
         process: c.process,
         process_path: c.process_path,
+        app: c.app,
         chain: c.chain,
         start: c.start,
         end: None,

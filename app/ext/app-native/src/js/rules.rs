@@ -45,7 +45,7 @@ pub struct RuleGroup {
 pub struct Condition {
     /// `domain_suffix`, `domain`, `domain_keyword`, `process_name`, `ip_cidr`, `port` or `rule_set`.
     pub kind: String,
-    /// The domain, the program, the network, the port or range of ports, or the name of the set.
+    /// The domain, the program or `A.app` for all that is in an app, the network, the port or range of ports, or the name of the set.
     pub value: String,
 }
 

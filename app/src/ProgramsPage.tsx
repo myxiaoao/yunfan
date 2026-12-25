@@ -89,7 +89,7 @@ function ProgramRow(props: { of: Program }) {
   const name = () => props.of.name;
   /** Where its open connections go. */
   const ways = () => {
-    const chains = snapshot().connections.filter((c) => c.process === name());
+    const chains = snapshot().connections.filter((c) => (c.app || c.process) === name());
     return [...new Set(chains.map((c) => linesOf(c.chain[0] ?? "").title))].join("、");
   };
   const choices = () => [

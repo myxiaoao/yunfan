@@ -1,3 +1,4 @@
+use core_lib::destination::Destination;
 use core_lib::rules::{self, add, add_modes, edit, explain, list, move_before, put_back, remove, set_target, targets};
 use serde_json::{Value, json};
 
@@ -184,8 +185,19 @@ fn adds_rules_of_each_kind() {
     assert_eq!(last("domain", "https://www.a.example/x"), told("完整域名", "www.a.example", "www.a.example"));
     assert_eq!(last("domain_keyword", "ads"), told("域名包含", "ads", "ads"));
     assert_eq!(last("rule_set", "cn"), told("规则集", "cn", "cn"));
+    assert_eq!(last("process_name", "curl"), told("软件", "curl", "curl"));
+    // A whole app, whose helpers have other names.
+    assert_eq!(last("process_name", "A (b)-c.app"), told("软件", "A (b)-c.app", "A (b)-c.app"));
     assert_eq!(last("port", " 443 "), told("端口", "443", "443"));
     assert_eq!(last("port", "8000-9000"), told("端口", "8000–9000", "8000-9000"));
+    let mut to = Destination::default();
+    to.process_path = "/Applications/A (b)-c.app/Contents/Frameworks/Helper.app/Contents/MacOS/Helper".into();
+    let app = json!({ "process_path_regex": t["route"]["rules"][2]["process_path_regex"] });
+    assert!(to.meets(&app));
+    to.process_path = "/Applications/My A (b)-c.app/Contents/MacOS/A".into();
+    assert!(!to.meets(&app));
+    assert_eq!(rules::explain("process_path_regex=/WeChat\\.app/ => route(DIRECT)"), "软件 WeChat.app");
+    assert_eq!(rules::explain("process_path_regex=^/opt/ => route(DIRECT)"), "软件正则 ^/opt/");
     assert_eq!(t["route"]["rules"][0]["port_range"], json!(["8000:9000"]));
     assert_eq!(t["route"]["rules"][1]["port"], json!([443]));
     for bad in ["http", "0", "70000", "9-8", "1-"] {

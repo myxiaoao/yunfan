@@ -126,7 +126,12 @@ pub const TOOLS: &[Tool] = &[
         about: "Adds a routing rule before all others, or changes where the same one leads. A backup is kept.",
         needs: Access::Control,
         arguments: &[
-            ("kind", "string", false, "domain_suffix, domain, domain_keyword, process_name, ip_cidr, port or rule_set"),
+            (
+                "kind",
+                "string",
+                false,
+                "domain_suffix, domain, domain_keyword, process_name (WeChat.app for a whole app), ip_cidr, port or rule_set",
+            ),
             ("value", "string", false, "What it matches"),
             ("target", "string", false, "A policy group, DIRECT or REJECT"),
             ("note", "string", true, "Why it is there"),

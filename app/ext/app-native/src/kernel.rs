@@ -1049,8 +1049,14 @@ mod tests {
         start(dir).unwrap();
 
         // Rules of each kind.
-        let kinds =
-            [("rule_set", "set"), ("port", "1-9"), ("port", "81"), ("domain_keyword", "ads"), ("domain", "b.example")];
+        let kinds = [
+            ("rule_set", "set"),
+            ("port", "1-9"),
+            ("port", "81"),
+            ("domain_keyword", "ads"),
+            ("domain", "b.example"),
+            ("process_name", "A (b)-c.app"),
+        ];
         for (kind, value) in kinds {
             crate::rules::change(dir, |t| rules::add(t, kind, value, "REJECT", "", "")).unwrap();
         }

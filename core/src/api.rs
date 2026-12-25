@@ -45,6 +45,8 @@ pub struct Connection {
     pub host: String,
     pub process: String,
     pub process_path: String,
+    /// The app that the program is in, as `A.app`, or empty.
+    pub app: String,
     /// The node first, then the groups that led to it.
     pub chain: Vec<String>,
     pub rule: String,
@@ -287,13 +289,15 @@ impl Monitor {
                 let moved = Moved(c.upload.saturating_sub(old_up), c.download.saturating_sub(old_down));
                 if moved != Moved::default() {
                     let node = c.chains.first().cloned().unwrap_or_default();
-                    moved_by.push((node, process_name(&c.metadata.process_path).to_owned(), moved));
+                    let path = &c.metadata.process_path;
+                    moved_by.push((node, app_of(path).unwrap_or(process_name(path)).to_owned(), moved));
                 }
                 let m = c.metadata;
                 let host = if m.host.is_empty() { &m.destination_ip } else { &m.host };
                 Connection {
                     host: format!("{host}:{}", m.destination_port),
                     process: process_name(&m.process_path).to_owned(),
+                    app: app_of(&m.process_path).unwrap_or_default().to_owned(),
                     process_path: m.process_path,
                     chain: c.chains,
                     rule: c.rule,
@@ -336,6 +340,11 @@ fn process_name(path: &str) -> &str {
     path.rsplit('/').next().unwrap_or_default()
 }
 
+/// The outermost app that a program is in: its helpers are often apps themselves.
+fn app_of(path: &str) -> Option<&str> {
+    path.split('/').find(|part| part.ends_with(".app"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -349,6 +358,13 @@ mod tests {
         assert_eq!(node_behind(&groups, "node"), "node");
         assert_eq!(node_behind(&groups, "L"), "L");
         assert_eq!(path(&groups, "A"), ["A", "B", "node"]);
+    }
+
+    #[test]
+    fn names_the_app_a_helper_is_in() {
+        let helper = "/Applications/A B.app/Contents/Frameworks/B Helper.app/Contents/MacOS/B Helper (me)";
+        assert_eq!((app_of(helper), process_name(helper)), (Some("A B.app"), "B Helper"));
+        assert_eq!(app_of("/usr/bin/curl (me)"), None);
     }
 
     fn raw(connections: &str) -> RawSnapshot {

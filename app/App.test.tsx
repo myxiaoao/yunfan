@@ -26,6 +26,7 @@ import type {
   UpdateState,
 } from "app-native";
 import { expect, open, test } from "nsh/test";
+import { siteOf } from "./src/domains";
 import { matches } from "./src/search";
 import theme from "./theme.json";
 
@@ -34,6 +35,7 @@ const connection: Connection = {
   host: "a.example:443",
   process: "curl",
   processPath: "/usr/bin/curl (me)",
+  app: "",
   chain: ["HK", "PROXY"],
   rule: "final",
   start: "2026-01-02T03:04:05Z",
@@ -207,6 +209,8 @@ function backend() {
       { name: "Rest", detail: "", on: true },
     ] as RuleGroup[],
     openAtLogin: false,
+    /** Whether something else set the system's proxy. */
+    proxyTaken: false,
     denied: false,
     poll: (): unknown => ({ upload: 10, download: 4096, uploadRate: 0, downloadRate: 0, connections: [connection] }),
   };
@@ -487,6 +491,7 @@ function backend() {
         { node: "A / JP", ip: "", works: [], ...known },
       ];
     },
+    "Settings.proxyTaken": () => state.proxyTaken,
     "Settings.syncProxy": () => void state.calls.push(state.settings.systemProxy ? "proxy" : "no proxy"),
     "Settings.options": () => state.options,
     "Settings.setOptions": (options: KernelOptions) => {
@@ -627,6 +632,13 @@ test("searches and closes connections", async () => {
   await app.type("id:search", "A.EX");
   await app.waitUntil(() => !app.texts().includes("b.example:443"));
   expect(app.texts()).toContain("a.example:443");
+  // Only what was searched for is closed.
+  app.onDialog(() => "断开");
+  await app.press("id:connections-more");
+  await app.press("role:menuitem[断开搜索到的 1 个连接…]");
+  await app.waitUntil(() => state.calls.includes("close c1"));
+  expect(state.calls).not.toContain("close c2");
+  await app.clear("id:search");
   app.onDialog(() => "取消");
   await app.press("id:connections-more");
   await app.press("role:menuitem[断开全部连接…]");
@@ -753,6 +765,28 @@ test("does not take a system proxy that could not be set for one", async () => {
   await app.waitUntil(() => app.layout("id:retry-proxy") === null);
   expect(app.texts()).not.toContain("没有接管流量，仅代理端口可用");
   expect(told).toEqual([]);
+});
+
+test("says when something else changed the system proxy", async () => {
+  const { state, options } = backend();
+  state.settings.systemProxy = true;
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:toggle");
+  await app.clock!.runFor(1000);
+  expect(app.layout("id:take-proxy-back")).toBeNull();
+  state.proxyTaken = true;
+  await app.clock!.runFor(10_000);
+  await app.waitFor("id:take-proxy-back");
+  expect(app.texts()).toContain("没有接管流量，仅代理端口可用");
+  state.proxyTaken = false;
+  await app.press("id:take-proxy-back");
+  await app.waitUntil(() => app.layout("id:take-proxy-back") === null);
+});
+
+test("knows the site a host is a part of", () => {
+  expect(siteOf("cdn.a.example.com")).toBe("example.com");
+  expect(siteOf("www.example.com.cn")).toBe("example.com.cn");
+  expect(["example.com", "example.com.cn", "localhost"].map(siteOf)).toEqual(["", "", ""]);
 });
 
 test("puts a setting to use that was changed while the kernel started", async () => {

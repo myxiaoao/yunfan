@@ -16,7 +16,7 @@ const KINDS = [
   { value: "domain_suffix", label: "域名", hint: "example.com，包括它的子域名" },
   { value: "domain", label: "完整域名", hint: "www.example.com，不包括子域名" },
   { value: "domain_keyword", label: "域名包含", hint: "域名中的一段文字，例如 google" },
-  { value: "process_name", label: "软件", hint: "进程名，例如 WeChat" },
+  { value: "process_name", label: "软件", hint: "WeChat.app 包括它的辅助程序，也可以写进程名，例如 curl" },
   { value: "ip_cidr", label: "IP", hint: "IP 或网段，例如 10.0.0.0/8" },
   { value: "port", label: "端口", hint: "443，或 8000-9000 这样的范围" },
 ];
