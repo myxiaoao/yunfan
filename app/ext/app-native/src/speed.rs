@@ -34,8 +34,9 @@ pub fn ask() {
 pub fn keep(dir: &Path, api: &Api) {
     let mut last: Option<(Instant, Vec<Vec<String>>)> = None;
     while kernel::runs(api) {
-        let groups: Vec<Group> =
-            kernel::groups().unwrap_or_default().into_iter().filter(|g| kernel::is_by_speed(&g.name)).collect();
+        // Most have no such group, and nothing to ask the kernel for.
+        let all = if kernel::has_by_speed() { kernel::groups().unwrap_or_default() } else { vec![] };
+        let groups: Vec<Group> = all.into_iter().filter(|g| kernel::is_by_speed(&g.name)).collect();
         let members: Vec<_> = groups.iter().map(|g| g.members.clone()).collect();
         let age = last.as_ref().map(|(at, _)| at.elapsed());
         let is_new = last.as_ref().is_none_or(|(_, before)| *before != members);

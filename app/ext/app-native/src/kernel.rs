@@ -107,6 +107,10 @@ pub fn groups() -> anyhow::Result<Vec<Group>> {
     Ok(groups)
 }
 
+pub fn has_by_speed() -> bool {
+    !lock(&BY_SPEED).is_empty()
+}
+
 pub fn is_by_speed(group: &str) -> bool {
     lock(&BY_SPEED).iter().any(|g| g == group)
 }
