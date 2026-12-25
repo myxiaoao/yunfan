@@ -1,16 +1,16 @@
 // Menus the tray, the menu bar and the window share.
-import { Clipboard } from "nsh";
+import { appInfo, Clipboard, openUrl } from "nsh";
 import type { MenuItem } from "nsh/desktop";
 import type { Group } from "app-native";
 import { delayText } from "./format";
 import { alikeGroups, shortList } from "./groups";
-import { groups, mode, modeLabel, MODES, select, setMode, status, toggle } from "./kernel";
+import { groups, isRunning, mode, modeLabel, MODES, select, setMode, status, toggle } from "./kernel";
+import { targetName } from "./names";
 import { checkNetwork } from "./network";
 import { openPage, page, PAGES, setShortcutsShown } from "./navigation";
 import { APPEARANCES, changing, setAppearance, setSystemProxy, setTun, settings } from "./settings";
 import { finder } from "./ui/keys";
-
-const isRunning = () => status().kind === "running";
+import { installed, isMissing } from "./updates";
 
 export function modeMenu(): MenuItem[] {
   return [
@@ -30,7 +30,7 @@ function groupMenu(g: Group): MenuItem {
     label: g.name,
     submenu: [
       ...members.map((m) => ({
-        label: m.delay == null ? m.name : `${m.name}  ${delayText(m.delay)}`,
+        label: m.delay == null ? targetName(m.name) : `${targetName(m.name)}  ${delayText(m.delay)}`,
         checked: m.name === g.now,
         onSelect: () => void select(g.name, m.name),
       })),
@@ -62,12 +62,23 @@ export function proxyMenu(show: () => void): MenuItem[] {
     show();
     void checkNetwork();
   };
+  const download = () => {
+    openPage("nodes");
+    show();
+  };
   return [
-    { label: isRunning() ? "停止内核" : "启动内核", disabled: status().kind === "starting", onSelect: toggle },
+    isMissing()
+      ? { label: "下载内核…", onSelect: download }
+      : { label: isRunning() ? "停止内核" : "启动内核", disabled: status().kind === "starting", onSelect: toggle },
     { label: `模式：${modeLabel()}`, disabled: !isRunning(), submenu: modeMenu() },
     { label: "切换节点", disabled: !groups().length, submenu: groupMenus() },
     { type: "separator" },
-    { label: "TUN 模式", checked: settings().tun, disabled: changing(), onSelect: () => void setTun(!settings().tun) },
+    {
+      label: "TUN 模式",
+      checked: settings().tun,
+      disabled: changing() || isMissing(),
+      onSelect: () => void setTun(!settings().tun),
+    },
     {
       label: "系统代理",
       checked: settings().systemProxy,
@@ -82,6 +93,14 @@ export function proxyMenu(show: () => void): MenuItem[] {
       onSelect: () => void Clipboard.writeText(terminalCommand(settings().port ?? 0)),
     },
   ];
+}
+
+const PROJECT = "https://github.com/myxiaoao/yunfan";
+
+/** Opens a new report with the versions in it. What else to add is for the user to decide. */
+export function reportIssue() {
+  const about = `云帆 ${appInfo().version}，sing-box ${installed() || "未安装"}\n\n发生了什么：\n\n怎样重现：\n`;
+  void openUrl(`${PROJECT}/issues/new?body=${encodeURIComponent(about)}`);
 }
 
 /** The menu bar, which shows while the window has the keyboard. It has every command and key of the
@@ -164,6 +183,9 @@ export function applicationMenu(show: () => void): MenuItem[] {
       submenu: [
         { label: "键盘快捷键…", onSelect: showShortcuts },
         { label: "查看日志", onSelect: () => go("logs") },
+        { type: "separator" },
+        { label: "使用指南", onSelect: () => void openUrl(`${PROJECT}/blob/main/docs/guide.md`) },
+        { label: "报告问题…", onSelect: reportIssue },
       ],
     },
   ];

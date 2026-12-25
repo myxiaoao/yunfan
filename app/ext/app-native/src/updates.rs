@@ -1,12 +1,33 @@
-//! Installs the kernel, and replaces it with a new release.
+//! Installs the kernel, and replaces it with a new release. Tells of new versions of the app.
 
 use crate::journal;
 use crate::kernel::{self, CONFIG_FILE, binary};
 use crate::settings::{authorize_file, is_authorized};
 use anyhow::{Context, bail};
-use core_lib::update::{self, Release};
+use core_lib::update::{self, AppRelease, Release, Ways};
 use std::fs;
 use std::path::Path;
+use std::sync::Mutex;
+
+/// The bytes that the running download has, and those it will have.
+static PROGRESS: Mutex<Option<(u64, u64)>> = Mutex::new(None);
+
+pub fn progress() -> Option<(u64, u64)> {
+    *kernel::lock(&PROGRESS)
+}
+
+fn ways() -> Ways {
+    let kernel = kernel::test_entry().ok().filter(|(_, nodes)| !nodes.is_empty()).map(|(entry, _)| entry);
+    Ways { kernel }
+}
+
+pub fn latest() -> anyhow::Result<Release> {
+    update::latest(&ways())
+}
+
+pub fn latest_app(installed: &str) -> anyhow::Result<Option<AppRelease>> {
+    update::latest_app(&ways(), installed)
+}
 
 /// The kernel in use stays as it is until the new one is checked, and comes back when that one
 /// does not start.
@@ -14,14 +35,15 @@ pub fn install(dir: &Path) -> anyhow::Result<()> {
     let folder = dir.join("update");
     let _ = fs::remove_dir_all(&folder);
     fs::create_dir_all(&folder)?;
-    let result = replace(dir, &folder, &update::latest()?);
+    let result = latest().and_then(|release| replace(dir, &folder, &release));
     let _ = fs::remove_dir_all(&folder);
+    *kernel::lock(&PROGRESS) = None;
     journal::failed("安装内核失败", result).inspect(|()| journal::info("已安装新的内核"))
 }
 
 fn replace(dir: &Path, folder: &Path, release: &Release) -> anyhow::Result<()> {
     let current = binary(dir);
-    let new = update::download(release, folder)?;
+    let new = update::download(release, folder, &ways(), |done, of| *kernel::lock(&PROGRESS) = Some((done, of)))?;
     if !current.exists() {
         return fs::rename(&new, &current).context("无法安装内核");
     }

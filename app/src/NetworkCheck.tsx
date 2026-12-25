@@ -2,8 +2,11 @@
 import { View } from "nsh";
 import type { Quality } from "app-native";
 import { linesOf } from "./groups";
-import { openPage } from "./navigation";
+import { mode } from "./kernel";
+import { addSubscription, openPage } from "./navigation";
 import { checkNetwork, checking, checkProblem, checkShown, closeCheck, found } from "./network";
+import { takesTraffic } from "./status";
+import { subscriptions } from "./subscriptions";
 import { Button } from "./ui/button";
 import { Dialog } from "./ui/dialog";
 import { Label, type LabelLook } from "./ui/label";
@@ -22,21 +25,49 @@ const VERDICTS: Record<string, { title: string; tone: LabelLook["tone"]; advice:
     advice: "问题出在到达节点之前，换节点没有用。可以靠近路由器，或换一个网络再试。",
   },
   node: { title: "节点不稳定", tone: "warning", advice: "本地网络正常，问题在节点。可以换一个节点。" },
+  // A good network says nothing about traffic that takes another way than people think.
+  direct: { title: "本地网络正常", tone: undefined, advice: "现在是“全部直连”，流量不经过节点。" },
+  unused: { title: "没有使用节点", tone: "warning", advice: "本地网络正常，但流量正在直接出去。先选择一个节点。" },
+  empty: { title: "还没有节点", tone: "warning", advice: "本地网络正常。添加订阅或节点后才能走代理。" },
+  untaken: {
+    title: "没有接管流量",
+    tone: "warning",
+    advice: "本地网络和节点都正常，但系统代理和 TUN 模式都关着，多数软件不会经过云帆。可以在左侧打开。",
+  },
 };
 
+/** What the kernel found, and what it cannot know: whether anything goes through the node at all. */
+function verdictOf(now: NonNullable<ReturnType<typeof found>>): string {
+  if (now.verdict !== "good") return now.verdict;
+  if (mode() === "direct") return "direct";
+  if (!subscriptions().length) return "empty";
+  if (!now.node) return "unused";
+  return takesTraffic() ? "good" : "untaken";
+}
+
 export function NetworkCheck() {
-  const verdict = () => VERDICTS[found()?.verdict ?? ""];
+  const kind = () => {
+    const now = found();
+    return now ? verdictOf(now) : "";
+  };
+  const verdict = () => VERDICTS[kind()];
   const chooseNode = () => {
     closeCheck();
     openPage("nodes");
   };
+  const subscribe = () => {
+    closeCheck();
+    addSubscription();
+  };
   return (
     <Dialog open={checkShown()} accessibilityLabel="检查网络" onClose={closeCheck}>
       <View class="gap-1">
-        <Label kind="title" tone={verdict()?.tone}>
+        <Label kind="title" tone={verdict()?.tone} live>
           {verdict()?.title ?? "检查网络"}
         </Label>
-        <Label kind="detail">{verdict()?.advice ?? "分别测试本地网络和当前节点，大约需要几秒。"}</Label>
+        <Label kind="detail" live>
+          {verdict()?.advice ?? "分别测试本地网络和当前节点，大约需要几秒。"}
+        </Label>
       </View>
       <Problem text={checkProblem()} />
       <If when={found()}>
@@ -48,8 +79,11 @@ export function NetworkCheck() {
         )}
       </If>
       <View class="flex-row justify-end gap-2">
-        <If when={found()?.verdict === "node"}>
+        <If when={kind() === "node" || kind() === "unused"}>
           <Button testID="choose-node" label="选择节点" onPress={chooseNode} />
+        </If>
+        <If when={kind() === "empty"}>
+          <Button testID="check-subscribe" label="添加订阅…" onPress={subscribe} />
         </If>
         <Button testID="check-again" label="重新检查" busy={checking()} onPress={checkNetwork} />
         <Button testID="close-check" label="关闭" onPress={closeCheck} />

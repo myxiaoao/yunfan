@@ -23,7 +23,6 @@ pub struct Options {
 pub struct Tun {
     pub stack: String,
     pub mtu: u32,
-    pub strict_route: bool,
     pub exclude: Vec<String>,
 }
 
@@ -125,7 +124,6 @@ pub fn read(template: &Value) -> Result<Options> {
         tun: tun.map(|t| Tun {
             stack: t["stack"].as_str().unwrap_or("mixed").into(),
             mtu: t["mtu"].as_u64().unwrap_or(9000) as u32,
-            strict_route: t["strict_route"] == true,
             exclude: strings(&t["route_exclude_address"]),
         }),
     })
@@ -158,7 +156,6 @@ pub fn write(template: &mut Value, options: &Options) -> Result<()> {
         }
         tun["stack"] = json!(wanted.stack);
         tun["mtu"] = json!(wanted.mtu);
-        tun["strict_route"] = json!(wanted.strict_route);
         tun["route_exclude_address"] = json!(clean(&wanted.exclude));
     }
     Ok(())

@@ -2,8 +2,9 @@
 import { batch, cleanup } from "nsh";
 import { focusedWindow } from "nsh/desktop";
 import { Kernel, Settings, type Group, type Snapshot } from "app-native";
+import { targetName } from "./names";
 import type { Page } from "./navigation";
-import { notify } from "./notify";
+import { askToNotify, notify } from "./notify";
 import { state } from "./state";
 import { glide } from "./ui/motion";
 
@@ -39,31 +40,27 @@ const [failed, setFailed] = state<{ what: string; reason: string } | null>(null)
 const [proxyProblem, setProxyProblem] = state("");
 export { failed, groups, mode, proxyProblem, snapshot, status, tested, testing };
 
-const isRunning = () => status().kind === "running";
+export const isRunning = () => status().kind === "running";
 
 export const modeLabel = () => MODES.find((m) => m.mode === mode())?.label ?? mode();
 
-export function statusText(): string {
-  const now = status();
-  switch (now.kind) {
-    case "stopped":
-      return "未运行";
-    case "starting":
-      return "正在启动";
-    case "running":
-      // A mode that leaves the rules out is easy to forget.
-      return mode() === "rule" ? "运行中" : `运行中 · ${modeLabel()}`;
-    case "failed":
-      return "内核出错";
-  }
+/** The port another program holds, when that is why the kernel ended. */
+export function takenPort(reason: string): number | null {
+  if (!reason.includes("address already in use")) return null;
+  return Number(/:(\d+): bind/.exec(reason)?.[1] ?? 0);
 }
 
 /** What the user can do about a reason the kernel gives in its own words. */
 export function advice(reason: string): string {
-  if (reason.includes("address already in use"))
-    return "端口被其他软件占用。可以在设置中换一个代理端口，或退出占用它的软件后重试。";
+  const port = takenPort(reason);
+  if (port !== null) return `端口${port ? ` ${port} ` : ""}被其他软件占用。退出那个软件后重试，或换一个端口。`;
+  if (reason.includes("configure tun interface"))
+    return "TUN 没有建立，可能是其他代理或 VPN 软件正在使用。退出它们后重试。";
   return "可以在日志中查看经过，或直接重试。";
 }
+
+/** What people are to know first when the kernel is gone. */
+const GOES_DIRECT = "现在直接上网，不经过节点。";
 
 export async function toggle() {
   const kind = status().kind;
@@ -75,6 +72,9 @@ export async function toggle() {
     return;
   }
   await start();
+  const now = status();
+  // With no window there is nothing else to see it by, and the traffic goes on without a node.
+  if (now.kind === "failed" && !focusedWindow()) notify("代理没有启动", GOES_DIRECT + advice(now.reason));
 }
 
 async function start() {
@@ -82,6 +82,8 @@ async function start() {
   try {
     await Kernel.start();
     setStatus({ kind: "running" });
+    // Only now it is plain what the news would be about.
+    void askToNotify();
     await refreshGroups();
     // Not awaited: the nodes page and the tray show the results as they come.
     void test(ALL);
@@ -107,13 +109,26 @@ async function recover(reason: string) {
   if (crashes.length >= MAX_CRASHES) {
     end({ kind: "failed", reason });
     await syncProxy();
-    notify("云帆已停止代理", `内核反复退出：${reason}`);
+    notify("云帆已停止代理", `${GOES_DIRECT}内核反复退出：${reason}`);
     return;
   }
   await start();
   const result = status();
-  if (result.kind === "failed") notify("云帆已停止代理", `内核退出后无法重启：${result.reason}`);
+  if (result.kind === "failed") notify("云帆已停止代理", `${GOES_DIRECT}内核退出后无法重启：${result.reason}`);
   else notify("内核已自动重启", `刚才异常退出：${reason}`);
+}
+
+/** Whether the kernel is stopped and started on purpose, outside this module. */
+let isHeld = false;
+
+/** Lets `action` stop and start the kernel, which would look like one that ended by itself. */
+export async function hold(action: () => Promise<unknown>) {
+  isHeld = true;
+  try {
+    await action();
+  } finally {
+    isHeld = false;
+  }
 }
 
 /** Puts settings the kernel reads as it starts to use, if it runs. */
@@ -157,7 +172,7 @@ export async function setMode(next: string) {
 }
 
 export async function select(group: string, member: string) {
-  await attempt(`${group} 没有切换到 ${member}`, () => Kernel.select(group, member));
+  await attempt(`${group} 没有切换到 ${targetName(member)}`, () => Kernel.select(group, member));
   await refreshGroups();
 }
 
@@ -178,7 +193,7 @@ export async function test(group: string) {
 export function keepFresh(shown: () => Page | null, listed: () => boolean) {
   let busy = false;
   const timer = setInterval(async () => {
-    if (busy || !isRunning()) return;
+    if (busy || isHeld || !isRunning()) return;
     busy = true;
     try {
       const next = await Kernel.poll(listed());
@@ -187,7 +202,7 @@ export function keepFresh(shown: () => Page | null, listed: () => boolean) {
       // The sidebar names the node in use on every page.
       if (shown()) await refreshGroups();
     } catch (e) {
-      if (isRunning()) await recover(message(e));
+      if (isRunning() && !isHeld) await recover(message(e));
     } finally {
       busy = false;
     }

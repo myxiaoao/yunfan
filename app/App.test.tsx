@@ -1,5 +1,6 @@
 // The UI over stand-ins for the Rust side, which has tests of its own.
 import type {
+  AppRelease,
   BackupEntry,
   Condition,
   Connection,
@@ -104,7 +105,6 @@ function backend() {
       sniff: true,
       tunStack: "mixed",
       tunMtu: 1500,
-      tunStrictRoute: true,
       tunExclude: [],
     } as KernelOptions,
     delayTest: { url: "https://t.example", interval: 300, tolerance: 20 } as DelayTest,
@@ -118,6 +118,7 @@ function backend() {
       { name: "own", url: null, failures: 0 },
     ] as RuleSet[],
     update: { installed: "1.0.0", latest: "1.0.0", newer: false } as UpdateState,
+    release: null as AppRelease | null,
     mode: "rule",
     ports: [] as Port[],
     devices: [] as Device[],
@@ -435,6 +436,11 @@ function backend() {
       state.options = options;
     },
     "Updates.installed": () => state.update.installed,
+    "Updates.progress": () => null,
+    "Updates.app": () => state.release,
+    "Settings.revoke": () => {
+      state.settings.authorized = false;
+    },
     "Updates.check": () => state.update,
     "Updates.install": () => {
       state.update = { ...state.update, installed: state.update.latest, newer: false };
@@ -722,11 +728,124 @@ test("installs the first kernel before anything starts", async () => {
   state.update = { installed: "", latest: "1.2.0", newer: true };
   const app = await open("./App.tsx", options);
   await app.reopen();
-  await app.press("id:install-kernel");
-  await app.waitUntil(() => app.layout("id:install-kernel") === null);
+  await app.press("id:step-install");
+  await app.waitUntil(() => app.layout("id:step-install") === null);
   expect(state.update.installed).toBe("1.2.0");
   await app.press("id:toggle");
   await app.waitFor("text:运行中");
+});
+
+test("takes a new user from step to step", async () => {
+  const { state, options } = backend();
+  state.update = { installed: "", latest: "1.2.0", newer: true };
+  const subscriptions = state.subscriptions;
+  state.subscriptions = [];
+  // The window comes by itself: without an icon in the Dock there would be nothing to see.
+  const app = await open("./App.tsx", options);
+  await app.waitFor("id:step-install");
+  await app.press("id:step-install");
+  await app.press("id:step-subscribe");
+  await app.waitFor("id:add-url");
+  state.subscriptions = subscriptions;
+  await app.type("id:add-name", "B");
+  await app.type("id:add-url", "https://b.example/token");
+  await app.press("id:add");
+  await app.press("id:start");
+  await app.waitFor("text:没有接管流量，只有设置了代理端口的软件经过云帆");
+  await app.press("id:page-nodes");
+  await app.press("id:step-system-proxy");
+  await app.waitUntil(() => state.settings.systemProxy);
+  await app.waitUntil(() => app.layout("id:step-system-proxy") === null);
+  // Once through, it does not come back.
+  await app.press("id:side-system-proxy");
+  await app.waitUntil(() => !state.settings.systemProxy);
+  expect(app.layout("id:step-system-proxy")).toBeNull();
+});
+
+test("tells outside the window that the kernel did not start, and shows it in the tray", async () => {
+  const { state, options } = backend();
+  state.settings.autoStart = true;
+  const told: { id: string; title: string; body: string }[] = [];
+  let tray: { icon?: string; menu: Menu[] } = { menu: [] };
+  let isTaken = true;
+  const desktop = { ...options.modules["nsh/desktop"], "Tray.set": (t: typeof tray) => void (tray = t) };
+  const native = {
+    ...options.modules["app-native"],
+    "Kernel.start": () => {
+      if (isTaken)
+        throw new Error("start inbound/mixed[mixed]: listen tcp 127.0.0.1:7890: bind: address already in use");
+    },
+  };
+  const nsh = { "Notifications.show": (n: (typeof told)[number]) => void told.push(n) };
+  const app = await open("./App.tsx", {
+    ...options,
+    modules: { "app-native": native, "nsh/desktop": desktop, nsh },
+  });
+  const line = () => tray.menu[0]!.label;
+  await app.waitUntil(() => told.length === 1);
+  expect(told[0]!.title).toBe("代理没有启动");
+  expect(told[0]!.body).toContain("现在直接上网，不经过节点。端口 7890 被其他软件占用");
+  expect(line()).toBe("内核出错，软件直接上网");
+  const off = tray.icon;
+  // In the window the way to the port is beside the reason.
+  await app.reopen();
+  await app.press("id:page-logs");
+  await app.press("id:change-port");
+  await app.waitFor("id:port");
+  isTaken = false;
+  await app.press("id:retry");
+  await app.waitUntil(() => line() === "运行中 · 没有接管流量");
+  expect(tray.icon).not.toBe(off);
+  expect(told.length).toBe(1);
+});
+
+test("tells once of a new version of the app, and how to get it", async () => {
+  const { state, options } = backend();
+  const told: string[] = [];
+  const nsh = { "Notifications.show": (n: { title: string; body: string }) => void told.push(`${n.title} ${n.body}`) };
+  const app = await open("./App.tsx", { ...options, modules: { ...options.modules, nsh } });
+  state.release = { version: "9.0.0", url: "https://releases.example/v9.0.0" };
+  await app.clock!.runFor(2 * 60_000);
+  expect(told).toEqual(["云帆有新版本 9.0.0，点击后查看怎样更新"]);
+  await app.reopen();
+  await app.press("id:page-settings");
+  await app.press("id:settings-general");
+  await app.press("id:see-release");
+  expect(app.openedUrls()).toEqual(["https://releases.example/v9.0.0"]);
+});
+
+test("does not take the update of the kernel for a crash", async () => {
+  const { state, options } = backend();
+  const told: string[] = [];
+  let isGone = false;
+  const native = {
+    ...options.modules["app-native"],
+    "Kernel.poll": () => {
+      if (isGone) throw new Error("内核已停止");
+      return state.poll();
+    },
+    "Updates.install": async () => {
+      isGone = true;
+      await new Promise((done) => setTimeout(done, 3000));
+      isGone = false;
+    },
+  };
+  const nsh = { "Notifications.show": (n: { title: string }) => void told.push(n.title) };
+  const app = await open("./src/Preview.tsx", {
+    ...options,
+    modules: { ...options.modules, "app-native": native, nsh },
+  });
+  await app.press("id:toggle");
+  await app.waitFor("text:运行中");
+  state.update = { installed: "1.0.0", latest: "1.0.1", newer: true };
+  await app.press("id:page-settings");
+  await app.press("id:settings-kernel");
+  await app.press("id:check-update");
+  await app.press("id:install-update");
+  await app.clock!.runFor(4000);
+  await app.waitFor("text:更新完成");
+  expect(told).toEqual([]);
+  expect(kernelCalls(state.calls)).toEqual(["clean up", "start"]);
 });
 
 test("lists, searches and adds rules", async () => {
@@ -1043,7 +1162,7 @@ test("does not import rule sets without the kernel that downloads them", async (
   await app.press("id:page-settings");
   await app.press("id:settings-general");
   await app.press("id:import-file");
-  await app.waitFor("text:需要先打开代理");
+  await app.waitFor("text:需要先启动内核");
   await expect(app.press("id:add-import")).rejects.toMatchObject({ code: "ERR_NSH_TEST_DISABLED" });
   await app.press("id:import-start");
   await app.press("id:import-rest");
@@ -1061,12 +1180,13 @@ test("lets other devices of the network in", async () => {
     await app.clock!.runFor(300);
   };
   await app.press("id:page-settings");
+  await app.press("id:settings-sharing");
   await choose("共享代理端口");
   await says("代理设为 192.168.1.5，端口 7890");
   await choose("作为网关");
   await app.waitFor("text:作为网关需要先开启 TUN 模式");
   expect(state.settings.share).toBe("proxy");
-  await app.press("id:tun");
+  await app.press("id:side-tun");
   await app.waitUntil(() => state.settings.tun);
   await choose("作为网关");
   await says("把网关和 DNS 都设为 192.168.1.5");
@@ -1086,10 +1206,10 @@ test("lets other devices of the network in", async () => {
 
   // A restart of the Mac turns the forwarding off, and leaving the TUN makes it a proxy.
   state.settings.forwarding = false;
-  await app.press("id:system-proxy");
+  await app.press("id:side-system-proxy");
   await app.press("id:forward");
   await app.waitUntil(() => state.settings.forwarding);
-  await app.press("id:tun");
+  await app.press("id:side-tun");
   await says("暂时不能作为网关");
 });
 
@@ -1183,6 +1303,7 @@ test("gives a port a way of its own", async () => {
   const { state, options } = backend();
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:page-settings");
+  await app.press("id:settings-sharing");
   await app.press("id:add-port");
   await app.waitFor("id:port-number");
   await app.press("id:save-port-way");
@@ -1234,6 +1355,7 @@ test("says when the way of a port is gone", async () => {
   state.ports = [{ port: 7901, target: "A / old", note: "", rules: [], user: "", down: 0, up: 0 }];
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:page-settings");
+  await app.press("id:settings-sharing");
   await app.waitFor("text:「A / old」已不存在，连接会被拒绝");
 });
 
@@ -1625,9 +1747,16 @@ test("turning the TUN on asks for permission first", async () => {
   state.denied = false;
   await app.press("id:tun");
   await app.press("id:settings-kernel");
-  await app.waitFor("text:已授权");
   await app.waitUntil(() => kernelCalls(state.calls).length === 4);
   expect(kernelCalls(state.calls)).toEqual(["clean up", "start", "stop", "start tun"]);
+
+  // And gives it back, with the TUN that needs it.
+  app.onDialog(() => "撤销授权");
+  await app.press("id:revoke");
+  await app.waitFor("id:authorize");
+  expect([state.settings.tun, state.settings.authorized]).toEqual([false, false]);
+  await app.waitUntil(() => kernelCalls(state.calls).length === 6);
+  expect(kernelCalls(state.calls).slice(4)).toEqual(["stop", "start"]);
 });
 
 test("starts the kernel with the app when set so", async () => {
@@ -1665,6 +1794,7 @@ test("opens the window from the menus, and again after it was closed", async () 
 
 test("moves among nodes with the arrow keys without choosing one", async () => {
   const { state, options } = backend();
+  state.settings.systemProxy = true;
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:toggle");
   await app.waitFor("id:member-A / JP");
@@ -1746,6 +1876,24 @@ test("tells whether the network or the node is slow", async () => {
   await app.waitFor("text:连不上网络");
   expect(app.texts()).toContain("没有响应");
   expect(app.layout("id:choose-node")).toBeNull();
+
+  // A good network is not all there is to it.
+  const again = async (title: string) => {
+    await app.press("id:check-again");
+    await app.waitFor(`text:${title}`);
+  };
+  const line = { asked: 6, lost: 0, average: 18, jitter: 3 };
+  state.check = { verdict: "good", local: line, node: line };
+  await again("没有接管流量");
+  state.check = { verdict: "good", local: line, node: null };
+  await again("没有使用节点");
+  expect(app.layout("id:choose-node")).not.toBeNull();
+  await app.press("id:close-check");
+  await app.press("id:side-system-proxy");
+  await app.waitUntil(() => state.settings.systemProxy);
+  state.check = { verdict: "good", local: line, node: line };
+  await app.press("id:check-network");
+  await app.waitFor("text:网络正常");
 });
 
 test("sends a program its own way and takes it back", async () => {

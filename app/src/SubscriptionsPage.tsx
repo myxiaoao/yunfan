@@ -5,9 +5,11 @@ import type { MenuItem } from "nsh/desktop";
 import { bytes, date, dateTime } from "./format";
 import { ImportSteps } from "./ImportRow";
 import { importing, importOwner, lookInto, report } from "./imports";
-import { openSettings } from "./navigation";
+import { isAdding, openSettings, setAdding } from "./navigation";
 import { PageBar } from "./PageBar";
+import { NextStep } from "./NextStep";
 import { isNearlyUsed, remindersOf } from "./reminders";
+import { isNew } from "./steps";
 import { act, busy, problem, subscriptions } from "./subscriptions";
 import { Button } from "./ui/button";
 import { Switch, Tabs } from "./ui/choice";
@@ -33,7 +35,6 @@ const SOURCES = [
   { value: true, label: "节点链接", testID: "by-hand" },
 ];
 
-const isAdding = signal(false);
 /** What was typed stays while other pages show. */
 const byHand = signal(false);
 const url = signal("");
@@ -43,7 +44,7 @@ export function SubscriptionsPage() {
   const nodes = () => subscriptions().reduce((sum, s) => sum + s.nodes.length, 0);
   const flip = () => {
     glide();
-    isAdding.set(!isAdding());
+    setAdding(!isAdding());
   };
   return (
     <View class="flex-1">
@@ -60,6 +61,9 @@ export function SubscriptionsPage() {
           </OpenForm>
         </If>
         <Problem text={problem()} />
+        <If when={isNew() && subscriptions().length}>
+          <NextStep />
+        </If>
         <If when={!subscriptions().length && !isAdding()}>
           <Empty text="还没有节点。添加订阅链接，或直接粘贴节点链接。">
             <View class="flex-row gap-2">
@@ -77,7 +81,7 @@ export function SubscriptionsPage() {
 }
 
 function AddForm() {
-  onEscape(() => isAdding.set(false));
+  onEscape(() => setAdding(false));
   const name = signal("");
   const adding = () => busy().includes("add");
   const add = async () => {
@@ -87,7 +91,7 @@ function AddForm() {
     );
     if (!added) return;
     glide();
-    isAdding.set(false);
+    setAdding(false);
     name.set("");
     if (isLink) url.set("");
     else links.set("");

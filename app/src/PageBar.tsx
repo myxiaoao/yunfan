@@ -1,9 +1,10 @@
 // The first row of a page, and under it what went wrong or changed without being asked.
 import { View, type JSX } from "nsh";
 import { away, failure, failureProblem, leave, leaving, returnTo, type Away, type Failure } from "./health";
-import { advice, dismissFailed, failed, status, toggle } from "./kernel";
-import { openPage } from "./navigation";
+import { advice, dismissFailed, failed, status, takenPort, toggle } from "./kernel";
+import { openPage, openSettings, page } from "./navigation";
 import { checkNetwork } from "./network";
+import { dismissProblem, settings, settingsProblem } from "./settings";
 import { Button } from "./ui/button";
 import { Notice } from "./ui/notice";
 import { Toolbar } from "./ui/title-bar";
@@ -22,6 +23,15 @@ export function PageBar(props: { narrow?: boolean; children?: JSX.Element }) {
           </View>
         )}
       </If>
+      <If when={takerProblem()}>
+        {(text) => (
+          <View class="px-4 pb-3">
+            <Notice tone="danger" text="设置没有生效" detail={text()}>
+              <Button testID="dismiss-problem" label="关闭" onPress={dismissProblem} />
+            </Notice>
+          </View>
+        )}
+      </If>
       <If when={failure()}>{(f) => <NodeNotice of={f()} />}</If>
       <Each of={away()} key={(a: Away) => a.node}>
         {(left) => <AwayNotice of={left()} />}
@@ -36,11 +46,22 @@ function reason(): string {
   return now.kind === "failed" ? now.reason : "";
 }
 
+/** What went wrong with a switch of the sidebar. The settings say it beside their own. */
+function takerProblem(): string {
+  const problem = settingsProblem();
+  return problem && page() !== "settings" && ["tun", "system-proxy"].includes(problem.of) ? problem.text : "";
+}
+
 function KernelNotice(props: { reason: string }) {
+  const port = () => takenPort(props.reason);
+  // Another port than the main one is one of those that the user added.
+  const changePort = () => openSettings(port() && port() !== settings().port ? "sharing" : "network");
   return (
     <View class="px-4 pb-3">
       <Notice tone="danger" text={`内核没有运行。${advice(props.reason)}`} detail={props.reason}>
-        <Button testID="see-log" label="查看日志" onPress={() => openPage("logs")} />
+        <If when={port() !== null} else={<Button testID="see-log" label="查看日志" onPress={() => openPage("logs")} />}>
+          <Button testID="change-port" label="修改端口" onPress={changePort} />
+        </If>
         <Button testID="retry" label="重试" onPress={toggle} />
       </Notice>
     </View>
@@ -73,6 +94,9 @@ function NodeNotice(props: { of: Failure }) {
           {(substitute) => (
             <Button testID="leave-node" label={`切换到 ${substitute()}`} busy={leaving()} onPress={leave} />
           )}
+        </If>
+        <If when={!props.of.substitute && page() !== "nodes"}>
+          <Button testID="choose-other" label="选择节点" onPress={() => openPage("nodes")} />
         </If>
       </Notice>
     </View>

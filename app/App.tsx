@@ -3,16 +3,19 @@ import { computed, effect, mount, Notifications, signal } from "nsh";
 import { Application, Menu, Tray, Window } from "nsh/desktop";
 import { Kernel } from "app-native";
 import { rate } from "./src/format";
-import { snapshot, status, statusText } from "./src/kernel";
+import { isRunning, snapshot } from "./src/kernel";
 import { Main } from "./src/Main";
 import { applicationMenu, proxyMenu } from "./src/menus";
-import { page } from "./src/navigation";
+import { openNews, page } from "./src/navigation";
 import { settings } from "./src/settings";
 import { start } from "./src/start";
+import { statusText, trayLine } from "./src/status";
+import { needsSetup } from "./src/steps";
 import { keepUpdated } from "./src/subscriptions";
 import { TITLE_BAR } from "./src/ui/title-bar";
 import { keepChecking } from "./src/updates";
 import icon from "./tray.svg";
+import iconOff from "./tray-off.svg";
 
 /** Setting the tray makes its menu's items again, which closes an open submenu: the speed stands
  * still for as long as a choice may take. */
@@ -29,9 +32,16 @@ function App() {
   };
 
   Application.on("reopen", show);
-  Notifications.on("press", show);
+  Notifications.on("press", ({ id }) => {
+    openNews(id);
+    show();
+  });
+  // There is no icon in the Dock: a new user would see nothing at all.
+  void needsSetup().then(
+    (needs) => needs && show(),
+    () => {},
+  );
   Application.on("quit", () => Kernel.terminate());
-  const isRunning = () => status().kind === "running";
   const speedShown = () => settings().traySpeed && isRunning();
   let heldUntil = 0;
   const speed = computed((before: string | undefined) => {
@@ -40,11 +50,13 @@ function App() {
   });
   effect(() => {
     Tray.set({
-      icon,
+      // The shape tells, as macOS draws both in the color of the menu bar.
+      icon: isRunning() ? icon : iconOff,
       title: speed() ? [{ text: speed() }] : [],
       onMenuOpen: speedShown() ? () => (heldUntil = Date.now() + MENU_HOLD_MS) : undefined,
       tooltip: `云帆 · ${statusText()}`,
       menu: [
+        { label: trayLine(), disabled: true },
         { label: "显示窗口", onSelect: show },
         ...proxyMenu(show),
         { type: "separator" },
@@ -62,7 +74,7 @@ function App() {
       id="main"
       title="云帆"
       defaultSize={{ width: 1080, height: 700 }}
-      minSize={{ width: 760, height: 420 }}
+      minSize={{ width: 760, height: 440 }}
       titleBar={TITLE_BAR}
       backdrop="sidebar"
       restoreBounds

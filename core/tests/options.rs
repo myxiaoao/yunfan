@@ -41,7 +41,7 @@ fn writes_each_option() {
     options.real_ip = vec!["+.local".into(), " ".into()];
     options.sniff = false;
     let tun = options.tun.as_mut().unwrap();
-    (tun.stack, tun.mtu, tun.strict_route) = ("system".into(), 9000, false);
+    (tun.stack, tun.mtu) = ("system".into(), 9000);
     tun.exclude.clear();
     write(&mut t, &options).unwrap();
 

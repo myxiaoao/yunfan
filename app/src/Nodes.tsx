@@ -14,13 +14,15 @@ import {
   exitWords,
 } from "./exits";
 import { delayText, rate } from "./format";
-import { ALL, groups, select, status, test, tested, testing, toggle } from "./kernel";
+import { ALL, groups, select, status, test, tested, testing } from "./kernel";
 import { alikeGroups, linesOf, rank } from "./groups";
+import { NextStep } from "./NextStep";
 import { draft, editPolicy, policyProblem, removePolicy, savingPolicy } from "./policies";
 import { PageBar } from "./PageBar";
 import { PolicyEditor } from "./PolicyEditor";
 import { targetName } from "./rules";
 import { matches } from "./search";
+import { step } from "./steps";
 import { Button, ChosenMark, Disclosure, Option, Options } from "./ui/button";
 import { Tabs } from "./ui/choice";
 import { Clipped } from "./ui/clipped";
@@ -96,6 +98,7 @@ export function Nodes() {
       </PageBar>
       <Page>
         <If when={groups().length} else={<NoNodes />}>
+          <NextStep />
           <Problem text={exitsProblem()} />
           <If when={checkingExits()}>
             <Label kind="note" class="px-1">
@@ -184,12 +187,11 @@ function Places() {
   );
 }
 
+/** Before there is a group. What went wrong is told above. */
 function NoNodes() {
   return (
-    <If when={status().kind === "stopped" || status().kind === "failed"} else={<Empty text="正在读取策略组" />}>
-      <Empty text="启动内核后可以查看和切换节点。">
-        <Button testID="start" variant="primary" label="启动" onPress={toggle} />
-      </Empty>
+    <If when={step()} else={<Empty text={status().kind === "failed" ? "" : "正在读取策略组"} />}>
+      <NextStep />
     </If>
   );
 }

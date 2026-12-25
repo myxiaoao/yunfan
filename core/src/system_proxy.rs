@@ -8,6 +8,24 @@ const HOST: &str = "127.0.0.1";
 /// The names `networksetup` has for a web, a secure web and a SOCKS proxy.
 const KINDS: [&str; 3] = ["webproxy", "securewebproxy", "socksfirewallproxy"];
 
+/// The proxy for the web that the system has now, whoever set it, as an address.
+pub fn current() -> Option<String> {
+    let output = Command::new("/usr/sbin/scutil").arg("--proxy").output().ok()?;
+    parse_current(&String::from_utf8_lossy(&output.stdout))
+}
+
+fn parse_current(text: &str) -> Option<String> {
+    let value = |key: &str| {
+        text.lines().filter_map(|l| l.split_once(" : ")).find(|(k, _)| k.trim() == key).map(|(_, v)| v.trim())
+    };
+    let of = |kind: &str| {
+        let is_on = value(&format!("{kind}Enable")) == Some("1");
+        let (host, port) = (value(&format!("{kind}Proxy"))?, value(&format!("{kind}Port"))?);
+        is_on.then(|| format!("http://{host}:{port}"))
+    };
+    of("HTTPS").or_else(|| of("HTTP"))
+}
+
 /// Turns the proxy on for every network service, so it holds when the network changes.
 pub fn enable(port: u16, bypass: &[String]) -> Result<()> {
     for service in services()? {
@@ -77,6 +95,16 @@ fn run(args: &[&str]) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_the_proxy_in_use() {
+        let text =
+            "<dictionary> {\n  HTTPEnable : 1\n  HTTPPort : 7890\n  HTTPProxy : 127.0.0.1\n  HTTPSEnable : 0\n}\n";
+        assert_eq!(parse_current(text).as_deref(), Some("http://127.0.0.1:7890"));
+        let both = text.replace("HTTPSEnable : 0", "HTTPSEnable : 1\n  HTTPSPort : 8080\n  HTTPSProxy : proxy.example");
+        assert_eq!(parse_current(&both).as_deref(), Some("http://proxy.example:8080"));
+        assert_eq!(parse_current(&text.replace("HTTPEnable : 1", "HTTPEnable : 0")), None);
+    }
 
     #[test]
     fn reads_the_tool() {

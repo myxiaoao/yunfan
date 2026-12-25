@@ -148,8 +148,8 @@ function Report(props: { of: ImportReport }) {
         )}
       </If>
       <If when={needsKernel()}>
-        <Row title="需要先打开代理" detail="规则集要通过代理下载。">
-          <Button testID="import-start" label="打开代理" busy={status().kind === "starting"} onPress={toggle} />
+        <Row title="需要先启动内核" detail="规则集要通过内核下载。">
+          <Button testID="import-start" label="启动" busy={status().kind === "starting"} onPress={toggle} />
         </Row>
       </If>
       <If when={skipped().length}>

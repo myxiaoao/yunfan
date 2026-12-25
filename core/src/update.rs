@@ -1,15 +1,21 @@
-//! New releases of the kernel.
+//! New releases of the kernel, and of the app itself.
 
+use crate::delay::{self, TestEntry};
+use crate::system_proxy;
 use anyhow::{Context, Result, bail};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
 const LATEST: &str = "https://api.github.com/repos/SagerNet/sing-box/releases/latest";
+const LATEST_APP: &str = "https://api.github.com/repos/myxiaoao/yunfan/releases/latest";
 const MAX_SIZE: u64 = 200 << 20;
+const ASK_TIMEOUT: Duration = Duration::from_secs(20);
+const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(600);
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Release {
@@ -31,11 +37,58 @@ struct RawAsset {
     browser_download_url: String,
 }
 
+/// A new version of the app, and the page that has it.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct AppRelease {
+    #[serde(rename = "tag_name")]
+    pub version: String,
+    #[serde(rename = "html_url")]
+    pub url: String,
+}
+
+/// The ways to GitHub, which many networks do not reach directly: the system's proxy, the running
+/// kernel, and the network itself. An app that Finder opened knows no proxy from its environment.
+#[derive(Default)]
+pub struct Ways {
+    /// Where the running kernel takes downloads, when it has a node for them.
+    pub kernel: Option<TestEntry>,
+}
+
+impl Ways {
+    fn agents(&self, timeout: Duration) -> Vec<ureq::Agent> {
+        let config = || ureq::Agent::config_builder().timeout_global(Some(timeout));
+        let system = system_proxy::current().and_then(|url| ureq::Proxy::new(&url).ok());
+        let system = system.map(|proxy| config().proxy(Some(proxy)).build().into());
+        let kernel = self.kernel.as_ref().and_then(|entry| delay::agent(entry, delay::DOWNLOAD, timeout));
+        system.into_iter().chain(kernel).chain([config().build().into()]).collect()
+    }
+
+    /// Asks one way after the other, until there is an answer.
+    fn ask<T>(&self, timeout: Duration, f: impl Fn(&ureq::Agent) -> Result<T, ureq::Error>) -> Result<T> {
+        let mut result = Err(ureq::Error::ConnectionFailed);
+        for agent in self.agents(timeout) {
+            result = f(&agent);
+            // Another way would hear the same.
+            if matches!(result, Ok(_) | Err(ureq::Error::StatusCode(_))) {
+                break;
+            }
+        }
+        result.context("连不上 GitHub")
+    }
+}
+
 /// The latest stable release for this Mac.
-pub fn latest() -> Result<Release> {
-    let text =
-        agent(Duration::from_secs(20)).get(LATEST).call().context("检查更新失败")?.body_mut().read_to_string()?;
+pub fn latest(ways: &Ways) -> Result<Release> {
+    let text = ways.ask(ASK_TIMEOUT, |a| a.get(LATEST).call()?.body_mut().read_to_string())?;
     parse(serde_json::from_str(&text)?)
+}
+
+/// The latest version of the app, when it is newer than `installed`.
+pub fn latest_app(ways: &Ways, installed: &str) -> Result<Option<AppRelease>> {
+    let text = ways.ask(ASK_TIMEOUT, |a| a.get(LATEST_APP).call()?.body_mut().read_to_string())?;
+    let mut release: AppRelease = serde_json::from_str(&text)?;
+    release.version = release.version.trim_start_matches('v').to_owned();
+    Ok(Some(release).filter(|r| is_newer(&r.version, installed)))
 }
 
 fn parse(release: RawRelease) -> Result<Release> {
@@ -70,10 +123,22 @@ pub fn is_newer(version: &str, than: &str) -> bool {
     }
 }
 
-/// Downloads a release into the empty folder `dir`; the binary, checked and able to run.
-pub fn download(release: &Release, dir: &Path) -> Result<PathBuf> {
-    let mut response = agent(Duration::from_secs(600)).get(&release.url).call().context("下载失败")?;
-    let bytes = response.body_mut().with_config().limit(MAX_SIZE).read_to_vec().context("下载失败")?;
+/// Downloads a release into the empty folder `dir`; the binary, checked and able to run. `progress` hears
+/// how many bytes there are, of how many.
+pub fn download(release: &Release, dir: &Path, ways: &Ways, progress: impl Fn(u64, u64)) -> Result<PathBuf> {
+    let bytes = ways.ask(DOWNLOAD_TIMEOUT, |a| {
+        let mut response = a.get(&release.url).call()?;
+        let total = response.body().content_length().unwrap_or(0);
+        let mut reader = response.body_mut().with_config().limit(MAX_SIZE).reader();
+        let (mut bytes, mut part) = (vec![], vec![0; 64 << 10]);
+        loop {
+            match reader.read(&mut part)? {
+                0 => return Ok(bytes),
+                n => bytes.extend_from_slice(&part[..n]),
+            }
+            progress(bytes.len() as u64, total);
+        }
+    })?;
     unpack(&bytes, &release.sha256, dir)?;
     let binary = dir.join("sing-box");
     let version = installed(&binary)?;
@@ -102,10 +167,6 @@ fn unpack(archive: &[u8], sha256: &str, dir: &Path) -> Result<()> {
         bail!("解压失败");
     }
     Ok(())
-}
-
-fn agent(timeout: Duration) -> ureq::Agent {
-    ureq::Agent::config_builder().timeout_global(Some(timeout)).build().into()
 }
 
 #[cfg(test)]
@@ -149,8 +210,12 @@ mod tests {
     #[ignore]
     fn downloads_the_latest() {
         let dir = tempfile::tempdir().unwrap();
-        let release = latest().unwrap();
-        let binary = download(&release, dir.path()).unwrap();
+        let seen = std::sync::Mutex::new((0, 0));
+        let ways = Ways::default();
+        let release = latest(&ways).unwrap();
+        let binary = download(&release, dir.path(), &ways, |done, of| *seen.lock().unwrap() = (done, of)).unwrap();
+        let (done, of) = *seen.lock().unwrap();
+        assert!(done > 0 && done == of);
         assert_eq!(installed(&binary).unwrap(), release.version);
     }
 }

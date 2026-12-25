@@ -34,7 +34,7 @@ export function Problem(props: { text: string }) {
   return (
     <If when={props.text}>
       {(text) => (
-        <Label tone="danger" class="select-text">
+        <Label tone="danger" class="select-text" live>
           {text()}
         </Label>
       )}

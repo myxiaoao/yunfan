@@ -7,6 +7,7 @@ import { rulesView, type Page } from "./navigation";
 import { keepReminding } from "./reminders";
 import { keepRuleSets } from "./rule-sets";
 import { open } from "./settings";
+import { keepSteps } from "./steps";
 import { load } from "./subscriptions";
 
 /** `shown` is the page in sight, or `null` while the window is closed. */
@@ -19,5 +20,6 @@ export function start(shown: () => Page | null) {
   keepRuleSets();
   keepReminding();
   keepAnswering();
+  keepSteps();
   void loadExits().catch(() => {});
 }

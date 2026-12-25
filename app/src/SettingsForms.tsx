@@ -313,14 +313,6 @@ export function KernelForm() {
                 <Field title="MTU">
                   <NumberField id="mtu" label="MTU" value={f().tunMtu ?? 0} onChange={(tunMtu) => set({ tunMtu })} />
                 </Field>
-                <Row title="严格路由" detail="防止流量绕过 TUN。">
-                  <Switch
-                    testID="strict-route"
-                    accessibilityLabel="严格路由"
-                    checked={f().tunStrictRoute ?? false}
-                    onChange={({ checked }) => set({ tunStrictRoute: checked })}
-                  />
-                </Row>
                 <Lines
                   id="tun-exclude"
                   title="不经过 TUN 的网段"

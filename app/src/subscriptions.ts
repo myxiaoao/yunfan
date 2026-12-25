@@ -7,14 +7,17 @@ import { state } from "./state";
 const DUE_CHECK_MS = 60_000;
 
 const [subscriptions, setSubscriptions] = state<Subscription[]>([]);
+/** Whether they were read: before that, none does not mean that there are none. */
+const [isLoaded, setLoaded] = state(false);
 /** Why the last action failed. */
 const [problem, setProblem] = state("");
 /** What an action is running for: a subscription's id, or "add". */
 const [busy, setBusy] = state<string[]>([]);
-export { busy, problem, subscriptions };
+export { busy, isLoaded, problem, subscriptions };
 
 export async function load() {
   setSubscriptions(await Subscriptions.list());
+  setLoaded(true);
 }
 
 /** Runs one action at a time for `key`; whether it succeeded. */

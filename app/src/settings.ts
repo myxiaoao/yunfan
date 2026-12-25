@@ -1,10 +1,10 @@
 // The settings as the window shows them.
 import { setColorScheme, setTheme } from "nsh";
-import { Application } from "nsh/desktop";
+import { Application, focusedWindow } from "nsh/desktop";
 import { Kernel, Settings, type DelayTest, type KernelOptions, type SettingsState } from "app-native";
 import { message, refreshGroups, restart, syncProxy, toggle } from "./kernel";
 import theme from "../theme.json";
-import { askToNotify } from "./notify";
+import { notify } from "./notify";
 import { state } from "./state";
 
 const [settings, setSettings] = state<SettingsState>({
@@ -70,7 +70,6 @@ export async function open() {
     // A proxy left by an app that was killed points to no kernel until one starts.
     await syncProxy();
     if (settings().autoStart) await toggle();
-    await askToNotify();
   } catch (e) {
     setSettingsProblem({ of: "page", text: message(e) });
   }
@@ -88,6 +87,16 @@ export function authorize() {
   return change("authorize", async () => {
     await Settings.authorize();
     // The kernel that runs was started without the permission.
+    await restart();
+  });
+}
+
+/** Takes the kernel's permission back, and with it what needs that. */
+export function revoke() {
+  return change("authorize", async () => {
+    await Settings.revoke();
+    await Settings.setTun(false);
+    // The one that runs still is root.
     await restart();
   });
 }
@@ -158,6 +167,9 @@ function useFont(family: string) {
 }
 
 export const reportProblem = (of: Subject, text: string) => setSettingsProblem({ of, text });
+export const dismissProblem = () => setSettingsProblem(null);
+/** What the user answers the system's question for the password with. */
+const CANCELLED = "已取消";
 
 /** Whether the change was made. */
 export async function change(of: Subject, action: () => Promise<unknown>): Promise<boolean> {
@@ -168,7 +180,10 @@ export async function change(of: Subject, action: () => Promise<unknown>): Promi
     await action();
     return true;
   } catch (e) {
-    setSettingsProblem({ of, text: message(e) });
+    const text = message(e);
+    setSettingsProblem({ of, text });
+    // From the tray there is no page to say it.
+    if (!focusedWindow() && !text.startsWith(CANCELLED)) notify("设置没有生效", text, "settings");
     return false;
   } finally {
     await read().catch(() => {});

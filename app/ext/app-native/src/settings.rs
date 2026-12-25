@@ -1,13 +1,14 @@
 //! The app's settings, and the permission a TUN needs.
 
 use crate::kernel::{self, binary, lock};
-use anyhow::{Context, bail};
+use anyhow::{Context, anyhow, bail};
 use core_lib::agent::Access;
 use core_lib::lan::{Login, Share};
 use core_lib::subscription::write_private;
 use core_lib::system_proxy;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::ffi::OsStr;
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 use std::process::Command;
@@ -16,10 +17,19 @@ use std::sync::Mutex;
 const FILE: &str = "settings.json";
 const SETUID: u32 = 0o4000;
 
-/// Makes root own the kernel and run it as root for administrators.
+/// Makes root own the kernel and run it as root for administrators. The question says what that means:
+/// this is where everyone comes by.
 const AUTHORIZE: &str = r#"on run argv
 set kernel to quoted form of item 1 of argv
-do shell script "/usr/sbin/chown root:admin " & kernel & " && /bin/chmod 4750 " & kernel with prompt "允许内核以管理员身份运行，用于 TUN 模式。" with administrator privileges
+do shell script "/usr/sbin/chown root:admin " & kernel & " && /bin/chmod 4750 " & kernel with prompt "云帆要让内核以 root 身份运行，TUN 模式和按软件分流需要它。
+
+授权会一直有效，关闭 TUN 也不会收回。在此期间，本机管理员账户下的任何程序都能以 root 身份运行这个内核。可以在“设置 → 内核”中撤销。" with administrator privileges
+end run"#;
+/// Gives the kernel back to the user.
+const REVOKE: &str = r#"on run argv
+set kernel to quoted form of item 1 of argv
+set owner to quoted form of item 2 of argv
+do shell script "/usr/sbin/chown " & owner & ":staff " & kernel & " && /bin/chmod 755 " & kernel with prompt "云帆要撤销内核的 root 权限。" with administrator privileges
 end run"#;
 
 static SETTINGS: Mutex<()> = Mutex::new(());
@@ -151,16 +161,27 @@ pub fn authorize(dir: &Path) -> anyhow::Result<()> {
 
 pub fn authorize_file(kernel: &Path) -> anyhow::Result<()> {
     if !kernel.exists() {
-        bail!("没有找到内核：{}", kernel.display());
+        bail!("还没有安装内核，请先下载");
     }
-    let output = Command::new("/usr/bin/osascript").args(["-e", AUTHORIZE]).arg(kernel).output()?;
-    if !is_authorized_file(kernel) {
-        let error = String::from_utf8_lossy(&output.stderr);
-        // -128 is the user's Cancel.
-        if error.contains("-128") {
-            bail!("已取消授权");
-        }
-        bail!("授权失败：{}", error.trim());
-    }
-    Ok(())
+    let error = ask_administrator(AUTHORIZE, &[kernel.as_os_str()])?;
+    if is_authorized_file(kernel) { Ok(()) } else { Err(refused("授权", &error)) }
+}
+
+/// Lets the kernel run only as the user again.
+pub fn revoke(dir: &Path) -> anyhow::Result<()> {
+    let kernel = binary(dir);
+    let owner = std::fs::metadata(dir)?.uid().to_string();
+    let error = ask_administrator(REVOKE, &[kernel.as_os_str(), owner.as_ref()])?;
+    if is_authorized_file(&kernel) { Err(refused("撤销授权", &error)) } else { Ok(()) }
+}
+
+/// Runs a script that asks for the password in the system's own dialog, and gives what it says of errors.
+fn ask_administrator(script: &str, args: &[&OsStr]) -> anyhow::Result<String> {
+    let output = Command::new("/usr/bin/osascript").args(["-e", script]).args(args).output()?;
+    Ok(String::from_utf8_lossy(&output.stderr).trim().to_owned())
+}
+
+fn refused(what: &str, error: &str) -> anyhow::Error {
+    // -128 is the user's Cancel.
+    if error.contains("-128") { anyhow!("已取消{what}") } else { anyhow!("{what}失败：{error}") }
 }

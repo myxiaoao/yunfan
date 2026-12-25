@@ -22,9 +22,21 @@ const [rulesView, setRulesView] = state<RulesView>("rules");
 /** The kinds of settings. */
 export type SettingsSection = "network" | "sharing" | "nodes" | "general" | "kernel";
 const [settingsSection, setSettingsSection] = state<SettingsSection>("network");
+/** Whether the subscriptions page shows the form for a new one. */
+const [isAdding, setAdding] = state(false);
 /** Whether the window lists the keys it knows. */
 const [shortcutsShown, setShortcutsShown] = state(false);
-export { page, rulesView, setRulesView, setSettingsSection, setShortcutsShown, settingsSection, shortcutsShown };
+export {
+  isAdding,
+  page,
+  rulesView,
+  setAdding,
+  setRulesView,
+  setSettingsSection,
+  setShortcutsShown,
+  settingsSection,
+  shortcutsShown,
+};
 
 /** Shows a page, with what may have changed outside the app read again. */
 export function openPage(next: Page) {
@@ -37,4 +49,23 @@ export function openPage(next: Page) {
 export function openSettings(section: SettingsSection) {
   setSettingsSection(section);
   openPage("settings");
+}
+
+/** Shows the form for a new subscription. */
+export function addSubscription() {
+  setAdding(true);
+  openPage("subscriptions");
+}
+
+/** Shows what a notification was about, by its id. */
+export function openNews(id: string) {
+  if (id.startsWith("subscription-")) return openPage("subscriptions");
+  if (id === "kernel-update") return openSettings("kernel");
+  if (id === "app-update") return openSettings("general");
+  if (id === "settings") return openSettings("network");
+  if (id === "rule-sets") {
+    setRulesView("sets");
+    return openPage("rules");
+  }
+  openPage("nodes");
 }

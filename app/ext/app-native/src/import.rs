@@ -80,7 +80,7 @@ fn name_of(from: &str) -> String {
 fn add(dir: &Path, from: &str, text: &str, takes_rest: bool) -> anyhow::Result<Report> {
     let (mut all, mut report) = merged(dir, from, text, takes_rest)?;
     if !report.sets.is_empty() {
-        let agent = kernel::downloader().context("配置中有规则集，要先打开代理才能下载")?;
+        let agent = kernel::downloader().context("配置中有规则集，要先启动内核才能下载")?;
         rule_sets::update(&all.template, dir, &report.sets, &agent, &kernel::binary(dir))?;
         let sets = rule_sets::list(&all.template, dir).into_iter().filter(|s| report.sets.contains(&s.name));
         let failed: Vec<(String, String)> = sets.filter_map(|s| Some((s.name, s.state.error?))).collect();

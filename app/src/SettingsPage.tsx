@@ -1,10 +1,12 @@
 // The settings, in a few kinds.
-import { resource, View } from "nsh";
+import { appInfo, openUrl, resource, View } from "nsh";
 import { Settings } from "app-native";
 import { AgentRow } from "./AgentRow";
 import { BackupRow } from "./BackupRow";
 import { ImportRow } from "./ImportRow";
+import { groups, isRunning } from "./kernel";
 import { LanGroup } from "./LanGroup";
+import { reportIssue } from "./menus";
 import { NetworksGroup } from "./NetworksGroup";
 import { setSettingsSection, settingsSection, type SettingsSection } from "./navigation";
 import { PageBar } from "./PageBar";
@@ -16,6 +18,7 @@ import {
   authorize,
   changing,
   openAtLogin,
+  revoke,
   setAppearance,
   setAutoStart,
   setAutoSwitch,
@@ -29,14 +32,16 @@ import {
 } from "./settings";
 import { Button } from "./ui/button";
 import { Choices, Tabs } from "./ui/choice";
+import { confirm } from "./ui/dialog";
 import { Label } from "./ui/label";
 import { Page } from "./ui/layout";
 import { Combobox } from "./ui/select";
 import { Group, Item, Row } from "./ui/surface";
-import { available, check, install, installed, isMissing, updateNote, updating } from "./updates";
+import { appRelease, available, check, install, installed, isMissing, updateNote, updating } from "./updates";
 
 const SECTIONS: { value: SettingsSection; label: string; testID: string }[] = [
   { value: "network", label: "网络", testID: "settings-network" },
+  { value: "sharing", label: "端口和共享", testID: "settings-sharing" },
   { value: "nodes", label: "节点", testID: "settings-nodes" },
   { value: "general", label: "通用", testID: "settings-general" },
   { value: "kernel", label: "内核", testID: "settings-kernel" },
@@ -58,6 +63,10 @@ export function SettingsPage() {
         <If when={settingsSection() === "network"}>
           <Network />
         </If>
+        <If when={settingsSection() === "sharing"}>
+          <PortsGroup />
+          <LanGroup />
+        </If>
         <If when={settingsSection() === "nodes"}>
           <NodeSettings />
         </If>
@@ -76,7 +85,11 @@ function Network() {
   return (
     <>
       <Group>
-        <Setting of="tun" title="TUN 模式" detail="接管整台电脑的流量，不用逐个设置软件的代理。">
+        <Setting
+          of="tun"
+          title="TUN 模式"
+          detail="接管整台电脑的 IPv4 流量，不用逐个设置软件的代理。开关时现有连接会断开，第一次开启需要管理员密码。"
+        >
           <Switch id="tun" label="TUN 模式" on={settings().tun} onChange={setTun} />
         </Setting>
         <Setting
@@ -89,23 +102,27 @@ function Network() {
         <PortRow />
         <Bypass />
       </Group>
-      <PortsGroup />
-      <LanGroup />
-      <NetworksGroup />
       <Group>
         <KernelForm />
       </Group>
+      <NetworksGroup />
     </>
   );
 }
 
 function NodeSettings() {
+  /** Only a group that is a member of the one in use can take over. */
+  const isWithout = () => isRunning() && !groups().some((g) => !g.selectable);
   return (
     <Group>
       <Setting
         of="auto-switch"
         title="节点故障时自动切换"
-        detail="正在用的节点没有响应时，改用自动选最快的策略组，恢复后再切回来。"
+        detail={
+          isWithout()
+            ? "现在不会切换：没有自动选节点的策略组。先在“节点”页新建一个，并把它加进正在用的策略组。"
+            : "正在用的节点没有响应时，改用同一策略组里自动选节点的策略组，恢复后再切回来。切换时连接会断开。"
+        }
       >
         <Switch id="auto-switch" label="节点故障时自动切换" on={settings().autoSwitch} onChange={setAutoSwitch} />
       </Setting>
@@ -114,18 +131,43 @@ function NodeSettings() {
   );
 }
 
+/** The app's own version. It cannot replace itself, so it says how that is done. */
+function AboutRow() {
+  const detail = () =>
+    appRelease()
+      ? `${appRelease()!.version} 已发布。用 Homebrew 安装的，在终端运行 brew upgrade --cask yunfan；手动安装的，下载后替换。`
+      : "每天检查一次新版本。";
+  return (
+    <Item>
+      <Row title={`云帆 ${appInfo().version ?? ""}`} detail={detail()}>
+        <If when={appRelease()}>
+          {(release) => <Button testID="see-release" label="查看新版本" onPress={() => void openUrl(release().url)} />}
+        </If>
+        <Button testID="report-issue" label="报告问题…" onPress={reportIssue} />
+      </Row>
+    </Item>
+  );
+}
+
 function General() {
   return (
     <>
       <Group>
-        <Setting of="open-at-login" title="登录时打开云帆" detail="登录电脑后自动打开，只显示托盘图标。">
+        <AboutRow />
+      </Group>
+      <Group>
+        <Setting
+          of="open-at-login"
+          title="登录时打开云帆"
+          detail="登录电脑后自动打开，只显示菜单栏图标。要同时开始代理，再打开下面一项。"
+        >
           <Switch id="open-at-login" label="登录时打开云帆" on={openAtLogin()} onChange={setOpenAtLogin} />
         </Setting>
         <Setting of="auto-start" title="打开云帆时启动内核" detail="打开后直接开始代理。">
           <Switch id="auto-start" label="打开云帆时启动内核" on={settings().autoStart} onChange={setAutoStart} />
         </Setting>
-        <Setting of="tray-speed" title="托盘显示网速" detail="在菜单栏图标旁显示下载和上传速度。">
-          <Switch id="tray-speed" label="托盘显示网速" on={settings().traySpeed} onChange={setTraySpeed} />
+        <Setting of="tray-speed" title="菜单栏显示网速" detail="在菜单栏图标旁显示下载和上传速度。">
+          <Switch id="tray-speed" label="菜单栏显示网速" on={settings().traySpeed} onChange={setTraySpeed} />
         </Setting>
       </Group>
       <Group>
@@ -155,8 +197,10 @@ function General() {
 
 function KernelSettings() {
   const state = () => {
-    if (isMissing()) return "代理由它完成，从它的 GitHub 发布页下载并校验。";
-    return available() ? `可以更新到 ${available()}。` : "每天自动检查更新。";
+    if (isMissing()) return "代理由它完成，从它的 GitHub 发布页下载并校验，约 30 MB。";
+    if (!available()) return "每天自动检查更新。";
+    const password = settings().authorized ? "，并需要再输入一次管理员密码" : "";
+    return `可以更新到 ${available()}。更新时连接会断开几秒${password}。`;
   };
   return (
     <Group>
@@ -171,7 +215,7 @@ function KernelSettings() {
             />
           </If>
           <If when={!isMissing() && available() === ""}>
-            <Button testID="check-update" label="检查更新" busy={updating() !== ""} onPress={check} />
+            <Button testID="check-update" label="检查更新" busy={updating() !== ""} onPress={() => void check()} />
           </If>
         </Row>
       </Item>
@@ -180,12 +224,12 @@ function KernelSettings() {
         title="内核权限"
         detail={
           settings().authorized
-            ? "已授权。更换内核文件后需要重新授权。"
-            : "TUN 模式和按进程分流需要管理员权限。授权后，本机管理员账户下的任何程序都能以 root 身份运行这个内核。"
+            ? "已授权以 root 身份运行，关闭 TUN 也不会收回。在此期间，本机管理员账户下的任何程序都能以 root 身份运行这个内核。"
+            : "TUN 模式和按软件分流需要管理员权限。授权后，本机管理员账户下的任何程序都能以 root 身份运行这个内核，可以随时撤销。"
         }
       >
         <If when={settings().authorized}>
-          <Label kind="detail">已授权</Label>
+          <Button testID="revoke" label="撤销授权…" disabled={changing()} onPress={() => void askToRevoke()} />
         </If>
         <If when={!settings().authorized}>
           <Button testID="authorize" label="授权…" disabled={changing() || isMissing()} onPress={authorize} />
@@ -193,6 +237,15 @@ function KernelSettings() {
       </Setting>
     </Group>
   );
+}
+
+async function askToRevoke() {
+  const goOn = await confirm({
+    title: "撤销内核的 root 权限？",
+    description: "TUN 模式会关闭，按软件的规则不再生效，现有连接会断开。接下来要输入管理员密码。",
+    action: "撤销授权",
+  });
+  if (goOn) await revoke();
 }
 
 /** The poem the app is named after. */

@@ -31,8 +31,6 @@ pub struct KernelOptions {
     pub tun_stack: Option<String>,
     /// The TUN's packet size.
     pub tun_mtu: Option<u32>,
-    /// Whether the TUN keeps to strict routing.
-    pub tun_strict_route: Option<bool>,
     /// Networks the TUN leaves alone.
     pub tun_exclude: Option<Vec<String>>,
 }
@@ -48,7 +46,25 @@ pub struct UpdateState {
     pub newer: bool,
 }
 
-/// Updates of the kernel.
+/// A new version of the app.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct AppRelease {
+    /// Its version.
+    pub version: String,
+    /// The page that has it.
+    pub url: String,
+}
+
+/// How far the download of the kernel is.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct Progress {
+    /// The bytes there are.
+    pub done: f64,
+    /// All of them, or 0 when the server does not say.
+    pub total: f64,
+}
+
+/// Updates of the kernel, and news of the app.
 #[module]
 pub struct Updates;
 
@@ -63,7 +79,7 @@ impl Updates {
     pub async fn check() -> Result<UpdateState, String> {
         in_dir(|dir| {
             let installed = core_lib::update::installed(&kernel::binary(dir))?;
-            let latest = core_lib::update::latest()?.version;
+            let latest = updates::latest()?.version;
             Ok(UpdateState { newer: core_lib::update::is_newer(&latest, &installed), installed, latest })
         })
         .await
@@ -72,6 +88,17 @@ impl Updates {
     /// Downloads and installs the latest release, asking for the password when the kernel runs as root.
     pub async fn install() -> Result<(), String> {
         in_dir(updates::install).await
+    }
+
+    /// How far that is, while it downloads.
+    pub fn progress() -> Option<Progress> {
+        updates::progress().map(|(done, total)| Progress { done: done as f64, total: total as f64 })
+    }
+
+    /// The latest version of the app, when it is newer than `installed`.
+    pub async fn app(installed: String) -> Result<Option<AppRelease>, String> {
+        let release = in_dir(move |_| updates::latest_app(&installed)).await?;
+        Ok(release.map(|r| AppRelease { version: r.version, url: r.url }))
     }
 }
 
@@ -249,7 +276,6 @@ impl Settings {
             sniff: o.sniff,
             tun_stack: tun.map(|t| t.stack.clone()),
             tun_mtu: tun.map(|t| t.mtu),
-            tun_strict_route: tun.map(|t| t.strict_route),
             tun_exclude: tun.map(|t| t.exclude.clone()),
         })
     }
@@ -260,7 +286,6 @@ impl Settings {
         let tun = o.tun_stack.map(|stack| core_lib::options::Tun {
             stack,
             mtu: o.tun_mtu.unwrap_or(1500),
-            strict_route: o.tun_strict_route.unwrap_or(true),
             exclude: o.tun_exclude.unwrap_or_default(),
         });
         let wanted = core_lib::options::Options {
@@ -288,5 +313,10 @@ impl Settings {
     /// Asks for an administrator's password, in the system's own dialog, to let the kernel run as root.
     pub async fn authorize() -> Result<(), String> {
         in_dir(settings::authorize).await
+    }
+
+    /// Takes that back, with the same question. The kernel that runs is to be started again.
+    pub async fn revoke() -> Result<(), String> {
+        in_dir(settings::revoke).await
     }
 }

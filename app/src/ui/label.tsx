@@ -34,9 +34,15 @@ export interface LabelLook {
 export const labelClass = (look: LabelLook) =>
   `${KIND[look.kind ?? "body"]} ${look.tone ? TONE[look.tone] : ""} ${look.class ?? ""}`;
 
-export function Label(props: LabelLook & { testID?: string; children?: JSX.Element }) {
+/** `live` is one that appears or changes as the answer to what the user did: the screen reader says it. */
+export function Label(props: LabelLook & { testID?: string; live?: boolean; children?: JSX.Element }) {
   return (
-    <Text testID={props.testID} role={props.kind === "heading" ? "header" : undefined} class={labelClass(props)}>
+    <Text
+      testID={props.testID}
+      role={props.kind === "heading" ? "header" : undefined}
+      accessibilityLiveRegion={props.live ? "polite" : undefined}
+      class={labelClass(props)}
+    >
       {props.children}
     </Text>
   );

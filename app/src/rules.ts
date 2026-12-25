@@ -3,13 +3,13 @@ import { batch, Storage } from "nsh";
 import { Rules, type Condition, type Rule, type RuleGroup, type Way } from "app-native";
 import { duration } from "./format";
 import { message, refreshGroups } from "./kernel";
+import { targetName } from "./names";
 import { loadRuleSets } from "./rule-sets";
 import { state } from "./state";
 import { glide } from "./ui/motion";
 
 /** Where the collapsed groups are stored. */
 const COLLAPSED = "rules.collapsed";
-const NAMES: Record<string, string> = { DIRECT: "直连", REJECT: "拦截" };
 
 const [rules, setRules] = state<Rule[]>([]);
 /** Since when the connections of each rule are counted, in unix milliseconds. */
@@ -31,7 +31,7 @@ export { collapsed, done, finding, hitsSince, ruleGroups, rules, rulesProblem, s
 /** Whether the rules of a group do not count for now. */
 export const isPaused = (group: string) => ruleGroups().some((g) => g.name === group && !g.on);
 
-export const targetName = (target: string) => NAMES[target] ?? target;
+export { targetName };
 
 /** How long the page tells of a change that needs no answer. */
 const DONE_MS = 5000;

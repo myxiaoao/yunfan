@@ -1,26 +1,29 @@
 // What stays in sight on every page: whether the traffic goes through a node, which one, and the way to
 // the pages.
 import { View, windowSize } from "nsh";
+import type { Member } from "app-native";
 import { exitDetail, exitPlace } from "./exits";
 import { delayText, rate } from "./format";
 import { currentNode, linesOf } from "./groups";
-import { mode, modeLabel, MODES, setMode, snapshot, status, statusText, toggle } from "./kernel";
+import { isRunning, mode, modeLabel, MODES, setMode, snapshot, status, toggle } from "./kernel";
 import { openPage, page, PAGES } from "./navigation";
 import { checkNetwork } from "./network";
 import { attentionOn } from "./reminders";
-import { Button, IconButton } from "./ui/button";
+import { changing, setSystemProxy, setTun, settings } from "./settings";
+import { statusNote, statusText, statusTone } from "./status";
+import { IconButton } from "./ui/button";
 import { NavTabs, Switch } from "./ui/choice";
 import { Clipped } from "./ui/clipped";
 import { Icon, type IconName } from "./ui/icon";
 import { Label } from "./ui/label";
 import { Select } from "./ui/select";
 import { SideBar } from "./ui/title-bar";
-import { install, isMissing, updateNote, updating } from "./updates";
+import { isMissing } from "./updates";
 
-/** The window's width that holds the names beside the icons. */
-const ROOM_FOR_NAMES = 900;
+/** The window's size that holds the names beside the icons, and all of the state above them. */
+const ROOM = { width: 900, height: 580 };
 
-export const isCompact = () => windowSize().width < ROOM_FOR_NAMES;
+export const isCompact = () => windowSize().width < ROOM.width || windowSize().height < ROOM.height;
 
 export function Sidebar() {
   return (
@@ -28,9 +31,19 @@ export function Sidebar() {
       <If when={isCompact()} else={<State />}>
         <View class="items-center gap-1">
           <Power />
-          <Label kind="note" tone={stateTone()} class="text-center">
+          <Label kind="note" tone={statusTone()} class="text-center">
             {statusText()}
           </Label>
+          <If when={isRunning() ? currentNode() : null}>
+            {(node) => (
+              <Clipped
+                kind="note"
+                class="w-full text-center"
+                text={linesOf(node().name).title}
+                detail={nodeDetail(node())}
+              />
+            )}
+          </If>
         </View>
       </If>
       <NavTabs
@@ -43,9 +56,6 @@ export function Sidebar() {
     </SideBar>
   );
 }
-
-const isRunning = () => status().kind === "running";
-const stateTone = () => (status().kind === "failed" ? "danger" : isRunning() ? "success" : "muted");
 
 function Power() {
   return (
@@ -62,13 +72,18 @@ function Power() {
 function State() {
   return (
     <View class="gap-3">
-      <View class="flex-row items-center gap-2 px-2">
-        <Label kind="title" tone={stateTone()} class="flex-1">
-          {statusText()}
-        </Label>
-        <Power />
+      <View class="gap-1 px-2">
+        <View class="flex-row items-center gap-2">
+          <Label kind="title" tone={statusTone()} class="flex-1">
+            {statusText()}
+          </Label>
+          <Power />
+        </View>
+        <If when={isMissing() ? "需要先下载代理内核" : statusNote()}>
+          {(note) => <Label kind="note">{note()}</Label>}
+        </If>
       </View>
-      <If when={isRunning()} else={<Stopped />}>
+      <If when={isRunning()}>
         <View class="gap-1 px-2">
           <CurrentNode />
           <View class="flex-row gap-3">
@@ -76,6 +91,14 @@ function State() {
             <Speed icon="arrowUp" of={snapshot().uploadRate} label="上传速度" />
           </View>
         </View>
+      </If>
+      <If when={!isMissing()}>
+        <View class="gap-2 px-2">
+          <Taker id="side-system-proxy" label="系统代理" on={settings().systemProxy} onChange={setSystemProxy} />
+          <Taker id="side-tun" label="TUN 模式" on={settings().tun} onChange={setTun} />
+        </View>
+      </If>
+      <If when={isRunning()}>
         <View class="flex-row gap-2">
           <Select
             testID="mode"
@@ -94,23 +117,23 @@ function State() {
   );
 }
 
-function Stopped() {
+/** What brings the traffic of other programs here. What it costs is said in the settings. */
+function Taker(props: { id: string; label: string; on: boolean; onChange: (on: boolean) => void }) {
   return (
-    <If
-      when={isMissing()}
-      else={
-        <Label kind="note" class="px-2">
-          {status().kind === "starting" ? "正在连接节点" : "软件直接上网，不经过节点"}
-        </Label>
-      }
-    >
-      <View class="items-start gap-2 px-2">
-        <Label kind="note">{updateNote() || "第一次使用，需要先下载代理内核 sing-box。"}</Label>
-        <Button testID="install-kernel" label="下载并安装" busy={updating() !== ""} onPress={install} />
-      </View>
-    </If>
+    <View class="flex-row items-center gap-2">
+      <Label class="flex-1">{props.label}</Label>
+      <Switch
+        testID={props.id}
+        accessibilityLabel={props.label}
+        checked={props.on}
+        disabled={changing()}
+        onChange={({ checked }) => props.onChange(checked)}
+      />
+    </View>
   );
 }
+
+const nodeDetail = (node: Member) => (node.delay == null ? node.name : `${node.name}  ${delayText(node.delay)}`);
 
 /** The node most of the traffic goes through. */
 function CurrentNode() {
