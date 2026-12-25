@@ -1,7 +1,7 @@
 {
   "name": "Yunfan",
   "localizedNames": { "zh-Hans": "云帆", "zh-Hant": "雲帆" },
-  "id": "local.yunfan",
+  "id": "io.github.myxiaoao.yunfan",
   "version": "0.1.0",
   "build": 1,
   "nsh": ">=0.11, <0.12",

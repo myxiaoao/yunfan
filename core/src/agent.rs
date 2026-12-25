@@ -165,13 +165,16 @@ pub enum Reply {
     Error(String),
 }
 
+/// The `id` of `nsh.json`, which names the folder.
+const APP: &str = "io.github.myxiaoao.yunfan";
+
 /// The folder the app keeps its files in.
 pub fn folder() -> Result<PathBuf> {
     if let Some(dir) = std::env::var_os("YUNFAN_DIR") {
         return Ok(dir.into());
     }
     let home = std::env::var_os("HOME").context("没有 HOME")?;
-    Ok(PathBuf::from(home).join("Library/Application Support/local.yunfan"))
+    Ok(PathBuf::from(home).join("Library/Application Support").join(APP))
 }
 
 /// Asks the running app.

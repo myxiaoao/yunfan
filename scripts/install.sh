@@ -11,7 +11,7 @@ before=$(mktemp -d)/Yunfan.app
 codesign --verify --deep "$new"
 running() { pgrep -f "$app/Contents/MacOS" >/dev/null; }
 quit() {
-  osascript -e 'tell application id "local.yunfan" to quit' >/dev/null 2>&1 || true
+  osascript -e 'tell application id "io.github.myxiaoao.yunfan" to quit' >/dev/null 2>&1 || true
   for _ in {1..10}; do running || return 0; sleep 0.5; done
   pkill -f "$app/Contents/MacOS" || true
   sleep 1
