@@ -1,6 +1,6 @@
 //! The one kernel the app runs.
 
-use crate::{devices, journal, networks, records, services, settings, speed};
+use crate::{devices, journal, networks, records, relays, services, settings, speed};
 use anyhow::{Context, bail};
 use core_lib::api::{Api, Connection, Group, Monitor, Snapshot, node_behind, path};
 use core_lib::config::{self, Skipped};
@@ -77,6 +77,8 @@ static SHARED: Mutex<Option<Vec<Ipv4Addr>>> = Mutex::new(None);
 /// Others this Mac has now, and since when.
 static MOVED: Mutex<Option<(Vec<Ipv4Addr>, Instant)>> = Mutex::new(None);
 
+/// The ports of the last config.
+static LIMITED: Mutex<Vec<ports::Port>> = Mutex::new(vec![]);
 /// When the next rule of the last config ends.
 static NEXT_END: Mutex<Option<u64>> = Mutex::new(None);
 
@@ -176,6 +178,7 @@ pub fn poll(dir: &Path) -> Result<Option<Snapshot>, String> {
     let Some(running) = guard.as_mut() else { return Err("内核已停止".into()) };
     if let Some(reason) = running.process.exited() {
         *guard = None;
+        relays::close();
         journal::warn(&format!("内核意外停止：{reason}"));
         return Err(reason);
     }
@@ -242,6 +245,8 @@ pub fn apply(dir: &Path) -> anyhow::Result<()> {
     let before = std::fs::read(dir.join(CONFIG_FILE))?;
     write_config(dir, &api, &test)?;
     if std::fs::read(dir.join(CONFIG_FILE))? == before {
+        // A limit alone is none of the kernel's.
+        relays::open(&lock(&LIMITED).clone());
         return Ok(());
     }
     if let Some(running) = kernel().as_mut() {
@@ -263,6 +268,8 @@ pub fn check_rules(dir: &Path, template: &Value) -> anyhow::Result<()> {
 fn write_config(dir: &Path, api: &Api, test: &TestEntry) -> anyhow::Result<()> {
     let store = Store::load(&dir.join(STORE_FILE))?;
     let mut template = template(dir, api)?;
+    relays::step_back(&mut template)?;
+    let limited = ports::list(&template);
     *lock(&NEXT_END) = rules::next_end(&template);
     let by_speed = groups::list(&template).into_iter().filter(|g| g.choice == Choice::Speed);
     let by_speed: Vec<String> = by_speed.map(|g| g.name).collect();
@@ -275,6 +282,8 @@ fn write_config(dir: &Path, api: &Api, test: &TestEntry) -> anyhow::Result<()> {
     let (built, skipped) =
         core_lib::kernel::write_config(&binary(dir), &template, &store.subscriptions, Some(test), &config)?;
     slots.publish(dir)?;
+    relays::release(&limited);
+    *lock(&LIMITED) = limited;
     *lock(&SKIPPED) = skipped;
     *lock(&NODES) = built.nodes;
     *lock(&BY_SPEED) = by_speed;
@@ -294,6 +303,8 @@ fn wait_until_ready(api: Api) -> anyhow::Result<()> {
         }
         if ready {
             running.monitor = Some(Monitor::new(api));
+            drop(guard);
+            relays::open(&lock(&LIMITED).clone());
             return Ok(());
         }
         if Instant::now() > deadline {
@@ -520,6 +531,7 @@ pub fn binary(dir: &Path) -> PathBuf {
 }
 
 pub fn stop() {
+    relays::close();
     let running = kernel().take();
     if running.is_some() {
         journal::info("内核已停止");
@@ -646,6 +658,8 @@ mod tests {
             rules: vec![],
             note: String::new(),
             login: Some(core_lib::lan::Login { user: "tv".into(), password: "secret".into() }),
+            limit: Default::default(),
+            inner: None,
         };
         crate::rules::change(dir.path(), |t| core_lib::ports::save(t, None, &port)).unwrap();
         let told = ask("status", json!({})).unwrap();
@@ -1033,6 +1047,8 @@ mod tests {
             rules: vec![],
             note: String::new(),
             login: None,
+            limit: Default::default(),
+            inner: None,
         };
         let (direct, dead, gone) = (own("DIRECT"), own("Own / HK"), own("Own / gone"));
         for port in [&direct, &dead, &gone] {
@@ -1070,6 +1086,35 @@ mod tests {
             std::thread::sleep(Duration::from_millis(500));
             assert_eq!(target.accept().is_ok(), arrives, "{login}");
         }
+        // One with a limit is the app's, which passes on so much a second to where the kernel listens.
+        let source = TcpListener::bind("127.0.0.1:0").unwrap();
+        let from = source.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            for stream in source.incoming() {
+                let _ = stream.unwrap().write_all(&vec![7; 500_000]);
+            }
+        });
+        let download = |port: u16| {
+            let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+            write!(stream, "CONNECT 127.0.0.1:{from} HTTP/1.1\r\nHost: x\r\n\r\n").unwrap();
+            let start = Instant::now();
+            let mut all = vec![];
+            stream.read_to_end(&mut all).unwrap();
+            assert!(all.len() >= 500_000);
+            start.elapsed().as_secs_f64()
+        };
+        let limit = |down: f64| {
+            let port = ports::Port { limit: ports::Limit { down, up: 0.0 }, ..direct.clone() };
+            crate::rules::change(dir, |t| ports::save(t, Some(direct.port), &port)).unwrap();
+        };
+        limit(4.0);
+        let slow = download(direct.port);
+        assert!((0.7..1.8).contains(&slow), "{slow}");
+        let before = config();
+        limit(40.0);
+        assert!(download(direct.port) < 0.5 && config() == before);
+        limit(0.0);
+        assert!(download(direct.port) < 0.5 && config() != before);
         set_mode("rule").unwrap();
         crate::rules::change(dir, |t| ports::remove(t, direct.port)).unwrap();
         assert!(std::net::TcpStream::connect(("127.0.0.1", direct.port)).is_err());

@@ -3,7 +3,7 @@ use core_lib::groups;
 use core_lib::lan::Login;
 use core_lib::options;
 use core_lib::parse::parse;
-use core_lib::ports::{Port, list, remove, save};
+use core_lib::ports::{Limit, Port, list, remove, save, step_back};
 use core_lib::rules::{add_modes, explain, make, parts_of};
 use core_lib::subscription::Store;
 use serde_json::{Value, json};
@@ -21,7 +21,15 @@ fn template() -> Value {
 }
 
 fn port(port: u16, outbound: &str) -> Port {
-    Port { port, outbound: outbound.into(), rules: vec![], note: " work ".into(), login: None }
+    Port {
+        port,
+        outbound: outbound.into(),
+        rules: vec![],
+        note: " work ".into(),
+        login: None,
+        limit: Limit::default(),
+        inner: None,
+    }
 }
 
 #[test]
@@ -110,6 +118,26 @@ fn asks_for_a_password() {
     let inbounds = config["inbounds"].as_array().unwrap();
     assert_eq!(inbounds[1]["users"], json!([{ "username": "me", "password": "secret" }]));
     assert!(inbounds[2].get("users").is_none());
+}
+
+#[test]
+fn makes_room_for_a_limit() {
+    let mut t = template();
+    let limited = |down: f64| Port { limit: Limit { down, up: 0.0 }, ..port(7901, "TV") };
+    assert!(save(&mut t, None, &limited(0.01)).is_err() && save(&mut t, None, &limited(-1.0)).is_err());
+    save(&mut t, None, &limited(8.0)).unwrap();
+    save(&mut t, None, &port(7902, "TV")).unwrap();
+    assert_eq!(list(&t)[0].limit.bytes().down, 1_000_000);
+    let kept = t.clone();
+    step_back(&mut t, |port| Ok(port + 1000)).unwrap();
+    let config = build(&t, &[], &[]).unwrap().config;
+    let listens = |i: usize| config["inbounds"][i]["listen_port"].as_u64().unwrap();
+    // The rules know it by the number the user gave it.
+    assert_eq!((listens(1), listens(2), &config["inbounds"][1]["tag"]), (8901, 7902, &json!("port-7901")));
+    // Where the kernel listens is for one run only.
+    let read = list(&t)[0].clone();
+    save(&mut t, Some(7901), &read).unwrap();
+    assert_eq!(t, kept);
 }
 
 #[test]

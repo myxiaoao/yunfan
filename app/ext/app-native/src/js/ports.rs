@@ -33,6 +33,10 @@ pub struct Port {
     pub note: String,
     /// The name it asks for, or empty when it lets all in. The password stays here.
     pub user: String,
+    /// The most it downloads, in megabits a second; 0 for no limit.
+    pub down: f64,
+    /// The most it uploads.
+    pub up: f64,
 }
 
 /// More ports for programs to connect to. A change is checked, and undone when the kernel refuses it.
@@ -51,6 +55,8 @@ impl Ports {
             rules: p.rules.iter().filter_map(rule).collect(),
             target: p.outbound,
             note: p.note,
+            down: p.limit.down,
+            up: p.limit.up,
             user: p.login.map(|l| l.user).unwrap_or_default(),
         };
         let ports = in_dir(|dir| Ok(ports::list(&kernel::load_template(dir)?))).await?;
@@ -79,7 +85,15 @@ impl Ports {
                 let old = old.and_then(|o| u16::try_from(o).ok());
                 let before = ports::list(t).into_iter().find(|p| Some(p.port) == old).and_then(|p| p.login);
                 let login = Login::new(&port.user, &password, before)?;
-                let wanted = ports::Port { port: number, outbound: port.target, rules, note: port.note, login };
+                let wanted = ports::Port {
+                    port: number,
+                    outbound: port.target,
+                    rules,
+                    note: port.note,
+                    login,
+                    limit: ports::Limit { down: port.down, up: port.up },
+                    inner: None,
+                };
                 ports::save(t, old, &wanted)
             })
         })

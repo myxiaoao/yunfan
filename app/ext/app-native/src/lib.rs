@@ -11,6 +11,7 @@ mod kernel;
 mod lan;
 mod networks;
 mod records;
+mod relays;
 mod rule_sets;
 mod rules;
 mod services;

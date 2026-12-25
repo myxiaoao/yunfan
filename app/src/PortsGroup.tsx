@@ -12,6 +12,7 @@ import {
   editPort,
   loadPorts,
   newPort,
+  NO_DRAFT,
   portDraft,
   ports,
   portTargets,
@@ -109,7 +110,12 @@ function PortRow(props: { of: Port }) {
       : target
         ? `${rest}走 ${targetName(target)}`
         : "其余按规则页";
-    return [props.of.note, own, way, props.of.user ? "需要密码" : ""].filter((p) => p !== "").join("，");
+    const limits = () => {
+      const { down, up } = props.of;
+      const each = [down ? `下载 ${down}` : "", up ? `上传 ${up}` : ""].filter((l) => l !== "");
+      return each.length ? `限速${each.join("、")} Mbps` : "";
+    };
+    return [props.of.note, own, way, props.of.user ? "需要密码" : "", limits()].filter((p) => p !== "").join("，");
   };
   const actions = (): MenuItem[] => [
     { label: "复制地址", onSelect: () => void Clipboard.writeText(`127.0.0.1:${props.of.port}`) },
@@ -150,7 +156,7 @@ function PortFields() {
     closePort();
   };
   onEscape(close);
-  const now = () => portDraft() ?? { old: null, port: "", target: "", note: "", rules: [], user: "", password: "" };
+  const now = () => portDraft() ?? NO_DRAFT;
   const hasPassword = () => ports().some((p) => p.port === now().old && p.user !== "");
   const ways = () => [
     // Without rules of its own it would be the port that is there already.
@@ -236,6 +242,26 @@ function PortFields() {
           />
         </View>
       </Field>
+      <View class="gap-1">
+        <View class="flex-row gap-3">
+          <LimitField
+            testID="port-down"
+            title="下载限速（Mbps）"
+            value={now().down}
+            onChange={(down) => changePort({ down })}
+          />
+          <LimitField
+            testID="port-up"
+            title="上传限速（Mbps）"
+            value={now().up}
+            onChange={(up) => changePort({ up })}
+          />
+        </View>
+        <Label kind="note">
+          这个端口的所有连接共用，只限
+          TCP。限速由云帆转发来实现，所以连接页显示的软件是云帆，按软件的规则对这个端口不起作用。
+        </Label>
+      </View>
       <View class="flex-row items-center justify-end gap-2">
         <View class="flex-1">
           <ProblemOf subject="ports" />
@@ -243,6 +269,23 @@ function PortFields() {
         <Button testID="cancel-port" label="取消" disabled={changing()} onPress={close} />
         <Button testID="save-port-way" variant="primary" label="保存" busy={changing()} onPress={savePort} />
       </View>
+    </View>
+  );
+}
+
+function LimitField(props: { testID: string; title: string; value: string; onChange: (value: string) => void }) {
+  return (
+    <View class="flex-1">
+      <Field title={props.title}>
+        <TextField
+          testID={props.testID}
+          accessibilityLabel={props.title}
+          placeholder="不限"
+          value={props.value}
+          onChange={({ value }) => props.onChange(value.replace(/[^\d.]/g, ""))}
+          onSubmit={savePort}
+        />
+      </Field>
     </View>
   );
 }

@@ -6,12 +6,16 @@ use crate::config::{self, tag_prefix};
 use crate::groups;
 use crate::lan::Login;
 use crate::options;
+use crate::relay::Limits;
 use crate::rules::{self, REJECT};
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 const KEY: &str = "ports";
+/// What a limit can be, in megabits a second.
+const LEAST: f64 = 0.1;
+const MOST: f64 = 10_000.0;
 /// What the tags of their inbounds begin with, before the number.
 pub(crate) const MARK: &str = "port-";
 
@@ -30,6 +34,51 @@ pub struct Port {
     /// What it asks for; `None` lets every program of this Mac in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub login: Option<Login>,
+    /// The most that goes through it, in megabits a second.
+    #[serde(default, skip_serializing_if = "Limit::is_none")]
+    pub limit: Limit,
+    /// Where the kernel listens while a [`Relay`] has the port. It is not kept.
+    ///
+    /// [`Relay`]: crate::relay::Relay
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inner: Option<u16>,
+}
+
+/// Megabits a second for all connections together; 0 for no limit.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+pub struct Limit {
+    #[serde(default)]
+    pub down: f64,
+    #[serde(default)]
+    pub up: f64,
+}
+
+impl Limit {
+    pub fn is_none(&self) -> bool {
+        *self == Self::default()
+    }
+
+    fn check(&self) -> Result<()> {
+        let is_right = |rate: f64| rate == 0.0 || (LEAST..=MOST).contains(&rate);
+        if !is_right(self.down) || !is_right(self.up) {
+            bail!("限速应在 {LEAST} 到 {MOST} Mbps 之间，0 或留空为不限");
+        }
+        Ok(())
+    }
+
+    pub fn bytes(&self) -> Limits {
+        let bytes = |rate: f64| (rate * 1_000_000.0 / 8.0) as u64;
+        Limits { down: bytes(self.down), up: bytes(self.up) }
+    }
+}
+
+/// Has the kernel listen elsewhere for the ports with a limit: `inner` gives where.
+pub fn step_back(template: &mut Value, mut inner: impl FnMut(u16) -> Result<u16>) -> Result<()> {
+    let mut all = list(template);
+    for port in all.iter_mut().filter(|p| !p.limit.is_none()) {
+        port.inner = Some(inner(port.port)?);
+    }
+    write(template, &all)
 }
 
 pub fn list(template: &Value) -> Vec<Port> {
@@ -50,7 +99,8 @@ pub fn save(template: &mut Value, old: Option<u16>, port: &Port) -> Result<()> {
     if port.outbound.is_empty() && port.rules.is_empty() {
         bail!("请选择线路，或者添加这个端口自己的规则");
     }
-    let port = Port { note: port.note.trim().to_owned(), ..port.clone() };
+    port.limit.check()?;
+    let port = Port { note: port.note.trim().to_owned(), inner: None, ..port.clone() };
     match old {
         Some(old) => *all.iter_mut().find(|p| p.port == old).context("没有这个端口")? = port,
         None => all.push(port),
@@ -128,7 +178,7 @@ pub(crate) fn open(config: &mut Value) -> Result<()> {
     let tag = |p: &Port| format!("{MARK}{}", p.port);
     let rules: Vec<Value> = ports.iter().flat_map(|p| p.steps(&known)).collect();
     let inbound = |p: &Port| {
-        let mut inbound = json!({ "type": "mixed", "tag": tag(p), "listen": config::LOCAL, "listen_port": p.port });
+        let mut inbound = json!({ "type": "mixed", "tag": tag(p), "listen": config::LOCAL, "listen_port": p.inner.unwrap_or(p.port) });
         if let Some(login) = &p.login {
             inbound["users"] = login.users();
         }

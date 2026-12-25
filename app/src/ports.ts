@@ -16,7 +16,22 @@ export interface PortDraft {
   user: string;
   /** What is typed of it; empty keeps the one there is. */
   password: string;
+  /** The most it downloads and uploads, in megabits a second; empty for no limit. */
+  down: string;
+  up: string;
 }
+
+export const NO_DRAFT: PortDraft = {
+  old: null,
+  port: "",
+  target: "",
+  note: "",
+  rules: [],
+  user: "",
+  password: "",
+  down: "",
+  up: "",
+};
 
 /** A number few programs take, for the first; the next ones count on. */
 const FIRST_PORT = 7901;
@@ -44,10 +59,14 @@ export async function loadPorts() {
 
 export function newPort() {
   const port = String(Math.max(FIRST_PORT - 1, ...ports().map((p) => p.port)) + 1);
-  setPortDraft({ old: null, port, target: "", note: "", rules: [], user: "", password: "" });
+  setPortDraft({ ...NO_DRAFT, port });
 }
 
-export const editPort = (of: Port) => setPortDraft({ ...of, old: of.port, port: String(of.port), password: "" });
+const limitText = (limit: number) => (limit ? String(limit) : "");
+export const editPort = (of: Port) => {
+  const [down, up] = [limitText(of.down), limitText(of.up)];
+  setPortDraft({ ...of, old: of.port, port: String(of.port), password: "", down, up });
+};
 export const closePort = () => setPortDraft(null);
 export const changePort = (part: Partial<PortDraft>) => {
   const now = portDraft();
@@ -60,7 +79,7 @@ export async function savePort() {
   const { old, port, target, note, user, password } = now;
   // A row that was never filled in is no rule.
   const rules = now.rules.filter((r) => r.value.trim() !== "");
-  const next = { port: Number(port), target, note, rules, user };
+  const next = { port: Number(port), target, note, rules, user, down: Number(now.down), up: Number(now.up) };
   if (await act(() => Ports.save(old, next, password))) closePort();
 }
 
