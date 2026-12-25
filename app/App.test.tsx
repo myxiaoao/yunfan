@@ -326,6 +326,15 @@ function backend() {
         ...state.rules,
       ];
     },
+    "Rules.addMany": (kind: string, values: string[], set: string, target: string, note: string, group: string) => {
+      state.calls.push(`many ${kind} ${values} ${set}`.trim());
+      const rule = (value: string) => ({ key: value, label: "域名", value, target, note, group, hits: 0 });
+      state.rules = [...(set ? [set] : values).map(rule), ...state.rules];
+    },
+    "RuleSets.setUrl": (name: string, url: string) => {
+      if (!url.startsWith("https://")) throw new Error("网址应以 http:// 或 https:// 开头");
+      state.ruleSets = state.ruleSets.map((s) => (s.name === name ? { ...s, url } : s));
+    },
     "Rules.addForSets": (sets: SetSource[], target: string, note: string, group: string) => {
       state.calls.push(`sets ${sets.map((s) => s.name)}`);
       const rules = sets.map((s) => ({ key: s.name, label: "规则集", value: s.name, target, note, group, hits: 0 }));
@@ -1244,6 +1253,65 @@ test("sends a common service its own way", async () => {
   await app.press("id:rule-kind");
   await app.press("role:option[域名]");
   await app.waitFor("id:rule-value");
+});
+
+test("goes directly for services that work so, and by a node for others", async () => {
+  const { state, options } = backend();
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:toggle");
+  await app.waitFor("text:运行中");
+  await app.press("id:page-rules");
+  await app.press("id:open-add");
+  await app.press("id:rule-kind");
+  await app.press("role:option[常用服务]");
+  for (const [service, target] of [
+    ["Netflix", "PROXY"],
+    ["iCloud（直连）", "DIRECT"],
+  ] as const) {
+    await app.press("id:rule-service");
+    await app.press(`role:option[${service}]`);
+    await app.press("id:add-rule");
+    await app.waitUntil(() => state.rules[0]!.note === service);
+    expect(state.rules[0]!.target).toBe(target);
+  }
+});
+
+test("adds many at once, or as one set", async () => {
+  const { state, options } = backend();
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-rules");
+  await app.press("id:open-add");
+  await app.press("id:add-many");
+  await app.type("id:rule-value", "c.example\nd.example, e.example");
+  await app.press("id:add-rule");
+  await app.waitUntil(() => state.calls.includes("many domain_suffix c.example,d.example,e.example"));
+  await app.waitFor("text:已添加 3 条规则，走 直连");
+  await app.type("id:rule-value", "f.example\ng.example");
+  await app.type("id:new-set-name", "work");
+  await app.press("id:add-rule");
+  await app.waitUntil(() => state.calls.includes("many domain_suffix f.example,g.example work"));
+  // Not of a kind whose names may have spaces.
+  await app.press("id:rule-kind");
+  await app.press("role:option[软件]");
+  await app.waitUntil(() => app.layout("id:add-many") === null);
+});
+
+test("lets a rule set come from another address", async () => {
+  const { state, options } = backend();
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-rules");
+  await app.press("id:show-rule-sets");
+  await app.press("id:set-more-cn");
+  await app.press("role:menuitem[修改网址…]");
+  await app.clear("id:edit-set-url");
+  await app.type("id:edit-set-url", "b.example");
+  await app.press("id:save-edit");
+  await app.waitFor("text:网址应以 http:// 或 https:// 开头");
+  await app.clear("id:edit-set-url");
+  await app.type("id:edit-set-url", "https://b.example/cn.srs");
+  await app.press("id:save-edit");
+  await app.waitFor("text:https://b.example/cn.srs");
+  expect(state.ruleSets.find((s) => s.name === "cn")!.url).toBe("https://b.example/cn.srs");
 });
 
 test("tells of a chosen node that is gone", async () => {

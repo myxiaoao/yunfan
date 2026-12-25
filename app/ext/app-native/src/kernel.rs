@@ -1284,6 +1284,11 @@ mod tests {
             rules::list(&load_template(dir).unwrap()).into_iter().map(|r| r.value).take(2).collect();
         assert_eq!(first, ["set", "more"]);
         crate::rules::change(dir, |t| rule_groups::remove(t, "Service")).unwrap();
+        // One can come from elsewhere, but not from where there is nothing to use.
+        crate::rule_sets::set_url(dir, "more", &format!("{url}?other")).unwrap();
+        assert!(crate::rule_sets::set_url(dir, "more", "http://127.0.0.1:1/none.srs").is_err());
+        let more = rule_sets::list(&load_template(dir).unwrap(), dir).into_iter().find(|s| s.name == "more").unwrap();
+        assert!(more.url.unwrap().ends_with("?other"));
         crate::rules::change(dir, |t| rule_sets::remove(t, "more")).unwrap();
         crate::rules::change(dir, |t| rules::add(t, "rule_set", "set", "REJECT", "", "")).unwrap();
 

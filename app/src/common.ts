@@ -6,7 +6,10 @@ const domains = (name: string): SetSource => ({ name, url: `${FROM}/geosite/${na
 /** For apps that connect to addresses they know by heart. */
 const addresses = (name: string): SetSource => ({ name: `${name}-ip`, url: `${FROM}/geoip/${name}.srs` });
 
-export const SERVICES: { label: string; sets: SetSource[] }[] = [
+/** Those that work without a node in mainland China, and faster so. */
+const DIRECT = { direct: true };
+
+export const SERVICES: { label: string; sets: SetSource[]; direct?: boolean }[] = [
   { label: "AI（ChatGPT、Claude、Gemini 等）", sets: [{ ...domains("category-ai-!cn"), name: "ai" }] },
   { label: "YouTube", sets: [domains("youtube")] },
   { label: "Netflix", sets: [domains("netflix"), addresses("netflix")] },
@@ -19,4 +22,11 @@ export const SERVICES: { label: string; sets: SetSource[] }[] = [
   { label: "Google", sets: [domains("google")] },
   { label: "GitHub", sets: [domains("github")] },
   { label: "Steam", sets: [domains("steam")] },
+  { label: "iCloud（直连）", sets: [domains("icloud")], ...DIRECT },
+  { label: "苹果国内服务，如 App Store（直连）", sets: [{ ...domains("apple@cn"), name: "apple-cn" }], ...DIRECT },
+  {
+    label: "微软国内服务，如国内版必应（直连）",
+    sets: [{ ...domains("microsoft@cn"), name: "microsoft-cn" }],
+    ...DIRECT,
+  },
 ];

@@ -208,6 +208,16 @@ fn adds_rules_of_each_kind() {
 }
 
 #[test]
+fn adds_many_in_their_order_or_none() {
+    let mut t = json!({ "outbounds": [], "route": { "rules": [], "final": "PROXY" } });
+    let values = ["a.example", "b.example"].map(String::from);
+    rules::add_many(&mut t, ("domain_suffix", &values), "DIRECT", "n", "G", None).unwrap();
+    let shown = |t: &Value| list(t).into_iter().map(|r| r.value).collect::<Vec<_>>();
+    assert_eq!(shown(&t), ["a.example", "b.example", ""]);
+    assert!(rules::add_many(&mut t, ("port", &["80".into(), "x".into()]), "DIRECT", "", "", None).is_err());
+}
+
+#[test]
 fn some_rules_end() {
     let mut t = json!({ "outbounds": [], "route": { "rules": [
         { "action": "sniff" },

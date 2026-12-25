@@ -8,6 +8,7 @@
 use crate::import::{list, readable};
 use crate::kernel;
 use crate::ports;
+use crate::rules;
 use crate::subscription::{RETRY_SECONDS, now, write_private};
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
@@ -89,8 +90,32 @@ pub fn list(template: &Value, dir: &Path) -> Vec<RuleSet> {
 /// Adds one to download. Without an address it is one of the common sets, by its name there. One in
 /// the words of Clash or Surge is marked, and put in the kernel's as it comes.
 pub fn add(template: &mut Value, name: &str, url: &str) -> Result<()> {
-    let (name, url) = (name.trim(), url.trim());
+    let name = name.trim();
     check_name(template, name)?;
+    push(template, remote(name, url)?)
+}
+
+/// Has one that is downloaded come from another address. The rules that name it stay as they are.
+pub fn set_url(template: &mut Value, name: &str, url: &str) -> Result<()> {
+    if url.trim().is_empty() {
+        bail!("请填写网址");
+    }
+    let new = remote(name, url)?;
+    let sets = template.pointer_mut("/route/rule_set").and_then(Value::as_array_mut);
+    let mut downloaded = sets.into_iter().flatten().filter(|s| s["type"] == "remote");
+    let set = downloaded.find(|s| s["tag"] == name).and_then(Value::as_object_mut).context("没有这个规则集")?;
+    // What else somebody wrote about it is not about its address.
+    for key in ["url", "format", FOREIGN] {
+        match new.get(key) {
+            Some(value) => drop(set.insert(key.into(), value.clone())),
+            None => drop(set.shift_remove(key)),
+        }
+    }
+    Ok(())
+}
+
+fn remote(name: &str, url: &str) -> Result<Value> {
+    let url = url.trim();
     let url = if url.is_empty() { COMMON.replace("{name}", name) } else { url.to_owned() };
     if !url.starts_with("https://") && !url.starts_with("http://") {
         bail!("网址应以 http:// 或 https:// 开头");
@@ -103,7 +128,20 @@ pub fn add(template: &mut Value, name: &str, url: &str) -> Result<()> {
     if !is_own {
         set[FOREIGN] = json!(true);
     }
-    push(template, set)
+    Ok(set)
+}
+
+/// These values of one kind of rule as lines of a set.
+pub fn lines(kind: &str, values: &[String]) -> Result<String> {
+    let line = |value: &String| match kind {
+        "domain_suffix" => Ok(format!("+.{}", rules::domain(value))),
+        "domain" => Ok(rules::domain(value).to_owned()),
+        "domain_keyword" => Ok(format!("DOMAIN-KEYWORD,{value}")),
+        "ip_cidr" => Ok(value.clone()),
+        "port" => Ok(format!("DST-PORT,{value}")),
+        _ => bail!("这种条件不能做成规则集"),
+    };
+    Ok(values.iter().map(line).collect::<Result<Vec<_>>>()?.join("\n"))
 }
 
 /// Adds one of the user's own, with a condition to a line.

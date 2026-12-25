@@ -140,6 +140,31 @@ impl Rules {
         .await
     }
 
+    /// Adds one for each value of a kind. With the name of a `set` they become a new set, and one rule names
+    /// that. With `minutes` they end after that time, and are in no group.
+    pub async fn add_many(
+        kind: String,
+        values: Vec<String>,
+        set: String,
+        target: String,
+        note: String,
+        group: String,
+        minutes: Option<u32>,
+    ) -> Result<(), String> {
+        in_dir(move |dir| {
+            let end = minutes.map(|m| rules::end_after(m.into())).transpose()?;
+            let set = set.trim();
+            rules::change(dir, |t| {
+                if set.is_empty() {
+                    return core_lib::rules::add_many(t, (&kind, &values), &target, &note, &group, end);
+                }
+                core_lib::rule_sets::add_own(t, set, &core_lib::rule_sets::lines(&kind, &values)?)?;
+                core_lib::rules::add_many(t, ("rule_set", &[set.to_owned()]), &target, &note, &group, end)
+            })
+        })
+        .await
+    }
+
     /// Adds one for each of these sets, which are downloaded when they are not there yet. With `minutes`
     /// they end after that time, and are in no group.
     pub async fn add_for_sets(
@@ -273,6 +298,11 @@ impl RuleSets {
     /// Downloads and adds one. Without a `url` it is one of the common sets, by its name there.
     pub async fn add(name: String, url: String) -> Result<(), String> {
         in_dir(move |dir| rule_sets::add(dir, &name, &url)).await
+    }
+
+    /// Has one that is downloaded come from another address, which is tried first.
+    pub async fn set_url(name: String, url: String) -> Result<(), String> {
+        in_dir(move |dir| rule_sets::set_url(dir, &name, &url)).await
     }
 
     /// Adds one the user writes, with a condition to a line.

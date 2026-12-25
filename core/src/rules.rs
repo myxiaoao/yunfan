@@ -151,6 +151,22 @@ pub fn add_until(template: &mut Value, kind: &str, value: &str, target: &str, no
     rule_groups::set_on(template, PASSING, true)
 }
 
+/// Adds one for each value, in their order. With `end` they end then, and are in no group of the user's.
+pub fn add_many(
+    template: &mut Value,
+    (kind, values): (&str, &[String]),
+    target: &str,
+    note: &str,
+    group: &str,
+    end: Option<u64>,
+) -> Result<()> {
+    // Each goes before the one added last.
+    values.iter().rev().try_for_each(|value| match end {
+        Some(end) => add_until(template, kind, value, target, note, end),
+        None => add(template, kind, value, target, note, group),
+    })
+}
+
 /// Makes a rule stay that would end.
 pub fn keep(template: &mut Value, key: &str) -> Result<()> {
     let index = find(template, key)?;

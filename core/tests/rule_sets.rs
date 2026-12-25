@@ -1,6 +1,6 @@
 //! Downloads from a server of the test's own, with a script in the kernel's place.
 
-use core_lib::rule_sets::{add, add_own, edit, list, remove, update, use_files};
+use core_lib::rule_sets::{add, add_own, edit, lines, list, remove, set_url, update, use_files};
 use serde_json::json;
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
@@ -176,4 +176,35 @@ fn adds_sets_and_removes_those_not_in_use() {
     assert!(remove(&mut t, "none").is_err());
     remove(&mut t, "spotify").unwrap();
     assert_eq!(t["route"]["rule_set"].as_array().unwrap().len(), 2);
+}
+
+#[test]
+fn takes_another_address_and_keeps_its_rules() {
+    let mut t = json!({ "route": { "rules": [{ "rule_set": ["a"], "action": "reject" }], "rule_set": [
+        { "type": "remote", "tag": "a", "url": "https://a.example/a.srs", "format": "binary", "download_detour": "X" },
+        { "type": "inline", "tag": "own", "rules": [] },
+    ] } });
+    let rules = t["route"]["rules"].clone();
+    set_url(&mut t, "a", " https://b.example/a@cn.list ").unwrap();
+    let set = &t["route"]["rule_set"][0];
+    assert_eq!((&set["url"], &set["format"]), (&json!("https://b.example/a@cn.list"), &json!("source")));
+    assert_eq!((&set["list"], &set["download_detour"]), (&json!(true), &json!("X")));
+    set_url(&mut t, "a", "https://b.example/a.srs").unwrap();
+    assert!(t["route"]["rule_set"][0].get("list").is_none());
+    assert_eq!(t["route"]["rules"], rules);
+    for (name, url) in
+        [("a", ""), ("a", "b.example"), ("own", "https://b.example/a.srs"), ("none", "https://b.example")]
+    {
+        assert!(set_url(&mut t, name, url).is_err(), "{name} {url}");
+    }
+}
+
+#[test]
+fn makes_a_set_of_many_values() {
+    let values = ["https://a.example/x".to_owned(), "b.example".to_owned()];
+    assert_eq!(lines("domain_suffix", &values).unwrap(), "+.a.example\n+.b.example");
+    let mut t = json!({ "route": {} });
+    add_own(&mut t, "ports", &lines("port", &["443".into(), "8000-9000".into()]).unwrap()).unwrap();
+    assert_eq!(t["route"]["rule_set"][0]["rules"], json!([{ "port": [443], "port_range": ["8000:9000"] }]));
+    assert!(lines("process_name", &values).is_err());
 }

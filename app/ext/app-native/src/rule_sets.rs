@@ -23,6 +23,14 @@ pub fn add(dir: &Path, name: &str, url: &str) -> anyhow::Result<()> {
     rules::change(dir, |t| rule_sets::add(t, name, url))
 }
 
+/// Has one come from another address, once what is there was downloaded and is good.
+pub fn set_url(dir: &Path, name: &str, url: &str) -> anyhow::Result<()> {
+    let mut template = load_template(dir)?;
+    rule_sets::set_url(&mut template, name, url)?;
+    download(dir, &template, &[name.to_owned()])?;
+    rules::change(dir, |t| rule_sets::set_url(t, name, url))
+}
+
 /// Downloads these sets of `template`, and fails when one does not come.
 fn download(dir: &Path, template: &Value, names: &[String]) -> anyhow::Result<()> {
     let _update = lock(&UPDATE);

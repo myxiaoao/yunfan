@@ -154,6 +154,23 @@ export interface NewRule {
   minutes?: number | null;
 }
 
+/** Kinds of which several values can stand in one text; a program's name can have a space in it. */
+export const MANY_KINDS = ["domain_suffix", "domain", "domain_keyword", "ip_cidr", "port"];
+/** Those in a text, one to a line or with a comma or a space between them. */
+export const valuesIn = (text: string) => text.split(/[\s,，、;；]+/).filter((v) => v !== "");
+
+/** Adds one for each value in the text, or with a name for a `set`, a new set of them with one rule. */
+export async function addRules({ condition, target, note = "", group = "", minutes }: NewRule, set: string) {
+  const values = valuesIn(condition.value);
+  if (!values.length) return refuse("请至少填写一个");
+  const added = await save(() => Rules.addMany(condition.kind, values, set, target, note, group, minutes ?? null));
+  if (!added) return false;
+  if (set.trim()) void loadRuleSets();
+  const what = set.trim() ? `规则集「${set.trim()}」，${values.length} 项` : `${values.length} 条规则`;
+  tell({ text: `已添加 ${what}，走 ${targetName(target)}` });
+  return true;
+}
+
 export async function addRule({ condition, target, note = "", group = "", minutes }: NewRule): Promise<boolean> {
   const service = condition.kind === SERVICE && SERVICES.find((s) => s.label === condition.value);
   if (condition.kind === SERVICE && !service) return refuse("请选择服务");

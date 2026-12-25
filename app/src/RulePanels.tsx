@@ -5,7 +5,21 @@ import { SERVICES } from "./common";
 import { ruleSets } from "./rule-sets";
 import { RightsNotice } from "./RulesTabs";
 import { setRulesView } from "./navigation";
-import { addRule, findWay, finding, refuse, ruleGroups, saving, SERVICE, targetName, targets, way } from "./rules";
+import { mainWay } from "./kernel";
+import {
+  addRule,
+  addRules,
+  finding,
+  findWay,
+  MANY_KINDS,
+  refuse,
+  ruleGroups,
+  saving,
+  SERVICE,
+  targetName,
+  targets,
+  way,
+} from "./rules";
 import { Button } from "./ui/button";
 import { TextField } from "./ui/field";
 import { onEscape } from "./ui/keys";
@@ -48,6 +62,9 @@ const draft = signal({
   /** The name of a group that comes with this rule, while there is to be one. */
   newGroup: null as string | null,
   minutes: null as number | null,
+  /** Whether several values are put in, and the name of the set they become, or empty for a rule each. */
+  many: false,
+  set: "",
 });
 /** What stands among the groups and is none. No name begins like these. */
 const NEW_GROUP = "\nnew";
@@ -94,6 +111,8 @@ export function ConditionFields(props: {
   quiet?: boolean;
   /** Whether it can also be a common service, whose sets are then downloaded. */
   services?: boolean;
+  /** Whether several values can be put in, one to a line. */
+  many?: boolean;
   onChange: (next: Condition) => void;
   onSubmit: () => void;
 }) {
@@ -138,7 +157,9 @@ export function ConditionFields(props: {
               class="flex-1"
               accessibilityLabel="规则内容"
               autoFocus={!props.quiet}
-              placeholder={kind()?.hint}
+              multiline={props.many}
+              autoCorrect={false}
+              placeholder={props.many ? "每行一个，也可以用逗号或空格隔开" : kind()?.hint}
               value={props.of.value}
               onChange={({ value }) => props.onChange({ kind: props.of.kind, value })}
               onSubmit={props.onSubmit}
@@ -170,13 +191,24 @@ export function AddForm() {
   // A group goes with its last rule.
   const group = () => (ruleGroups().some((g) => g.name === draft().group) ? draft().group : "");
   const isNew = () => draft().newGroup !== null && draft().minutes === null;
+  const canBeMany = () => MANY_KINDS.includes(draft().condition.kind);
+  const isMany = () => draft().many && canBeMany();
+  const match = (condition: Condition) => {
+    const service = condition.kind === SERVICE && SERVICES.find((s) => s.label === condition.value);
+    if (!service) return draft.set({ ...draft(), condition });
+    // The others only work through a node.
+    const isDirect = draft().target === "DIRECT";
+    const target = service.direct ? "DIRECT" : isDirect && mainWay() ? mainWay() : draft().target;
+    draft.set({ ...draft(), condition, target });
+  };
   const add = async () => {
     const { condition, target, note, minutes, newGroup } = draft();
     const name = isNew() ? newGroup!.trim() : group();
     if (isNew() && !name) return void refuse("请填写新分组的名称");
-    if (await addRule({ condition, target, note, group: name, minutes }))
+    const rule = { condition, target, note, group: name, minutes };
+    if (await (isMany() ? addRules(rule, draft().set) : addRule(rule)))
       // The next one goes beside it.
-      draft.set({ ...draft(), condition: { ...condition, value: "" }, note: "", group: name, newGroup: null });
+      draft.set({ ...draft(), condition: { ...condition, value: "" }, note: "", group: name, newGroup: null, set: "" });
   };
   const places = () => [
     { value: "", label: "放在最前面" },
@@ -192,12 +224,7 @@ export function AddForm() {
   return (
     <View class="gap-2">
       <View class="flex-row items-center gap-2">
-        <ConditionFields
-          services
-          of={draft().condition}
-          onChange={(condition) => draft.set({ ...draft(), condition })}
-          onSubmit={add}
-        />
+        <ConditionFields services of={draft().condition} many={isMany()} onChange={match} onSubmit={add} />
         <Select
           testID="new-target"
           accessibilityLabel="去向"
@@ -251,6 +278,29 @@ export function AddForm() {
         </If>
         <Button testID="add-rule" variant="primary" label="添加" busy={saving()} onPress={add} />
       </View>
+      <If when={canBeMany()}>
+        <View class="flex-row items-center gap-2">
+          <Button
+            testID="add-many"
+            label={isMany() ? "只添加一个" : "添加多个"}
+            onPress={() => {
+              glide();
+              draft.set({ ...draft(), many: !draft().many });
+            }}
+          />
+          <If when={isMany()}>
+            <TextField
+              testID="new-set-name"
+              class="flex-1"
+              accessibilityLabel="规则集名称"
+              placeholder="规则集名称，可以留空；填写后合成一个规则集，只占一条规则"
+              value={draft().set}
+              onChange={({ value }) => draft.set({ ...draft(), set: value })}
+              onSubmit={add}
+            />
+          </If>
+        </View>
+      </If>
       <If when={draft().condition.kind === SERVICE}>
         <Label kind="note">第一次使用时会从 MetaCubeX 的规则库下载这个服务的规则集，现有连接会断开一次。</Label>
       </If>

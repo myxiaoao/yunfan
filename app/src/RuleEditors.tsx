@@ -4,7 +4,7 @@ import { signal, View, type JSX } from "nsh";
 import type { Condition, Rule } from "app-native";
 import { ConditionFields, followGroup, isAboutProgram } from "./RulePanels";
 import { RightsNotice } from "./RulesTabs";
-import { changingSets, editRuleSet } from "./rule-sets";
+import { changingSets, editRuleSet, setRuleSetUrl } from "./rule-sets";
 import { assignRule, editGroup, editRule, saving } from "./rules";
 import { Button } from "./ui/button";
 import { confirmDiscard } from "./ui/dialog";
@@ -18,7 +18,8 @@ type Editing =
   | { what: "rule"; id: string; title: string; condition: Condition | null; note: string }
   | { what: "new-group"; id: string; name: string }
   | { what: "group"; id: string; name: string; detail: string }
-  | { what: "set"; id: string; text: string };
+  | { what: "set"; id: string; text: string }
+  | { what: "set-url"; id: string; url: string };
 
 const editing = signal<Editing | null>(null);
 
@@ -44,7 +45,7 @@ async function close(): Promise<boolean> {
 
 function nameOf(it: Editing): string {
   if (it.what === "rule") return `规则「${it.title}」`;
-  if (it.what === "set") return `规则集「${it.id}」`;
+  if (it.what === "set" || it.what === "set-url") return `规则集「${it.id}」`;
   return it.what === "group" ? `分组「${it.id}」` : "新分组";
 }
 
@@ -59,6 +60,7 @@ export const startEditingRule = (rule: Rule) =>
 export const startNewGroup = (rule: Rule) => start({ what: "new-group", id: rule.key, name: "" });
 export const startEditingGroup = (name: string, detail: string) => start({ what: "group", id: name, name, detail });
 export const startEditingSet = (name: string, text: string) => start({ what: "set", id: name, text });
+export const startEditingSetUrl = (name: string, url: string) => start({ what: "set-url", id: name, url });
 
 /** The one of its kind that changes. */
 function current<W extends Editing["what"]>(what: W): Extract<Editing, { what: W }> | null {
@@ -67,7 +69,11 @@ function current<W extends Editing["what"]>(what: W): Extract<Editing, { what: W
 }
 
 const change = (
-  part: Partial<Extract<Editing, { what: "rule" }>> | { name?: string; detail?: string } | { text: string },
+  part:
+    | Partial<Extract<Editing, { what: "rule" }>>
+    | { name?: string; detail?: string }
+    | { text: string }
+    | { url: string },
 ) => editing.update((now) => now && ({ ...now, ...part } as Editing));
 
 /** Ends the change once it is made. */
@@ -201,6 +207,32 @@ export function EditSetRow() {
         <SetTextNote />
         <Actions label="保存" onSave={save} />
       </View>
+    </Editor>
+  );
+}
+
+export function EditSetUrlRow() {
+  const save = () => {
+    const now = current("set-url");
+    if (now) void finish(setRuleSetUrl(now.id, now.url));
+  };
+  return (
+    <Editor>
+      <Label>{current("set-url")?.id ?? ""}</Label>
+      <View class="flex-row items-center gap-2">
+        <TextField
+          testID="edit-set-url"
+          class="flex-1"
+          accessibilityLabel="规则集网址"
+          autoFocus
+          autoCorrect={false}
+          value={current("set-url")?.url ?? ""}
+          onChange={({ value }) => change({ url: value })}
+          onSubmit={save}
+        />
+        <Actions label="保存" onSave={save} />
+      </View>
+      <Label kind="note">先下载新网址的内容，成功后才替换。使用它的规则不变，现有连接会断开一次。</Label>
     </Editor>
   );
 }

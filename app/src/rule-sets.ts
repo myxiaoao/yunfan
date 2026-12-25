@@ -50,6 +50,9 @@ export async function addRuleSet(name: string, url: string): Promise<boolean> {
 /** Adds one the user writes, with a condition to a line; whether it could. */
 export const addOwnRuleSet = (name: string, text: string) => act(() => RuleSets.addOwn(name, text));
 
+/** Has one come from another address; whether it could. */
+export const setRuleSetUrl = (name: string, url: string) => act(() => RuleSets.setUrl(name, url));
+
 /** Puts these lines in one the user writes; whether it could. */
 export const editRuleSet = (name: string, text: string) => act(() => RuleSets.edit(name, text));
 

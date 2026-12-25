@@ -4,7 +4,15 @@ import type { MenuItem } from "nsh/desktop";
 import type { RuleSet } from "app-native";
 import { dateTime } from "./format";
 import { PageBar } from "./PageBar";
-import { EditSetRow, isEdited, SetText, SetTextNote, startEditingSet } from "./RuleEditors";
+import {
+  EditSetRow,
+  EditSetUrlRow,
+  isEdited,
+  SetText,
+  SetTextNote,
+  startEditingSet,
+  startEditingSetUrl,
+} from "./RuleEditors";
 import {
   addOwnRuleSet,
   addRuleSet,
@@ -91,7 +99,14 @@ export function RuleSetsPage() {
         empty={<Empty text="还没有规则集" />}
       >
         {(set: () => RuleSet) => (
-          <If when={isEdited("set", set().name)} else={<SetRow of={set()} />}>
+          <If
+            when={isEdited("set", set().name)}
+            else={
+              <If when={isEdited("set-url", set().name)} else={<SetRow of={set()} />}>
+                <EditSetUrlRow />
+              </If>
+            }
+          >
             <EditSetRow />
           </If>
         )}
@@ -190,6 +205,9 @@ function SetRow(props: { of: RuleSet }) {
     props.of.text == null
       ? { label: "更新", disabled: props.of.url == null, onSelect: () => void updateRuleSet(props.of.name) }
       : { label: "编辑…", onSelect: edit },
+    ...(props.of.url == null
+      ? []
+      : [{ label: "修改网址…", onSelect: () => void startEditingSetUrl(props.of.name, props.of.url ?? "") }]),
     { type: "separator" },
     { label: "删除…", destructive: true, onSelect: () => void remove(props.of.name) },
   ];
