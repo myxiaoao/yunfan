@@ -15,9 +15,9 @@ import {
 } from "./exits";
 import { delayText, rate } from "./format";
 import { ALL, groups, mainWay, mode, modeLabel, select, setMode, status, test, tested, testing } from "./kernel";
-import { alikeGroups, linesOf, rank } from "./groups";
+import { alikeGroups, lacksNodes, linesOf, rank } from "./groups";
 import { NextStep } from "./NextStep";
-import { draft, editPolicy, policyProblem, removePolicy, savingPolicy } from "./policies";
+import { addNodes, draft, editPolicy, policyProblem, removePolicy, savingPolicy } from "./policies";
 import { PageBar } from "./PageBar";
 import { PolicyEditor } from "./PolicyEditor";
 import { targetName } from "./rules";
@@ -68,9 +68,14 @@ const isTestingAll = () => testing().includes(ALL);
 const isTesting = (group: string) => isTestingAll() || testing().includes(group);
 
 export function Nodes() {
-  // A search is about members, which these would hide.
-  const alike = () => (wanted() ? [] : alikeGroups());
-  const others = () => groups().filter((g) => !alike().includes(g) && (!wanted() || g.members.some(isWanted)));
+  const found = computed(() => (wanted() ? groups().filter((g) => g.members.some(isWanted)) : groups()));
+  /** Folded in a search too, as they mostly hold the same as the others, unless it finds nothing else. */
+  const alike = computed(() => {
+    const folded = alikeGroups().filter((g) => found().includes(g));
+    return wanted() && folded.length === found().length ? [] : folded;
+  });
+  const others = () => found().filter((g) => !alike().includes(g));
+  const lacking = () => alike().filter(lacksNodes);
   const more = (): MenuItem[] => [
     { label: "新建策略组…", onSelect: () => void editPolicy(null) },
     {
@@ -128,7 +133,7 @@ export function Nodes() {
           {(group) => <GroupOrEditor group={group()} />}
         </Each>
         <If when={alike().length}>
-          <Card class="flex-row px-3 py-2">
+          <Card class="flex-row items-center gap-3 px-3 py-2">
             <Disclosure
               testID="alike"
               expanded={showAlike()}
@@ -144,6 +149,14 @@ export function Nodes() {
                   .join("、")}
               </Label>
             </Disclosure>
+            <If when={lacking().length}>
+              <Button
+                testID="add-nodes-to-all"
+                label="全部加入节点…"
+                busy={savingPolicy()}
+                onPress={() => void addToAll(lacking().map((g) => g.name))}
+              />
+            </If>
           </Card>
           <If when={showAlike()}>
             <Each of={alike()} key={(g: Group) => g.name}>
@@ -223,6 +236,17 @@ function GroupOrEditor(props: { group: Group }) {
   );
 }
 
+/** One change for all of them, as each would end all connections. */
+async function addToAll(names: string[]) {
+  const goOn = await confirm({
+    title: `给 ${names.length} 个策略组加入全部节点？`,
+    description:
+      "每个策略组都能直接选节点，现在的选择不变。现有连接会断开一次。不想要时，可以在各自的“编辑策略组…”里关掉“包含节点”。",
+    action: "加入节点",
+  });
+  if (goOn && (await addNodes(names))) showAlike.set(true);
+}
+
 async function remove(name: string) {
   const goOn = await confirm({
     title: `删除策略组「${name}」？`,
@@ -263,6 +287,12 @@ function GroupCard(props: { group: Group }) {
       .names.flatMap((n) => byName.get(n) ?? [])
       .filter(isWanted);
   });
+  const isAdding = signal(false);
+  const add = async () => {
+    isAdding.set(true);
+    await addNodes([name()]);
+    isAdding.set(false);
+  };
   const showAll = signal(false);
   /** The one in use is always among them. */
   const shown = () => {
@@ -314,6 +344,21 @@ function GroupCard(props: { group: Group }) {
               )}
             </Each>
           </Options>
+          <If when={lacksNodes(props.group)}>
+            <View class="flex-row items-center gap-3">
+              <Button
+                testID={`add-nodes-${name()}`}
+                label="选具体节点"
+                accessibilityLabel={`${name()} 选具体节点`}
+                busy={isAdding()}
+                disabled={savingPolicy()}
+                onPress={add}
+              />
+              <Label kind="note" class="flex-1">
+                在这里列出全部节点，现在的选择不变。现有连接会断开一次。
+              </Label>
+            </View>
+          </If>
           <If when={members().length > shown().length}>
             <View class="flex-row">
               <Button

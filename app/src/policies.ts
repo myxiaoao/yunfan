@@ -132,6 +132,9 @@ export async function savePolicy() {
   if (await act(true, () => Policies.save(old, { name, choice, members, nodes }))) closeDraft();
 }
 
+/** Lets these groups choose from all nodes too; whether it could. */
+export const addNodes = (names: string[]) => act(false, () => Policies.addNodes(names));
+
 export const removePolicy = (name: string) => act(false, () => Policies.remove(name));
 
 async function act(inDraft: boolean, action: () => Promise<unknown>): Promise<boolean> {

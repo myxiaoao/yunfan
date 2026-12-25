@@ -80,6 +80,11 @@ impl Policies {
         in_dir(move |dir| groups::save(dir, old.as_deref(), &group)).await
     }
 
+    /// Lets those of these names hold all nodes too, if they hold none.
+    pub async fn add_nodes(names: Vec<String>) -> Result<(), String> {
+        in_dir(move |dir| rules::change(dir, |t| core_lib::groups::add_nodes(t, &names))).await
+    }
+
     /// Removes one that nothing uses.
     pub async fn remove(name: String) -> Result<(), String> {
         in_dir(move |dir| rules::change(dir, |t| core_lib::groups::remove(t, &name))).await

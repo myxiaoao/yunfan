@@ -130,6 +130,16 @@ pub fn save(template: &mut Value, old: Option<&str>, group: &Group) -> Result<()
     check_circle(template, name)
 }
 
+/// Lets these groups hold all nodes too, after what they have. One that holds some keeps to those.
+pub fn add_nodes(template: &mut Value, names: &[String]) -> Result<()> {
+    for name in names {
+        let index = find(template, name)?;
+        let group = template["outbounds"][index].as_object_mut().context("策略组格式错误")?;
+        group.entry("nodes").or_insert_with(|| selection(&Nodes::default()));
+    }
+    Ok(())
+}
+
 /// Removes a group that nothing uses.
 pub fn remove(template: &mut Value, name: &str) -> Result<()> {
     let index = find(template, name)?;

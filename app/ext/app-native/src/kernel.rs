@@ -1142,6 +1142,12 @@ mod tests {
         let find = |name: &str| groups.iter().find(|g| g.name == name).unwrap();
         assert_eq!(find("HK").members, ["Own / HK"]);
         assert_eq!((find("电视").now.as_str(), find("电视").members[0].as_str()), ("DIRECT", "HK"));
+        // One that takes the nodes in keeps what was chosen, and any of them can be.
+        crate::rules::change(dir, |t| core_lib::groups::add_nodes(t, &["电视".into()])).unwrap();
+        let tv = || api().unwrap().groups().unwrap().into_iter().find(|g| g.name == "电视").unwrap();
+        assert_eq!((tv().now.as_str(), &tv().members[2..]), ("DIRECT", &["Own / HK".into(), "Own / JP".into()][..]));
+        api().unwrap().select("电视", "Own / JP").unwrap();
+        assert_eq!(tv().now, "Own / JP");
         assert!(crate::rules::change(dir, |t| core_lib::groups::remove(t, "HK")).is_err());
         for name in ["电视", "HK"] {
             crate::rules::change(dir, |t| core_lib::groups::remove(t, name)).unwrap();

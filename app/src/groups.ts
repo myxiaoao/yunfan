@@ -2,9 +2,12 @@
 import type { Group, Member } from "app-native";
 import { groups, mainWay } from "./kernel";
 import { NOWHERE, targetName } from "./names";
+import { subscriptions } from "./subscriptions";
 
 /** Fewer groups than this show one by one, though they are all alike. */
 const MIN_FOLDED = 3;
+/** What stands between the name of a subscription and that of its node. */
+const NODE_MARK = " / ";
 
 /** Whether a group is as it came, with its first choice, which is another group: nothing to look at.
  * One that others follow is the place to choose, so it stays. */
@@ -18,6 +21,13 @@ function isAlike(group: Group): boolean {
 export function alikeGroups(): Group[] {
   const found = groups().filter(isAlike);
   return found.length >= MIN_FOLDED ? found : [];
+}
+
+/** Whether the user chooses in a group among other groups only, though there are nodes. */
+export function lacksNodes(group: Group): boolean {
+  const isNode = (m: Member) => m.name.includes(NODE_MARK) || m.name === NOWHERE;
+  const hasSome = subscriptions().some((s) => s.enabled && s.nodes.some((n) => !n.issue));
+  return hasSome && group.selectable && !group.bySpeed && !group.members.some(isNode);
 }
 
 /** The fastest first, then those that do not answer, then those that are not tested. */
@@ -34,9 +44,6 @@ export function shortList(group: Group, limit: number): Member[] {
   const nodes = group.members.filter((m) => !isFirst(m)).sort((a, b) => rank(a) - rank(b));
   return [...first, ...nodes].slice(0, limit);
 }
-
-/** What stands between the name of a subscription and that of its node. */
-const NODE_MARK = " / ";
 
 /** A member in two lines: its name, and the subscription it is from or the node it leads to. */
 export function linesOf(name: string): { title: string; source: string } {

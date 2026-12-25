@@ -1,5 +1,5 @@
 use core_lib::groups::{
-    Choice, Group, Nodes, Places, choices, list, place, preview, remove, rename_subscription, save,
+    Choice, Group, Nodes, Places, add_nodes, choices, list, place, preview, remove, rename_subscription, save,
 };
 use core_lib::subscription::Store;
 use serde_json::{Value, json};
@@ -39,6 +39,25 @@ fn lists_groups_with_what_they_hold() {
     let nodes = Nodes { filter: "HK".into(), subscriptions: vec!["A".into()], ..Nodes::default() };
     assert_eq!(groups[4], Group { choice: Choice::Delay, ..group("AUTO", &[], Some(nodes)) });
     assert_eq!(choices(&template())[0], "DIRECT");
+}
+
+#[test]
+fn lets_groups_hold_all_nodes_too() {
+    let mut t = template();
+    let before = list(&t);
+    add_nodes(&mut t, &["PROXY".into(), "TV".into(), "AUTO".into()]).unwrap();
+    let after = list(&t);
+    assert_eq!(after[1], group("PROXY", &["NODE", "AUTO", "DIRECT"], Some(Nodes::default())));
+    assert_eq!(after[2], group("TV", &["PROXY"], Some(Nodes::default())));
+    // One that holds some nodes keeps to those, and what the user chose first stays so.
+    assert_eq!(after[4], before[4]);
+    assert_eq!(t["outbounds"][2]["default"], "NODE");
+    let mut store = Store::default();
+    store.add_manual("A", "trojan://p@a.example:1#HK").unwrap();
+    let built = core_lib::config::build(&t, &store.subscriptions, &[]).unwrap().config;
+    let tv = built["outbounds"].as_array().unwrap().iter().find(|o| o["tag"] == "TV").unwrap();
+    assert_eq!(tv["outbounds"], json!(["PROXY", "A / HK"]));
+    assert!(add_nodes(&mut t, &["none".into()]).is_err());
 }
 
 #[test]

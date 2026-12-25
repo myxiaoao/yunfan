@@ -385,6 +385,13 @@ function backend() {
         },
       ];
     },
+    "Policies.addNodes": (names: string[]) => {
+      state.calls.push(`nodes for ${names}`);
+      const nodes = [{ name: "A / HK" }, { name: "A / JP" }];
+      state.groups = state.groups.map((g) =>
+        names.includes(g.name) ? { ...g, members: [...g.members, ...nodes] } : g,
+      );
+    },
     "Policies.remove": (name: string) => {
       if (name === "NODE") throw new Error("还有策略组「PROXY」在使用「NODE」");
       state.groups = state.groups.filter((g) => g.name !== name);
@@ -2167,6 +2174,49 @@ test("puts fast nodes first and folds groups that are all alike", async () => {
   expect(app.shows("id:group-TV")).toBe(true);
 });
 
+test("lets groups that hold only others choose from the nodes", async () => {
+  const { state, options } = backend();
+  const follower = (name: string) => ({ ...state.groups[0]!, name });
+  const followers = ["TV", "AI", "Mail"].map(follower);
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:toggle");
+  await app.waitFor("id:group-NODE");
+  // What holds nodes, or chooses by itself, needs none.
+  expect(app.layout("id:add-nodes-NODE")).toBe(null);
+  await app.press("id:group-AUTO");
+  expect(app.layout("id:add-nodes-AUTO")).toBe(null);
+
+  await app.press("id:add-nodes-PROXY");
+  await app.waitUntil(() => app.layout("id:add-nodes-PROXY") === null);
+  expect(state.calls).toContain("nodes for PROXY");
+  expect(state.groups[0]!.now).toBe("NODE");
+
+  // The others at once, and only when the user agrees.
+  state.groups = [...state.groups, ...followers];
+  await app.waitFor("id:add-nodes-to-all");
+  let answer = "取消";
+  app.onDialog((dialog) => {
+    expect(dialog.title).toBe("给 3 个策略组加入全部节点？");
+    return answer;
+  });
+  await app.press("id:add-nodes-to-all");
+  await app.clock!.runFor(200);
+  expect(state.calls).not.toContain("nodes for TV,AI,Mail");
+  answer = "加入节点";
+  await app.press("id:add-nodes-to-all");
+  await app.waitFor("id:group-TV");
+  expect(state.calls).toContain("nodes for TV,AI,Mail");
+  expect(app.layout("id:add-nodes-to-all")).toBe(null);
+
+  // They hold the same nodes now, so a search shows those once.
+  await app.press("id:alike");
+  await app.type("id:search", "jp");
+  await app.waitUntil(() => app.layout("id:member-A / HK") === null);
+  expect(app.shows("id:group-NODE")).toBe(true);
+  expect(app.shows("id:group-TV")).toBe(false);
+  expect(app.texts()).toContain("4 个策略组使用默认线路");
+});
+
 test("shows, adds, disables and removes subscriptions", async () => {
   const { state, options } = backend();
   const app = await open("./src/Preview.tsx", options);
@@ -2277,9 +2327,10 @@ test("moves among nodes with the arrow keys without choosing one", async () => {
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:toggle");
   await app.waitFor("id:member-A / JP");
-  // From the search, each group of nodes is one stop: its title, its two buttons, and all its nodes.
+  // From the search, each group of nodes is one stop: its title, its two buttons, and all its nodes. The
+  // first has a button to take nodes in too.
   await app.keyboard.press("mod+f");
-  for (let stop = 0; stop < 10; stop++) await app.keyboard.press("tab");
+  for (let stop = 0; stop < 11; stop++) await app.keyboard.press("tab");
   await app.keyboard.press("right");
   await app.clock!.runFor(300);
   expect(state.groups[1]!.now).toBe("A / HK");
