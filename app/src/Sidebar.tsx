@@ -1,6 +1,7 @@
 // What stays in sight on every page: whether the traffic goes through a node, which one, and the way to
 // the pages.
 import { View, windowSize } from "nsh";
+import { exitDetail, exitPlace } from "./exits";
 import { delayText, rate } from "./format";
 import { currentNode, linesOf } from "./groups";
 import { mode, modeLabel, MODES, setMode, snapshot, status, statusText, toggle } from "./kernel";
@@ -106,12 +107,17 @@ function CurrentNode() {
   return (
     <If when={node()}>
       {(found) => (
-        <View class="flex-row items-center gap-2">
-          <Clipped class="flex-1" text={linesOf(found().name).title} detail={found().name} />
-          <If when={found().delay != null}>
-            <Label kind="note" tone={found().delay === 0 ? "danger" : undefined} class="tabular-nums">
-              {delayText(found().delay ?? 0)}
-            </Label>
+        <View class="gap-1">
+          <View class="flex-row items-center gap-2">
+            <Clipped class="flex-1" text={linesOf(found().name).title} detail={found().name} />
+            <If when={found().delay != null}>
+              <Label kind="note" tone={found().delay === 0 ? "danger" : undefined} class="tabular-nums">
+                {delayText(found().delay ?? 0)}
+              </Label>
+            </If>
+          </View>
+          <If when={exitPlace(found().name)}>
+            {(place) => <Clipped kind="note" text={`出口在 ${place()}`} detail={exitDetail(found().name)} />}
           </If>
         </View>
       )}

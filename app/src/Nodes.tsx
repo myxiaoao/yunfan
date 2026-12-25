@@ -2,7 +2,17 @@
 import { computed, signal, View } from "nsh";
 import type { Group, Member } from "app-native";
 import type { MenuItem } from "nsh/desktop";
-import { checkExits, checkingExits, exitDetail, exitLine, exitsProblem, exitWords } from "./exits";
+import { countryName } from "./countries";
+import {
+  checkExits,
+  checkingExits,
+  exitCountries,
+  exitCountry,
+  exitDetail,
+  exitLine,
+  exitsProblem,
+  exitWords,
+} from "./exits";
 import { delayText, rate } from "./format";
 import { ALL, groups, select, status, test, tested, testing, toggle } from "./kernel";
 import { alikeGroups, linesOf, rank } from "./groups";
@@ -39,9 +49,17 @@ const byDelay = signal(true);
 const showAlike = signal(false);
 const search = signal("");
 
-const wanted = () => search().trim();
+/** The country the nodes shown come out in, or empty for all. */
+const place = signal("");
+/** Those to choose from: with one there is nothing to choose. */
+const places = () => (exitCountries().length > 1 ? exitCountries() : []);
+/** Not one that no node comes out in any more. */
+const placeWanted = () => (places().some((p) => p.country === place()) ? place() : "");
+
+const wanted = () => search().trim() || placeWanted();
 const isWanted = (member: Member) =>
-  matches(`${member.name} ${targetName(member.name)} ${exitWords(member.name)}`, search());
+  matches(`${member.name} ${targetName(member.name)} ${exitWords(member.name)}`, search()) &&
+  (!placeWanted() || exitCountry(member.name) === placeWanted());
 
 const isTestingAll = () => testing().includes(ALL);
 const isTesting = (group: string) => isTestingAll() || testing().includes(group);
@@ -79,12 +97,26 @@ export function Nodes() {
       <Page>
         <If when={groups().length} else={<NoNodes />}>
           <Problem text={exitsProblem()} />
+          <If when={checkingExits()}>
+            <Label kind="note" class="px-1">
+              正在检测出口和服务，结果会陆续显示在节点上。
+            </Label>
+          </If>
+          <If when={places().length}>
+            <Places />
+          </If>
           <Problem text={policyProblem() && !policyProblem()!.inDraft ? policyProblem()!.text : ""} />
           <If when={draft()?.old === null}>
             <PolicyEditor />
           </If>
           <If when={!others().length && wanted()}>
-            <Empty text={`没有符合「${search().trim()}」的节点`} />
+            <Empty
+              text={search().trim() ? `没有符合「${search().trim()}」的节点` : "没有从这里出去的节点"}
+              onClear={() => {
+                search.set("");
+                place.set("");
+              }}
+            />
           </If>
         </If>
         <Each of={others()} key={(g: Group) => g.name}>
@@ -121,6 +153,34 @@ export function Nodes() {
         </If>
       </Page>
     </View>
+  );
+}
+
+/** The countries nodes come out in, to show those of one. */
+function Places() {
+  const all = () => [{ country: "", count: 0 }, ...places()];
+  return (
+    <Options accessibilityLabel="出口国家">
+      <Each of={all()} key={(p: { country: string; count: number }) => p.country}>
+        {(p) => (
+          <Option
+            testID={`place-${p().country || "all"}`}
+            selected={placeWanted() === p().country}
+            onPress={() => {
+              glide();
+              place.set(p().country);
+            }}
+          >
+            <Label>{p().country ? countryName(p().country) : "全部出口"}</Label>
+            <If when={p().count}>
+              <Label kind="note" class="tabular-nums">
+                {String(p().count)}
+              </Label>
+            </If>
+          </Option>
+        )}
+      </Each>
+    </Options>
   );
 }
 

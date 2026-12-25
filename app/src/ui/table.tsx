@@ -13,12 +13,14 @@ export function Table(
   props: Omit<DataTableProps, "class" | "classes" | "empty" | "columns" | "sort" | "onSortChange"> & {
     accessibilityLabel: string;
     empty: string;
+    /** For a search that found nothing. */
+    onClear?: () => void;
     columns: DataTableColumn[];
     sort: DataTableSort | null;
     onSortChange: (sort: DataTableSort | null) => void;
   },
 ) {
-  const [own, rest] = split(props, ["empty", "columns", "sort", "onSortChange"]);
+  const [own, rest] = split(props, ["empty", "onClear", "columns", "sort", "onSortChange"]);
   // The table's own sort button has no name for screen readers, and is a small target.
   const columns = () => own.columns.map((column) => ({ ...column, sortable: false }));
   return (
@@ -29,7 +31,7 @@ export function Table(
         cell: "px-4 text-sm text-foreground tabular-nums",
         rowHover: "bg-muted",
       }}
-      empty={<Empty text={own.empty} />}
+      empty={<Empty text={own.empty} onClear={own.onClear} />}
       columns={columns()}
       renderHeaderCell={(title) => (
         <SortTitle column={own.columns[title.column]!} sort={own.sort} onChange={own.onSortChange} />

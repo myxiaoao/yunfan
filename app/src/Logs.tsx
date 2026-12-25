@@ -39,6 +39,10 @@ export function Logs() {
   cleanup(() => clearInterval(timer));
 
   const shown = () => (log() ?? []).filter((l) => matches(l.message, search()));
+  const nothing = () => {
+    if (!log()) return "";
+    return log()!.length && search().trim() ? `没有符合「${search().trim()}」的日志` : "没有日志";
+  };
   const copy = async () => {
     await Clipboard.writeText(
       shown()
@@ -69,7 +73,7 @@ export function Logs() {
         estimatedItemSize={24}
         initialScrollAtEnd
         maintainVisibleContentPosition={{ autoscrollToBottomThreshold: 40 }}
-        empty={<Empty text={log() ? "没有日志" : ""} />}
+        empty={<Empty text={nothing()} onClear={log()?.length && search().trim() ? () => search.set("") : undefined} />}
       >
         {(line: () => LogLine) => (
           <View class="flex-row gap-3 px-4 py-0.5">

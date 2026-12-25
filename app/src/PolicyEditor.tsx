@@ -103,7 +103,7 @@ function Editor(props: { of: Draft }) {
 /** Which nodes the group holds, and what that comes to. */
 function NodeFields(props: { of: Draft }) {
   const names = () => [...new Set([...subscriptions().map((s) => s.name), ...props.of.subscriptions])];
-  const countries = () => [...new Set([...exitCountries(), ...props.of.countries])];
+  const countries = () => [...new Set([...exitCountries().map((c) => c.country), ...props.of.countries])];
   const found = resource(
     () => ({ pattern: patternOf(props.of), subscriptions: props.of.subscriptions, countries: props.of.countries }),
     (filter) =>

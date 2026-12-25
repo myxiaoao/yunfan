@@ -156,6 +156,7 @@ function ConnectionTable() {
       <Table
         accessibilityLabel={showClosed() ? "已关闭的连接" : "活动的连接"}
         empty={nothing()}
+        onClear={search().trim() ? () => search.set("") : undefined}
         columns={COLUMNS}
         data={shown().map(row)}
         sort={sort()}

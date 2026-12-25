@@ -1,5 +1,6 @@
 // What pages are laid out with.
 import { Scroll, View, type JSX } from "nsh";
+import { Button } from "./button";
 import { Label } from "./label";
 
 /** How far what scrolls fades out where no line marks its edge. */
@@ -41,13 +42,17 @@ export function Problem(props: { text: string }) {
   );
 }
 
-/** What a page shows when it has nothing, and what to do about it. */
-export function Empty(props: { text: string; children?: JSX.Element }) {
+/** What a page shows when it has nothing, and what to do about it. `onClear` is for a search that found
+ * nothing. */
+export function Empty(props: { text: string; onClear?: () => void; children?: JSX.Element }) {
   return (
     <View class="items-center gap-3 p-8">
       <Label kind="detail" class="text-center">
         {props.text}
       </Label>
+      <If when={props.onClear}>
+        {(clear) => <Button testID="clear-search" label="清除搜索" onPress={() => clear()()} />}
+      </If>
       {props.children}
     </View>
   );

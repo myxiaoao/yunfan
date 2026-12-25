@@ -157,7 +157,7 @@ function RuleList() {
         estimatedItemSize={36}
         keyExtractor={(item: Item) => item.rule?.key ?? `group ${item.run?.rules[0]?.key}`}
         stickyHeaderIndices={titles()}
-        empty={<Empty text={nothing()} />}
+        empty={<Empty text={nothing()} onClear={wanted() ? () => search.set("") : undefined} />}
       >
         {(item: () => Item) => (
           <If when={item().run} else={<If when={item().rule}>{(rule) => <RuleItem of={rule()} />}</If>}>

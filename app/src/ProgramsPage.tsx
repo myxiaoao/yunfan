@@ -74,7 +74,7 @@ export function ProgramsPage() {
         each={programs()}
         estimatedItemSize={37}
         keyExtractor={(p: Program) => p.name}
-        empty={<Empty text={nothing()} />}
+        empty={<Empty text={nothing()} onClear={search().trim() ? () => search.set("") : undefined} />}
       >
         {(program: () => Program) => <ProgramRow of={program()} />}
       </List>
