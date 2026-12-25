@@ -55,9 +55,15 @@ impl Destination {
 
     /// Whether it meets a rule with one kind of condition.
     pub fn meets(&self, rule: &Value) -> bool {
-        let Some((kind, wanted)) = rule.as_object().filter(|r| r.len() == 1).and_then(|r| r.iter().next()) else {
-            return false;
-        };
+        rule.as_object().is_some_and(|r| r.len() == 1) && self.meets_any(rule)
+    }
+
+    /// Whether it meets any condition of a rule, as in a set, where domains and addresses stand beside each other.
+    pub(crate) fn meets_any(&self, rule: &Value) -> bool {
+        rule.as_object().into_iter().flatten().any(|(kind, wanted)| self.meets_one(kind, wanted))
+    }
+
+    fn meets_one(&self, kind: &str, wanted: &Value) -> bool {
         let meets = |value: &Value| match value {
             Value::Number(port) => kind == "port" && port.as_u64() == Some(self.port.into()),
             Value::String(text) => self.meets_text(kind, text),

@@ -5,6 +5,7 @@
 //!
 //! The user's own have no address: the template has what is in them, and [`crate::slots`] gives them files.
 
+use crate::destination::Destination;
 use crate::import::{list, readable};
 use crate::kernel;
 use crate::ports;
@@ -72,6 +73,24 @@ impl RuleSet {
         let is_old = self.state.updated.is_none_or(|t| now() >= t + minutes * 60);
         is_old && (self.state.failures == 0 || self.state.tried.is_none_or(|t| now() >= t + RETRY_SECONDS))
     }
+}
+
+/// The names of the sets that have an address or a domain. One that is not downloaded yet has none.
+pub fn with_host(template: &Value, dir: &Path, binary: &Path, host: &str) -> Vec<String> {
+    let to = Destination::new(host, 0);
+    let holds = |set: &Value| match own_rules(set) {
+        Some(rules) => rules.iter().any(|rule| to.meets_any(rule)),
+        None => remote_url(set).map(|url| file(dir, &url)).filter(|f| f.exists()).is_some_and(|file| {
+            let format = if starts_binary(&file) { "binary" } else { "source" };
+            let mut command = Command::new(binary);
+            let output =
+                command.args(["rule-set", "match", "--disable-color", "-f", format]).arg(file).arg(host).output();
+            // It tells of a match in its log, and of none with nothing.
+            output.is_ok_and(|o| o.status.success() && [o.stdout, o.stderr].concat().windows(5).any(|w| w == b"match"))
+        }),
+    };
+    let sets = template["route"]["rule_set"].as_array().into_iter().flatten();
+    sets.filter(|s| holds(s)).filter_map(|s| s["tag"].as_str().map(str::to_owned)).collect()
 }
 
 /// In the order of the template.
@@ -230,10 +249,18 @@ pub fn ensure(template: &mut Value, name: &str, url: &str) -> Result<String> {
     }
 }
 
+fn count(rules: &Value, name: &str) -> usize {
+    rules.as_array().into_iter().flatten().filter(|r| names_set(r, name)).count()
+}
+
+/// How many routing rules name it.
+pub fn uses(template: &Value, name: &str) -> usize {
+    count(&template["route"]["rules"], name)
+}
+
 /// Removes one that no rule names.
 pub fn remove(template: &mut Value, name: &str) -> Result<()> {
-    let count = [&template["route"]["rules"], &template["dns"]["rules"]]
-        .map(|rules| rules.as_array().into_iter().flatten().filter(|r| names_set(r, name)).count());
+    let count = [&template["route"]["rules"], &template["dns"]["rules"]].map(|rules| count(rules, name));
     if count[0] > 0 {
         bail!("还有 {} 条规则在使用「{name}」，删除这些规则后才能删除", count[0]);
     }

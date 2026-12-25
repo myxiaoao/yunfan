@@ -18,6 +18,8 @@ pub const OTHERS: &str = "其他流量";
 pub(crate) const NOTE: &str = "note";
 pub(crate) const GROUP: &str = "group";
 const UNTIL: &str = "until";
+/// What [`crate::changes`] knows a rule by while it changes several.
+pub(crate) const MARK: &str = "_id";
 pub(crate) const FROM: &str = "from";
 const APP: &str = ".app";
 /// The group of the rules that end.
@@ -293,7 +295,7 @@ pub(crate) fn bare(rule: &Value) -> Value {
 /// Takes out the keys of the app's own.
 pub(crate) fn strip(rule: &mut Value) {
     if let Some(rule) = rule.as_object_mut() {
-        [NOTE, GROUP, UNTIL, FROM].iter().for_each(|key| drop(rule.shift_remove(*key)));
+        [NOTE, GROUP, UNTIL, FROM, MARK].iter().for_each(|key| drop(rule.shift_remove(*key)));
     }
 }
 
@@ -412,7 +414,7 @@ pub(crate) fn rules_mut(template: &mut Value) -> Result<&mut Vec<Value>> {
     route.entry("rules").or_insert_with(|| json!([])).as_array_mut().context("模板的 route.rules 格式错误")
 }
 
-fn key(index: usize, rule: &Value) -> String {
+pub(crate) fn key(index: usize, rule: &Value) -> String {
     format!("{index}:{rule}")
 }
 
@@ -447,7 +449,7 @@ pub(crate) fn set(rule: &mut Value, target: &str) {
 }
 
 /// The host of a pasted address: `https://a.example/path` gives `a.example`.
-pub(crate) fn domain(text: &str) -> &str {
+pub fn domain(text: &str) -> &str {
     let text = text.split_once("://").map_or(text, |(_, rest)| rest);
     let text = text.split(['/', '?', ':']).next().unwrap_or_default();
     text.trim_start_matches("*.").trim_start_matches('.')

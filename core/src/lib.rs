@@ -3,6 +3,7 @@
 pub mod agent;
 pub mod api;
 pub mod backup;
+pub mod changes;
 pub mod config;
 pub mod delay;
 pub mod destination;
@@ -34,3 +35,4 @@ pub mod system_dns;
 pub mod system_proxy;
 pub mod traffic;
 pub mod update;
+pub mod usage;

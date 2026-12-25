@@ -80,6 +80,22 @@ impl Quality {
     }
 }
 
+/// Milliseconds until `host` answers a new connection through the node at `index`, the one in the middle of
+/// three; `None` when most do not come. Any answer will do, as few hosts have something at their root.
+pub fn first_answer(entry: &TestEntry, index: usize, host: &str) -> Option<u32> {
+    let proxy = format!("http://{}:{}@127.0.0.1:{}", user(index), entry.password, entry.port);
+    let proxy = ureq::Proxy::new(&proxy).ok()?;
+    let config = ureq::Agent::config_builder().proxy(Some(proxy)).timeout_global(Some(TIMEOUT));
+    let config = config.http_status_as_error(false).max_redirects(0).build();
+    let ask = || {
+        let (agent, start) = (ureq::Agent::new_with_config(config.clone()), Instant::now());
+        agent.head(format!("https://{host}/")).call().ok().map(|_| start.elapsed().as_millis() as u32)
+    };
+    let mut came: Vec<u32> = (0..3).filter_map(|_| ask()).collect();
+    came.sort();
+    came.get(came.len() / 2).copied().filter(|_| came.len() >= 2)
+}
+
 /// Asks for `url` through the node at `index` again and again, without waiting for the answers: a
 /// dead node takes no longer than one that loses a single one.
 pub fn quality(entry: &TestEntry, index: usize, url: &str) -> Quality {

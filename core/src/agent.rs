@@ -33,8 +33,16 @@ pub type Argument = (&'static str, &'static str, bool, &'static str);
 /// Lets a change be looked at first. What it says comes from the code that then makes the change.
 const DRY_RUN: Argument = ("dry_run", "boolean", true, "Only say what would change, and change nothing");
 
-/// Nothing here gives away a subscription's address or a password, stops the kernel, removes
-/// anything or changes a setting.
+/// What `edit_rules` takes, one object to a change.
+const CHANGES: &str = "The changes, made in this order, each an object with `op` and: \
+     note {id, note}; target {id, target}; match {id, kind, value}; move {id, before: id, or left out for the end}; \
+     group {id, group}; remove {id}; add {kind, value, target, note?, group?}; describe_group {name, detail}; \
+     add_set {name, url or lines}; set_url {name, url}; set_lines {name, lines}; remove_set {name}. \
+     Ids are those `rules` gave before any of the changes. `lines` has one to a line: `+.example.com` with its \
+     subdomains, `example.com` alone, `10.0.0.0/8`, `DOMAIN-KEYWORD,ads`, `DST-PORT,443`, `PROCESS-NAME,curl`, `# comment`.";
+
+/// Nothing here gives away a subscription's address or a password, stops the kernel or changes a setting.
+/// Only `edit_rules` can remove something, and only once the user agreed to it in the app.
 pub const TOOLS: &[Tool] = &[
     Tool {
         name: "status",
@@ -62,9 +70,31 @@ pub const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "rules",
-        about: "The routing rules in order; the first that matches decides.",
+        about: "The routing rules in order; the first that matches decides. Each has the `id` that `edit_rules` takes, `hits` since `hits_since` (unix seconds), and `kind` and `value` as `add_rule` takes them, or null when it has more to it than `text` says. `groups` has what the user wrote about each group.",
         needs: Access::Read,
         arguments: &[("search", "string", true, "Only rules that have this text")],
+    },
+    Tool {
+        name: "rule_sets",
+        about: "The rule sets that rules can name: where each is downloaded from, how many rules use it, or what is in one the user wrote. With `address` only those that have it, which shows rules that overlap.",
+        needs: Access::Read,
+        arguments: &[("address", "string", true, "A domain or IP address")],
+    },
+    Tool {
+        name: "usage",
+        about: "Which programs opened connections to which hosts in the last days and the way they took, summed up from the log, the most frequent first. `REFUSED_OR_FAILED` never went out. The user allows this apart from the rest: it tells what they visit.",
+        needs: Access::Read,
+        arguments: &[
+            ("days", "integer", true, "Today and the days before, in all (2, at most 7)"),
+            ("search", "string", true, "Only those that have this text"),
+            ("limit", "integer", true, "At most this many (100)"),
+        ],
+    },
+    Tool {
+        name: "compare",
+        about: "Milliseconds until a host answers over HTTPS, directly and through the node in use. Null: no answer.",
+        needs: Access::Read,
+        arguments: &[("address", "string", false, "A domain or URL")],
     },
     Tool {
         name: "connections",
@@ -136,8 +166,25 @@ pub const TOOLS: &[Tool] = &[
             ("target", "string", false, "A policy group, DIRECT or REJECT"),
             ("note", "string", true, "Why it is there"),
             ("minutes", "integer", true, "Ends after this time; the rule that was there before then decides again"),
+            ("group", "string", true, "The group to put it first in; before all others without it"),
             DRY_RUN,
         ],
+    },
+    Tool {
+        name: "edit_rules",
+        about: "Proposes changes of the rules, their groups and sets, all at once. Nothing changes until the user agrees in the app, which shows them the list; ask `proposal` what became of it. All are made or none, with one backup, and the user can undo them. `closes_connections` tells whether all connections end.",
+        needs: Access::Control,
+        arguments: &[
+            ("changes", "array", false, CHANGES),
+            ("reason", "string", false, "Why, in a sentence for the user, in their language"),
+            DRY_RUN,
+        ],
+    },
+    Tool {
+        name: "proposal",
+        about: "What became of the last `edit_rules`: `waiting` for the user, `applied`, `declined`, or `failed` with why.",
+        needs: Access::Read,
+        arguments: &[],
     },
 ];
 
@@ -148,8 +195,13 @@ pub fn tool(name: &str) -> Option<&'static Tool> {
 impl Tool {
     /// Its arguments as a JSON schema.
     pub fn schema(&self) -> Value {
-        let property =
-            |(name, kind, _, about): &Argument| (name.to_string(), json!({ "type": kind, "description": about }));
+        let property = |(name, kind, _, about): &Argument| {
+            let mut property = json!({ "type": kind, "description": about });
+            if *kind == "array" {
+                property["items"] = json!({ "type": "object" });
+            }
+            (name.to_string(), property)
+        };
         let properties: serde_json::Map<String, Value> = self.arguments.iter().map(property).collect();
         let required: Vec<_> = self.arguments.iter().filter(|a| !a.2).map(|a| a.0).collect();
         json!({ "type": "object", "properties": properties, "required": required, "additionalProperties": false })
@@ -210,7 +262,9 @@ fn serve(line: &str, access: Access, act: impl FnOnce(&str, &Value) -> Result<Va
         bail!("没有开启。请在云帆的“设置 → 通用 → 命令行和 AI 工具”中开启");
     }
     let tool = tool(&request.tool).with_context(|| format!("没有这个操作：{}", request.tool))?;
-    if tool.needs > access {
+    // To look at a change needs no more than to look at anything else.
+    let is_dry = request.arguments["dry_run"] == true;
+    if tool.needs > access && !is_dry {
         bail!("现在只能查看。要切换或修改，请在云帆的“设置 → 通用 → 命令行和 AI 工具”中改为“可以查看和切换”");
     }
     if let Some(missing) = tool.arguments.iter().find(|a| !a.2 && request.arguments[a.0].is_null()) {
@@ -231,6 +285,9 @@ mod tests {
         assert_eq!(ask(Access::Read, status).unwrap(), "status");
         assert!(ask(Access::Read, mode).unwrap_err().contains("只能查看"));
         assert_eq!(ask(Access::Control, mode).unwrap(), "set_mode");
+        let dry = r#"{"tool":"set_mode","arguments":{"mode":"rule","dry_run":true}}"#;
+        assert_eq!(ask(Access::Read, dry).unwrap(), "set_mode");
+        assert!(ask(Access::Off, dry).is_err());
         assert!(ask(Access::Control, r#"{"tool":"set_mode"}"#).unwrap_err().contains("mode"));
         assert!(ask(Access::Control, r#"{"tool":"stop"}"#).unwrap_err().contains("stop"));
     }

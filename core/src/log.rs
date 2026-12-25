@@ -41,6 +41,14 @@ fn earlier(dir: &Path, age: usize) -> PathBuf {
     dir.join(format!("kernel.{age}.log"))
 }
 
+/// All there are, the oldest first.
+pub fn files(dir: &Path) -> Vec<PathBuf> {
+    let mut files: Vec<PathBuf> = (1..).map(|age| earlier(dir, age)).take_while(|f| f.exists()).collect();
+    files.reverse();
+    files.extend(Some(path(dir)).filter(|f| f.exists()));
+    files
+}
+
 /// Makes room for one more earlier file, and lets go of those that are too old or too much.
 fn shift(dir: &Path) -> Result<()> {
     let last = (1..).take_while(|age| earlier(dir, *age).exists()).last().unwrap_or(0);
