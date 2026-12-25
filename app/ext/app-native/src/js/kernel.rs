@@ -163,7 +163,7 @@ impl Kernel {
     /// Asks it to end without waiting, for when the app quits.
     pub fn terminate() {
         if let Some(dir) = nsh_core::data_dir() {
-            settings::release_proxy(&dir);
+            settings::release_system(&dir);
             records::save(&dir);
         }
         kernel::terminate();

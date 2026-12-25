@@ -12,7 +12,7 @@ use core_lib::lan::Share;
 use core_lib::process::{Process, memory_of, new_addresses, stop_leftover};
 use core_lib::slots::{self, Slots};
 use core_lib::subscription::{Store, now};
-use core_lib::{health, lan, lookup, options, ports, rule_groups, rule_sets, rules, sleep};
+use core_lib::{health, lan, lookup, options, ports, rule_groups, rule_sets, rules, sleep, system_dns};
 use serde_json::{Value, json};
 use std::collections::{HashMap, VecDeque};
 use std::io::ErrorKind;
@@ -82,6 +82,9 @@ static MAIN: Mutex<(String, String)> = Mutex::new((String::new(), String::new())
 
 /// The policy groups as the template of the last config makes them.
 static POLICIES: Mutex<Vec<groups::Group>> = Mutex::new(vec![]);
+
+/// The DNS server of the local network in the last config, when that is to have one.
+static ROUTER: Mutex<Option<Option<IpAddr>>> = Mutex::new(None);
 
 /// The addresses other devices reach the kernel at, when they may.
 static SHARED: Mutex<Option<Vec<Ipv4Addr>>> = Mutex::new(None);
@@ -200,6 +203,12 @@ fn follow_network(dir: &Path) {
     }
     let dir = dir.to_owned();
     std::thread::spawn(move || journal::failed("更换局域网地址失败", apply(&dir)));
+}
+
+/// Asks the router of another network for the names there. It takes a while to look.
+pub fn follow_router(dir: &Path) -> anyhow::Result<()> {
+    let known = *lock(&ROUTER);
+    if known.is_some_and(|known| system_dns::of_network() != known) { apply(dir) } else { Ok(()) }
 }
 
 /// Lets `f` stop the kernel and start another one, which is no crash.
@@ -712,8 +721,20 @@ fn template(dir: &Path, api: &Api) -> anyhow::Result<Value> {
     rule_sets::use_files(&mut template, dir);
     groups::place(&mut template, &services::places(dir));
     let settings = settings::load(dir)?;
+    *lock(&ROUTER) = None;
     if !settings.tun {
         config::remove_tun(&mut template);
+    } else {
+        if settings.block_ipv6 {
+            config::block_ipv6(&mut template);
+        }
+        if settings.public_dns {
+            let router = system_dns::of_network();
+            if let Some(router) = router {
+                config::ask_router(&mut template, router);
+            }
+            *lock(&ROUTER) = Some(router);
+        }
     }
     let addresses = lan::addresses();
     lan::share(&mut template, settings.share, &addresses, settings.login.as_ref());

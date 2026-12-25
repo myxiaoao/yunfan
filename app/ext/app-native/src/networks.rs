@@ -55,6 +55,7 @@ pub fn follow(dir: &Path) {
     *looked = Some((addresses, Instant::now()));
     let dir = dir.to_owned();
     std::thread::spawn(move || {
+        let _ = journal::failed("更换局域网 DNS 失败", kernel::follow_router(&dir));
         // Without a router's address there is no telling; the next look may.
         let Some(router) = networks::router() else { return };
         let _ = journal::failed("按网络切换失败", kernel::api().and_then(|api| turn(&dir, &api, &router)));

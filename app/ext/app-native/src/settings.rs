@@ -5,6 +5,7 @@ use anyhow::{Context, anyhow, bail};
 use core_lib::agent::Access;
 use core_lib::lan::{Login, Share};
 use core_lib::subscription::write_private;
+use core_lib::system_dns::{self, Before};
 use core_lib::system_proxy;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -38,6 +39,10 @@ static SETTINGS: Mutex<()> = Mutex::new(());
 #[serde(default)]
 pub struct Settings {
     pub tun: bool,
+    /// Whether a TUN takes IPv6 too, to refuse it.
+    pub block_ipv6: bool,
+    /// Whether the system asks a public DNS server while a TUN is there to answer.
+    pub public_dns: bool,
     pub auto_start: bool,
     pub tray_speed: bool,
     pub system_proxy: bool,
@@ -66,6 +71,8 @@ impl Default for Settings {
         let bypass = ["127.0.0.1/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "localhost", "*.local"];
         Self {
             tun: false,
+            block_ipv6: true,
+            public_dns: false,
             auto_start: false,
             tray_speed: false,
             system_proxy: false,
@@ -100,7 +107,7 @@ pub fn change(dir: &Path, f: impl FnOnce(&mut Settings)) -> anyhow::Result<()> {
 
 /// The settings that need a permission, give one or change the system, which stay as they are when
 /// others come from a backup.
-const OF_THIS_MAC: [&str; 6] = ["tun", "system_proxy", "agent", "share", "login", "forwards"];
+const OF_THIS_MAC: [&str; 7] = ["tun", "public_dns", "system_proxy", "agent", "share", "login", "forwards"];
 
 /// What a backup keeps.
 pub fn preferences(dir: &Path) -> anyhow::Result<Value> {
@@ -140,6 +147,35 @@ pub fn sync_proxy(dir: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Holds the DNS servers the system had while they are ours, for the same reason.
+const DNS_FILE: &str = "system-dns.json";
+
+/// Makes the system's DNS servers follow the setting and whether a TUN is there.
+pub fn sync_dns(dir: &Path) -> anyhow::Result<()> {
+    let _settings = lock(&SETTINGS);
+    let settings = load(dir)?;
+    let file = dir.join(DNS_FILE);
+    if settings.public_dns && settings.tun && kernel::api().is_ok() {
+        let keep = |before: &Before| write_private(&file, &serde_json::to_vec(before)?);
+        return system_dns::set_public(&mut held_dns(&file).unwrap_or_default(), keep);
+    }
+    if let Some(before) = held_dns(&file) {
+        system_dns::restore(&before)?;
+        std::fs::remove_file(&file)?;
+    }
+    Ok(())
+}
+
+fn held_dns(file: &Path) -> Option<Before> {
+    serde_json::from_slice(&std::fs::read(file).ok()?).ok()
+}
+
+/// Whether the system asks the router for names, though a TUN is there to answer.
+pub fn asks_router(dir: &Path) -> anyhow::Result<bool> {
+    let settings = load(dir)?;
+    Ok(settings.tun && !settings.public_dns && kernel::api().is_ok() && system_dns::is_local())
+}
+
 /// Whether the system's proxy, which should be ours, is another one or off: other programs set it too.
 pub fn is_proxy_taken(dir: &Path) -> anyhow::Result<bool> {
     let _settings = lock(&SETTINGS);
@@ -155,7 +191,12 @@ fn held_port(file: &Path) -> Option<u16> {
 }
 
 /// For quitting, which waits for nothing.
-pub fn release_proxy(dir: &Path) {
+pub fn release_system(dir: &Path) {
+    let file = dir.join(DNS_FILE);
+    if let Some(before) = held_dns(&file) {
+        system_dns::restore_detached(&before);
+        let _ = std::fs::remove_file(file);
+    }
     let file = dir.join(PROXY_FILE);
     if let Some(port) = held_port(&file) {
         let _ = std::fs::remove_file(file);

@@ -1,4 +1,4 @@
-use core_lib::config::{add_delay_test, build, remove_tun};
+use core_lib::config::{add_delay_test, ask_router, block_ipv6, build, is_added, remove_tun};
 use core_lib::delay::TestEntry;
 use core_lib::kernel::write_config;
 use core_lib::parse::parse;
@@ -76,6 +76,39 @@ fn without_tun_no_fake_addresses() {
     remove_tun(&mut config);
     assert_eq!(config["inbounds"], json!([{ "type": "mixed" }]));
     assert_eq!(config["dns"]["rules"].as_array().unwrap().len(), 2);
+}
+
+#[test]
+fn refuses_ipv6_before_anything_else() {
+    let mut t = template();
+    t["inbounds"] =
+        json!([{ "type": "mixed", "tag": "mixed" }, { "type": "tun", "tag": "tun", "address": ["198.18.0.1/30"] }]);
+    t["route"] = json!({ "rules": [{ "action": "sniff" }] });
+    let without = build(&t, &[], &[]).unwrap().config;
+    assert_eq!(without["route"]["rules"].as_array().unwrap().len(), 1);
+
+    let mut own = t.clone();
+    own["inbounds"][1]["address"] = json!(["198.18.0.1/30", "fd00::1/126"]);
+    let before = own.clone();
+    block_ipv6(&mut own);
+    assert_eq!(own, before);
+
+    block_ipv6(&mut t);
+    let config = build(&t, &[], &[]).unwrap().config;
+    let rules = config["route"]["rules"].as_array().unwrap();
+    assert_eq!((&rules[0]["outbound"], &rules[1]["action"], rules.len()), (&json!("DIRECT"), &json!("reject"), 3));
+    assert_eq!(rules[1]["rules"][0], json!({ "inbound": ["tun"], "ip_version": 6 }));
+    assert!(is_added(&rules[0]) && is_added(&rules[1]) && !is_added(&rules[2]));
+}
+
+#[test]
+fn asks_the_router_for_its_own_names() {
+    let mut t =
+        json!({ "dns": { "servers": [{ "tag": "cn" }], "rules": [{ "domain_suffix": ["lan"], "server": "cn" }] } });
+    ask_router(&mut t, "192.168.1.1".parse().unwrap());
+    // The first server is the one for all the rest.
+    assert_eq!((&t["dns"]["servers"][0]["tag"], &t["dns"]["servers"][1]["type"]), (&json!("cn"), &json!("udp")));
+    assert_eq!(t["dns"]["rules"][0]["server"], t["dns"]["servers"][1]["tag"]);
 }
 
 #[test]

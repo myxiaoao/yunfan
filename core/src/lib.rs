@@ -30,6 +30,7 @@ pub mod sleep;
 pub mod slots;
 pub mod speed;
 pub mod subscription;
+pub mod system_dns;
 pub mod system_proxy;
 pub mod traffic;
 pub mod update;

@@ -3,7 +3,7 @@
 use anyhow::{Context, Result, bail};
 use std::process::{Command, Stdio};
 
-const TOOL: &str = "/usr/sbin/networksetup";
+pub(crate) const TOOL: &str = "/usr/sbin/networksetup";
 const HOST: &str = "127.0.0.1";
 /// The names `networksetup` has for a web, a secure web and a SOCKS proxy.
 const KINDS: [&str; 3] = ["webproxy", "securewebproxy", "socksfirewallproxy"];
@@ -88,12 +88,12 @@ fn is_ours(text: &str, port: u16) -> bool {
     has("Enabled: Yes") && has(&format!("Server: {HOST}")) && has(&format!("Port: {port}"))
 }
 
-fn run(args: &[&str]) -> Result<String> {
+pub(crate) fn run(args: &[&str]) -> Result<String> {
     let output = Command::new(TOOL).args(args).output().context("无法运行 networksetup")?;
     let text = String::from_utf8_lossy(&output.stdout).into_owned();
     // It tells some errors on its output, with a success.
     if !output.status.success() || text.starts_with("** Error") {
-        bail!("设置系统代理失败：{}", text.trim());
+        bail!("修改系统的网络设置失败：{}", text.trim());
     }
     Ok(text)
 }

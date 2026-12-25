@@ -1,5 +1,5 @@
 // The first row of a page, and under it what went wrong or changed without being asked.
-import { View, type JSX } from "nsh";
+import { Storage, View, type JSX } from "nsh";
 import type { Lost } from "app-native";
 import {
   away,
@@ -13,11 +13,22 @@ import {
   type Away,
   type Failure,
 } from "./health";
-import { advice, dismissFailed, failed, proxyProblem, proxyTaken, status, takenPort, toggle } from "./kernel";
+import {
+  advice,
+  asksRouter,
+  dismissFailed,
+  failed,
+  proxyProblem,
+  proxyTaken,
+  status,
+  takenPort,
+  toggle,
+} from "./kernel";
 import { targetName } from "./names";
 import { openPage, openSettings, page, settingsSection } from "./navigation";
 import { checkNetwork } from "./network";
-import { changing, dismissProblem, setSystemProxy, settings, settingsProblem } from "./settings";
+import { changing, dismissProblem, setPublicDns, setSystemProxy, settings, settingsProblem } from "./settings";
+import { state } from "./state";
 import { Button } from "./ui/button";
 import { Notice } from "./ui/notice";
 import { Toolbar } from "./ui/title-bar";
@@ -71,6 +82,19 @@ export function PageBar(props: { narrow?: boolean; children?: JSX.Element }) {
           </Notice>
         </View>
       </If>
+      <If when={asksRouter() && !keepsRouter() && !isSaidBelow()}>
+        <View class="px-4 pb-3">
+          <Notice text="系统 DNS 是路由器，域名查询会绕过云帆。可以在 TUN 运行期间改用公共 DNS，停止后恢复。">
+            <Button testID="keep-router-dns" label="不再提醒" onPress={keepRouter} />
+            <Button
+              testID="use-public-dns"
+              label="改用公共 DNS"
+              busy={changing()}
+              onPress={() => void setPublicDns(true)}
+            />
+          </Notice>
+        </View>
+      </If>
       <If when={failure()}>{(f) => <NodeNotice of={f()} />}</If>
       <If when={lost().length}>
         <View class="px-4 pb-3">
@@ -87,6 +111,20 @@ export function PageBar(props: { narrow?: boolean; children?: JSX.Element }) {
       </Each>
     </View>
   );
+}
+
+/** Where it is stored that the user leaves the DNS server as it is. */
+const KEEPS_ROUTER = "dns.keeps-router";
+/** Not asked before this is read. */
+const [keepsRouter, setKeepsRouter] = state(true);
+void Storage.getItem(KEEPS_ROUTER).then(
+  (stored) => setKeepsRouter(stored != null),
+  () => {},
+);
+
+function keepRouter() {
+  setKeepsRouter(true);
+  Storage.setItem(KEEPS_ROUTER, "1").catch(() => {});
 }
 
 /** Why the kernel does not run, when it should. */

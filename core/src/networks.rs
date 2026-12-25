@@ -90,6 +90,12 @@ pub fn router() -> Option<String> {
     hardware(&services().ok()?, address, interface)
 }
 
+/// The port of this Mac that leads to that network.
+pub(crate) fn interface() -> Option<String> {
+    let routes = Command::new("/usr/sbin/netstat").args(["-rn", "-f", "inet"]).output().ok()?;
+    gateway(&String::from_utf8_lossy(&routes.stdout)).map(|(_, interface)| interface.to_owned())
+}
+
 /// From a line as `default  192.168.1.1  UGScg  en0`. The TUN has routes of its own beside it.
 fn gateway(routes: &str) -> Option<(Ipv4Addr, &str)> {
     let own = |line| {

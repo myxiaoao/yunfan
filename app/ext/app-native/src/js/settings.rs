@@ -107,6 +107,10 @@ impl Updates {
 pub struct SettingsState {
     /// Whether the kernel takes the whole system's traffic.
     pub tun: bool,
+    /// Whether a TUN refuses IPv6, which would go around it.
+    pub block_ipv6: bool,
+    /// Whether the system asks a public DNS server while the TUN is on.
+    pub public_dns: bool,
     /// Whether the kernel starts with the app.
     pub auto_start: bool,
     /// Whether the tray shows the speed.
@@ -151,6 +155,8 @@ impl Settings {
             let settings = settings::load(dir)?;
             Ok(SettingsState {
                 tun: settings.tun,
+                block_ipv6: settings.block_ipv6,
+                public_dns: settings.public_dns,
                 auto_start: settings.auto_start,
                 tray_speed: settings.tray_speed,
                 system_proxy: settings.system_proxy,
@@ -174,6 +180,34 @@ impl Settings {
     /// Turns the TUN on or off.
     pub async fn set_tun(on: bool) -> Result<(), String> {
         in_dir(move |dir| settings::change(dir, |s| s.tun = on)).await
+    }
+
+    /// Has the TUN refuse IPv6, or leave it alone.
+    pub async fn set_block_ipv6(on: bool) -> Result<(), String> {
+        in_dir(move |dir| {
+            settings::change(dir, |s| s.block_ipv6 = on)?;
+            kernel::apply(dir)
+        })
+        .await
+    }
+
+    /// Has the system ask a public DNS server while the TUN is on, or not. `sync_dns` puts it to use.
+    pub async fn set_public_dns(on: bool) -> Result<(), String> {
+        in_dir(move |dir| {
+            settings::change(dir, |s| s.public_dns = on)?;
+            kernel::apply(dir)
+        })
+        .await
+    }
+
+    /// Makes the system's DNS servers follow the setting and whether the TUN is on.
+    pub async fn sync_dns() -> Result<(), String> {
+        in_dir(settings::sync_dns).await
+    }
+
+    /// Whether the system asks the router for names, though the TUN is on: those go around it.
+    pub async fn asks_router() -> Result<bool, String> {
+        in_dir(settings::asks_router).await
     }
 
     /// Starts the kernel with the app, or not.

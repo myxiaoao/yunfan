@@ -45,7 +45,10 @@ const [memory, setMemory] = state<Memory | null>(null);
 const [proxyProblem, setProxyProblem] = state("");
 /** Whether something else changed the system's proxy, which is to lead here. */
 const [proxyTaken, setProxyTaken] = state(false);
+/** Whether the system asks the router for names, around the TUN. */
+const [asksRouter, setAsksRouter] = state(false);
 export {
+  asksRouter,
   failed,
   groups,
   mainWay,
@@ -126,10 +129,24 @@ export async function syncProxy() {
   const problem = await Settings.syncProxy().then(() => "", message);
   setProxyProblem(problem);
   setProxyTaken(false);
+  await syncDns().catch((e) => {
+    if (!focusedWindow()) notify("系统 DNS 没有改好", message(e), "settings");
+  });
   if (problem && !focusedWindow()) notify("系统代理没有生效", problem, "settings");
 }
 
-const PROXY_LOOK_MS = 10_000;
+/** Lets the system's DNS servers follow the setting and the TUN. */
+export async function syncDns() {
+  await Settings.syncDns();
+  setAsksRouter(false);
+}
+
+const SYSTEM_LOOK_MS = 10_000;
+
+/** Looks whether the system asks the router for names, which the TUN then does not see. */
+async function lookAtDns() {
+  if (isRunning()) setAsksRouter(await Settings.asksRouter().catch(() => false));
+}
 
 /** Looks whether the system's proxy still leads here. It is not taken back: a VPN may need it. */
 async function lookAtProxy() {
@@ -273,10 +290,13 @@ export function keepFresh(shown: () => Page | null, listed: () => boolean) {
       busy = false;
     }
   }, REFRESH_MS);
-  const proxyTimer = setInterval(() => void lookAtProxy(), PROXY_LOOK_MS);
+  const systemTimer = setInterval(() => {
+    void lookAtProxy();
+    void lookAtDns();
+  }, SYSTEM_LOOK_MS);
   cleanup(() => {
     clearInterval(timer);
-    clearInterval(proxyTimer);
+    clearInterval(systemTimer);
   });
 }
 

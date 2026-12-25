@@ -22,8 +22,10 @@ import {
   setAppearance,
   setAutoStart,
   setAutoSwitch,
+  setBlockIpv6,
   setFont,
   setOpenAtLogin,
+  setPublicDns,
   setSystemProxy,
   setTraySpeed,
   setTun,
@@ -88,9 +90,23 @@ function Network() {
         <Setting
           of="tun"
           title="TUN 模式"
-          detail="接管整台电脑的 IPv4 流量，不用逐个设置软件的代理。开关时现有连接会断开，第一次开启需要管理员密码。"
+          detail="接管整台电脑的流量，不用逐个设置软件的代理。开关时现有连接会断开，第一次开启需要管理员密码。"
         >
           <Switch id="tun" label="TUN 模式" on={settings().tun} onChange={setTun} />
+        </Setting>
+        <Setting
+          of="block-ipv6"
+          title="TUN 拦截 IPv6"
+          detail="软件直接连接 IPv6 地址会绕过云帆，拦截后它们会改用 IPv4。需要直接访问 IPv6 网站时关闭。改动时现有连接会断开。"
+        >
+          <Switch id="block-ipv6" label="TUN 拦截 IPv6" on={settings().blockIpv6} onChange={setBlockIpv6} />
+        </Setting>
+        <Setting
+          of="public-dns"
+          title="TUN 使用公共 DNS"
+          detail="系统 DNS 是路由器时，域名查询会绕过云帆。打开后，TUN 运行期间把系统 DNS 改为 223.5.5.5，停止后恢复。公司内网的域名可能会打不开。"
+        >
+          <Switch id="public-dns" label="TUN 使用公共 DNS" on={settings().publicDns} onChange={setPublicDns} />
         </Setting>
         <Setting
           of="system-proxy"

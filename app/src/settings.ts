@@ -2,7 +2,7 @@
 import { setColorScheme, setTheme } from "nsh";
 import { Application, focusedWindow } from "nsh/desktop";
 import { Kernel, Settings, type DelayTest, type KernelOptions, type SettingsState } from "app-native";
-import { message, refreshGroups, restart, syncProxy, toggle } from "./kernel";
+import { message, refreshGroups, restart, syncDns, syncProxy, toggle } from "./kernel";
 import theme from "../theme.json";
 import { notify } from "./notify";
 import { kept } from "./relaunch";
@@ -10,6 +10,8 @@ import { state } from "./state";
 
 const [settings, setSettings] = state<SettingsState>({
   tun: false,
+  blockIpv6: true,
+  publicDns: false,
   autoStart: false,
   traySpeed: false,
   systemProxy: false,
@@ -39,6 +41,8 @@ const [openAtLogin, setShownOpenAtLogin] = state(false);
 export type Subject =
   | "page"
   | "tun"
+  | "block-ipv6"
+  | "public-dns"
   | "system-proxy"
   | "bypass"
   | "port"
@@ -81,6 +85,15 @@ export function setTun(on: boolean) {
     if (on && !settings().authorized) await Settings.authorize();
     await Settings.setTun(on);
     await restart();
+  });
+}
+
+export const setBlockIpv6 = (on: boolean) => change("block-ipv6", () => Settings.setBlockIpv6(on));
+
+export function setPublicDns(on: boolean) {
+  return change("public-dns", async () => {
+    await Settings.setPublicDns(on);
+    await syncDns();
   });
 }
 

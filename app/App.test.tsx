@@ -102,6 +102,8 @@ function backend() {
     ] as Subscription[],
     settings: {
       tun: false,
+      blockIpv6: true,
+      publicDns: false,
       autoStart: false,
       traySpeed: false,
       systemProxy: false,
@@ -215,6 +217,8 @@ function backend() {
     openAtLogin: false,
     /** Whether something else set the system's proxy. */
     proxyTaken: false,
+    /** Whether the system's DNS server is the router. */
+    asksRouter: false,
     denied: false,
     poll: (): unknown => ({ upload: 10, download: 4096, uploadRate: 0, downloadRate: 0, connections: [connection] }),
   };
@@ -500,6 +504,14 @@ function backend() {
         { node: "A / HK", ip: "203.0.113.7", works: ["ChatGPT", "Netflix"], ...known },
         { node: "A / JP", ip: "", works: [], ...known },
       ];
+    },
+    "Settings.syncDns": () => {},
+    "Settings.asksRouter": () => state.asksRouter && state.settings.tun && !state.settings.publicDns,
+    "Settings.setPublicDns": (on: boolean) => {
+      state.settings.publicDns = on;
+    },
+    "Settings.setBlockIpv6": (on: boolean) => {
+      state.settings.blockIpv6 = on;
     },
     "Settings.proxyTaken": () => state.proxyTaken,
     "Settings.syncProxy": () => void state.calls.push(state.settings.systemProxy ? "proxy" : "no proxy"),
@@ -791,6 +803,28 @@ test("says when something else changed the system proxy", async () => {
   state.proxyTaken = false;
   await app.press("id:take-proxy-back");
   await app.waitUntil(() => app.layout("id:take-proxy-back") === null);
+});
+
+test("offers a public DNS server when the system asks the router", async () => {
+  const { state, options } = backend();
+  state.asksRouter = true;
+  Object.assign(state.settings, { tun: true, authorized: true });
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:toggle");
+  await app.clock!.runFor(10_000);
+  await app.press("id:use-public-dns");
+  await app.waitUntil(() => state.settings.publicDns && app.layout("id:use-public-dns") === null);
+  await app.press("id:page-settings");
+  await app.press("id:public-dns");
+  await app.waitUntil(() => !state.settings.publicDns);
+  await app.press("id:block-ipv6");
+  await app.waitUntil(() => !state.settings.blockIpv6);
+  // Who wants it so is not asked again.
+  await app.press("id:page-nodes");
+  await app.clock!.runFor(10_000);
+  await app.press("id:keep-router-dns");
+  await app.clock!.runFor(20_000);
+  expect(app.layout("id:keep-router-dns")).toBeNull();
 });
 
 test("knows the site a host is a part of", () => {

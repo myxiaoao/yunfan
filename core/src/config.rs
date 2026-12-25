@@ -25,6 +25,7 @@ use fancy_regex::Regex;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::HashSet;
+use std::net::IpAddr;
 
 /// Where the kernel listens: for this computer only.
 pub(crate) const LOCAL: &str = "127.0.0.1";
@@ -92,6 +93,7 @@ pub fn build(template: &Value, subscriptions: &[Subscription], skipped: &[Skippe
         outbounds.push(json!({ "type": "block", "tag": EMPTY_GROUP }));
     }
     config["outbounds"] = Value::Array(outbounds);
+    refuse_ipv6(&mut config);
     ports::open(&mut config)?;
     let is_shared = lan::open(&mut config)?;
     devices::open(&mut config, is_shared)?;
@@ -124,6 +126,68 @@ fn leave_empty_out(outbounds: &mut [Value]) {
             group.shift_remove("default");
         }
     }
+}
+
+/// The address a TUN has when it takes IPv6 only to refuse it.
+const TUN_IPV6: &str = "fdfe:dcba:9876::1/126";
+
+/// Has the TUN take IPv6 too, for [`build`] to refuse it. Programs would go around the kernel there; they
+/// use IPv4 at once when they are refused.
+pub fn block_ipv6(template: &mut Value) {
+    for tun in template["inbounds"].as_array_mut().into_iter().flatten().filter(|i| i["type"] == "tun") {
+        match tun["address"].as_array_mut() {
+            // Whoever gave it such an address wants IPv6.
+            Some(all) if all.iter().any(|a| a.as_str().is_some_and(|a| a.contains(':'))) => {}
+            Some(all) => all.push(json!(TUN_IPV6)),
+            None => {}
+        }
+    }
+}
+
+/// Before all other rules, as sniffing would answer the program first, which then does not try IPv4.
+fn refuse_ipv6(config: &mut Value) {
+    let inbounds = config["inbounds"].as_array().into_iter().flatten();
+    let is_blocked = |i: &&Value| i["address"].as_array().is_some_and(|all| all.iter().any(|a| a == TUN_IPV6));
+    let tuns: Vec<Value> = inbounds.filter(is_blocked).map(|i| i["tag"].clone()).collect();
+    if tuns.is_empty() {
+        return;
+    }
+    // Names are asked for over IPv6 too, and get their answer from the kernel.
+    let is_dns = json!({ "port": [53], "invert": true });
+    let taken = json!({ "inbound": tuns, "ip_version": 6 });
+    let outbounds = config["outbounds"].as_array().into_iter().flatten();
+    let direct = outbounds.filter(|o| o["type"] == "direct").map(|o| o["tag"].clone()).next();
+    // The local network goes on as without a TUN.
+    let private = direct.map(|tag| {
+        json!({
+            "type": "logical", "mode": "and", "action": "route", "outbound": tag,
+            "rules": [taken, is_dns, { "ip_is_private": true }],
+        })
+    });
+    // After many refusals the kernel would drop the rest without a word, and programs wait for long.
+    let public = json!({
+        "type": "logical", "mode": "and", "action": "reject", "no_drop": true, "rules": [taken, is_dns],
+    });
+    put_first(config, private.into_iter().chain([public]).collect());
+}
+
+fn is_ipv6_rule(rule: &Value) -> bool {
+    rule["type"] == "logical" && rule["rules"][0]["ip_version"] == 6 && rule["rules"][0].get("inbound").is_some()
+}
+
+/// The server that asks the router, for names of the local network.
+const LAN_DNS: &str = "lan-dns";
+
+/// Has the `router` asked for names only it knows, as the system does when its DNS server is not changed.
+pub fn ask_router(template: &mut Value, router: IpAddr) {
+    let Some(dns) = template["dns"].as_object_mut() else { return };
+    let mut put = |key: &str, first: Value| {
+        if let Some(all) = dns.entry(key).or_insert_with(|| json!([])).as_array_mut() {
+            all.insert(if key == "rules" { 0 } else { all.len() }, first);
+        }
+    };
+    put("servers", json!({ "type": "udp", "tag": LAN_DNS, "server": router }));
+    put("rules", json!({ "domain_suffix": ["lan", "home.arpa"], "server": LAN_DNS }));
 }
 
 /// Takes out what only a TUN needs: its inbound, and the fake addresses, which mean nothing to
@@ -182,6 +246,7 @@ pub fn is_added(rule: &Value) -> bool {
         || inbound.starts_with(ports::MARK)
         || inbound.starts_with(lan::MARK)
         || devices::is_way(rule)
+        || is_ipv6_rule(rule)
 }
 
 /// Where the kernel would download rule sets through.
