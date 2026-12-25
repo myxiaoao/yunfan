@@ -88,7 +88,7 @@ brew install --cask myxiaoao/yunfan/yunfan
 
 - [sing-box](https://github.com/SagerNet/sing-box)：代理内核，由云帆从官方发布页下载，不包含在安装包里
 - [NSH](https://github.com/longbridge/nsh)：界面框架
-- [Linker](https://github.com/chenhg5/linker)：不少功能的思路来自它
+- [Linker](https://github.com/chenhg5/linker)：借鉴思路
 - [Lucide](https://lucide.dev)：图标
 - [meta-rules-dat](https://github.com/MetaCubeX/meta-rules-dat)：添加规则集时默认使用的数据
 
