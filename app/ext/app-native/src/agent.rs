@@ -16,7 +16,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 /// The group that takes what no rule sends elsewhere by name.
-const MAIN: &str = "PROXY";
+pub const MAIN: &str = "PROXY";
 /// A program that connects and says nothing is not waited for.
 const PATIENCE: Duration = Duration::from_secs(5);
 const LIMIT: u64 = 50;

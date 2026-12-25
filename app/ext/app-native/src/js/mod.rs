@@ -5,6 +5,7 @@ pub mod backups;
 pub mod devices;
 pub mod imports;
 pub mod kernel;
+pub mod networks;
 pub mod policies;
 pub mod ports;
 pub mod rules;

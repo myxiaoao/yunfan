@@ -2,6 +2,7 @@
 
 use crate::config;
 use crate::devices;
+use crate::networks;
 use crate::options;
 use crate::ports;
 use crate::rules::{REJECT, rules, target};
@@ -185,6 +186,7 @@ pub fn preview(subscriptions: &[Subscription], nodes: &Nodes, places: &Places) -
 pub fn rename_subscription(template: &mut Value, old: &str, new: &str) -> bool {
     let mut any = ports::rename_subscription(template, old, new);
     any |= devices::rename_subscription(template, old, new);
+    any |= networks::rename_subscription(template, old, new);
     for group in template["outbounds"].as_array_mut().into_iter().flatten() {
         let Some(names) = group.get_mut("nodes").and_then(|n| n.get_mut("subscriptions")) else { continue };
         for name in names.as_array_mut().into_iter().flatten().filter(|n| *n == old) {
@@ -249,6 +251,8 @@ fn uses(template: &Value, name: &str) -> Vec<String> {
     uses.extend(ports.map(|p| format!("端口 {} ", p.port)));
     let devices = devices::list(template).into_iter().filter(|d| d.outbound == name);
     uses.extend(devices.map(|d| format!("设备「{}」", if d.name.is_empty() { d.key } else { d.name })));
+    let networks = networks::list(template).into_iter().filter(|n| n.outbound == name);
+    uses.extend(networks.map(|n| format!("网络「{}」", n.name)));
     if named_in(&template["dns"], name) {
         uses.push(" DNS ".into());
     }

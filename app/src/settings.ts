@@ -43,6 +43,7 @@ export type Subject =
   | "port"
   | "ports"
   | "share"
+  | "networks"
   | "delay-test"
   | "rule-sets"
   | "auto-switch"

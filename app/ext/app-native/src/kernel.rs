@@ -1,6 +1,6 @@
 //! The one kernel the app runs.
 
-use crate::{devices, journal, records, services, settings, speed};
+use crate::{devices, journal, networks, records, services, settings, speed};
 use anyhow::{Context, bail};
 use core_lib::api::{Api, Connection, Group, Monitor, Snapshot, node_behind, path};
 use core_lib::config::{self, Skipped};
@@ -186,6 +186,7 @@ pub fn poll(dir: &Path) -> Result<Option<Snapshot>, String> {
         devices::note(&own, snapshot);
     }
     follow_network(dir);
+    networks::follow(dir);
     if lock(&NEXT_END).take_if(|end| *end <= now()).is_some() {
         let dir = dir.to_owned();
         std::thread::spawn(move || journal::failed("清除到期的规则失败", crate::rules::expire(&dir)));
@@ -661,6 +662,35 @@ mod tests {
         ask("select", json!({ "group": "PROXY", "member": "A / n" })).unwrap();
         assert!(ask("add_rule", json!({ "kind": "domain", "value": "a.example", "target": "none" })).is_err());
         assert_eq!(crate::agent::done().len(), 2);
+
+        // A network has its own mode and way, and leaving it brings back what there was.
+        let at = |router: &str, mode: &str, outbound: &str| core_lib::networks::Network {
+            router: router.into(),
+            name: router.into(),
+            mode: mode.into(),
+            outbound: outbound.into(),
+        };
+        let now = || {
+            let groups = api().unwrap().groups().unwrap();
+            (api().unwrap().mode().unwrap(), groups[0].now.clone())
+        };
+        let choice = |mode: &str, member: &str| (mode.to_owned(), member.to_owned());
+        assert_eq!(now(), choice("global", "A / n"));
+        for network in [at("office", "direct", "DIRECT"), at("home", "rule", "")] {
+            crate::rules::change(dir.path(), |t| core_lib::networks::save(t, &network)).unwrap();
+        }
+        crate::networks::enter(dir.path(), "office");
+        assert_eq!(now(), choice("direct", "DIRECT"));
+        crate::networks::enter(dir.path(), "home");
+        assert_eq!(now(), choice("rule", "A / n"));
+        // What the user chose there stays, and the rest goes back.
+        crate::networks::enter(dir.path(), "office");
+        api().unwrap().set_mode("rule").unwrap();
+        crate::networks::enter(dir.path(), "elsewhere");
+        assert_eq!(now(), choice("rule", "A / n"));
+        crate::networks::enter(dir.path(), "elsewhere");
+        assert_eq!(now(), choice("rule", "A / n"));
+        api().unwrap().set_mode("global").unwrap();
 
         // A group's new name keeps what it uses.
         let mut group = core_lib::groups::list(&load_template(dir.path()).unwrap()).remove(0);

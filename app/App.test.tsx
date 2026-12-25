@@ -10,6 +10,7 @@ import type {
   ImportReport,
   KernelOptions,
   LogLine,
+  Network,
   NetworkCheck,
   NodeFilter,
   Policy,
@@ -118,6 +119,8 @@ function backend() {
     mode: "rule",
     ports: [] as Port[],
     devices: [] as Device[],
+    networks: [] as Network[],
+    router: "00:1b:0c:0d:0e:01" as string | null,
     exits: [] as Exit[],
     found: {
       name: "other",
@@ -376,6 +379,14 @@ function backend() {
     "Settings.setShareLogin": (user: string, password: string) => {
       if (user && !password && !state.settings.shareUser) throw new Error("请填写密码");
       state.settings.shareUser = user;
+    },
+    "Networks.list": () => ({ current: state.router, networks: state.networks }),
+    "Networks.save": (network: Network) => {
+      if (!network.mode && !network.target) throw new Error("请选择模式或线路");
+      state.networks = [...state.networks.filter((n) => n.router !== network.router), network];
+    },
+    "Networks.remove": (router: string) => {
+      state.networks = state.networks.filter((n) => n.router !== router);
     },
     "Devices.list": () => state.devices,
     "Devices.save": (key: string, name: string, target: string) => {
@@ -1011,6 +1022,37 @@ test("lets other devices of the network in", async () => {
   await app.waitUntil(() => state.settings.forwarding);
   await app.press("id:tun");
   await says("暂时不能作为网关");
+});
+
+test("sets a mode and a way for a network", async () => {
+  const { state, options } = backend();
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:toggle");
+  await app.press("id:page-settings");
+  await app.waitUntil(() => app.texts().some((t) => t.includes("当前网络还没有设置。")));
+  await app.press("id:add-network");
+  await app.type("id:network-name", "公司");
+  await app.press("id:save-network");
+  await app.waitFor("text:请选择模式或线路");
+  await app.press("id:network-mode");
+  await app.press("role:option[全部直连]");
+  await app.type("id:network-target-search", "直连");
+  await app.press("role:option[直连]");
+  await app.press("id:save-network");
+  await app.waitFor("text:公司（当前网络）");
+  expect(app.texts()).toContain("全部直连，PROXY 使用 直连");
+  expect(state.networks).toEqual([{ router: state.router, name: "公司", mode: "direct", target: "DIRECT" }]);
+
+  // Elsewhere it is one of the others, and the new network can have its own.
+  state.router = "00:1b:0c:0d:0e:02";
+  await app.clock!.runFor(5000);
+  await app.waitFor("text:公司");
+  await app.press("id:add-network");
+  await app.waitFor("id:network-name");
+  await app.press("id:cancel-network");
+  await app.press("id:network-more-公司");
+  await app.press("role:menuitem[删除]");
+  await app.waitUntil(() => state.networks.length === 0);
 });
 
 test("adds a rule that ends", async () => {

@@ -16,6 +16,7 @@ pub mod kernel;
 pub mod lan;
 pub mod log;
 pub mod lookup;
+pub mod networks;
 pub mod options;
 pub mod parse;
 pub mod ports;

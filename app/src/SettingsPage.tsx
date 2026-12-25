@@ -5,6 +5,7 @@ import { AgentRow } from "./AgentRow";
 import { BackupRow } from "./BackupRow";
 import { ImportRow } from "./ImportRow";
 import { LanGroup } from "./LanGroup";
+import { NetworksGroup } from "./NetworksGroup";
 import { PageBar } from "./PageBar";
 import { PortsGroup } from "./PortsGroup";
 import { ProblemOf, Setting, Switch } from "./SettingRow";
@@ -92,6 +93,7 @@ function Network() {
       </Group>
       <PortsGroup />
       <LanGroup />
+      <NetworksGroup />
       <Group>
         <KernelForm />
       </Group>
