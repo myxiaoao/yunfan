@@ -3,7 +3,7 @@
 mod mcp;
 
 use anyhow::{Context, Result, bail};
-use core_lib::agent::{TOOLS, Tool, ask, folder, tool};
+use core_lib::agent::{Argument, TOOLS, Tool, ask, folder, tool};
 use serde_json::{Map, Value, json};
 
 fn main() {
@@ -35,14 +35,21 @@ fn run(args: Vec<String>) -> Result<()> {
 
 /// The words after a command, in the order the tool names its arguments.
 fn arguments(tool: &Tool, values: &[String]) -> Result<Value> {
-    if values.len() > tool.arguments.len() {
+    let (flags, values): (Vec<&String>, Vec<&String>) = values.iter().partition(|v| v.starts_with("--"));
+    let (switches, words): (Vec<&Argument>, Vec<&Argument>) = tool.arguments.iter().partition(|a| a.1 == "boolean");
+    if values.len() > words.len() {
         bail!("参数太多。用法：{}", usage(tool));
     }
-    if let Some(missing) = tool.arguments.iter().skip(values.len()).find(|a| !a.2) {
+    if let Some(missing) = words.iter().skip(values.len()).find(|a| !a.2) {
         bail!("缺少参数 {}。用法：{}", missing.0, usage(tool));
     }
     let mut arguments = Map::new();
-    for ((name, kind, ..), value) in tool.arguments.iter().zip(values) {
+    for flag in flags {
+        let known = switches.iter().find(|a| flag[2..].replace('-', "_") == a.0);
+        let (name, ..) = known.with_context(|| format!("没有选项 {flag}。用法：{}", usage(tool)))?;
+        arguments.insert(name.to_string(), json!(true));
+    }
+    for ((name, kind, ..), value) in words.into_iter().zip(values) {
         let value = match *kind {
             "integer" => json!(value.parse::<u64>().ok().with_context(|| format!("{name} 应为数字"))?),
             _ => json!(value),
@@ -53,7 +60,11 @@ fn arguments(tool: &Tool, values: &[String]) -> Result<Value> {
 }
 
 fn usage(tool: &Tool) -> String {
-    let argument = |a: &(&str, &str, bool, &str)| if a.2 { format!(" [{}]", a.0) } else { format!(" <{}>", a.0) };
+    let argument = |a: &Argument| match (a.1, a.2) {
+        ("boolean", _) => format!(" [--{}]", a.0.replace('_', "-")),
+        (_, true) => format!(" [{}]", a.0),
+        (_, false) => format!(" <{}>", a.0),
+    };
     format!("yunfan {}{}", tool.name.replace('_', "-"), tool.arguments.iter().map(argument).collect::<String>())
 }
 
@@ -80,6 +91,12 @@ mod tests {
         let select = tool("select").unwrap();
         assert!(arguments(select, &words(&["g"])).unwrap_err().to_string().contains("member"));
         assert!(arguments(select, &words(&["g", "m", "x"])).is_err());
+        assert_eq!(
+            arguments(select, &words(&["g", "--dry-run", "m"])).unwrap(),
+            json!({ "group": "g", "member": "m", "dry_run": true })
+        );
+        assert!(arguments(select, &words(&["g", "m", "--now"])).is_err());
+        assert_eq!(usage(select), "yunfan select <group> <member> [--dry-run]");
         assert_eq!(usage(tool("test_delays").unwrap()), "yunfan test-delays [group]");
     }
 }

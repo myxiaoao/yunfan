@@ -8,7 +8,8 @@ use std::io::{BufRead, Write};
 /// The versions whose messages these are, the newest first.
 const VERSIONS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
 const ABOUT: &str = "Yunfan is a proxy client on this Mac. Read before you change: `status` and `nodes` tell what is in use, \
-                     `lookup` why an address goes where it goes. Changes take effect at once and may close connections.";
+                     `lookup` why an address goes where it goes. Changes take effect at once and may close \
+                     connections: call with `dry_run` first and tell the user what would change.";
 
 pub fn serve(input: impl BufRead, mut output: impl Write, ask: impl Fn(&str, Value) -> Result<Value>) -> Result<()> {
     for line in input.lines() {

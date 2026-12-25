@@ -75,6 +75,12 @@ pub fn list(template: &Value) -> Vec<Rule> {
     rules
 }
 
+/// The rule with this condition, when there is one.
+pub fn with_condition(template: &Value, kind: &str, value: &str) -> Result<Option<Rule>> {
+    let wanted = condition(template, kind, value)?.to_string();
+    Ok(list(template).into_iter().find(|r| r.condition == wanted))
+}
+
 /// What a rule can send traffic to.
 pub fn targets(template: &Value) -> Vec<String> {
     let outbounds = template["outbounds"].as_array().map(Vec::as_slice).unwrap_or_default();

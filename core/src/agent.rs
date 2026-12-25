@@ -24,9 +24,14 @@ pub struct Tool {
     pub name: &'static str,
     pub about: &'static str,
     pub needs: Access,
-    /// The name, the type, whether it can be left out, and what it is.
-    pub arguments: &'static [(&'static str, &'static str, bool, &'static str)],
+    pub arguments: &'static [Argument],
 }
+
+/// The name, the type, whether it can be left out, and what it is.
+pub type Argument = (&'static str, &'static str, bool, &'static str);
+
+/// Lets a change be looked at first. What it says comes from the code that then makes the change.
+const DRY_RUN: Argument = ("dry_run", "boolean", true, "Only say what would change, and change nothing");
 
 /// Nothing here gives away a subscription's address or a password, stops the kernel, removes
 /// anything or changes a setting.
@@ -107,13 +112,14 @@ pub const TOOLS: &[Tool] = &[
         arguments: &[
             ("group", "string", false, "The group"),
             ("member", "string", false, "A member of it, by its full name"),
+            DRY_RUN,
         ],
     },
     Tool {
         name: "set_mode",
         about: "Changes the mode: `rule` follows the rules, `global` sends all through a node, `direct` none. Closes all connections.",
         needs: Access::Control,
-        arguments: &[("mode", "string", false, "rule, global or direct")],
+        arguments: &[("mode", "string", false, "rule, global or direct"), DRY_RUN],
     },
     Tool {
         name: "add_rule",
@@ -124,6 +130,7 @@ pub const TOOLS: &[Tool] = &[
             ("value", "string", false, "What it matches"),
             ("target", "string", false, "A policy group, DIRECT or REJECT"),
             ("note", "string", true, "Why it is there"),
+            DRY_RUN,
         ],
     },
 ];
@@ -135,9 +142,8 @@ pub fn tool(name: &str) -> Option<&'static Tool> {
 impl Tool {
     /// Its arguments as a JSON schema.
     pub fn schema(&self) -> Value {
-        let property = |(name, kind, _, about): &(&str, &str, bool, &str)| {
-            (name.to_string(), json!({ "type": kind, "description": about }))
-        };
+        let property =
+            |(name, kind, _, about): &Argument| (name.to_string(), json!({ "type": kind, "description": about }));
         let properties: serde_json::Map<String, Value> = self.arguments.iter().map(property).collect();
         let required: Vec<_> = self.arguments.iter().filter(|a| !a.2).map(|a| a.0).collect();
         json!({ "type": "object", "properties": properties, "required": required, "additionalProperties": false })

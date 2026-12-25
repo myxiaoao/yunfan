@@ -178,6 +178,12 @@ pub fn apply(dir: &Path) -> anyhow::Result<()> {
     wait_until_ready(api)
 }
 
+/// Refuses rules the kernel could not read, without putting them to use.
+pub fn check_rules(dir: &Path, template: &Value) -> anyhow::Result<()> {
+    let _config = lock(&CONFIG);
+    slots::arrange(&mut template.clone(), dir, None)?.check(dir, &binary(dir))
+}
+
 fn write_config(dir: &Path, api: &Api, test: &TestEntry) -> anyhow::Result<()> {
     let store = Store::load(&dir.join(STORE_FILE))?;
     let mut template = template(dir, api)?;
@@ -534,6 +540,22 @@ mod tests {
         let choice = json!({ "group": "PROXY", "member": "DIRECT" });
         assert!(ask("select", choice.clone()).is_err());
         crate::settings::change(dir.path(), |s| s.agent = core_lib::agent::Access::Control).unwrap();
+        // A look at a change makes none, and says what the change then does.
+        let dry = ask("select", json!({ "group": "PROXY", "member": "DIRECT", "dry_run": true })).unwrap();
+        assert_eq!((&dry["from"], &dry["changed"], dry["done"].is_null()), (&json!("A / n"), &json!(true), true));
+        assert_eq!(
+            (dry["closes_connections"].as_u64(), ask("status", json!({})).unwrap()["node"].as_str()),
+            (Some(3), Some("A / n"))
+        );
+        let rule = |dry: bool| json!({ "kind": "domain", "value": "a.example", "target": "DIRECT", "dry_run": dry });
+        let before = load_template(dir.path()).unwrap();
+        assert_eq!(ask("add_rule", rule(true)).unwrap()["replaces"], Value::Null);
+        assert_eq!(load_template(dir.path()).unwrap(), before);
+        ask("add_rule", rule(false)).unwrap();
+        let again = ask("add_rule", rule(false)).unwrap();
+        assert_eq!((&again["replaces"], &again["changed"]), (&json!("DIRECT"), &json!(false)));
+        assert_eq!(ask("set_mode", json!({ "mode": "global", "dry_run": true })).unwrap()["changed"], false);
+        assert_eq!(crate::agent::done().len(), 1);
         ask("select", choice).unwrap();
         assert_eq!(ask("status", json!({})).unwrap()["node"], "DIRECT");
         assert!(ask("select", json!({ "group": "PROXY", "member": "none" })).is_err());

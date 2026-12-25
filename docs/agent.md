@@ -32,9 +32,11 @@
 | `yunfan problems [limit]` | 最近的警告和错误 | 查看 |
 | `yunfan check-network` | 是本地网络还是节点的问题 | 查看 |
 | `yunfan services`、`yunfan check-services` | 节点出口和可用的服务，后者重新检测 | 查看 |
-| `yunfan select <group> <member>` | 切换节点 | 切换 |
-| `yunfan set-mode <mode>` | 切换模式：`rule`、`global`、`direct` | 切换 |
-| `yunfan add-rule <kind> <value> <target> [note]` | 添加规则，添加前自动备份 | 切换 |
+| `yunfan select <group> <member> [--dry-run]` | 切换节点 | 切换 |
+| `yunfan set-mode <mode> [--dry-run]` | 切换模式：`rule`、`global`、`direct` | 切换 |
+| `yunfan add-rule <kind> <value> <target> [note] [--dry-run]` | 添加规则，添加前自动备份 | 切换 |
+
+加 `--dry-run`（MCP 中是参数 `dry_run`）只说明会改什么：从哪里改到哪里、之后走哪个节点、会断开几个连接、替换哪条规则，不做任何修改。预览和真正的修改是同一段代码，结果一致。`changed` 为 `false` 表示本来就是这样。预览同样需要“可以查看和切换”的权限。
 
 ## 边界
 

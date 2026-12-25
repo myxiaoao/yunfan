@@ -53,6 +53,7 @@ pub fn listen(dir: &Path) -> anyhow::Result<()> {
 fn act(dir: &Path, tool: &str, arguments: &Value) -> anyhow::Result<Value> {
     let text = |name: &str| arguments[name].as_str().unwrap_or_default().trim().to_owned();
     let number = |name: &str, usual: u64| arguments[name].as_u64().unwrap_or(usual);
+    let is_dry = arguments["dry_run"] == true;
     match tool {
         "status" => status(dir),
         "nodes" => nodes(),
@@ -78,9 +79,13 @@ fn act(dir: &Path, tool: &str, arguments: &Value) -> anyhow::Result<Value> {
             services::check(dir)?;
             Ok(serde_json::to_value(services::found(dir))?)
         }
-        "select" => select(&text("group"), &text("member")),
-        "set_mode" => set_mode(&text("mode")),
-        "add_rule" => add_rule(dir, &text("kind"), &text("value"), &text("target"), &text("note")),
+        "select" => select(&text("group"), &text("member"), is_dry),
+        "set_mode" => set_mode(&text("mode"), is_dry),
+        "add_rule" => {
+            let rule =
+                NewRule { kind: &text("kind"), value: &text("value"), target: &text("target"), note: &text("note") };
+            add_rule(dir, &rule, is_dry)
+        }
         _ => bail!("没有这个操作：{tool}"),
     }
 }
@@ -162,7 +167,12 @@ fn check_network(dir: &Path) -> anyhow::Result<Value> {
     }))
 }
 
-fn select(group: &str, member: &str) -> anyhow::Result<Value> {
+/// The open connections that `goes` picks.
+fn count(goes: impl Fn(&core_lib::api::Connection) -> bool) -> anyhow::Result<usize> {
+    Ok(Monitor::new(kernel::api()?).poll()?.connections.iter().filter(|c| goes(c)).count())
+}
+
+fn select(group: &str, member: &str, is_dry: bool) -> anyhow::Result<Value> {
     let api = kernel::api()?;
     let groups = api.groups()?;
     let found = groups.iter().find(|g| g.name == group).with_context(|| format!("没有策略组「{group}」"))?;
@@ -172,32 +182,96 @@ fn select(group: &str, member: &str) -> anyhow::Result<Value> {
     if !found.members.iter().any(|m| m == member) {
         bail!("「{group}」中没有「{member}」，可以用 nodes 查看完整名称");
     }
-    api.select(group, member)?;
-    Ok(tell(format!("{group} 切换到 {member}")))
+    let plan = Plan {
+        changed: found.now != member,
+        what: format!("{group} 切换到 {member}"),
+        details: json!({
+            "group": group, "from": found.now, "to": member, "path": path(&groups, member),
+            // Those that already go that way by another group stay.
+            "closes_connections": if found.now == member { 0 } else { count(|c| c.chain.iter().any(|g| g == group))? },
+        }),
+    };
+    plan.carry_out(is_dry, || api.select(group, member))
 }
 
-fn set_mode(mode: &str) -> anyhow::Result<Value> {
+fn set_mode(mode: &str, is_dry: bool) -> anyhow::Result<Value> {
     if !["rule", "global", "direct"].contains(&mode) {
         bail!("模式只能是 rule、global 或 direct");
     }
-    kernel::set_mode(mode)?;
-    Ok(tell(format!("模式改为 {mode}")))
+    let api = kernel::api()?;
+    let (groups, from) = (api.groups()?, api.mode()?);
+    let plan = Plan {
+        changed: from != mode,
+        what: format!("模式改为 {mode}"),
+        details: json!({
+            "from": from, "to": mode, "path": main_path(&groups, mode),
+            "closes_connections": if from == mode { 0 } else { count(|_| true)? },
+        }),
+    };
+    plan.carry_out(is_dry, || kernel::set_mode(mode))
 }
 
-fn add_rule(dir: &Path, kind: &str, value: &str, target: &str, note: &str) -> anyhow::Result<Value> {
+struct NewRule<'a> {
+    kind: &'a str,
+    value: &'a str,
+    target: &'a str,
+    note: &'a str,
+}
+
+fn add_rule(dir: &Path, rule: &NewRule, is_dry: bool) -> anyhow::Result<Value> {
+    let NewRule { kind, value, target, note } = *rule;
     // The kernel's own check comes later, and names no target.
-    let targets = core_lib::rules::targets(&kernel::load_template(dir)?);
+    let before = kernel::load_template(dir)?;
+    let targets = core_lib::rules::targets(&before);
     if !targets.iter().any(|t| t == target) {
         bail!("没有「{target}」，可以用的有：{}", targets.join("、"));
     }
-    rules::change(dir, |t| core_lib::rules::add(t, kind, value, target, note, ""))?;
-    Ok(tell(format!("添加规则「{value}」走 {target}")))
+    let add = |t: &mut Value| core_lib::rules::add(t, kind, value, target, note, "");
+    let mut after = before.clone();
+    add(&mut after)?;
+    kernel::check_rules(dir, &after)?;
+    let rule = |t: &Value| core_lib::rules::with_condition(t, kind, value);
+    let (new, old) = (rule(&after)?, rule(&before)?);
+    let groups = kernel::api().and_then(|a| a.groups()).unwrap_or_default();
+    let plan = Plan {
+        changed: before != after,
+        what: format!("添加规则「{value}」走 {target}"),
+        details: json!({
+            "rule": new.map(|r| format!("{} {}", r.label, r.value)), "to": target,
+            "replaces": old.map(|r| r.target),
+            "path": path(&groups, target),
+            // Rules decide when a connection opens.
+            "closes_connections": 0,
+        }),
+    };
+    plan.carry_out(is_dry, || rules::change(dir, add))
 }
 
-/// Notes a change for the window, and says that it is made.
-fn tell(what: String) -> Value {
-    lock(&DONE).push(what.clone());
-    json!({ "done": what })
+/// A change with what it does, for others to look at before or after it is made.
+struct Plan {
+    /// Whether it makes a difference.
+    changed: bool,
+    what: String,
+    details: Value,
+}
+
+impl Plan {
+    /// Makes the change unless that is not wanted or nothing would differ, and notes it for the window.
+    fn carry_out(self, is_dry: bool, change: impl FnOnce() -> anyhow::Result<()>) -> anyhow::Result<Value> {
+        let mut reply = self.details;
+        reply["changed"] = json!(self.changed);
+        if is_dry {
+            reply["dry_run"] = json!(true);
+            reply["would"] = json!(self.what);
+            return Ok(reply);
+        }
+        if self.changed {
+            change()?;
+            lock(&DONE).push(self.what.clone());
+        }
+        reply["done"] = json!(self.what);
+        Ok(reply)
+    }
 }
 
 /// The command line that comes with the app.
