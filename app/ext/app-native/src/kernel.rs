@@ -77,8 +77,8 @@ static RULES: Mutex<(Vec<Value>, Slots)> = Mutex::new((vec![], Slots::EMPTY));
 /// Where the last config sends what no rule takes, and everything in global mode.
 static MAIN: Mutex<(String, String)> = Mutex::new((String::new(), String::new()));
 
-/// The groups that the app keeps on the fastest download.
-static BY_SPEED: Mutex<Vec<String>> = Mutex::new(vec![]);
+/// The policy groups as the template of the last config makes them.
+static POLICIES: Mutex<Vec<groups::Group>> = Mutex::new(vec![]);
 
 /// The addresses other devices reach the kernel at, when they may.
 static SHARED: Mutex<Option<Vec<Ipv4Addr>>> = Mutex::new(None);
@@ -121,11 +121,16 @@ pub fn groups() -> anyhow::Result<Vec<Group>> {
 }
 
 pub fn has_by_speed() -> bool {
-    !lock(&BY_SPEED).is_empty()
+    lock(&POLICIES).iter().any(|g| g.choice == Choice::Speed)
 }
 
 pub fn is_by_speed(group: &str) -> bool {
-    lock(&BY_SPEED).iter().any(|g| g == group)
+    lock(&POLICIES).iter().any(|g| g.name == group && g.choice == Choice::Speed)
+}
+
+/// Whether a group is made to hold nodes, though none may fit it now.
+pub fn takes_nodes(group: &str) -> bool {
+    lock(&POLICIES).iter().any(|g| g.name == group && g.nodes.is_some())
 }
 
 /// Where most of the traffic goes in this mode: a group, or the direct way.
@@ -329,8 +334,7 @@ fn write_config(dir: &Path, api: &Api, test: &TestEntry) -> anyhow::Result<()> {
     relays::step_back(&mut template)?;
     let limited = ports::list(&template);
     *lock(&NEXT_END) = rules::next_end(&template);
-    let by_speed = groups::list(&template).into_iter().filter(|g| g.choice == Choice::Speed);
-    let by_speed: Vec<String> = by_speed.map(|g| g.name).collect();
+    let policies = groups::list(&template);
     let config = dir.join(CONFIG_FILE);
     let in_use = kernel().is_some().then(|| std::fs::read(&config).ok()).flatten();
     let in_use: Option<Value> = in_use.and_then(|bytes| serde_json::from_slice(&bytes).ok());
@@ -346,7 +350,7 @@ fn write_config(dir: &Path, api: &Api, test: &TestEntry) -> anyhow::Result<()> {
     *lock(&NODES) = built.nodes;
     let rest = built.config["route"]["final"].as_str().unwrap_or(networks::MAIN).to_owned();
     *lock(&MAIN) = (rest.clone(), rules::global(&template).unwrap_or(rest));
-    *lock(&BY_SPEED) = by_speed;
+    *lock(&POLICIES) = policies;
     *lock(&RULES) = (built.config["route"]["rules"].as_array().cloned().unwrap_or_default(), slots);
     Ok(())
 }
@@ -1143,11 +1147,20 @@ mod tests {
         assert_eq!(find("HK").members, ["Own / HK"]);
         assert_eq!((find("电视").now.as_str(), find("电视").members[0].as_str()), ("DIRECT", "HK"));
         // One that takes the nodes in keeps what was chosen, and any of them can be.
-        crate::rules::change(dir, |t| core_lib::groups::add_nodes(t, &["电视".into()])).unwrap();
+        assert!(!takes_nodes("电视"));
+        crate::groups::add_nodes(dir, &["电视".into()]).unwrap();
+        assert!(takes_nodes("电视"));
         let tv = || api().unwrap().groups().unwrap().into_iter().find(|g| g.name == "电视").unwrap();
         assert_eq!((tv().now.as_str(), &tv().members[2..]), ("DIRECT", &["Own / HK".into(), "Own / JP".into()][..]));
         api().unwrap().select("电视", "Own / JP").unwrap();
         assert_eq!(tv().now, "Own / JP");
+        // The kernel remembers that node, but it does not come back by itself with the others.
+        let members = vec!["HK".into(), "DIRECT".into()];
+        let without = Group { name: "电视".into(), choice: Choice::User, members, nodes: None };
+        crate::groups::save(dir, Some("电视"), &without).unwrap();
+        assert_eq!(tv().now, "HK");
+        crate::groups::add_nodes(dir, &["电视".into()]).unwrap();
+        assert_eq!((tv().now.as_str(), tv().members.len()), ("HK", 4));
         assert!(crate::rules::change(dir, |t| core_lib::groups::remove(t, "HK")).is_err());
         for name in ["电视", "HK"] {
             crate::rules::change(dir, |t| core_lib::groups::remove(t, name)).unwrap();

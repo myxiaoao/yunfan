@@ -51,15 +51,30 @@ const connection: Connection = {
 function backend() {
   const state = {
     groups: [
-      { name: "PROXY", selectable: true, bySpeed: false, now: "NODE", members: [{ name: "NODE" }, { name: "DIRECT" }] },
+      {
+        name: "PROXY",
+        selectable: true,
+        bySpeed: false,
+        takesNodes: false,
+        now: "NODE",
+        members: [{ name: "NODE" }, { name: "DIRECT" }],
+      },
       {
         name: "NODE",
         selectable: true,
         bySpeed: false,
+        takesNodes: true,
         now: "A / HK",
         members: [{ name: "A / HK" }, { name: "A / JP" }],
       },
-      { name: "AUTO", selectable: false, bySpeed: false, now: "A / HK", members: [{ name: "A / HK" }] },
+      {
+        name: "AUTO",
+        selectable: false,
+        bySpeed: false,
+        takesNodes: true,
+        now: "A / HK",
+        members: [{ name: "A / HK" }],
+      },
     ] as Group[],
     subscriptions: [
       {
@@ -380,6 +395,7 @@ function backend() {
           name: policy.name,
           selectable: policy.choice === "user",
           bySpeed: policy.choice === "speed",
+          takesNodes: policy.nodes != null,
           now: "A / HK",
           members,
         },
@@ -389,7 +405,7 @@ function backend() {
       state.calls.push(`nodes for ${names}`);
       const nodes = [{ name: "A / HK" }, { name: "A / JP" }];
       state.groups = state.groups.map((g) =>
-        names.includes(g.name) ? { ...g, members: [...g.members, ...nodes] } : g,
+        names.includes(g.name) ? { ...g, takesNodes: true, members: [...g.members, ...nodes] } : g,
       );
     },
     "Policies.remove": (name: string) => {
@@ -1500,6 +1516,7 @@ test("stays quick with hundreds of nodes", async () => {
     name,
     selectable: true,
     bySpeed: false,
+    takesNodes: true,
     now,
     members: [...first.map((n) => ({ name: n })), ...nodes],
   });
@@ -2131,6 +2148,7 @@ test("puts fast nodes first and folds groups that are all alike", async () => {
     name,
     selectable: true,
     bySpeed: false,
+    takesNodes: false,
     now: "NODE",
     members: [member("NODE"), member("DIRECT")],
   });
@@ -2139,15 +2157,16 @@ test("puts fast nodes first and folds groups that are all alike", async () => {
       name: "NODE",
       selectable: true,
       bySpeed: false,
-      now: "slow",
-      members: [member("slow", 900), member("dead", 0), member("fast", 90)],
+      takesNodes: true,
+      now: "A / slow",
+      members: [member("A / slow", 900), member("A / dead", 0), member("A / fast", 90)],
     },
     { ...follower("PROXY"), now: "DIRECT" },
     ...["TV", "AI", "Mail"].map(follower),
   ];
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:toggle");
-  await app.waitFor("id:member-fast");
+  await app.waitFor("id:member-A / fast");
   await app.clock!.runFor(1000);
   const order = () =>
     app
@@ -2156,7 +2175,7 @@ test("puts fast nodes first and folds groups that are all alike", async () => {
       .slice(-3);
   // Delays that change by themselves move nothing from under the pointer.
   state.groups = state.groups.map((g) =>
-    g.name === "NODE" ? { ...g, members: [member("slow", 900), member("dead", 0), member("fast", 90)] } : g,
+    g.name === "NODE" ? { ...g, members: [member("A / slow", 900), member("A / dead", 0), member("A / fast", 90)] } : g,
   );
   await app.clock!.runFor(2000);
   expect(order()).toEqual(["slow", "dead", "fast"]);
@@ -2178,6 +2197,8 @@ test("lets groups that hold only others choose from the nodes", async () => {
   const { state, options } = backend();
   const follower = (name: string) => ({ ...state.groups[0]!, name });
   const followers = ["TV", "AI", "Mail"].map(follower);
+  const toAuto = (g: Group) => ({ ...g, now: "AUTO", members: [{ name: "AUTO" }, ...g.members] });
+  const withJP = (g: Group) => ({ ...g, members: [...g.members, { name: "A / JP" }] });
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:toggle");
   await app.waitFor("id:group-NODE");
@@ -2189,7 +2210,10 @@ test("lets groups that hold only others choose from the nodes", async () => {
   await app.press("id:add-nodes-PROXY");
   await app.waitUntil(() => app.layout("id:add-nodes-PROXY") === null);
   expect(state.calls).toContain("nodes for PROXY");
-  expect(state.groups[0]!.now).toBe("NODE");
+  // What it had comes before the nodes, so the way back is in sight.
+  await app.press("id:test-PROXY");
+  await app.clock!.runFor(1000);
+  expect(app.texts().indexOf("不经过节点")).toBeLessThan(app.texts().indexOf("JP"));
 
   // The others at once, and only when the user agrees.
   state.groups = [...state.groups, ...followers];
@@ -2215,6 +2239,37 @@ test("lets groups that hold only others choose from the nodes", async () => {
   expect(app.shows("id:group-NODE")).toBe(true);
   expect(app.shows("id:group-TV")).toBe(false);
   expect(app.texts()).toContain("4 个策略组使用默认线路");
+  // Unless what else it finds chooses by itself, where there is nothing to press.
+  state.groups = state.groups.filter((g) => g.name !== "NODE").map((g) => (g.selectable ? toAuto(g) : withJP(g)));
+  await app.waitFor("id:group-TV");
+});
+
+test("keeps the button for nodes from groups that are made to hold some", async () => {
+  const { state, options } = backend();
+  const follower = (name: string) => ({ ...state.groups[0]!, name });
+  // No node fits what TV is made to hold.
+  state.groups = [...state.groups, { ...follower("TV"), takesNodes: true }, ...["AI", "Mail"].map(follower)];
+  state.policies = [...state.policies, { name: "AI", choice: "user", members: ["NODE"], nodes: null }];
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:toggle");
+  await app.waitFor("id:add-nodes-to-all");
+  await app.press("id:alike");
+  await app.press("id:group-TV");
+  await app.press("id:group-Mail");
+  await app.waitFor("id:add-nodes-Mail");
+  expect(app.layout("id:add-nodes-TV")).toBe(null);
+  // Nor is one changed behind its editor.
+  await app.press("id:policy-more-AI");
+  await app.press("role:menuitem[编辑策略组…]");
+  await app.waitFor("id:policy-name");
+  let title = "";
+  app.onDialog((dialog) => {
+    title = dialog.title ?? "";
+    return "加入节点";
+  });
+  await app.press("id:add-nodes-to-all");
+  await app.waitUntil(() => state.calls.includes("nodes for PROXY,Mail"));
+  expect(title).toBe("给 2 个策略组加入全部节点？");
 });
 
 test("shows, adds, disables and removes subscriptions", async () => {
@@ -2394,7 +2449,14 @@ test("names the node in use beside every page", async () => {
 test("names the node of the way that most traffic takes", async () => {
   const { state, options } = backend();
   state.settings.systemProxy = true;
-  state.groups.push({ name: "Main", selectable: true, bySpeed: false, now: "A / JP", members: [{ name: "A / JP" }] });
+  state.groups.push({
+    name: "Main",
+    selectable: true,
+    bySpeed: false,
+    takesNodes: true,
+    now: "A / JP",
+    members: [{ name: "A / JP" }],
+  });
   // As after an import that took the rest along.
   state.mainWay = "Main";
   const app = await open("./src/Preview.tsx", options);
@@ -2436,6 +2498,17 @@ test("keeps the menu of the tray up to date without a window", async () => {
   state.groups = state.groups.map((g) => ({ ...g, members: g.members.map((m) => ({ ...m, delay: 77 })) }));
   await app.clock!.runFor(11_000);
   expect(tray).toBe(before);
+  // Of many nodes a menu holds some, and always the way without any.
+  const nodes = Array.from({ length: 40 }, (_, i) => ({ name: `A / ${i}`, delay: 10 + i }));
+  const members = [{ name: "NODE" }, { name: "DIRECT" }, ...nodes];
+  state.groups = state.groups.map((g) => (g.name === "PROXY" ? { ...g, members } : g));
+  await app.clock!.runFor(11_000);
+  const all = (items: Menu[]): Menu[] => items.flatMap((i) => [i, ...all(i.submenu ?? [])]);
+  const proxy = all(tray.menu)
+    .find((i) => i.label === "PROXY")!
+    .submenu!.map((i) => i.label);
+  expect(proxy).toContain("直连");
+  expect(proxy).toContain("其余 22 个在窗口中选择");
   // As when the network changes the mode.
   state.mode = "direct";
   await app.clock!.runFor(11_000);

@@ -88,6 +88,8 @@ pub struct Group {
     pub selectable: bool,
     /// Whether the fastest is the one that downloads fastest, and not the one with the shortest delay.
     pub by_speed: bool,
+    /// Whether it is made to hold nodes, though none may fit it now.
+    pub takes_nodes: bool,
     /// The member in use.
     pub now: String,
     /// Nodes and other groups.
@@ -278,6 +280,7 @@ impl Kernel {
                 name: g.name.clone(),
                 selectable: g.selectable,
                 by_speed: kernel::is_by_speed(&g.name),
+                takes_nodes: kernel::takes_nodes(&g.name),
                 now: g.now.clone(),
                 members: g.members.iter().map(member).collect(),
             })

@@ -69,13 +69,16 @@ const isTesting = (group: string) => isTestingAll() || testing().includes(group)
 
 export function Nodes() {
   const found = computed(() => (wanted() ? groups().filter((g) => g.members.some(isWanted)) : groups()));
-  /** Folded in a search too, as they mostly hold the same as the others, unless it finds nothing else. */
+  /** Folded in a search too, as they mostly hold the same as the others, unless it finds nothing else to
+   * choose in. */
   const alike = computed(() => {
     const folded = alikeGroups().filter((g) => found().includes(g));
-    return wanted() && folded.length === found().length ? [] : folded;
+    const hasOthers = found().some((g) => g.selectable && !folded.includes(g));
+    return wanted() && !hasOthers ? [] : folded;
   });
   const others = () => found().filter((g) => !alike().includes(g));
-  const lacking = () => alike().filter(lacksNodes);
+  // One that is being edited would lose them again when that is saved.
+  const lacking = () => alike().filter((g) => lacksNodes(g) && draft()?.old !== g.name);
   const more = (): MenuItem[] => [
     { label: "新建策略组…", onSelect: () => void editPolicy(null) },
     {
@@ -153,7 +156,8 @@ export function Nodes() {
               <Button
                 testID="add-nodes-to-all"
                 label="全部加入节点…"
-                busy={savingPolicy()}
+                busy={isAddingToAll()}
+                disabled={savingPolicy()}
                 onPress={() => void addToAll(lacking().map((g) => g.name))}
               />
             </If>
@@ -236,6 +240,8 @@ function GroupOrEditor(props: { group: Group }) {
   );
 }
 
+const isAddingToAll = signal(false);
+
 /** One change for all of them, as each would end all connections. */
 async function addToAll(names: string[]) {
   const goOn = await confirm({
@@ -244,7 +250,10 @@ async function addToAll(names: string[]) {
       "每个策略组都能直接选节点，现在的选择不变。现有连接会断开一次。不想要时，可以在各自的“编辑策略组…”里关掉“包含节点”。",
     action: "加入节点",
   });
-  if (goOn && (await addNodes(names))) showAlike.set(true);
+  if (!goOn) return;
+  isAddingToAll.set(true);
+  if (await addNodes(names)) showAlike.set(true);
+  isAddingToAll.set(false);
 }
 
 async function remove(name: string) {

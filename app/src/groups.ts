@@ -25,21 +25,24 @@ export function alikeGroups(): Group[] {
 
 /** Whether the user chooses in a group among other groups only, though there are nodes. */
 export function lacksNodes(group: Group): boolean {
-  const isNode = (m: Member) => m.name.includes(NODE_MARK) || m.name === NOWHERE;
   const hasSome = subscriptions().some((s) => s.enabled && s.nodes.some((n) => !n.issue));
-  return hasSome && group.selectable && !group.bySpeed && !group.members.some(isNode);
+  return hasSome && group.selectable && !group.takesNodes;
 }
 
-/** The fastest first, then those that do not answer, then those that are not tested. */
+const isNode = (member: Member) => member.name.includes(NODE_MARK);
+
+/** Other groups and the direct way first, as they are. Then the fastest, then those that do not answer,
+ * then those that are not tested. */
 export function rank(member: Member): number {
+  if (!isNode(member)) return -1;
   if (member.delay == null) return Infinity;
   return member.delay || Number.MAX_SAFE_INTEGER;
 }
 
-/** At most `limit` members of a group: other groups, the one in use, and the fastest nodes. */
+/** At most `limit` members of a group: those that are no nodes, the one in use, and the fastest nodes. */
 export function shortList(group: Group, limit: number): Member[] {
   if (group.members.length <= limit) return group.members;
-  const isFirst = (m: Member) => m.name === group.now || groups().some((g) => g.name === m.name);
+  const isFirst = (m: Member) => m.name === group.now || !isNode(m);
   const first = group.members.filter(isFirst);
   const nodes = group.members.filter((m) => !isFirst(m)).sort((a, b) => rank(a) - rank(b));
   return [...first, ...nodes].slice(0, limit);

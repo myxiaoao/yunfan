@@ -18,3 +18,14 @@ pub fn save(dir: &Path, old: Option<&str>, group: &Group) -> anyhow::Result<()> 
     }
     Ok(())
 }
+
+/// Lets these groups hold all nodes too. The kernel remembers a node that one of them used before it was
+/// without nodes, and would go back to it, so what they use now is chosen again.
+pub fn add_nodes(dir: &Path, names: &[String]) -> anyhow::Result<()> {
+    let before = kernel::api().and_then(|a| a.groups()).unwrap_or_default();
+    rules::change(dir, |t| groups::add_nodes(t, names))?;
+    for g in before.iter().filter(|g| g.selectable && names.contains(&g.name)) {
+        kernel::api()?.select(&g.name, &g.now)?;
+    }
+    Ok(())
+}

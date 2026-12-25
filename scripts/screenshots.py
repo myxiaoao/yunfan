@@ -24,7 +24,7 @@ const NODES = [
 const tag = (i: number) => `${i % 3 === 2 ? "备用" : "主力"} / ${NODES[i]![0]}`;
 const all = NODES.map((n, i) => ({ name: tag(i), delay: n[3] }));
 const group = (name: string, now: string, members: any[], selectable = true) =>
-  ({ name, now, members, selectable, bySpeed: false });
+  ({ name, now, members, selectable, bySpeed: false, takesNodes: members.some((m) => m.name.includes(" / ")) });
 state.groups = [
   group("PROXY", "节点选择", [{ name: "节点选择" }, { name: "自动选择" }, { name: "DIRECT" }]),
   group("节点选择", tag(3), all),
