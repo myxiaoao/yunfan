@@ -37,11 +37,18 @@ export function Item(props: { children?: JSX.Element }) {
 }
 
 /** What a setting is, and its control at the end. */
-export function Row(props: { title: string; detail?: string; children?: JSX.Element }) {
+export function Row(props: {
+  title: string;
+  /** What belongs to the title and stands right under it. */
+  subtitle?: JSX.Element;
+  detail?: string;
+  children?: JSX.Element;
+}) {
   return (
     <View class="flex-row items-center gap-4">
       <View class="flex-1 gap-1">
         <Label kind="title">{props.title}</Label>
+        {props.subtitle}
         <If when={props.detail}>{(detail) => <Label kind="detail">{detail()}</Label>}</If>
       </View>
       <View class="flex-row items-center gap-2">{props.children}</View>

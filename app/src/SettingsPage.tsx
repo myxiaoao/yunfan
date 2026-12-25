@@ -143,7 +143,7 @@ function AboutRow() {
       : "每天检查一次新版本。";
   return (
     <Item>
-      <Row title={`云帆 ${appInfo().version ?? ""}`} detail={detail()}>
+      <Row title={`云帆 ${appInfo().version ?? ""}`} subtitle={<Verse />} detail={detail()}>
         <If when={appRelease()}>
           {(release) => <Button testID="see-release" label="查看新版本" onPress={() => void openUrl(release().url)} />}
         </If>
@@ -194,7 +194,6 @@ function General() {
         <ImportRow />
         <BackupRow />
       </Group>
-      <Verse />
     </>
   );
 }
@@ -255,9 +254,10 @@ async function askToRevoke() {
 /** The poem the app is named after. */
 function Verse() {
   return (
-    <View class="flex-row items-baseline justify-center pt-2">
+    <View class="flex-row items-baseline">
       <Label kind="detail">长风破浪会有时，</Label>
-      <Label kind="heading">直挂云帆济沧海。</Label>
+      {/* The system's font leaves no room after a comma at the end. */}
+      <Label class="ps-1">直挂云帆济沧海。</Label>
       <Label kind="note" class="ps-2">
         李白《行路难》
       </Label>
