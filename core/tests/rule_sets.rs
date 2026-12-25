@@ -1,6 +1,6 @@
 //! Downloads from a server of the test's own, with a script in the kernel's place.
 
-use core_lib::rule_sets::{add, list, remove, update, use_files};
+use core_lib::rule_sets::{add, add_own, edit, list, remove, update, use_files};
 use serde_json::json;
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
@@ -41,7 +41,11 @@ fn serve() -> u16 {
 /// Accepts files that begin as rule sets do, or are the kernel's own JSON.
 fn kernel(dir: &Path) -> std::path::PathBuf {
     let path = dir.join("kernel");
-    std::fs::write(&path, "#!/bin/sh\nfor file; do :; done\ngrep -qE '^(SRS|\\{\"version)' \"$file\"\n").unwrap();
+    std::fs::write(
+        &path,
+        "#!/bin/sh\nfor file; do [ -f \"$file\" ] && break; done\ngrep -qE '^(SRS|\\{\"version)' \"$file\"\n",
+    )
+    .unwrap();
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
     path
 }
@@ -101,6 +105,46 @@ fn takes_lists_of_others_and_its_own_without_an_ending() {
     // One that is not there yet has nothing in it, rather than what the kernel cannot read.
     use_files(&mut template, tempfile::tempdir().unwrap().path());
     assert_eq!(template["route"]["rule_set"][0]["type"], "inline");
+}
+
+#[test]
+fn keeps_what_the_user_writes() {
+    let dir = tempfile::tempdir().unwrap();
+    // One that somebody wrote in the template, in the kernel's words.
+    let mut t = json!({ "route": { "rule_set": [
+        { "type": "inline", "tag": "old", "rules": [{ "domain_suffix": ["a.example"], "domain": ["b.example"] }] },
+        { "type": "remote", "tag": "far", "url": "https://a.example/x.srs" },
+    ] } });
+    let text = |t: &serde_json::Value, i: usize| list(t, dir.path())[i].text.clone();
+    assert_eq!((text(&t, 0).as_deref(), text(&t, 1)), (Some("+.a.example\nb.example"), None));
+
+    // It comes back as it was written, with its comments.
+    let mine = "# work\n\n.c.example\nb.example";
+    edit(&mut t, "old", mine).unwrap();
+    assert_eq!(
+        t["route"]["rule_set"][0]["rules"],
+        json!([{ "domain": ["b.example"], "domain_suffix": ["c.example"] }])
+    );
+    assert_eq!(text(&t, 0).as_deref(), Some(mine));
+    let mut whole = t.clone();
+    whole["outbounds"] = json!([{ "type": "direct", "tag": "DIRECT" }]);
+    let built = core_lib::config::build(&whole, &[], &[]).unwrap().config;
+    assert!(built["route"]["rule_set"][0].get("text").is_none());
+    // Unless the rules have changed since.
+    t["route"]["rule_set"][0]["rules"][0]["domain"] = json!(["d.example"]);
+    assert_eq!(text(&t, 0).as_deref(), Some("d.example\n+.c.example"));
+
+    let before = t.clone();
+    assert!(edit(&mut t, "old", "a.example\n???").unwrap_err().to_string().contains("第 2 行"));
+    for name in ["far", "none"] {
+        assert!(edit(&mut t, name, mine).is_err(), "{name}");
+    }
+    for name in ["", "a b", "old", "far"] {
+        assert!(add_own(&mut t, name, mine).is_err(), "{name}");
+    }
+    assert_eq!(t, before);
+    add_own(&mut t, " new ", mine).unwrap();
+    assert_eq!((list(&t, dir.path())[2].name.as_str(), text(&t, 2).as_deref()), ("new", Some(mine)));
 }
 
 #[test]

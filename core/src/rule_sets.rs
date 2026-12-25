@@ -2,6 +2,8 @@
 //! tell how old they are; the kernel reads the files, and again when one changes.
 //!
 //! A set without a file stays as the template has it, and the kernel downloads it by itself.
+//!
+//! The user's own have no address: the template has what is in them, and [`crate::slots`] gives them files.
 
 use crate::import::{list, readable};
 use crate::kernel;
@@ -24,6 +26,8 @@ const FOLDER: &str = "rule-sets";
 /// The key of the app's own for a set only the app downloads: one in the words of Clash or Surge, which
 /// it puts in the kernel's, or one that was there before the first node. The kernel starts without it.
 const FOREIGN: &str = "list";
+/// The key of the app's own for one of the user's own as they wrote it, with their order and comments.
+const TEXT: &str = "text";
 /// Where the common sets are.
 const COMMON: &str = "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite/{name}.srs";
 const STATE_FILE: &str = "state.json";
@@ -38,8 +42,10 @@ const MAX_SIZE: u64 = 64 << 20;
 #[derive(Debug, Clone, PartialEq)]
 pub struct RuleSet {
     pub name: String,
-    /// Where it comes from; `None` for one written in the template.
+    /// Where it comes from; `None` for one that is not downloaded.
     pub url: Option<String>,
+    /// What is in it, one condition to a line; for the user's own only.
+    pub text: Option<String>,
     pub state: State,
 }
 
@@ -75,7 +81,7 @@ pub fn list(template: &Value, dir: &Path) -> Vec<RuleSet> {
         let url = remote_url(set);
         // The state is that of the address, so another one starts anew.
         let state = url.as_ref().and_then(|u| states.get(&id(u)).cloned()).unwrap_or_default();
-        Some(RuleSet { name: set["tag"].as_str()?.to_owned(), url, state })
+        Some(RuleSet { name: set["tag"].as_str()?.to_owned(), url, text: text_of(set), state })
     })
     .collect()
 }
@@ -84,20 +90,12 @@ pub fn list(template: &Value, dir: &Path) -> Vec<RuleSet> {
 /// the words of Clash or Surge is marked, and put in the kernel's as it comes.
 pub fn add(template: &mut Value, name: &str, url: &str) -> Result<()> {
     let (name, url) = (name.trim(), url.trim());
-    if name.is_empty() || name.contains(char::is_whitespace) {
-        bail!("请填写规则集名称，不能有空格");
-    }
+    check_name(template, name)?;
     let url = if url.is_empty() { COMMON.replace("{name}", name) } else { url.to_owned() };
     if !url.starts_with("https://") && !url.starts_with("http://") {
         bail!("网址应以 http:// 或 https:// 开头");
     }
     let url = readable(&url).map_err(anyhow::Error::msg)?;
-    let route = template["route"].as_object_mut().context("模板缺少 route")?;
-    let sets = route.entry("rule_set").or_insert_with(|| json!([]));
-    let sets = sets.as_array_mut().context("模板的 route.rule_set 格式错误")?;
-    if sets.iter().any(|s| s["tag"] == name) {
-        bail!("已有同名规则集：{name}");
-    }
     let path = url.split('?').next().unwrap_or(&url);
     let is_own = path.ends_with(".srs") || path.ends_with(".json");
     let format = if path.ends_with(".srs") { "binary" } else { "source" };
@@ -105,7 +103,60 @@ pub fn add(template: &mut Value, name: &str, url: &str) -> Result<()> {
     if !is_own {
         set[FOREIGN] = json!(true);
     }
-    sets.push(set);
+    push(template, set)
+}
+
+/// Adds one of the user's own, with a condition to a line.
+pub fn add_own(template: &mut Value, name: &str, text: &str) -> Result<()> {
+    let name = name.trim();
+    check_name(template, name)?;
+    let rules = list::to_rules(text)?;
+    push(template, json!({ "type": "inline", "tag": name, "rules": rules, TEXT: text }))
+}
+
+/// Puts these lines in one of the user's own.
+pub fn edit(template: &mut Value, name: &str, text: &str) -> Result<()> {
+    let rules = list::to_rules(text)?;
+    let sets = template.pointer_mut("/route/rule_set").and_then(Value::as_array_mut);
+    let mut own = sets.into_iter().flatten().filter(|s| own_rules(s).is_some());
+    let set = own.find(|s| s["tag"] == name).context("没有这个规则集")?;
+    set["rules"] = json!(rules);
+    set[TEXT] = json!(text);
+    Ok(())
+}
+
+/// Takes out what the kernel does not know.
+pub(crate) fn strip(config: &mut Value) {
+    let sets = config.pointer_mut("/route/rule_set").and_then(Value::as_array_mut);
+    sets.into_iter().flatten().filter_map(Value::as_object_mut).for_each(|set| drop(set.shift_remove(TEXT)));
+}
+
+/// What is in one of the user's own, which has it in the template.
+pub(crate) fn own_rules(set: &Value) -> Option<&Vec<Value>> {
+    set["rules"].as_array()
+}
+
+/// As the user wrote it, unless somebody changed the rules in the template since.
+fn text_of(set: &Value) -> Option<String> {
+    let rules = own_rules(set)?;
+    let written = set[TEXT].as_str().filter(|text| list::to_rules(text).is_ok_and(|r| r == *rules));
+    Some(written.map_or_else(|| list::to_text(rules), str::to_owned))
+}
+
+fn check_name(template: &Value, name: &str) -> Result<()> {
+    if name.is_empty() || name.contains(char::is_whitespace) {
+        bail!("请填写规则集名称，不能有空格");
+    }
+    if template["route"]["rule_set"].as_array().into_iter().flatten().any(|s| s["tag"] == name) {
+        bail!("已有同名规则集：{name}");
+    }
+    Ok(())
+}
+
+fn push(template: &mut Value, set: Value) -> Result<()> {
+    let route = template["route"].as_object_mut().context("模板缺少 route")?;
+    let sets = route.entry("rule_set").or_insert_with(|| json!([]));
+    sets.as_array_mut().context("模板的 route.rule_set 格式错误")?.push(set);
     Ok(())
 }
 
@@ -281,12 +332,13 @@ fn ask(agent: &ureq::Agent, url: &str, etag: Option<&str>) -> Result<ureq::http:
 
 /// Fails with the kernel's words when it cannot read a file of rules.
 pub(crate) fn check(binary: &Path, file: &Path, format: &str) -> Result<()> {
-    let action = if format == "source" { "compile" } else { "decompile" };
-    let output = Command::new(binary)
-        .args(["rule-set", action, "--disable-color", "-o", "/dev/null"])
-        .arg(file)
-        .output()
-        .context("无法运行 sing-box")?;
+    let mut command = Command::new(binary);
+    // To look for something in it, the kernel has to understand all of it. Only that finds a wrong pattern.
+    match format {
+        "source" => command.args(["rule-set", "match", "--disable-color"]).arg(file).arg("a.example"),
+        _ => command.args(["rule-set", "decompile", "--disable-color", "-o", "/dev/null"]).arg(file),
+    };
+    let output = command.output().context("无法运行 sing-box")?;
     if !output.status.success() {
         bail!(kernel::fatal(&output.stderr));
     }

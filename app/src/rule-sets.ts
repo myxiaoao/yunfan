@@ -19,7 +19,9 @@ export { changingSets, ruleSets, ruleSetsProblem, updating };
 
 export async function loadRuleSets() {
   try {
-    setRuleSets(await RuleSets.list());
+    const all = await RuleSets.list();
+    // The user's own come first: those are the ones they change.
+    setRuleSets([...all.filter((s) => s.url == null), ...all.filter((s) => s.url != null)]);
   } catch (e) {
     setRuleSetsProblem(message(e));
   }
@@ -44,6 +46,12 @@ export async function updateRuleSet(name: string) {
 export async function addRuleSet(name: string, url: string): Promise<boolean> {
   return act(() => RuleSets.add(name, url));
 }
+
+/** Adds one the user writes, with a condition to a line; whether it could. */
+export const addOwnRuleSet = (name: string, text: string) => act(() => RuleSets.addOwn(name, text));
+
+/** Puts these lines in one the user writes; whether it could. */
+export const editRuleSet = (name: string, text: string) => act(() => RuleSets.edit(name, text));
 
 export const removeRuleSet = (name: string) => act(() => RuleSets.remove(name));
 

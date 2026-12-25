@@ -4,6 +4,8 @@
 //! Rules in a row that lead to the same place share a slot: one rule of the config, whose rule set
 //! is a file. A few empty slots for each place come first, for rules to come. A change that fits the
 //! slots of the running config changes files only; any other gets a config with new slots.
+//!
+//! The rule sets the user writes have a file each, for the same reason.
 
 use crate::config;
 use crate::destination::Destination;
@@ -73,20 +75,33 @@ pub fn arrange(config: &mut Value, dir: &Path, running: Option<&Value>) -> Resul
             slot.rules.push(rule);
         }
     }
-    let slots = Slots(slots.into_iter().flatten().collect());
+    let mut slots = Slots(slots.into_iter().flatten().collect());
 
+    let dns = config["dns"]["rules"].as_array().cloned().unwrap_or_default();
     *rules_mut(config)? = steps.into_iter().map(rule_of).collect();
     let route = config["route"].as_object_mut().context("模板缺少 route")?;
     // Rules for programs may come to a slot later.
     route.insert("find_process".into(), json!(true));
     let sets = route.entry("rule_set").or_insert_with(|| json!([]));
     let sets = sets.as_array_mut().context("模板的 route.rule_set 格式错误")?;
-    sets.extend(
-        slots
-            .0
-            .iter()
-            .map(|s| json!({ "type": "local", "tag": s.name, "format": "source", "path": file(dir, &s.name) })),
-    );
+    let local =
+        |tag: &str, name: &str| json!({ "type": "local", "tag": tag, "format": "source", "path": file(dir, name) });
+    let mut own = vec![];
+    for set in sets.iter_mut() {
+        if let (Some(tag), Some(rules)) = (set["tag"].as_str(), rule_sets::own_rules(set)) {
+            // While it runs, the kernel refuses the first address in a set that DNS rules name. Another file
+            // makes it load the config again.
+            let is_in_dns = dns.iter().any(|r| rule_sets::names_set(r, tag));
+            let has_address = is_in_dns && json!(rules).to_string().contains(r#""ip_cidr""#);
+            // A tag may hold any character.
+            let name = format!("set-{}{}", rule_sets::id(tag), if has_address { "-ip" } else { "" });
+            let file = local(tag, &name);
+            own.push(Slot { name, rules: rules.clone() });
+            *set = file;
+        }
+    }
+    sets.extend(slots.0.iter().map(|s| local(&s.name, &s.name)));
+    slots.0.extend(own);
     Ok(slots)
 }
 

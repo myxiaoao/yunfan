@@ -4,6 +4,7 @@ import { signal, View, type JSX } from "nsh";
 import type { Condition, Rule } from "app-native";
 import { ConditionFields, followGroup, isAboutProgram } from "./RulePanels";
 import { RightsNotice } from "./RulesTabs";
+import { changingSets, editRuleSet } from "./rule-sets";
 import { assignRule, editGroup, editRule, saving } from "./rules";
 import { Button } from "./ui/button";
 import { confirmDiscard } from "./ui/dialog";
@@ -12,11 +13,12 @@ import { onEscape } from "./ui/keys";
 import { Label } from "./ui/label";
 import { ListEditor } from "./ui/list";
 
-/** `id` is a rule's key, or a group's name. */
+/** `id` is a rule's key, or the name of a group or a set. */
 type Editing =
   | { what: "rule"; id: string; title: string; condition: Condition | null; note: string }
   | { what: "new-group"; id: string; name: string }
-  | { what: "group"; id: string; name: string; detail: string };
+  | { what: "group"; id: string; name: string; detail: string }
+  | { what: "set"; id: string; text: string };
 
 const editing = signal<Editing | null>(null);
 
@@ -42,6 +44,7 @@ async function close(): Promise<boolean> {
 
 function nameOf(it: Editing): string {
   if (it.what === "rule") return `规则「${it.title}」`;
+  if (it.what === "set") return `规则集「${it.id}」`;
   return it.what === "group" ? `分组「${it.id}」` : "新分组";
 }
 
@@ -55,6 +58,7 @@ export const startEditingRule = (rule: Rule) =>
   });
 export const startNewGroup = (rule: Rule) => start({ what: "new-group", id: rule.key, name: "" });
 export const startEditingGroup = (name: string, detail: string) => start({ what: "group", id: name, name, detail });
+export const startEditingSet = (name: string, text: string) => start({ what: "set", id: name, text });
 
 /** The one of its kind that changes. */
 function current<W extends Editing["what"]>(what: W): Extract<Editing, { what: W }> | null {
@@ -62,8 +66,9 @@ function current<W extends Editing["what"]>(what: W): Extract<Editing, { what: W
   return now?.what === what ? (now as Extract<Editing, { what: W }>) : null;
 }
 
-const change = (part: Partial<Extract<Editing, { what: "rule" }>> | { name?: string; detail?: string }) =>
-  editing.update((now) => now && ({ ...now, ...part } as Editing));
+const change = (
+  part: Partial<Extract<Editing, { what: "rule" }>> | { name?: string; detail?: string } | { text: string },
+) => editing.update((now) => now && ({ ...now, ...part } as Editing));
 
 /** Ends the change once it is made. */
 async function finish(save: Promise<boolean>) {
@@ -74,7 +79,13 @@ function Actions(props: { label: string; onSave: () => void }) {
   return (
     <>
       <Button testID="cancel-edit" label="取消" onPress={() => editing.set(null)} />
-      <Button testID="save-edit" variant="primary" label={props.label} busy={saving()} onPress={props.onSave} />
+      <Button
+        testID="save-edit"
+        variant="primary"
+        label={props.label}
+        busy={saving() || changingSets()}
+        onPress={props.onSave}
+      />
     </>
   );
 }
@@ -174,5 +185,48 @@ export function EditGroupRow() {
         <Actions label="保存" onSave={save} />
       </View>
     </Editor>
+  );
+}
+
+export function EditSetRow() {
+  const save = () => {
+    const now = current("set");
+    if (now) void finish(editRuleSet(now.id, now.text));
+  };
+  return (
+    <Editor>
+      <Label>{current("set")?.id ?? ""}</Label>
+      <SetText autoFocus value={current("set")?.text ?? ""} onChange={(text) => change({ text })} />
+      <View class="flex-row items-center gap-2">
+        <SetTextNote />
+        <Actions label="保存" onSave={save} />
+      </View>
+    </Editor>
+  );
+}
+
+/** Takes what is in a set, one condition to a line. */
+export function SetText(props: { value: string; autoFocus?: boolean; onChange: (text: string) => void }) {
+  return (
+    <TextField
+      testID="set-text"
+      multiline
+      autoCorrect={false}
+      autoFocus={props.autoFocus}
+      class="max-h-72"
+      accessibilityLabel="规则集内容"
+      placeholder="每行一条，例如 +.example.com"
+      value={props.value}
+      onChange={({ value }) => props.onChange(value)}
+    />
+  );
+}
+
+export function SetTextNote() {
+  return (
+    <Label kind="note" class="flex-1">
+      每行一条。example.com 只匹配这个域名，+.example.com 包含它的子域名，10.0.0.0/8 匹配 IP。也可以写
+      DOMAIN-KEYWORD,ads、DST-PORT,443 或 PROCESS-NAME,curl。以 # 开头的行是备注。
+    </Label>
   );
 }

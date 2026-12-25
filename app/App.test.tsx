@@ -116,7 +116,7 @@ function backend() {
     ruleSets: [
       { name: "cn", url: "https://a.example/cn.srs", updated: Date.parse("2026-01-02T03:04:00"), failures: 0 },
       { name: "ads", url: "https://a.example/ads.srs", error: "下载失败", failures: 1 },
-      { name: "own", url: null, failures: 0 },
+      { name: "own", url: null, text: "# mine\n+.a.example\nb.example", failures: 0 },
     ] as RuleSet[],
     update: { installed: "1.0.0", latest: "1.0.0", newer: false } as UpdateState,
     release: null as AppRelease | null,
@@ -246,6 +246,14 @@ function backend() {
     "RuleSets.add": (name: string, url: string) => {
       if (!name) throw new Error("请填写规则集名称，不能有空格");
       state.ruleSets = [...state.ruleSets, { name, url: url || "https://common.example", updated: 1, failures: 0 }];
+    },
+    "RuleSets.addOwn": (name: string, text: string) => {
+      if (!text) throw new Error("请至少填写一行");
+      state.ruleSets = [...state.ruleSets, { name, url: null, text, failures: 0 }];
+    },
+    "RuleSets.edit": (name: string, text: string) => {
+      if (text.includes("?")) throw new Error("第 2 行：无法识别「?」");
+      state.ruleSets = state.ruleSets.map((s) => (s.name === name ? { ...s, text } : s));
     },
     "RuleSets.remove": (name: string) => {
       if (name === "cn") throw new Error("还有 1 条规则在使用「cn」");
@@ -1335,7 +1343,6 @@ test("shows how old the rule sets are, and updates them", async () => {
   await app.press("id:show-rule-sets");
   await app.waitFor("text:更新于 2026-01-02 03:04");
   expect(app.texts()).toContain("更新失败：下载失败");
-  expect(app.texts()).toContain("写在规则里，不需要更新");
   const choose = async (set: string, label: string) => {
     await app.press(`id:set-more-${set}`);
     await app.press(`role:menuitem[${label}]`);
@@ -1363,6 +1370,50 @@ test("shows how old the rule sets are, and updates them", async () => {
   await app.waitUntil(() => state.ruleSets.length === 3);
   await app.press("id:show-rules");
   await app.waitFor("text:a.example");
+});
+
+test("puts the user's own rule sets first, and changes what is in them", async () => {
+  const { state, options } = backend();
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-rules");
+  await app.press("id:show-rule-sets");
+  await app.waitFor("text:自定义，2 条");
+  // The comment is no condition.
+  expect(app.texts()).toContain("+.a.example、b.example");
+  expect(app.layout("text:own")!.y).toBeLessThan(app.layout("text:cn")!.y);
+  // Those that are downloaded are nothing to write in.
+  expect(app.layout("id:edit-set-cn")).toBe(null);
+
+  await app.press("id:edit-set-own");
+  await app.waitFor("id:set-text");
+  await app.clear("id:set-text");
+  await app.type("id:set-text", "c.example\n?");
+  await app.press("id:save-edit");
+  await app.waitFor("text:第 2 行：无法识别「?」");
+  // What was typed stays, to be put right.
+  expect(app.layout("id:set-text")).not.toBe(null);
+  let asked = 0;
+  app.onDialog((dialog) => {
+    asked++;
+    expect(dialog.title).toBe("放弃对规则集「own」的修改？");
+    return "取消";
+  });
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => asked === 1);
+  expect(app.layout("id:set-text")).not.toBe(null);
+  await app.clear("id:set-text");
+  await app.type("id:set-text", "# work\nc.example");
+  await app.press("id:save-edit");
+  await app.waitFor("text:自定义，1 条");
+  expect(state.ruleSets.find((s) => s.name === "own")!.text).toBe("# work\nc.example");
+
+  await app.press("id:open-add-set");
+  await app.press("id:set-by-hand");
+  await app.type("id:set-name", "work");
+  await app.type("id:set-text", "+.d.example");
+  await app.press("id:add-set");
+  await app.waitFor("text:+.d.example");
+  expect(app.layout("text:work")!.y).toBeLessThan(app.layout("text:cn")!.y);
 });
 
 test("tells how often rules are met, and which never are", async () => {

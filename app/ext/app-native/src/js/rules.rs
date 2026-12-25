@@ -203,8 +203,10 @@ impl Rules {
 pub struct RuleSet {
     /// The name rules use.
     pub name: String,
-    /// Where it is downloaded from; `null` for one that is part of the rules.
+    /// Where it is downloaded from; `null` for one that is not.
     pub url: Option<String>,
+    /// What is in one the user writes, with a condition to a line; `null` for the others.
+    pub text: Option<String>,
     /// Unix milliseconds of the last success.
     pub updated: Option<f64>,
     /// Why the last download failed; the one before is then still in use.
@@ -224,6 +226,7 @@ impl RuleSets {
         let set = |s: core_lib::rule_sets::RuleSet| RuleSet {
             name: s.name,
             url: s.url,
+            text: s.text,
             updated: s.state.updated.map(|t| t as f64 * 1000.0),
             error: s.state.error,
             failures: s.state.failures,
@@ -241,6 +244,16 @@ impl RuleSets {
     /// Downloads and adds one. Without a `url` it is one of the common sets, by its name there.
     pub async fn add(name: String, url: String) -> Result<(), String> {
         in_dir(move |dir| rule_sets::add(dir, &name, &url)).await
+    }
+
+    /// Adds one the user writes, with a condition to a line.
+    pub async fn add_own(name: String, text: String) -> Result<(), String> {
+        in_dir(move |dir| rules::change(dir, |t| core_lib::rule_sets::add_own(t, &name, &text))).await
+    }
+
+    /// Changes what is in one the user writes.
+    pub async fn edit(name: String, text: String) -> Result<(), String> {
+        in_dir(move |dir| rules::change(dir, |t| core_lib::rule_sets::edit(t, &name, &text))).await
     }
 
     /// Removes one that no rule names.

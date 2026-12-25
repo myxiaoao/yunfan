@@ -1098,6 +1098,22 @@ mod tests {
         std::thread::sleep(moment);
         assert_eq!((ways(), config() == before), (1, true));
 
+        // So does one the user writes, when they change what is in it.
+        crate::rules::change(dir, |t| rule_sets::add_own(t, "mine", "# work\n+.d.example")).unwrap();
+        crate::rules::change(dir, |t| rules::add(t, "rule_set", "mine", "DIRECT", "", "")).unwrap();
+        assert_eq!((way("a.d.example"), way("e.example")), ("规则集 mine".into(), "其他流量".into()));
+        let before = config();
+        crate::rules::change(dir, |t| rule_sets::edit(t, "mine", "e.example\nDOMAIN-REGEX,^f[0-9]{1,3}$")).unwrap();
+        std::thread::sleep(moment);
+        for (address, met) in [("a.d.example", "其他流量"), ("e.example", "规则集 mine"), ("f12", "规则集 mine")]
+        {
+            assert_eq!(way(address), met, "{address}");
+        }
+        // A wrong pattern would keep the kernel from its next start.
+        let wrong = crate::rules::change(dir, |t| rule_sets::edit(t, "mine", "DOMAIN-REGEX,a(b"));
+        assert!(wrong.unwrap_err().to_string().contains("配置无效"));
+        assert_eq!((way("e.example"), config() == before), ("规则集 mine".into(), true));
+
         // The sets come from files, and a new one is used without a reload.
         assert!(crate::rule_sets::update(dir, |_| true).unwrap());
         assert!(config().contains("rule-sets"));

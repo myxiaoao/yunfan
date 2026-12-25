@@ -1,4 +1,5 @@
 use core_lib::destination::Destination;
+use core_lib::rule_sets::edit;
 use core_lib::rules::{add, add_modes, list, move_before, remove, set_target};
 use core_lib::slots::{Slots, arrange};
 use serde_json::{Value, json};
@@ -92,6 +93,31 @@ fn changes_that_fit_leave_the_config_alone() {
     let own = list(&t).into_iter().find(|r| r.simple.is_none()).unwrap();
     remove(&mut t, &own.key).unwrap();
     assert!(!same(&t));
+}
+
+#[test]
+fn a_set_the_user_writes_has_a_file_of_its_own() {
+    let dir = tempfile::tempdir().unwrap();
+    let dir = dir.path();
+    let mut t = template();
+    let (before, _) = config(&t, dir, None);
+    let set = before["route"]["rule_set"][0].clone();
+    assert_eq!((&set["type"], &set["tag"], &set["format"]), (&json!("local"), &json!("cn"), &json!("source")));
+
+    edit(&mut t, "cn", "# mine\na.example").unwrap();
+    let (after, _) = config(&t, dir, Some(&before));
+    assert_eq!(after, before);
+    let file: Value = serde_json::from_slice(&std::fs::read(set["path"].as_str().unwrap()).unwrap()).unwrap();
+    assert_eq!(file["rules"], json!([{ "domain": ["a.example"] }]));
+
+    // Only one that DNS rules name needs another config for its first address, and none for the next.
+    edit(&mut t, "cn", "10.0.0.0/8").unwrap();
+    assert_eq!(config(&t, dir, Some(&before)).0, before);
+    t["dns"] = json!({ "rules": [{ "rule_set": "cn", "server": "x" }] });
+    let (with_address, _) = config(&t, dir, Some(&before));
+    assert_ne!(with_address["route"], before["route"]);
+    edit(&mut t, "cn", "10.0.0.0/8\n192.168.0.0/16").unwrap();
+    assert_eq!(config(&t, dir, Some(&with_address)).0, with_address);
 }
 
 #[test]

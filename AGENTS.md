@@ -22,7 +22,7 @@ macOS 上的 sing-box 代理客户端。界面是 NSH（TSX），其余是 Rust�
 
 - 给 `template.json` 增加云帆自己的键时，必须在 `core/src/config.rs` 的 `build` 中去掉，否则内核拒绝启动。
 - `sing-box check` 查不出规则引用了不存在的规则集，内核会在重新加载时退出。
-- 普通规则在 `rules/own-*.json` 中，修改它们不应重新加载内核。改动 `core/src/slots.rs` 后，要运行 `core/tests/slots.rs` 和 `takes_each`。
+- 普通规则在 `rules/own-*.json` 中，自己填写的规则集在 `rules/set-*.json` 中，修改它们不应重新加载内核。改动 `core/src/slots.rs` 后，要运行 `core/tests/slots.rs` 和 `takes_each`。
 - 改动自带的 `template.json` 后，要运行 `takes_what`：新用户在规则集下载之前就要能启动。
 - 内核不是 root 时查不到连接所属的软件，按软件的规则不生效，测试里也一样。
 - 官方 sing-box 没有限速，限速在 `core/src/relay.rs` 中实现。

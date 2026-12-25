@@ -1,10 +1,12 @@
-// The lists the rules name: how old each is, and downloading them.
+// The lists the rules name: those the user writes, and those that are downloaded and how old they are.
 import { signal, View } from "nsh";
 import type { MenuItem } from "nsh/desktop";
 import type { RuleSet } from "app-native";
 import { dateTime } from "./format";
 import { PageBar } from "./PageBar";
+import { EditSetRow, isEdited, SetText, SetTextNote, startEditingSet } from "./RuleEditors";
 import {
+  addOwnRuleSet,
   addRuleSet,
   ALL_SETS,
   changingSets,
@@ -17,6 +19,7 @@ import {
 import { ViewTabs } from "./RulesTabs";
 import { changing, setRuleSetMinutes, settings } from "./settings";
 import { Button } from "./ui/button";
+import { Tabs } from "./ui/choice";
 import { Clipped } from "./ui/clipped";
 import { confirm } from "./ui/dialog";
 import { TextField } from "./ui/field";
@@ -34,6 +37,10 @@ const INTERVALS: { value: number | null; label: string }[] = [
   { value: 1440, label: "每天更新" },
   { value: 10_080, label: "每周更新" },
 ];
+/** What the kernel sees nothing of in a set the user writes. */
+const COMMENT = /^\s*($|#|;|\/\/)/;
+/** More conditions than fit in the widest row. */
+const MOST_SHOWN = 20;
 const isUpdating = (name: string) => updating().includes(ALL_SETS) || updating().includes(name);
 
 export function RuleSetsPage() {
@@ -83,24 +90,36 @@ export function RuleSetsPage() {
         keyExtractor={(set: RuleSet) => set.name}
         empty={<Empty text="还没有规则集" />}
       >
-        {(set: () => RuleSet) => <SetRow of={set()} />}
+        {(set: () => RuleSet) => (
+          <If when={isEdited("set", set().name)} else={<SetRow of={set()} />}>
+            <EditSetRow />
+          </If>
+        )}
       </List>
     </View>
   );
 }
 
+const SOURCES = [
+  { value: false, label: "从网址下载", testID: "set-by-url" },
+  { value: true, label: "自己填写", testID: "set-by-hand" },
+];
 const isAdding = signal(false);
 /** What was typed stays while other pages show. */
-const newSet = signal({ name: "", url: "" });
+const NOTHING = { name: "", url: "", text: "" };
+const newSet = signal(NOTHING);
+const byHand = signal(false);
 
 function AddSet() {
   onEscape(() => isAdding.set(false));
   const add = async () => {
-    if (await addRuleSet(newSet().name, newSet().url)) newSet.set({ name: "", url: "" });
+    const { name, url, text } = newSet();
+    if (await (byHand() ? addOwnRuleSet(name, text) : addRuleSet(name, url))) newSet.set(NOTHING);
   };
   return (
-    <View class="gap-1">
-      <View class="flex-row items-center gap-2">
+    <View class="gap-2">
+      <Tabs accessibilityLabel="添加方式" of={SOURCES} value={byHand()} onChange={({ value }) => byHand.set(value)} />
+      <View class="flex-row items-start gap-2">
         <TextField
           testID="set-name"
           class="w-48"
@@ -111,21 +130,38 @@ function AddSet() {
           onChange={({ value }) => newSet.set({ ...newSet(), name: value })}
           onSubmit={add}
         />
-        <TextField
-          testID="set-url"
-          class="flex-1"
-          accessibilityLabel="规则集网址"
-          placeholder="网址，可以留空"
-          value={newSet().url}
-          onChange={({ value }) => newSet.set({ ...newSet(), url: value })}
-          onSubmit={add}
-        />
+        <If
+          when={byHand()}
+          else={
+            <TextField
+              testID="set-url"
+              class="flex-1"
+              accessibilityLabel="规则集网址"
+              placeholder="网址，可以留空"
+              value={newSet().url}
+              onChange={({ value }) => newSet.set({ ...newSet(), url: value })}
+              onSubmit={add}
+            />
+          }
+        >
+          <View class="flex-1">
+            <SetText value={newSet().text} onChange={(text) => newSet.set({ ...newSet(), text })} />
+          </View>
+        </If>
         <Button testID="add-set" variant="primary" label="添加" busy={changingSets()} onPress={add} />
       </View>
-      <Label kind="note" class="px-1">
-        网址可以是 sing-box 规则集（.srs、.json），也可以是 Clash 和 Surge 的规则列表，会自动转换。留空时，按名称从
-        MetaCubeX 的域名规则库下载。添加后，在“添加规则”里选择它才会生效。
-      </Label>
+      <If
+        when={byHand()}
+        else={
+          <Label kind="note">
+            网址可以是 sing-box 规则集（.srs、.json），也可以是 Clash 和 Surge 的规则列表，会自动转换。留空时，按名称从
+            MetaCubeX 的域名规则库下载。
+          </Label>
+        }
+      >
+        <SetTextNote />
+      </If>
+      <Label kind="note">添加后，在“添加规则”里选择它才会生效。</Label>
     </View>
   );
 }
@@ -140,14 +176,20 @@ async function remove(name: string) {
 }
 
 function SetRow(props: { of: RuleSet }) {
-  const age = () => {
+  /** The conditions of one the user writes. */
+  const lines = () => props.of.text?.split("\n").filter((line) => !COMMENT.test(line));
+  const about = () => {
+    if (lines()) return `自定义，${lines()?.length} 条`;
+    if (props.of.url == null) return "本地文件";
     if (isUpdating(props.of.name)) return "正在更新";
-    if (props.of.url == null) return "写在规则里，不需要更新";
     return props.of.updated == null ? "等待第一次更新" : `更新于 ${dateTime(props.of.updated)}`;
   };
-  const isBusy = () => changingSets() || isUpdating(props.of.name);
+  const isBusy = () => changingSets() || (props.of.url != null && isUpdating(props.of.name));
+  const edit = () => void startEditingSet(props.of.name, props.of.text ?? "");
   const actions = (): MenuItem[] => [
-    { label: "更新", disabled: props.of.url == null, onSelect: () => void updateRuleSet(props.of.name) },
+    props.of.text == null
+      ? { label: "更新", disabled: props.of.url == null, onSelect: () => void updateRuleSet(props.of.name) }
+      : { label: "编辑…", onSelect: edit },
     { type: "separator" },
     { label: "删除…", destructive: true, onSelect: () => void remove(props.of.name) },
   ];
@@ -155,10 +197,20 @@ function SetRow(props: { of: RuleSet }) {
     <View>
       <ListRow divided menu={isBusy() ? undefined : actions()}>
         <Clipped class="w-48" text={props.of.name} />
-        <Clipped kind="note" class="flex-1" text={props.of.url ?? ""} />
+        <Clipped kind="note" class="flex-1" text={props.of.url ?? lines()?.slice(0, MOST_SHOWN).join("、") ?? ""} />
         <Label kind="note" class="tabular-nums">
-          {age()}
+          {about()}
         </Label>
+        <If when={props.of.text != null}>
+          <Button
+            testID={`edit-set-${props.of.name}`}
+            variant="ghost"
+            accessibilityLabel={`编辑 ${props.of.name}`}
+            label="编辑…"
+            disabled={isBusy()}
+            onPress={edit}
+          />
+        </If>
         <Dropdown
           testID={`set-more-${props.of.name}`}
           accessibilityLabel={`${props.of.name} 的更多操作`}

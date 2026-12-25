@@ -17,6 +17,7 @@ use crate::lan;
 use crate::networks;
 use crate::ports;
 use crate::rule_groups;
+use crate::rule_sets;
 use crate::subscription::Subscription;
 use anyhow::{Context, Result};
 use fancy_regex::Regex;
@@ -64,6 +65,7 @@ pub fn build(template: &Value, subscriptions: &[Subscription], skipped: &[Skippe
     let mut config = template.clone();
     rule_groups::strip(&mut config);
     networks::strip(&mut config);
+    rule_sets::strip(&mut config);
     let mut outbounds: Vec<Value> = entries.iter().map(|e| e.outbound.clone()).collect();
     let mut needs_block = false;
 
