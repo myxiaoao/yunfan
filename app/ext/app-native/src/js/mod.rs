@@ -4,6 +4,7 @@ pub mod agent;
 pub mod backups;
 pub mod kernel;
 pub mod policies;
+pub mod ports;
 pub mod rules;
 pub mod settings;
 pub mod subscriptions;

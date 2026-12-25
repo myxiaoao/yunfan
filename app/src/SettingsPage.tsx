@@ -4,6 +4,7 @@ import { Settings } from "app-native";
 import { AgentRow } from "./AgentRow";
 import { BackupRow } from "./BackupRow";
 import { PageBar } from "./PageBar";
+import { PortsGroup } from "./PortsGroup";
 import { ProblemOf, Setting, Switch } from "./SettingRow";
 import { Bypass, DelayTestForm, KernelForm, PortRow } from "./SettingsForms";
 import {
@@ -87,6 +88,7 @@ function Network() {
         <PortRow />
         <Bypass />
       </Group>
+      <PortsGroup />
       <Group>
         <KernelForm />
       </Group>

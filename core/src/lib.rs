@@ -14,6 +14,7 @@ pub mod log;
 pub mod lookup;
 pub mod options;
 pub mod parse;
+pub mod ports;
 pub mod process;
 pub mod rule_groups;
 pub mod rule_sets;

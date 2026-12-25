@@ -10,7 +10,7 @@ use core_lib::hits::Follower;
 use core_lib::process::{Process, new_addresses, stop_leftover};
 use core_lib::slots::{self, Slots};
 use core_lib::subscription::Store;
-use core_lib::{health, lookup, options, rule_sets, rules, sleep};
+use core_lib::{health, lookup, options, ports, rule_sets, rules, sleep};
 use serde_json::{Value, json};
 use std::collections::{HashMap, VecDeque};
 use std::io::ErrorKind;
@@ -227,8 +227,7 @@ fn count_hits(dir: &Path, api: &Api) {
         for line in api.follow_log().into_iter().flatten() {
             let Some((index, to)) = follower.read(&line) else { continue };
             let rules = lock(&RULES);
-            // The app's own tests have rules too.
-            let rule = rules.0.get(index).filter(|r| r.get("auth_user").is_none());
+            let rule = rules.0.get(index).filter(|r| !config::is_added(r));
             let condition = rule.and_then(|r| rules.1.behind(r, &to)).map(rules::condition_of);
             drop(rules);
             if let Some(condition) = condition {
@@ -399,7 +398,9 @@ pub fn port(dir: &Path) -> anyhow::Result<u16> {
 
 /// Refuses a port the kernel could not take, before it ends over it.
 pub fn check_port(dir: &Path, wanted: u16) -> anyhow::Result<()> {
-    if port(dir)? != wanted && TcpListener::bind(("127.0.0.1", wanted)).is_err() {
+    let template = load_template(dir)?;
+    let is_own = options::port(&template) == Some(wanted) || ports::list(&template).iter().any(|p| p.port == wanted);
+    if !is_own && TcpListener::bind(("127.0.0.1", wanted)).is_err() {
         bail!("端口 {wanted} 已被其他软件占用");
     }
     Ok(())
@@ -742,6 +743,28 @@ mod tests {
         crate::rules::change(dir, |t| options::set_port(t, new)).unwrap();
         assert_eq!(port(dir).unwrap(), new);
         assert!(std::net::TcpStream::connect(("127.0.0.1", new)).is_ok());
+        assert_eq!(way("b.example"), "完整域名 b.example");
+
+        // A port of its own way goes it whatever the mode says, and closes again.
+        let own = |outbound: &str| ports::Port { port: free(), outbound: outbound.into(), note: String::new() };
+        let (direct, dead, gone) = (own("DIRECT"), own("Own / HK"), own("Own / gone"));
+        for port in [&direct, &dead, &gone] {
+            crate::rules::change(dir, |t| ports::save(t, None, port)).unwrap();
+        }
+        assert!(check_port(dir, direct.port).is_ok());
+        set_mode("global").unwrap();
+        let target = TcpListener::bind("127.0.0.1:0").unwrap();
+        target.set_nonblocking(true).unwrap();
+        let to = target.local_addr().unwrap().port();
+        for (port, arrives) in [(&gone, false), (&dead, false), (&direct, true)] {
+            let mut stream = std::net::TcpStream::connect(("127.0.0.1", port.port)).unwrap();
+            write!(stream, "CONNECT 127.0.0.1:{to} HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").unwrap();
+            std::thread::sleep(Duration::from_millis(500));
+            assert_eq!(target.accept().is_ok(), arrives, "{}", port.outbound);
+        }
+        set_mode("rule").unwrap();
+        crate::rules::change(dir, |t| ports::remove(t, direct.port)).unwrap();
+        assert!(std::net::TcpStream::connect(("127.0.0.1", direct.port)).is_err());
         assert_eq!(way("b.example"), "完整域名 b.example");
 
         // A set that is there is added, and one that is not is not.

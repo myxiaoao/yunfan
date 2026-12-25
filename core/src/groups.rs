@@ -2,6 +2,7 @@
 
 use crate::config;
 use crate::options;
+use crate::ports;
 use crate::rules::{REJECT, rules, target};
 use crate::subscription::Subscription;
 use anyhow::{Context, Result, bail};
@@ -120,9 +121,9 @@ pub fn preview(subscriptions: &[Subscription], nodes: &Nodes) -> Result<Vec<Stri
     config::matching(subscriptions, &selection(nodes)).context("筛选条件不是有效的正则表达式")
 }
 
-/// Follows a subscription's new name; whether a group named the old one.
+/// Follows a subscription's new name; whether a group or a port named the old one.
 pub fn rename_subscription(template: &mut Value, old: &str, new: &str) -> bool {
-    let mut any = false;
+    let mut any = ports::rename_subscription(template, old, new);
     for group in template["outbounds"].as_array_mut().into_iter().flatten() {
         let Some(names) = group.get_mut("nodes").and_then(|n| n.get_mut("subscriptions")) else { continue };
         for name in names.as_array_mut().into_iter().flatten().filter(|n| *n == old) {
@@ -183,6 +184,8 @@ fn uses(template: &Value, name: &str) -> Vec<String> {
     }
     let holders = list(template).into_iter().filter(|g| g.members.iter().any(|m| m == name));
     uses.extend(holders.map(|g| format!("策略组「{}」", g.name)));
+    let ports = ports::list(template).into_iter().filter(|p| p.outbound == name);
+    uses.extend(ports.map(|p| format!("端口 {} ", p.port)));
     if named_in(&template["dns"], name) {
         uses.push(" DNS ".into());
     }

@@ -10,6 +10,7 @@
 //! Both fields are optional: `{}` takes every node.
 
 use crate::delay::{self, TestEntry};
+use crate::ports;
 use crate::rule_groups;
 use crate::subscription::Subscription;
 use anyhow::{Context, Result};
@@ -18,6 +19,8 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::HashSet;
 
+/// Where the kernel listens: for this computer only.
+pub(crate) const LOCAL: &str = "127.0.0.1";
 /// What a group without members holds, so its traffic is refused rather than sent directly.
 pub(crate) const EMPTY_GROUP: &str = "NO-NODE";
 
@@ -72,6 +75,7 @@ pub fn build(template: &Value, subscriptions: &[Subscription], skipped: &[Skippe
         outbounds.push(json!({ "type": "block", "tag": EMPTY_GROUP }));
     }
     config["outbounds"] = Value::Array(outbounds);
+    ports::open(&mut config)?;
     Ok(Built { config, nodes: entries.into_iter().map(|e| e.tag).collect() })
 }
 
@@ -112,11 +116,17 @@ pub fn add_delay_test(built: &mut Built, entry: &TestEntry) {
     let config = &mut built.config;
     let mut inbounds = config["inbounds"].as_array().cloned().unwrap_or_default();
     inbounds.push(json!({
-        "type": "http", "tag": TEST_INBOUND, "listen": "127.0.0.1", "listen_port": entry.port, "users": users,
+        "type": "http", "tag": TEST_INBOUND, "listen": LOCAL, "listen_port": entry.port, "users": users,
     }));
     config["inbounds"] = Value::Array(inbounds);
     rules.extend(config["route"]["rules"].as_array().cloned().unwrap_or_default());
     config["route"]["rules"] = Value::Array(rules);
+}
+
+/// Whether the app added a rule for one of its own inbounds: it is none of the user's rules.
+pub fn is_added(rule: &Value) -> bool {
+    let inbound = rule["inbound"][0].as_str().unwrap_or_default();
+    inbound == TEST_INBOUND || inbound.starts_with(ports::MARK)
 }
 
 /// Where the kernel would download rule sets through.

@@ -1,0 +1,164 @@
+// The settings of the ports with a way of their own.
+import { Clipboard, View } from "nsh";
+import type { MenuItem } from "nsh/desktop";
+import type { Port } from "app-native";
+import { message } from "./kernel";
+import { terminalCommand } from "./menus";
+import {
+  changePort,
+  closePort,
+  editPort,
+  loadPorts,
+  newPort,
+  portDraft,
+  ports,
+  portTargets,
+  removePort,
+  savePort,
+} from "./ports";
+import { ProblemOf } from "./SettingRow";
+import { targetName } from "./rules";
+import { changing, reportProblem } from "./settings";
+import { Button } from "./ui/button";
+import { confirm } from "./ui/dialog";
+import { Field, TextField } from "./ui/field";
+import { onEscape } from "./ui/keys";
+import { Dropdown } from "./ui/menu";
+import { glide } from "./ui/motion";
+import { Combobox } from "./ui/select";
+import { Group, Item, Row } from "./ui/surface";
+
+export function PortsGroup() {
+  void loadPorts().catch((e) => reportProblem("ports", message(e)));
+  const isAdding = () => portDraft()?.old === null;
+  return (
+    <Group>
+      <Item>
+        <Row title="固定线路的端口" detail="连接这个端口的软件只走指定的线路，不受规则和模式影响。">
+          <Button
+            testID="add-port"
+            label="添加端口…"
+            expanded={isAdding()}
+            disabled={changing()}
+            onPress={() => {
+              glide();
+              if (isAdding()) closePort();
+              else newPort();
+            }}
+          />
+        </Row>
+        <If when={isAdding()}>
+          <PortFields />
+        </If>
+        <If when={!portDraft()}>
+          <ProblemOf subject="ports" />
+        </If>
+      </Item>
+      <Each of={ports()} key={(p: Port) => p.port}>
+        {(port) => <PortRow of={port()} />}
+      </Each>
+    </Group>
+  );
+}
+
+async function remove(port: Port) {
+  const goOn = await confirm({
+    title: `删除端口 ${port.port}？`,
+    description: "使用这个端口的软件将无法联网，要改用其他端口。",
+    action: "删除",
+  });
+  if (goOn) await removePort(port.port);
+}
+
+function PortRow(props: { of: Port }) {
+  const detail = () => {
+    const isGone = portTargets().length > 0 && !portTargets().includes(props.of.target);
+    const way = isGone ? `「${props.of.target}」已不存在，连接会被拒绝` : `走 ${targetName(props.of.target)}`;
+    return [props.of.note, way].filter((p) => p !== "").join("，");
+  };
+  const actions = (): MenuItem[] => [
+    { label: "复制地址", onSelect: () => void Clipboard.writeText(`127.0.0.1:${props.of.port}`) },
+    { label: "复制终端代理命令", onSelect: () => void Clipboard.writeText(terminalCommand(props.of.port)) },
+    { type: "separator" },
+    {
+      label: "修改…",
+      onSelect: () => {
+        glide();
+        editPort(props.of);
+      },
+    },
+    { label: "删除…", destructive: true, onSelect: () => void remove(props.of) },
+  ];
+  return (
+    <Item>
+      <Row title={`127.0.0.1:${props.of.port}`} detail={detail()}>
+        <Dropdown
+          testID={`port-more-${props.of.port}`}
+          accessibilityLabel={`端口 ${props.of.port} 的更多操作`}
+          disabled={changing()}
+          items={actions()}
+        />
+      </Row>
+      <If when={portDraft()?.old === props.of.port}>
+        <PortFields />
+      </If>
+    </Item>
+  );
+}
+
+function PortFields() {
+  const close = () => {
+    glide();
+    closePort();
+  };
+  onEscape(close);
+  const now = () => portDraft() ?? { old: null, port: "", target: "", note: "" };
+  return (
+    <View class="gap-4 pt-1">
+      <View class="flex-row gap-3">
+        <Field title="端口">
+          <TextField
+            testID="port-number"
+            class="w-24"
+            accessibilityLabel="端口"
+            autoFocus
+            value={now().port}
+            onChange={({ value }) => changePort({ port: value.replace(/\D/g, "") })}
+            onSubmit={savePort}
+          />
+        </Field>
+        <Field title="线路">
+          <Combobox
+            testID="port-target"
+            inputTestID="port-target-search"
+            accessibilityLabel="线路"
+            placeholder="策略组或节点"
+            items={portTargets().map((t) => ({ value: t, title: targetName(t) }))}
+            value={now().target}
+            onChange={({ value }) => changePort({ target: value })}
+            empty="没有符合的策略组或节点"
+          />
+        </Field>
+        <View class="flex-1">
+          <Field title="备注">
+            <TextField
+              testID="port-note"
+              accessibilityLabel="备注"
+              placeholder="可以留空"
+              value={now().note}
+              onChange={({ value }) => changePort({ note: value })}
+              onSubmit={savePort}
+            />
+          </Field>
+        </View>
+      </View>
+      <View class="flex-row items-center justify-end gap-2">
+        <View class="flex-1">
+          <ProblemOf subject="ports" />
+        </View>
+        <Button testID="cancel-port" label="取消" disabled={changing()} onPress={close} />
+        <Button testID="save-port-way" variant="primary" label="保存" busy={changing()} onPress={savePort} />
+      </View>
+    </View>
+  );
+}

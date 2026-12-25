@@ -33,7 +33,7 @@ pub struct Tool {
 pub const TOOLS: &[Tool] = &[
     Tool {
         name: "status",
-        about: "Whether the proxy runs, its mode, the node most traffic goes through and its delay, and the local port.",
+        about: "Whether the proxy runs, its mode, the node most traffic goes through and its delay, the local port, and `ports`: more local ports, each with a way of its own that no rule or mode changes.",
         needs: Access::Read,
         arguments: &[],
     },

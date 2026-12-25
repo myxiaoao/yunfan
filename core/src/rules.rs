@@ -4,6 +4,7 @@
 //! about it, and `group`, the name of the group it is shown in. `rule_groups` of the template says
 //! more about the groups by their names.
 
+use crate::ports;
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 
@@ -361,6 +362,7 @@ fn label(field: &str) -> &str {
         "process_path_regex" => "进程正则",
         "rule_set" => "规则集",
         "network" => "协议",
+        "inbound" => "代理端口",
         other => other,
     }
 }
@@ -380,6 +382,7 @@ fn plain(field: &str, value: &str) -> String {
         "ip_cidr" => value.strip_suffix("/32").or(value.strip_suffix("/128")).unwrap_or(value).into(),
         "port_range" => value.replace(':', "–"),
         "network" => value.to_uppercase(),
+        "inbound" => value.strip_prefix(ports::MARK).unwrap_or(value).into(),
         _ => value.into(),
     }
 }

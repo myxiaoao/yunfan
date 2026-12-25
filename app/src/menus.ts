@@ -50,7 +50,7 @@ function groupMenus(): MenuItem[] {
 }
 
 /** Lets a terminal use the proxy, which goes by these and not by the system's setting. */
-const terminalCommand = (port: number) =>
+export const terminalCommand = (port: number) =>
   `export https_proxy=http://127.0.0.1:${port} http_proxy=http://127.0.0.1:${port} all_proxy=socks5://127.0.0.1:${port}`;
 
 /** All that is done with the proxy without a page. `show` opens the window. */

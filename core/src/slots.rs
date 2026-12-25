@@ -5,6 +5,7 @@
 //! is a file. A few empty slots for each place come first, for rules to come. A change that fits the
 //! slots of the running config changes files only; any other gets a config with new slots.
 
+use crate::config;
 use crate::destination::Destination;
 use crate::rule_sets;
 use crate::rules::{GROUP, NOTE, REJECT, bare, rules, rules_mut, target, targets, write};
@@ -191,9 +192,9 @@ fn slot_name(rule: &Value) -> Option<&str> {
     rule["rule_set"][0].as_str().filter(|name| name.starts_with(MARK))
 }
 
-/// The steps of a config that runs, without those the app adds for its own tests.
+/// The steps of a config that runs, without those the app adds for its own inbounds.
 fn steps(config: &Value) -> Vec<Step> {
-    let own = rules(config).iter().filter(|r| r.get("auth_user").is_none());
+    let own = rules(config).iter().filter(|r| !config::is_added(r));
     own.map(|r| match (slot_name(r), target(r)) {
         (Some(name), Some(target)) => Step::Slot(name.to_owned(), way(&target)),
         _ => Step::Fixed(r.clone()),

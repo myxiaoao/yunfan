@@ -11,6 +11,7 @@ import type {
   NetworkCheck,
   NodeFilter,
   Policy,
+  Port,
   Rule,
   RuleGroup,
   RuleSet,
@@ -103,6 +104,7 @@ function backend() {
     ] as RuleSet[],
     update: { installed: "1.0.0", latest: "1.0.0", newer: false } as UpdateState,
     mode: "rule",
+    ports: [] as Port[],
     exits: [] as Exit[],
     /** What was changed for other programs. */
     done: [] as string[],
@@ -307,6 +309,15 @@ function backend() {
     "Policies.preview": (filter: NodeFilter) => {
       if (filter.pattern.includes("(?i)(")) return ["A / HK"];
       return ["A / HK", "A / JP"];
+    },
+    "Ports.list": () => state.ports,
+    "Ports.targets": () => ["DIRECT", "PROXY", "NODE", "A / HK", "A / JP"],
+    "Ports.save": (old: number | null, port: Port) => {
+      if (!port.target) throw new Error("请选择线路");
+      state.ports = [...state.ports.filter((p) => p.port !== old), port];
+    },
+    "Ports.remove": (port: number) => {
+      state.ports = state.ports.filter((p) => p.port !== port);
     },
     "Settings.setAgent": (access: string) => {
       state.settings.agent = access;
@@ -857,6 +868,49 @@ test("stays quick with hundreds of nodes", async () => {
   await app.press("id:all-NODE");
   await app.waitFor("id:member-Air / Node 1");
   expect(app.layout("id:all-NODE")).toBeNull();
+});
+
+test("gives a port a way of its own", async () => {
+  const { state, options } = backend();
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-settings");
+  await app.press("id:add-port");
+  await app.waitFor("id:port-number");
+  await app.press("id:save-port-way");
+  await app.waitFor("text:请选择线路");
+  await app.type("id:port-target-search", "JP");
+  await app.press("role:option[A / JP]");
+  await app.type("id:port-note", "work");
+  await app.press("id:save-port-way");
+  await app.waitFor("text:127.0.0.1:7901");
+  expect(state.ports).toEqual([{ port: 7901, target: "A / JP", note: "work" }]);
+  expect(app.texts()).toContain("work，走 A / JP");
+  expect(app.layout("id:port-number")).toBeNull();
+
+  const choose = async (label: string) => {
+    await app.press("id:port-more-7901");
+    await app.press(`role:menuitem[${label}]`);
+    await app.clock!.runFor(300);
+  };
+  await choose("修改…");
+  await app.clear("id:port-number");
+  await app.type("id:port-number", "7950");
+  await app.press("id:save-port-way");
+  await app.waitFor("text:127.0.0.1:7950");
+  expect(state.ports).toEqual([{ port: 7950, target: "A / JP", note: "work" }]);
+
+  app.onDialog(() => "删除");
+  await app.press("id:port-more-7950");
+  await app.press("role:menuitem[删除…]");
+  await app.waitUntil(() => state.ports.length === 0);
+});
+
+test("says when the way of a port is gone", async () => {
+  const { state, options } = backend();
+  state.ports = [{ port: 7901, target: "A / old", note: "" }];
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-settings");
+  await app.waitFor("text:「A / old」已不存在，连接会被拒绝");
 });
 
 test("makes, changes and removes policy groups", async () => {

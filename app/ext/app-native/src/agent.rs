@@ -98,6 +98,7 @@ fn main_path(groups: &[Group], mode: &str) -> Vec<String> {
 fn status(dir: &Path) -> anyhow::Result<Value> {
     let settings = settings::load(dir)?;
     let port = kernel::port(dir).ok();
+    let ports = core_lib::ports::list(&kernel::load_template(dir)?);
     let Ok(api) = kernel::api() else {
         return Ok(json!({ "running": false, "tun": settings.tun, "system_proxy": settings.system_proxy }));
     };
@@ -106,7 +107,7 @@ fn status(dir: &Path) -> anyhow::Result<Value> {
     let node = path.last().cloned().unwrap_or_default();
     Ok(json!({
         "running": true, "mode": mode, "node": node, "delay_ms": kernel::delay_of(&groups, &node), "path": path,
-        "port": port, "tun": settings.tun, "system_proxy": settings.system_proxy,
+        "port": port, "ports": ports, "tun": settings.tun, "system_proxy": settings.system_proxy,
     }))
 }
 

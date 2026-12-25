@@ -1,6 +1,7 @@
 //! The parts of the template the settings page changes: the port, DNS, sniffing, the TUN and delay tests.
 
 use crate::delay;
+use crate::ports;
 use anyhow::{Context, Result, bail};
 use serde_json::{Map, Value, json};
 use std::net::IpAddr;
@@ -43,13 +44,21 @@ pub fn port(template: &Value) -> Option<u16> {
 }
 
 pub fn set_port(template: &mut Value, port: u16) -> Result<()> {
-    // The system keeps those below for its own services.
-    if port < 1024 {
-        bail!("端口应在 1024 到 65535 之间");
+    check_port(port)?;
+    if ports::list(template).iter().any(|p| p.port == port) {
+        bail!("端口 {port} 已经有固定的线路");
     }
     let inbounds = template["inbounds"].as_array_mut().into_iter().flatten();
     let mixed = inbounds.into_iter().find(|i| i["type"] == "mixed").context("模板中没有 mixed 入站")?;
     mixed["listen_port"] = json!(port);
+    Ok(())
+}
+
+pub(crate) fn check_port(port: u16) -> Result<()> {
+    // The system keeps those below for its own services.
+    if port < 1024 {
+        bail!("端口应在 1024 到 65535 之间");
+    }
     Ok(())
 }
 

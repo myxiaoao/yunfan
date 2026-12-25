@@ -1,0 +1,83 @@
+use core_lib::config::{build, is_added};
+use core_lib::groups;
+use core_lib::options;
+use core_lib::parse::parse;
+use core_lib::ports::{Port, list, remove, save};
+use core_lib::rules::{add_modes, explain};
+use core_lib::subscription::Store;
+use serde_json::{Value, json};
+
+fn template() -> Value {
+    json!({
+        "inbounds": [{ "type": "mixed", "tag": "in", "listen_port": 7890 }],
+        "outbounds": [
+            { "type": "direct", "tag": "DIRECT" },
+            { "type": "selector", "tag": "NODE", "nodes": {} },
+            { "type": "selector", "tag": "TV", "outbounds": ["NODE"] },
+        ],
+        "route": { "rules": [{ "action": "sniff" }, { "port": [22], "outbound": "DIRECT" }], "final": "NODE" },
+    })
+}
+
+fn port(port: u16, outbound: &str) -> Port {
+    Port { port, outbound: outbound.into(), note: " work ".into() }
+}
+
+#[test]
+fn keeps_one_port_for_each_number() {
+    let mut t = template();
+    save(&mut t, None, &port(7901, "TV")).unwrap();
+    save(&mut t, None, &port(7902, "A / n")).unwrap();
+    for (old, wrong) in
+        [(None, port(80, "TV")), (None, port(7890, "TV")), (None, port(7901, "TV")), (None, port(7903, ""))]
+    {
+        assert!(save(&mut t, old, &wrong).is_err(), "{wrong:?}");
+    }
+    assert!(save(&mut t, Some(7901), &port(7902, "TV")).is_err());
+    assert!(options::set_port(&mut t, 7901).is_err());
+    save(&mut t, Some(7901), &port(7901, "NODE")).unwrap();
+    save(&mut t, Some(7901), &port(7904, "NODE")).unwrap();
+    let all = list(&t);
+    assert_eq!((all[0].port, all[0].outbound.as_str(), all[0].note.as_str()), (7904, "NODE", "work"));
+    remove(&mut t, 7904).unwrap();
+    remove(&mut t, 7902).unwrap();
+    assert_eq!(t, template());
+}
+
+#[test]
+fn leads_one_way_before_rules_and_modes() {
+    let mut store = Store::default();
+    store.add("A", "https://a.example").unwrap().nodes = parse("trojan://p@a.example:443#n").unwrap();
+    let mut t = template();
+    for (number, outbound) in [(7901, "TV"), (7902, "A / n"), (7903, "A / gone")] {
+        save(&mut t, None, &port(number, outbound)).unwrap();
+    }
+    add_modes(&mut t).unwrap();
+    let config = build(&t, &store.subscriptions, &[]).unwrap().config;
+    assert!(config.get("ports").is_none());
+    let inbounds = config["inbounds"].as_array().unwrap();
+    assert_eq!(options::port(&config), Some(7890));
+    assert_eq!(inbounds[1], json!({ "type": "mixed", "tag": "port-7901", "listen": "127.0.0.1", "listen_port": 7901 }));
+    let rules = config["route"]["rules"].as_array().unwrap();
+    assert_eq!(rules[0], json!({ "inbound": ["port-7901"], "action": "route", "outbound": "TV" }));
+    assert_eq!(rules[1]["outbound"], "A / n");
+    // What is not there any more takes nothing.
+    assert_eq!(rules[2], json!({ "inbound": ["port-7903"], "action": "reject" }));
+    assert_eq!(rules.iter().filter(|r| is_added(r)).count(), 3);
+    assert_eq!(rules[3], json!({ "action": "sniff" }));
+    assert_eq!(explain("inbound=port-7901 => route(TV)"), "代理端口 7901");
+}
+
+#[test]
+fn follows_new_names() {
+    let mut t = template();
+    save(&mut t, None, &port(7901, "TV")).unwrap();
+    save(&mut t, None, &port(7902, "A / n")).unwrap();
+    assert!(groups::remove(&mut t, "TV").unwrap_err().to_string().contains("端口 7901"));
+    let mut tv = groups::list(&t).pop().unwrap();
+    tv.name = "电视".into();
+    groups::save(&mut t, Some("TV"), &tv).unwrap();
+    assert!(groups::rename_subscription(&mut t, "A", "B"));
+    let ways: Vec<String> = list(&t).into_iter().map(|p| p.outbound).collect();
+    assert_eq!(ways, ["电视", "B / n"]);
+}

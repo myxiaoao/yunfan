@@ -37,6 +37,7 @@ export type Subject =
   | "system-proxy"
   | "bypass"
   | "port"
+  | "ports"
   | "delay-test"
   | "rule-sets"
   | "auto-switch"
@@ -144,8 +145,10 @@ function useFont(family: string) {
   setTheme(family ? { cssVars: { ...theme.cssVars, theme: { "font-sans": `"${family}", sans-serif` } } } : null);
 }
 
+export const reportProblem = (of: Subject, text: string) => setSettingsProblem({ of, text });
+
 /** Whether the change was made. */
-async function change(of: Subject, action: () => Promise<unknown>): Promise<boolean> {
+export async function change(of: Subject, action: () => Promise<unknown>): Promise<boolean> {
   if (changing()) return false;
   setChanging(true);
   setSettingsProblem(null);
