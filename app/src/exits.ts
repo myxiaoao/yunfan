@@ -34,20 +34,29 @@ export async function checkExits() {
   }
 }
 
+/** The city, unless it says no more than the country does. */
+const cityOf = (exit: Exit) => (["HK", "MO", "SG"].includes(exit.country) ? "" : exit.city);
+const placeOf = (exit: Exit) => [countryName(exit.country), cityOf(exit)].filter((p) => p !== "").join(" ");
+
+/** The countries nodes come out in, as two letters each: that of the most nodes first. */
+export function exitCountries(): string[] {
+  const counts = new Map<string, number>();
+  for (const { country } of exits().values()) if (country) counts.set(country, (counts.get(country) ?? 0) + 1);
+  return [...counts].sort((a, b) => b[1] - a[1]).map(([country]) => country);
+}
+
 /** `香港 · 不支持 ChatGPT`: the place, and what is missing there. Empty before a check. */
 export function exitLine(node: string): string {
   const exit = exits().get(node);
   if (!exit?.ip) return "";
   const missing = exit.refused.length ? `不支持 ${exit.refused.join("、")}` : "";
-  return [countryName(exit.country), missing || (exit.works.length ? "服务都支持" : "")]
-    .filter((p) => p !== "")
-    .join(" · ");
+  return [placeOf(exit), missing || (exit.works.length ? "服务都支持" : "")].filter((p) => p !== "").join(" · ");
 }
 
 /** What a search can find a node by: its place, and what takes visitors from there. */
 export function exitWords(node: string): string {
   const exit = exits().get(node);
-  return exit?.ip ? `${countryName(exit.country)} ${exit.works.join(" ")}` : "";
+  return exit?.ip ? `${placeOf(exit)} ${exit.works.join(" ")}` : "";
 }
 
 /** All that was found, a thing to a line. */
@@ -55,7 +64,7 @@ export function exitDetail(node: string): string {
   const exit = exits().get(node);
   if (!exit?.ip) return "";
   const lines = [
-    `出口 ${exit.ip}，${countryName(exit.country)}`,
+    `出口 ${exit.ip}，${placeOf(exit)}`,
     exit.works.length ? `支持这个地区：${exit.works.join("、")}` : "",
     exit.refused.length ? `不支持这个地区：${exit.refused.join("、")}` : "",
     exit.unknown.length ? `没有明确结果：${exit.unknown.join("、")}` : "",

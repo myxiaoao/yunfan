@@ -1,7 +1,7 @@
 //! The policy groups.
 
 use super::in_dir;
-use crate::{groups, kernel, rules, subscriptions};
+use crate::{groups, kernel, rules, services, subscriptions};
 use nsh_core::prelude::*;
 
 /// Which nodes a policy group holds.
@@ -11,6 +11,8 @@ pub struct NodeFilter {
     pub pattern: String,
     /// The names of their subscriptions, or empty for all.
     pub subscriptions: Vec<String>,
+    /// The countries they were found to come out in, as two letters each, or empty for all.
+    pub countries: Vec<String>,
 }
 
 /// What a policy group is made of.
@@ -27,7 +29,11 @@ pub struct Policy {
 }
 
 fn nodes(filter: NodeFilter) -> core_lib::groups::Nodes {
-    core_lib::groups::Nodes { filter: filter.pattern.trim().to_owned(), subscriptions: filter.subscriptions }
+    core_lib::groups::Nodes {
+        filter: filter.pattern.trim().to_owned(),
+        subscriptions: filter.subscriptions,
+        countries: filter.countries,
+    }
 }
 
 /// How the policy groups are made. A change is checked, and undone when the kernel refuses it.
@@ -42,7 +48,11 @@ impl Policies {
             name: g.name,
             automatic: g.automatic,
             members: g.members,
-            nodes: g.nodes.map(|n| NodeFilter { pattern: n.filter, subscriptions: n.subscriptions }),
+            nodes: g.nodes.map(|n| NodeFilter {
+                pattern: n.filter,
+                subscriptions: n.subscriptions,
+                countries: n.countries,
+            }),
         };
         let groups = in_dir(|dir| Ok(core_lib::groups::list(&kernel::load_template(dir)?))).await?;
         Ok(groups.into_iter().map(policy).collect())
@@ -67,6 +77,10 @@ impl Policies {
 
     /// The nodes a filter picks now.
     pub async fn preview(filter: NodeFilter) -> Result<Vec<String>, String> {
-        in_dir(move |dir| core_lib::groups::preview(&subscriptions::load(dir)?, &nodes(filter))).await
+        in_dir(move |dir| {
+            let places = services::places(dir);
+            core_lib::groups::preview(&subscriptions::load(dir)?, &nodes(filter), &places)
+        })
+        .await
     }
 }

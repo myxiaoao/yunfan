@@ -95,7 +95,7 @@ function backend() {
     delayTest: { url: "https://t.example", interval: 300, tolerance: 20 } as DelayTest,
     policies: [
       { name: "PROXY", automatic: false, members: ["NODE", "DIRECT"], nodes: null },
-      { name: "NODE", automatic: false, members: [], nodes: { pattern: "", subscriptions: [] } },
+      { name: "NODE", automatic: false, members: [], nodes: { pattern: "", subscriptions: [], countries: [] } },
     ] as Policy[],
     ruleSets: [
       { name: "cn", url: "https://a.example/cn.srs", updated: Date.parse("2026-01-02T03:04:00"), failures: 0 },
@@ -307,7 +307,7 @@ function backend() {
       state.groups = state.groups.filter((g) => g.name !== name);
     },
     "Policies.preview": (filter: NodeFilter) => {
-      if (filter.pattern.includes("(?i)(")) return ["A / HK"];
+      if (filter.pattern.includes("(?i)(") || filter.countries.includes("JP")) return ["A / HK"];
       return ["A / HK", "A / JP"];
     },
     "Ports.list": () => state.ports,
@@ -327,7 +327,13 @@ function backend() {
     "Agent.install": () => "/home/me/.local/bin/yunfan",
     "Exits.list": () => state.exits,
     "Exits.check": () => {
-      const known = { country: "JP", refused: ["Claude"], unknown: [], at: Date.parse("2026-01-02T03:04:00") };
+      const known = {
+        country: "JP",
+        city: "Tokyo",
+        refused: ["Claude"],
+        unknown: [],
+        at: Date.parse("2026-01-02T03:04:00"),
+      };
       state.exits = [
         { node: "A / HK", ip: "203.0.113.7", works: ["ChatGPT", "Netflix"], ...known },
         { node: "A / JP", ip: "", works: [], ...known },
@@ -1441,18 +1447,28 @@ test("finds what has all words and none of those with a minus", () => {
 });
 
 test("finds where nodes come out and what works there", async () => {
-  const { options } = backend();
+  const { state, options } = backend();
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:toggle");
   await app.waitFor("id:nodes-more");
   await app.press("id:nodes-more");
   await app.press("role:menuitem[检测出口和服务]");
-  await app.waitFor("text:日本 · 不支持 Claude");
+  await app.waitFor("text:日本 Tokyo · 不支持 Claude");
   // A service finds the nodes it works through.
   await app.type("id:search", "netflix");
   await app.waitUntil(() => app.layout("id:member-A / JP") === null);
   expect(app.texts()).toContain("NODE");
   await app.clear("id:search");
+
+  // A group can hold the nodes of a place.
+  await app.press("id:nodes-more");
+  await app.press("role:menuitem[新建策略组…]");
+  await app.type("id:policy-name", "日本");
+  await app.press("id:country-JP");
+  await app.waitFor("text:现在有 1 个节点：A / HK");
+  await app.press("id:save-policy");
+  await app.waitUntil(() => state.policies.at(-1)!.name === "日本");
+  expect(state.policies.at(-1)!.nodes!.countries).toEqual(["JP"]);
 });
 
 test("lets other programs ask only when the user allows it", async () => {

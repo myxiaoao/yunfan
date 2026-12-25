@@ -1,7 +1,7 @@
 //! The subscriptions with their nodes.
 
 use super::in_dir;
-use crate::{backups, kernel, rules, subscriptions};
+use crate::{backups, kernel, rules, services, subscriptions};
 use nsh_core::prelude::*;
 
 /// A subscription and its nodes.
@@ -100,6 +100,7 @@ impl Subscriptions {
             })?;
             if old != new {
                 rules::follow_subscription(dir, &old, &new)?;
+                services::rename(dir, &old, &new)?;
                 kernel::apply_renamed(dir, &old, &new)?;
             }
             if url.is_some() {

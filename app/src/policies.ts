@@ -30,6 +30,8 @@ export interface Draft {
   regions: string[];
   keyword: string;
   subscriptions: string[];
+  /** Where the nodes were found to come out, as two letters each. */
+  countries: string[];
 }
 
 const NEW: Draft = {
@@ -41,6 +43,7 @@ const NEW: Draft = {
   regions: [],
   keyword: "",
   subscriptions: [],
+  countries: [],
 };
 
 const [draft, setDraft] = state<Draft | null>(null);
@@ -100,6 +103,7 @@ const draftOf = (policy: Policy): Draft => ({
   hasNodes: policy.nodes != null,
   ...partsOf(policy.nodes?.pattern ?? ""),
   subscriptions: policy.nodes?.subscriptions ?? [],
+  countries: policy.nodes?.countries ?? [],
 });
 
 export const changeDraft = (part: Partial<Draft>) => {
@@ -120,8 +124,8 @@ export async function leaveDraft(): Promise<boolean> {
 export async function savePolicy() {
   const now = draft();
   if (!now) return;
-  const { old, name, automatic, members, hasNodes, subscriptions } = now;
-  const nodes = hasNodes ? { pattern: patternOf(now), subscriptions } : null;
+  const { old, name, automatic, members, hasNodes, subscriptions, countries } = now;
+  const nodes = hasNodes ? { pattern: patternOf(now), subscriptions, countries } : null;
   if (await act(true, () => Policies.save(old, { name, automatic, members, nodes }))) closeDraft();
 }
 

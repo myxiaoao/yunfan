@@ -1,4 +1,4 @@
-use core_lib::groups::{Group, Nodes, choices, list, preview, remove, rename_subscription, save};
+use core_lib::groups::{Group, Nodes, Places, choices, list, place, preview, remove, rename_subscription, save};
 use core_lib::subscription::Store;
 use serde_json::{Value, json};
 
@@ -34,7 +34,7 @@ fn lists_groups_with_what_they_hold() {
     assert_eq!(groups.len(), 5);
     assert_eq!(groups[0], group("NODE", &[], Some(Nodes::default())));
     assert_eq!(groups[1], group("PROXY", &["NODE", "AUTO", "DIRECT"], None));
-    let nodes = Nodes { filter: "HK".into(), subscriptions: vec!["A".into()] };
+    let nodes = Nodes { filter: "HK".into(), subscriptions: vec!["A".into()], ..Nodes::default() };
     assert_eq!(groups[4], Group { automatic: true, ..group("AUTO", &[], Some(nodes)) });
     assert_eq!(choices(&template())[0], "DIRECT");
 }
@@ -59,7 +59,7 @@ fn a_new_name_is_followed_everywhere_but_not_in_other_things_of_that_name() {
 #[test]
 fn adds_groups_of_both_kinds_and_changes_one_into_the_other() {
     let mut t = template();
-    let nodes = Nodes { filter: "(?i)jp".into(), subscriptions: vec!["B".into()] };
+    let nodes = Nodes { filter: "(?i)jp".into(), subscriptions: vec!["B".into()], ..Nodes::default() };
     save(&mut t, None, &Group { automatic: true, ..group("JP", &[], Some(nodes)) }).unwrap();
     let added = t["outbounds"][6].clone();
     assert_eq!(added["nodes"], json!({ "filter": "(?i)jp", "subscriptions": ["B"] }));
@@ -107,7 +107,11 @@ fn previews_the_nodes_and_follows_a_subscription() {
     store.add_manual("B", "trojan://p@c.example:443#hk 2").unwrap();
     let names = |filter: &str, subscriptions: &[&str]| {
         let subscriptions = subscriptions.iter().map(|s| s.to_string()).collect();
-        preview(&store.subscriptions, &Nodes { filter: filter.into(), subscriptions })
+        preview(
+            &store.subscriptions,
+            &Nodes { filter: filter.into(), subscriptions, ..Nodes::default() },
+            &Places::new(),
+        )
     };
     assert_eq!(names("(?i)hk", &[]).unwrap(), ["A / HK 1", "B / hk 2"]);
     assert_eq!(names("", &["A"]).unwrap(), ["A / HK 1", "A / JP"]);
@@ -117,4 +121,27 @@ fn previews_the_nodes_and_follows_a_subscription() {
     assert!(rename_subscription(&mut t, "A", "C"));
     assert!(!rename_subscription(&mut t, "A", "C"));
     assert_eq!(t["outbounds"][5]["nodes"]["subscriptions"], json!(["C"]));
+}
+
+#[test]
+fn takes_nodes_by_where_they_come_out() {
+    let mut store = Store::default();
+    let nodes = "trojan://p@a.example:443#one\ntrojan://p@b.example:443#two\ntrojan://p@c.example:443#new";
+    store.add("A", "https://a.example").unwrap().nodes = core_lib::parse::parse(nodes).unwrap();
+    let places = Places::from([("A / one".into(), "JP".into()), ("A / two".into(), "US".into())]);
+    let wanted =
+        |countries: &[&str]| Nodes { countries: countries.iter().map(|c| c.to_string()).collect(), ..Nodes::default() };
+    let pick = |countries: &[&str]| preview(&store.subscriptions, &wanted(countries), &places).unwrap();
+    assert_eq!(pick(&["JP"]), ["A / one"]);
+    assert_eq!(pick(&["US", "JP"]), ["A / one", "A / two"]);
+    assert_eq!(pick(&["HK"]), [""; 0]);
+    assert_eq!(pick(&[]).len(), 3);
+
+    let mut t = template();
+    save(&mut t, None, &group("日本", &[], Some(wanted(&["JP"])))).unwrap();
+    assert_eq!(list(&t).pop().unwrap().nodes, Some(wanted(&["JP"])));
+    place(&mut t, &places);
+    let config = core_lib::config::build(&t, &store.subscriptions, &[]).unwrap().config;
+    let made = config["outbounds"].as_array().unwrap().iter().find(|o| o["tag"] == "日本").unwrap();
+    assert_eq!(made["outbounds"], json!(["A / one"]));
 }

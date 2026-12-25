@@ -36,6 +36,8 @@ pub struct Exit {
     pub ip: String,
     /// Two letters, or empty.
     pub country: String,
+    /// In English, or empty.
+    pub city: String,
     /// The services that take visitors from there.
     pub works: Vec<String>,
     /// Those that refuse them.
@@ -60,7 +62,16 @@ impl Exits {
                 named.map(|(name, _)| name.clone()).collect()
             };
             let (works, refused, unknown) = (with(Answer::Works), with(Answer::Refused), with(Answer::Unknown));
-            Exit { node, ip: found.ip, country: found.country, works, refused, unknown, at: found.at as f64 * 1000.0 }
+            Exit {
+                node,
+                ip: found.ip,
+                country: found.country,
+                city: found.city,
+                works,
+                refused,
+                unknown,
+                at: found.at as f64 * 1000.0,
+            }
         };
         Ok(in_dir(|dir| Ok(services::found(dir))).await?.into_iter().map(exit).collect())
     }

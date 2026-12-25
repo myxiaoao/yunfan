@@ -4,6 +4,7 @@ use crate::delay::{TestEntry, agent, user};
 use crate::subscription::{now, write_private};
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 use std::time::Duration;
@@ -13,8 +14,10 @@ const TIMEOUT: Duration = Duration::from_secs(12);
 /// Few at once, as the services take many quick visits from one address for an attack.
 const WORKERS: usize = 4;
 const MAX_PAGE: u64 = 3 << 20;
-/// Names the address and the country a visitor comes from.
-const EXIT_URL: &str = "https://www.cloudflare.com/cdn-cgi/trace";
+/// Names the address, the country and the city a visitor comes from.
+const EXIT_URL: &str = "https://ipinfo.io/json";
+/// Names no city, but answers where the other does not.
+const TRACE_URL: &str = "https://www.cloudflare.com/cdn-cgi/trace";
 /// Pages for programs that say what they are can be others than those for people.
 const BROWSER: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) \
                        Chrome/143.0.0.0 Safari/537.36";
@@ -36,6 +39,9 @@ pub struct Found {
     pub ip: String,
     /// Two letters, or empty.
     pub country: String,
+    /// In English, or empty.
+    #[serde(default)]
+    pub city: String,
     /// By the name of the service.
     pub services: BTreeMap<String, Answer>,
     /// Unix seconds.
@@ -107,20 +113,39 @@ fn visit(agent: &ureq::Agent, url: &str) -> Option<Page> {
 /// Visits all services through the node at `index`.
 fn look(entry: &TestEntry, index: usize) -> Found {
     let agent = agent(entry, &user(index), TIMEOUT);
-    let exit = agent.as_ref().and_then(|a| visit(a, EXIT_URL)).map(|p| p.text).unwrap_or_default();
-    let (ip, country) = (field(&exit, "ip"), field(&exit, "loc"));
+    let read = |url| agent.as_ref().and_then(|a| visit(a, url)).and_then(|p| exit(&p.text));
+    let (ip, country, city) = read(EXIT_URL).or_else(|| read(TRACE_URL)).unwrap_or_default();
     // A node that does not answer would only take its time over each.
     let agent = agent.filter(|_| !ip.is_empty());
     let answer = |s: &Service| {
         let page = agent.as_ref().and_then(|a| visit(a, s.url));
         (s.name.to_owned(), page.as_ref().map_or(Answer::Unknown, s.read))
     };
-    Found { ip, country, services: SERVICES.iter().map(answer).collect(), at: now() }
+    Found { ip, country, city, services: SERVICES.iter().map(answer).collect(), at: now() }
+}
+
+/// The address, the country and the city in the words of either page, when it names the first two.
+fn exit(text: &str) -> Option<(String, String, String)> {
+    let (ip, country, city) = match serde_json::from_str::<Value>(text) {
+        Ok(page) => {
+            let field = |name: &str| page[name].as_str().unwrap_or_default().to_owned();
+            (field("ip"), field("country"), field("city"))
+        }
+        Err(_) => (field(text, "ip"), field(text, "loc"), String::new()),
+    };
+    (!ip.is_empty() && country.len() == 2).then_some((ip, country, city))
 }
 
 fn field(text: &str, name: &str) -> String {
     let value = |line: &str| line.strip_prefix(name)?.strip_prefix('=').map(str::to_owned);
     text.lines().find_map(value).unwrap_or_default()
+}
+
+impl Found {
+    /// What to keep after another look: a node that did not answer this time still comes out where it did.
+    pub fn or(self, before: Option<Found>) -> Found {
+        if self.ip.is_empty() { before.unwrap_or(self) } else { self }
+    }
 }
 
 /// Looks through the nodes at `indexes`, and reports each as it is done.
@@ -163,9 +188,28 @@ mod tests {
 
     #[test]
     fn reads_where_a_node_comes_out() {
-        let text = "fl=1\nip=203.0.113.7\nts=1\nloc=JP\n";
-        assert_eq!((field(text, "ip").as_str(), field(text, "loc").as_str()), ("203.0.113.7", "JP"));
-        assert_eq!(field(text, "warp"), "");
+        let found = |city: &str| Some(("203.0.113.7".to_owned(), "JP".to_owned(), city.to_owned()));
+        assert_eq!(exit("fl=1\nip=203.0.113.7\nts=1\nloc=JP\n"), found(""));
+        assert_eq!(
+            exit(r#"{ "ip": "203.0.113.7", "city": "Tokyo", "country": "JP", "loc": "35.6,139.7" }"#),
+            found("Tokyo")
+        );
+        assert_eq!(exit(r#"{ "error": { "title": "Rate limit exceeded" } }"#), None);
+        assert_eq!(exit("<html>"), None);
+    }
+
+    #[test]
+    fn keeps_what_a_silent_node_had() {
+        let found = |ip: &str| Found {
+            ip: ip.into(),
+            country: "JP".into(),
+            city: String::new(),
+            services: BTreeMap::new(),
+            at: 1,
+        };
+        assert_eq!(found("").or(Some(found("a"))), found("a"));
+        assert_eq!(found("b").or(Some(found("a"))), found("b"));
+        assert_eq!(found("").or(None), found(""));
     }
 
     #[test]

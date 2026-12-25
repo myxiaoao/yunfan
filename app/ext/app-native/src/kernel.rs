@@ -1,6 +1,6 @@
 //! The one kernel the app runs.
 
-use crate::{records, settings};
+use crate::{records, services, settings};
 use anyhow::{Context, bail};
 use core_lib::api::{Api, Connection, Group, Monitor, Snapshot, node_behind, path};
 use core_lib::config::{self, Skipped};
@@ -10,7 +10,7 @@ use core_lib::hits::Follower;
 use core_lib::process::{Process, new_addresses, stop_leftover};
 use core_lib::slots::{self, Slots};
 use core_lib::subscription::Store;
-use core_lib::{health, lookup, options, ports, rule_sets, rules, sleep};
+use core_lib::{groups, health, lookup, options, ports, rule_sets, rules, sleep};
 use serde_json::{Value, json};
 use std::collections::{HashMap, VecDeque};
 use std::io::ErrorKind;
@@ -447,6 +447,7 @@ fn template(dir: &Path, api: &Api) -> anyhow::Result<Value> {
     template["log"] = json!({ "level": "info", "timestamp": true });
     rules::add_modes(&mut template)?;
     rule_sets::use_files(&mut template, dir);
+    groups::place(&mut template, &services::places(dir));
     if !settings::load(dir)?.tun {
         config::remove_tun(&mut template);
     }
@@ -718,7 +719,7 @@ mod tests {
         assert_eq!(config(), before);
 
         // Groups of both kinds, one with a new name that is in use.
-        let nodes = Some(Nodes { filter: "(?i)hk".into(), subscriptions: vec!["Own".into()] });
+        let nodes = Some(Nodes { filter: "(?i)hk".into(), subscriptions: vec!["Own".into()], countries: vec![] });
         let hk = Group { name: "香港".into(), automatic: true, members: vec![], nodes };
         crate::groups::save(dir, None, &hk).unwrap();
         let user =

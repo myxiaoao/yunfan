@@ -7,6 +7,7 @@ use crate::rules::{REJECT, rules, target};
 use crate::subscription::Subscription;
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
+use std::collections::HashMap;
 
 /// The group that global mode uses, by its name.
 const GLOBAL: &str = "GLOBAL";
@@ -34,7 +35,12 @@ pub struct Nodes {
     pub filter: String,
     /// The names of their subscriptions, or empty for all.
     pub subscriptions: Vec<String>,
+    /// The countries they come out in, as two letters each, or empty for all.
+    pub countries: Vec<String>,
 }
+
+/// The country each node was found to come out in, by its tag.
+pub type Places = HashMap<String, String>;
 
 pub fn list(template: &Value) -> Vec<Group> {
     outbounds(template)
@@ -47,6 +53,7 @@ pub fn list(template: &Value) -> Vec<Group> {
             nodes: o.get("nodes").map(|n| Nodes {
                 filter: n["filter"].as_str().unwrap_or_default().to_owned(),
                 subscriptions: strings(&n["subscriptions"]),
+                countries: strings(&n["countries"]),
             }),
         })
         .collect()
@@ -116,9 +123,35 @@ pub fn remove(template: &mut Value, name: &str) -> Result<()> {
     Ok(())
 }
 
+/// Whether the countries of the nodes decide what any group holds.
+pub fn uses_countries(template: &Value) -> bool {
+    list(template).iter().any(|g| g.nodes.as_ref().is_some_and(|n| !n.countries.is_empty()))
+}
+
+/// Puts the nodes of the countries that groups ask for in the place of these. A node whose country is
+/// not known is in none.
+pub fn place(template: &mut Value, places: &Places) {
+    for group in template["outbounds"].as_array_mut().into_iter().flatten() {
+        if let Some(nodes) = group.get_mut("nodes") {
+            place_in(nodes, places);
+        }
+    }
+}
+
+fn place_in(selection: &mut Value, places: &Places) {
+    let countries = strings(&selection["countries"]);
+    if let Some(selection) = selection.as_object_mut().filter(|_| !countries.is_empty()) {
+        let there: Vec<&String> = places.iter().filter(|(_, c)| countries.contains(c)).map(|(tag, _)| tag).collect();
+        selection.shift_remove("countries");
+        selection.insert("placed".into(), json!(there));
+    }
+}
+
 /// The names of the nodes a group would hold.
-pub fn preview(subscriptions: &[Subscription], nodes: &Nodes) -> Result<Vec<String>> {
-    config::matching(subscriptions, &selection(nodes)).context("筛选条件不是有效的正则表达式")
+pub fn preview(subscriptions: &[Subscription], nodes: &Nodes, places: &Places) -> Result<Vec<String>> {
+    let mut selection = selection(nodes);
+    place_in(&mut selection, places);
+    config::matching(subscriptions, &selection).context("筛选条件不是有效的正则表达式")
 }
 
 /// Follows a subscription's new name; whether a group or a port named the old one.
@@ -245,6 +278,9 @@ fn selection(nodes: &Nodes) -> Value {
     }
     if !nodes.subscriptions.is_empty() {
         selection["subscriptions"] = json!(nodes.subscriptions);
+    }
+    if !nodes.countries.is_empty() {
+        selection["countries"] = json!(nodes.countries);
     }
     selection
 }

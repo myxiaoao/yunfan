@@ -2,6 +2,8 @@
 
 use crate::kernel::{self, lock};
 use anyhow::bail;
+use core_lib::config::tag_prefix;
+use core_lib::groups::{self, Places};
 use core_lib::services::{self, Found};
 use std::collections::HashMap;
 use std::path::Path;
@@ -17,6 +19,21 @@ pub fn found(dir: &Path) -> HashMap<String, Found> {
     lock(&FOUND).get_or_insert_with(|| services::load(dir)).clone()
 }
 
+/// The country of each node that has one.
+pub fn places(dir: &Path) -> Places {
+    found(dir).into_iter().filter(|(_, f)| !f.country.is_empty()).map(|(name, f)| (name, f.country)).collect()
+}
+
+/// Follows a subscription's new name, which its nodes have in theirs.
+pub fn rename(dir: &Path, old: &str, new: &str) -> anyhow::Result<()> {
+    let (old, new) = (tag_prefix(old), tag_prefix(new));
+    let renamed = |name: String| name.strip_prefix(&old).map(|node| format!("{new}{node}")).unwrap_or(name);
+    let all = found(dir).into_iter().map(|(name, f)| (renamed(name), f)).collect();
+    services::save(dir, &all)?;
+    *lock(&FOUND) = Some(all);
+    Ok(())
+}
+
 /// Checks all nodes, whose results are there one by one.
 pub fn check(dir: &Path) -> anyhow::Result<()> {
     let Ok(_check) = CHECK.try_lock() else { bail!("正在检测，请稍后再试") };
@@ -26,7 +43,12 @@ pub fn check(dir: &Path) -> anyhow::Result<()> {
     *lock(&FOUND) = Some(kept);
     let indexes: Vec<usize> = (0..nodes.len()).collect();
     services::look_all(&entry, &indexes, |index, found| {
-        lock(&FOUND).get_or_insert_default().insert(nodes[index].clone(), found);
+        let mut all = lock(&FOUND);
+        let all = all.get_or_insert_default();
+        let found = found.or(all.remove(&nodes[index]));
+        all.insert(nodes[index].clone(), found);
     });
-    services::save(dir, &found(dir))
+    services::save(dir, &found(dir))?;
+    // One that comes out elsewhere now changes the group. The same config leaves the kernel alone.
+    if groups::uses_countries(&kernel::load_template(dir)?) { kernel::apply(dir) } else { Ok(()) }
 }

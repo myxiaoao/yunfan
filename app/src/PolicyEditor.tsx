@@ -1,6 +1,8 @@
 // A policy group while it changes: its name, how it chooses, and what it chooses from.
 import { resource, View } from "nsh";
 import { Policies } from "app-native";
+import { countryName } from "./countries";
+import { exitCountries } from "./exits";
 import { message } from "./kernel";
 import {
   candidates,
@@ -94,8 +96,9 @@ function Editor(props: { of: Draft }) {
 /** Which nodes the group holds, and what that comes to. */
 function NodeFields(props: { of: Draft }) {
   const names = () => [...new Set([...subscriptions().map((s) => s.name), ...props.of.subscriptions])];
+  const countries = () => [...new Set([...exitCountries(), ...props.of.countries])];
   const found = resource(
-    () => ({ pattern: patternOf(props.of), subscriptions: props.of.subscriptions }),
+    () => ({ pattern: patternOf(props.of), subscriptions: props.of.subscriptions, countries: props.of.countries }),
     (filter) =>
       Policies.preview(filter).then(
         (nodes) => ({ nodes, problem: "" }),
@@ -112,12 +115,26 @@ function NodeFields(props: { of: Draft }) {
     <>
       <Chips
         id="region"
-        title="地区"
-        detail="按节点名称识别，都不选就是全部。"
+        title="名称中的地区"
+        detail="都不选就是全部。"
         of={REGIONS.map((r) => r.label)}
         chosen={props.of.regions}
         onChange={(regions) => changeDraft({ regions })}
       />
+      <If
+        when={countries().length}
+        else={<Label kind="note">在“…”里检测出口和服务后，还可以按节点实际所在的国家选择。</Label>}
+      >
+        <Chips
+          id="country"
+          title="实测出口"
+          detail="按检测到的出口国家，都不选就是全部。没有检测过的节点不会加入。"
+          of={countries()}
+          nameOf={countryName}
+          chosen={props.of.countries}
+          onChange={(chosen) => changeDraft({ countries: chosen })}
+        />
+      </If>
       <Field title="名称包含" detail="可以留空。多个词用 | 隔开，支持正则表达式。">
         <TextField
           testID="policy-keyword"
@@ -151,6 +168,8 @@ function Chips(props: {
   title: string;
   detail: string;
   of: string[];
+  /** What one says (the name of what a rule can lead to). */
+  nameOf?: (item: string) => string;
   chosen: string[];
   onChange: (chosen: string[]) => void;
 }) {
@@ -164,7 +183,7 @@ function Chips(props: {
               selected={props.chosen.includes(item())}
               onPress={() => props.onChange(flip(props.chosen, item()))}
             >
-              <Label>{targetName(item())}</Label>
+              <Label>{(props.nameOf ?? targetName)(item())}</Label>
             </Option>
           )}
         </Each>

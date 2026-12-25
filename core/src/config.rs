@@ -7,7 +7,8 @@
 //!   "nodes": { "filter": "(?i)hk", "subscriptions": ["Airport"] } }
 //! ```
 //!
-//! Both fields are optional: `{}` takes every node.
+//! Both fields are optional: `{}` takes every node. `countries` takes those that were found to come out
+//! in one of them.
 
 use crate::delay::{self, TestEntry};
 use crate::ports;
@@ -40,6 +41,10 @@ pub struct Built {
 struct Selection {
     filter: Option<String>,
     subscriptions: Option<Vec<String>>,
+    /// The tags of the nodes that come out where the user wants, from [`groups::place`].
+    ///
+    /// [`groups::place`]: crate::groups::place
+    placed: Option<Vec<String>>,
 }
 
 struct Entry<'a> {
@@ -180,11 +185,12 @@ fn select(selection: &Value, entries: &[Entry]) -> Result<Vec<Value>> {
     let mut tags = vec![];
     for e in entries {
         let wanted = selection.subscriptions.as_ref().is_none_or(|s| s.iter().any(|n| n == e.subscription));
+        let placed = selection.placed.as_ref().is_none_or(|p| p.contains(&e.tag));
         let matches = match &filter {
             Some(f) => f.is_match(e.name)?,
             None => true,
         };
-        if wanted && matches {
+        if wanted && placed && matches {
             tags.push(json!(e.tag));
         }
     }

@@ -90,7 +90,7 @@ pub const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "services",
-        about: "Where each node comes out (IP address and country) and which services take visitors from there, as last checked.",
+        about: "Where each node comes out (IP address, country and city) and which services take visitors from there, as last checked.",
         needs: Access::Read,
         arguments: &[],
     },

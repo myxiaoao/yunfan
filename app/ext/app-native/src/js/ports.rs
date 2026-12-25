@@ -5,6 +5,7 @@ use crate::{kernel, rules, subscriptions};
 use anyhow::Context as _;
 use core_lib::{groups, ports};
 use nsh_core::prelude::*;
+use std::collections::HashMap;
 
 /// A local port whose traffic all goes one way.
 #[derive(Debug, Clone, PartialEq, JsObject)]
@@ -34,7 +35,7 @@ impl Ports {
     pub async fn targets() -> Result<Vec<String>, String> {
         in_dir(|dir| {
             let mut targets = groups::choices(&kernel::load_template(dir)?);
-            targets.extend(groups::preview(&subscriptions::load(dir)?, &groups::Nodes::default())?);
+            targets.extend(groups::preview(&subscriptions::load(dir)?, &groups::Nodes::default(), &HashMap::new())?);
             Ok(targets)
         })
         .await
