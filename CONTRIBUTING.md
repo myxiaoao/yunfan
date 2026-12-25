@@ -54,7 +54,7 @@ SING_BOX=/path/to/sing-box cargo test takes_what -- --ignored
 
 ## 约定
 
-- 代码注释用英文，界面和文档用简体中文。
+- 代码注释用英文，界面和文档用简体中文。README 有两份，默认的 `README.md` 是英文，`README.zh-CN.md` 是中文，改动时两份一起改。
 - 提交信息的格式是 `type(scope): description`，正文逐行写明改了什么、为什么。
 - 不要提交真实的订阅链接、节点、域名和 IP。测试用 `example.com`、`203.0.113.0/24` 这类保留的名称和地址。
 - 参考其他项目时注意许可证，不要复制来源不明的代码。
