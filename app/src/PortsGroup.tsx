@@ -1,7 +1,7 @@
 // The settings of the ports with a way of their own.
-import { Clipboard, View } from "nsh";
+import { Clipboard, signal, View } from "nsh";
 import type { MenuItem } from "nsh/desktop";
-import type { Port } from "app-native";
+import { Ports, type Port } from "app-native";
 import { message } from "./kernel";
 import { terminalCommand } from "./menus";
 import {
@@ -23,6 +23,7 @@ import { Button } from "./ui/button";
 import { confirm } from "./ui/dialog";
 import { Field, TextField } from "./ui/field";
 import { onEscape } from "./ui/keys";
+import { Label } from "./ui/label";
 import { Dropdown } from "./ui/menu";
 import { glide } from "./ui/motion";
 import { Combobox } from "./ui/select";
@@ -31,10 +32,23 @@ import { Group, Item, Row } from "./ui/surface";
 export function PortsGroup() {
   void loadPorts().catch((e) => reportProblem("ports", message(e)));
   const isAdding = () => portDraft()?.old === null;
+  const isShown = signal(false);
+  const showExtension = async () => {
+    try {
+      await Ports.showExtension();
+      glide();
+      isShown.set(true);
+    } catch (e) {
+      reportProblem("ports", message(e));
+    }
+  };
   return (
     <Group>
       <Item>
         <Row title="固定线路的端口" detail="连接这个端口的软件只走指定的线路，不受规则和模式影响。">
+          <If when={ports().length}>
+            <Button testID="show-extension" label="浏览器扩展…" onPress={() => void showExtension()} />
+          </If>
           <Button
             testID="add-port"
             label="添加端口…"
@@ -47,6 +61,13 @@ export function PortsGroup() {
             }}
           />
         </Row>
+        <If when={isShown()}>
+          <Label kind="note">
+            已在访达中显示 extension
+            文件夹。打开浏览器的扩展管理页，开启“开发者模式”，选择“加载已解压的扩展程序”，再选这个文件夹。每个浏览器
+            Profile 各自安装，各填一个端口。
+          </Label>
+        </If>
         <If when={isAdding()}>
           <PortFields />
         </If>

@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -275,16 +276,22 @@ impl Plan {
     }
 }
 
-/// The command line that comes with the app.
-fn tool() -> anyhow::Result<PathBuf> {
+/// Something that comes with the app, by its path in it.
+fn bundled(path: &str) -> anyhow::Result<PathBuf> {
     let app = std::env::current_exe()?;
-    let tool = app.parent().and_then(Path::parent).map(|contents| contents.join("Helpers/yunfan"));
-    tool.filter(|t| t.exists()).context("这个版本没有附带命令行工具")
+    let there = app.parent().and_then(Path::parent).map(|contents| contents.join(path));
+    there.filter(|t| t.exists()).context("这个版本没有附带这个文件")
+}
+
+/// Shows the browser extension in the Finder, from where the user gives it to a browser.
+pub fn show_extension() -> anyhow::Result<()> {
+    let shown = Command::new("/usr/bin/open").arg("-R").arg(bundled("Resources/extension")?).status()?;
+    if shown.success() { Ok(()) } else { bail!("无法打开访达") }
 }
 
 /// Puts the command where terminals look for commands, and gives its place there.
 pub fn install() -> anyhow::Result<PathBuf> {
-    let (tool, home) = (tool()?, std::env::var_os("HOME").context("没有 HOME")?);
+    let (tool, home) = (bundled("Helpers/yunfan")?, std::env::var_os("HOME").context("没有 HOME")?);
     link(&tool, &PathBuf::from(home).join(".local/bin"))
 }
 

@@ -353,6 +353,7 @@ function backend() {
       if (!port.target) throw new Error("请选择线路");
       state.ports = [...state.ports.filter((p) => p.port !== old), port];
     },
+    "Ports.showExtension": () => void state.calls.push("extension"),
     "Ports.remove": (port: number) => {
       state.ports = state.ports.filter((p) => p.port !== port);
     },
@@ -958,6 +959,10 @@ test("gives a port a way of its own", async () => {
   expect(state.ports).toEqual([{ port: 7901, target: "A / JP", note: "work" }]);
   expect(app.texts()).toContain("work，走 A / JP");
   expect(app.layout("id:port-number")).toBeNull();
+
+  await app.press("id:show-extension");
+  await app.waitUntil(() => app.texts().some((t) => t.includes("加载已解压的扩展程序")));
+  expect(state.calls).toContain("extension");
 
   const choose = async (label: string) => {
     await app.press("id:port-more-7901");

@@ -1,7 +1,7 @@
 //! The local ports with a way of their own.
 
 use super::in_dir;
-use crate::{kernel, rules, subscriptions};
+use crate::{agent, kernel, rules, subscriptions};
 use anyhow::Context as _;
 use core_lib::{groups, ports};
 use nsh_core::prelude::*;
@@ -50,6 +50,11 @@ impl Ports {
             rules::change(dir, |t| ports::save(t, old.and_then(|o| o.try_into().ok()), &wanted))
         })
         .await
+    }
+
+    /// Shows the extension that keeps a browser profile on one, in the Finder.
+    pub async fn show_extension() -> Result<(), String> {
+        in_dir(|_| agent::show_extension()).await
     }
 
     /// Closes one.

@@ -1,0 +1,56 @@
+// The way of this browser profile: all through one local port, or as the system has it.
+
+/** What stays off the proxy: this Mac and the local network. `localhost` always does. */
+const LOCAL = ["<local>", "*.local", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16"];
+const TRACE = "https://www.cloudflare.com/cdn-cgi/trace";
+const PATIENCE_MS = 10_000;
+
+export const isPort = (port) => Number.isInteger(port) && port >= 1024 && port <= 65535;
+
+/** What the user chose: `{ port, on }`. */
+export async function saved() {
+  const { port = 7901, on = false } = await chrome.storage.local.get(["port", "on"]);
+  return { port, on };
+}
+
+/** Why the way cannot be set here, or an empty text. */
+export async function obstacle() {
+  const { levelOfControl } = await chrome.proxy.settings.get({});
+  if (levelOfControl === "controlled_by_other_extensions") return "另一个扩展正在控制代理，请先停用它。";
+  if (levelOfControl === "not_controllable") return "这个浏览器的代理由管理员设置，不能修改。";
+  return "";
+}
+
+/** Sends everything through the port. When nothing listens there pages fail, and take no other way. */
+export async function turnOn(port) {
+  if (!isPort(port)) throw new Error("端口应在 1024 到 65535 之间");
+  const singleProxy = { scheme: "socks5", host: "127.0.0.1", port };
+  const value = { mode: "fixed_servers", rules: { singleProxy, bypassList: LOCAL } };
+  await chrome.proxy.settings.set({ value, scope: "regular" });
+  // Calls would tell the real address around the proxy.
+  await chrome.privacy.network.webRTCIPHandlingPolicy.set({ value: "disable_non_proxied_udp" });
+  await chrome.storage.local.set({ port, on: true });
+  await mark();
+}
+
+export async function turnOff() {
+  await chrome.proxy.settings.clear({ scope: "regular" });
+  await chrome.privacy.network.webRTCIPHandlingPolicy.clear({});
+  await chrome.storage.local.set({ on: false });
+  await mark();
+}
+
+/** Shows the port on the button, so a window tells which way it goes. */
+export async function mark() {
+  const { port, on } = await saved();
+  await chrome.action.setBadgeBackgroundColor({ color: "#525252" });
+  await chrome.action.setBadgeText({ text: on ? String(port).slice(-4) : "" });
+}
+
+/** Where pages come out now: `{ ip, country }`. */
+export async function exit() {
+  const answer = await fetch(TRACE, { cache: "no-store", credentials: "omit", signal: AbortSignal.timeout(PATIENCE_MS) });
+  const fields = new Map((await answer.text()).split("\n").map((line) => line.split("=", 2)));
+  if (!answer.ok || !fields.get("ip")) throw new Error("没有得到出口地址");
+  return { ip: fields.get("ip"), country: fields.get("loc") ?? "" };
+}
