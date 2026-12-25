@@ -58,6 +58,23 @@ export function linesOf(name: string): { title: string; source: string } {
   return at < 0 ? { title: name, source: "" } : { title: name.slice(at + NODE_MARK.length), source: name.slice(0, at) };
 }
 
+/** The nodes of one subscription. */
+export interface Source {
+  name: string;
+  nodes: Member[];
+}
+
+/** The nodes among these by their subscriptions, both in the order they come. */
+export function bySource(members: Member[]): Source[] {
+  const found = new Map<string, Source>();
+  for (const node of members.filter(isNode)) {
+    const name = node.name.slice(0, node.name.indexOf(NODE_MARK));
+    if (!found.has(name)) found.set(name, { name, nodes: [] });
+    found.get(name)!.nodes.push(node);
+  }
+  return [...found.values()];
+}
+
 /** The node a group uses by way of others, or the name itself when it is no group. */
 function nodeBehind(name: string): string {
   let at = name;

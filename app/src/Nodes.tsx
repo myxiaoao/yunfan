@@ -15,7 +15,7 @@ import {
 } from "./exits";
 import { delayText, rate } from "./format";
 import { ALL, groups, mainWay, mode, modeLabel, select, setMode, status, test, tested, testing } from "./kernel";
-import { alikeGroups, isNode, lacksNodes, linesOf, rank } from "./groups";
+import { alikeGroups, bySource, isNode, lacksNodes, linesOf, rank, type Source } from "./groups";
 import { NextStep } from "./NextStep";
 import { addNodes, draft, editPolicy, policyProblem, removePolicy, savingPolicy } from "./policies";
 import { PageBar } from "./PageBar";
@@ -23,7 +23,7 @@ import { PolicyEditor } from "./PolicyEditor";
 import { targetName } from "./rules";
 import { matches } from "./search";
 import { step } from "./steps";
-import { Button, CardBreak, ChosenMark, Disclosure, Option, Options } from "./ui/button";
+import { Button, CardsTitle, ChosenMark, Disclosure, Option, Options } from "./ui/button";
 import { Choices } from "./ui/choice";
 import { Clipped } from "./ui/clipped";
 import { confirm } from "./ui/dialog";
@@ -310,12 +310,23 @@ function GroupCard(props: { group: Group }) {
     const now = members().find((m) => m.name === props.group.now);
     return now && !few.includes(now) ? [now, ...few.slice(0, -1)] : few;
   };
-  const nodes = () => shown().filter(isNode);
   /** Other groups and the direct way. */
   const others = () => shown().filter((m) => !isNode(m));
-  const card = (member: () => Member) => (
+  const sources = computed(() => bySource(shown()));
+  /** How many nodes each subscription has here, and what their exits have in common, to say it once. */
+  const about = computed(
+    () =>
+      new Map(
+        bySource(members()).map(({ name, nodes }) => {
+          const lines = new Set(nodes.map((n) => exitLine(n.name)));
+          return [name, { count: nodes.length, exit: lines.size === 1 ? [...lines][0]! : "" }];
+        }),
+      ),
+  );
+  const card = (member: () => Member, note: () => string) => (
     <MemberCard
       member={member()}
+      note={note()}
       speed={props.group.bySpeed ? member().speed : null}
       chosen={member().name === props.group.now}
       onPress={() => select(name(), member().name)}
@@ -354,13 +365,28 @@ function GroupCard(props: { group: Group }) {
           </If>
           <Options cards accessibilityLabel={`${name()} 的线路`} disabled={!props.group.selectable}>
             <Each of={others()} key={(m: Member) => m.name}>
-              {card}
+              {(member) => card(member, () => linesOf(member().name).source)}
             </Each>
-            <If when={others().length && nodes().length}>
-              <CardBreak />
-            </If>
-            <Each of={nodes()} key={(m: Member) => m.name}>
-              {card}
+            <Each of={sources()} key={(s: Source) => s.name}>
+              {(source) => {
+                const shared = () => about().get(source().name)?.exit ?? "";
+                return (
+                  <>
+                    <CardsTitle>
+                      <Label kind="note" tone="strong">
+                        {source().name}
+                      </Label>
+                      <Label kind="note" class="tabular-nums">
+                        {`${about().get(source().name)?.count ?? 0} 个`}
+                      </Label>
+                      <If when={shared()}>{(exit) => <Clipped kind="note" class="flex-1" text={exit()} />}</If>
+                    </CardsTitle>
+                    <Each of={source().nodes} key={(m: Member) => m.name}>
+                      {(member) => card(member, () => (shared() ? "" : exitLine(member().name)))}
+                    </Each>
+                  </>
+                );
+              }}
             </Each>
           </Options>
           <If when={lacksNodes(props.group)}>
@@ -396,22 +422,24 @@ function GroupCard(props: { group: Group }) {
   );
 }
 
-function MemberCard(props: { member: Member; speed?: number | null; chosen: boolean; onPress: () => void }) {
-  const lines = () => linesOf(props.member.name);
+/** `note` is what tells it from the others besides its name, or empty. */
+function MemberCard(props: {
+  member: Member;
+  note: string;
+  speed?: number | null;
+  chosen: boolean;
+  onPress: () => void;
+}) {
+  const title = () => linesOf(props.member.name).title;
+  /** What was found of its exit, or where a group leads. */
+  const more = () => exitDetail(props.member.name) || props.note;
+  const detail = () => [title(), more()].filter((l) => l !== "").join("\n");
   return (
     <Option card testID={`member-${props.member.name}`} selected={props.chosen} onPress={props.onPress}>
       <View class="flex-row items-center gap-2">
-        <Clipped kind={props.member.delay === 0 ? "detail" : "body"} class="flex-1" text={lines().title} />
-        <ChosenMark />
-      </View>
-      <View class="flex-row items-center gap-2">
-        <Clipped kind="note" class="flex-1" text={lines().source} />
-        <If when={props.speed}>
-          {(speed) => (
-            <Label kind="note" class="tabular-nums">
-              {rate(speed())}
-            </Label>
-          )}
+        <Clipped kind={props.member.delay === 0 ? "detail" : "body"} class="flex-1" text={title()} detail={detail()} />
+        <If when={props.chosen}>
+          <ChosenMark />
         </If>
         <If when={props.member.delay != null}>
           <Label kind="note" tone={delayTone(props.member.delay ?? 0)} class="tabular-nums">
@@ -419,8 +447,17 @@ function MemberCard(props: { member: Member; speed?: number | null; chosen: bool
           </Label>
         </If>
       </View>
-      <If when={exitLine(props.member.name)}>
-        {(line) => <Clipped kind="note" text={line()} detail={exitDetail(props.member.name)} />}
+      <If when={props.note || props.speed}>
+        <View class="flex-row items-center gap-2">
+          <Clipped kind="note" class="flex-1" text={props.note} detail={detail()} />
+          <If when={props.speed}>
+            {(speed) => (
+              <Label kind="note" class="tabular-nums">
+                {rate(speed())}
+              </Label>
+            )}
+          </If>
+        </View>
       </If>
     </Option>
   );

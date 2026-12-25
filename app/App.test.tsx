@@ -2129,9 +2129,9 @@ test("chooses a node and tests delays", async () => {
   expect(app.texts()).toContain("运行中 · 全局代理");
   state.mode = "rule";
   await app.waitFor("text:运行中");
-  // A node says where it is from, and a group where it leads.
+  // A node stands under its subscription, and a group says where it leads.
   const inside = (id: string) => app.texts(`id:member-${id}`).join();
-  expect(inside("A / JP")).toBe("JPA超时");
+  expect(inside("A / JP")).toBe("JP超时");
   expect(inside("NODE")).toContain("当前：HK");
   expect(inside("DIRECT")).toBe("直连不经过节点");
   await app.press("id:member-A / JP");
@@ -2639,6 +2639,30 @@ test("shows the nodes of one place", async () => {
   await app.press("id:clear-search");
   await app.waitFor("id:member-A / HK");
   await app.waitFor("id:member-NODE");
+});
+
+test("puts nodes under their subscriptions, and says once what those have in common", async () => {
+  const { state, options } = backend();
+  const members = ["A / a1", "B / b1", "A / a2", "B / b2"].map((name) => ({ name }));
+  state.groups = state.groups.map((g) => (g.name === "NODE" ? { ...g, now: "A / a1", members } : g));
+  const exit = { ip: "203.0.113.7", city: "", works: [], refused: [], unknown: [], at: 0 };
+  const country = (name: string) => (name === "B / b2" ? "HK" : "JP");
+  state.exits = members.map(({ name }) => ({ ...exit, node: name, country: country(name) }));
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:toggle");
+  await app.waitFor("id:member-B / b2");
+  // The mock gives 0, 100, 200 and 300 ms: the subscription of the fastest comes first.
+  await app.press("id:test-NODE");
+  const names = () => app.texts().filter((t) => /^([ab]\d|[AB]|2 个)$/.test(t));
+  await app.waitUntil(() => names().slice(-8).join() === "B,2 个,b1,b2,A,2 个,a2,a1");
+  const inside = (id: string) => app.texts(`id:member-${id}`).join();
+  expect(inside("A / a2")).toBe("a2200 ms");
+  expect(inside("B / b1")).toBe("b1100 ms🇯🇵 日本");
+  expect(inside("B / b2")).toBe("b2300 ms🇭🇰 香港");
+  // What a filter leaves can have more in common.
+  await app.press("id:place-JP");
+  await app.waitUntil(() => app.layout("id:member-B / b2") === null);
+  expect(inside("B / b1")).toBe("b1100 ms");
 });
 
 test("shows a flag once, and a city without a Chinese name as it is", async () => {
