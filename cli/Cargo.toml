@@ -12,3 +12,7 @@ path = "src/main.rs"
 anyhow = "1"
 core-lib = { path = "../core" }
 serde_json = { version = "1", features = ["preserve_order"] }
+url = "2"
+
+[dev-dependencies]
+tempfile = "3"

@@ -1,6 +1,8 @@
 //! `yunfan`: what the app can be asked, from a terminal or by an AI tool.
 
+mod http;
 mod mcp;
+mod skill;
 
 use anyhow::{Context, Result, bail};
 use core_lib::agent::{Argument, TOOLS, Tool, ask, folder, tool};
@@ -20,17 +22,28 @@ fn run(args: Vec<String>) -> Result<()> {
     };
     match command.as_str() {
         "help" | "--help" | "-h" => println!("{}", help()),
-        "mcp" => mcp::serve(std::io::stdin().lock(), std::io::stdout().lock(), |tool, arguments| {
-            ask(&folder()?, tool, arguments)
-        })?,
+        "mcp" => mcp::serve(std::io::stdin().lock(), std::io::stdout().lock(), ask_app)?,
+        "http" => {
+            let port = values.first().map(|p| p.parse()).transpose().ok().context("端口应为 1 到 65535 的数字")?;
+            http::run(port.unwrap_or(http::PORT), ask_app)?;
+        }
+        "skill" if values.first().is_some_and(|v| v == "install") => {
+            let home = std::env::var_os("HOME").context("没有 HOME")?;
+            skill::install(home.as_ref())?.iter().for_each(|place| println!("{}", place.display()));
+        }
+        "skill" => print!("{}", skill::TEXT),
         name => {
             let name = name.replace('-', "_");
             let tool = tool(&name).with_context(|| format!("没有这个命令：{command}。用 yunfan help 查看全部命令"))?;
-            let result = ask(&folder()?, tool.name, arguments(tool, values)?)?;
+            let result = ask_app(tool.name, arguments(tool, values)?)?;
             println!("{}", serde_json::to_string_pretty(&result)?);
         }
     }
     Ok(())
+}
+
+fn ask_app(tool: &str, arguments: Value) -> Result<Value> {
+    ask(&folder()?, tool, arguments)
 }
 
 /// The words after a command, in the order the tool names its arguments.
@@ -71,7 +84,9 @@ fn usage(tool: &Tool) -> String {
 fn help() -> String {
     let command = |t: &Tool| format!("  {}\n      {}\n", usage(t), t.about);
     format!(
-        "Asks the running Yunfan app. Answers are JSON.\n\n{}  yunfan mcp\n      Serves the same to AI tools over MCP (stdio).\n\n\
+        "Asks the running Yunfan app. Answers are JSON.\n\n{}  yunfan mcp\n      Serves the same to AI tools over MCP (stdio).\n  \
+         yunfan http [port]\n      Serves the same over HTTP on this Mac, with a token, until it is stopped.\n  \
+         yunfan skill [install]\n      Prints what tells AI tools how to use this, or puts it where Claude Code and Codex look.\n\n\
          What is allowed is set in the app: 设置 → 通用 → 命令行和 AI 工具",
         TOOLS.iter().map(command).collect::<String>()
     )

@@ -1873,6 +1873,8 @@ dependencies = [
  "anyhow",
  "core-lib",
  "serde_json",
+ "tempfile",
+ "url",
 ]
 
 [[package]]
