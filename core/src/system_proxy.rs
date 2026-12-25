@@ -14,6 +14,11 @@ pub fn current() -> Option<String> {
     parse_current(&String::from_utf8_lossy(&output.stdout))
 }
 
+/// Whether that is ours.
+pub fn is_current(port: u16) -> bool {
+    current() == Some(format!("http://{HOST}:{port}"))
+}
+
 fn parse_current(text: &str) -> Option<String> {
     let value = |key: &str| {
         text.lines().filter_map(|l| l.split_once(" : ")).find(|(k, _)| k.trim() == key).map(|(_, v)| v.trim())
@@ -53,10 +58,11 @@ pub fn disable(port: u16) -> Result<()> {
 }
 
 /// The same without waiting, by a process that outlives this one.
-pub fn disable_detached() {
+pub fn disable_detached(port: u16) {
     let script = format!(
         r#"{TOOL} -listallnetworkservices | tail -n +2 | grep -v '^\*' | while read -r s; do
-            for k in {}; do {TOOL} "-set${{k}}state" "$s" off; done; done"#,
+            for k in {}; do {TOOL} "-get$k" "$s" | tr '\n' ' ' |
+            grep -q '^Enabled: Yes Server: {HOST} Port: {port} ' && {TOOL} "-set${{k}}state" "$s" off; done; done"#,
         KINDS.join(" ")
     );
     let quiet = Command::new("/bin/sh")

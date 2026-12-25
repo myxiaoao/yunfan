@@ -1,12 +1,12 @@
 // Whether the traffic goes through a node, in words and in a tone: what the sidebar and the tray tell.
 import { currentNode, linesOf } from "./groups";
-import { isRunning, mainWay, mode, modeLabel, proxyProblem, restarting, status } from "./kernel";
+import { isRunning, mainWay, mode, modeLabel, proxyProblem, proxyTaken, restarting, status } from "./kernel";
 import { NOWHERE } from "./names";
 import { settings } from "./settings";
 import type { LabelLook } from "./ui/label";
 
 /** Whether programs come by without being told to. Without it only those that name the port do. */
-export const takesTraffic = () => settings().tun || (settings().systemProxy && !proxyProblem());
+export const takesTraffic = () => settings().tun || (settings().systemProxy && !proxyProblem() && !proxyTaken());
 /** Whether only what the rules name goes through nodes, which is a way to use them. */
 export const isByRulesOnly = () => mode() === "rule" && mainWay() === "DIRECT";
 /** Whether what comes by goes straight on, though the mode is one with nodes. */

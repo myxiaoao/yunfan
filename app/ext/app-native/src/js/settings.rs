@@ -201,6 +201,11 @@ impl Settings {
         in_dir(settings::sync_proxy).await
     }
 
+    /// Whether something else changed the system's proxy since.
+    pub async fn proxy_taken() -> Result<bool, String> {
+        in_dir(settings::is_proxy_taken).await
+    }
+
     /// Sets the font family; empty for the system's.
     pub async fn set_font(family: String) -> Result<(), String> {
         in_dir(move |dir| settings::change(dir, |s| s.font = family)).await

@@ -43,7 +43,22 @@ const [restarting, setRestarting] = state(false);
 const [memory, setMemory] = state<Memory | null>(null);
 /** Why the system's proxy could not be set. */
 const [proxyProblem, setProxyProblem] = state("");
-export { failed, groups, mainWay, memory, mode, proxyProblem, restarting, snapshot, status, tested, testing };
+/** Whether something else changed the system's proxy, which is to lead here. */
+const [proxyTaken, setProxyTaken] = state(false);
+export {
+  failed,
+  groups,
+  mainWay,
+  memory,
+  mode,
+  proxyProblem,
+  proxyTaken,
+  restarting,
+  snapshot,
+  status,
+  tested,
+  testing,
+};
 
 export const isRunning = () => status().kind === "running";
 
@@ -110,7 +125,19 @@ export async function syncProxy() {
   // What went wrong before stands until this is known to be better.
   const problem = await Settings.syncProxy().then(() => "", message);
   setProxyProblem(problem);
+  setProxyTaken(false);
   if (problem && !focusedWindow()) notify("系统代理没有生效", problem, "settings");
+}
+
+const PROXY_LOOK_MS = 10_000;
+
+/** Looks whether the system's proxy still leads here. It is not taken back: a VPN may need it. */
+async function lookAtProxy() {
+  if (!isRunning()) return;
+  const taken = await Settings.proxyTaken().catch(() => false);
+  if (taken === proxyTaken() || !isRunning()) return;
+  setProxyTaken(taken);
+  if (taken && !focusedWindow()) notify("系统代理被改掉了", "软件现在不经过云帆。点击后可以重新设置。", "settings");
 }
 
 let crashes: number[] = [];
@@ -179,6 +206,12 @@ export async function refreshGroups(isSeen = true) {
 /** Closes one connection, or all without an `id`. */
 export const disconnect = (id?: string) => attempt("没有断开连接", () => Kernel.close(id ?? null));
 
+/** Closes these connections; some may have ended meanwhile. */
+export const disconnectAll = (ids: string[]) =>
+  attempt("没有断开连接", async () => {
+    for (const id of ids) await Kernel.close(id);
+  });
+
 export const dismissFailed = () => setFailed(null);
 
 /** Tells when what the user asked for does not happen, in the window or, from the tray, outside it. */
@@ -240,7 +273,11 @@ export function keepFresh(shown: () => Page | null, listed: () => boolean) {
       busy = false;
     }
   }, REFRESH_MS);
-  cleanup(() => clearInterval(timer));
+  const proxyTimer = setInterval(() => void lookAtProxy(), PROXY_LOOK_MS);
+  cleanup(() => {
+    clearInterval(timer);
+    clearInterval(proxyTimer);
+  });
 }
 
 function end(next: Status) {

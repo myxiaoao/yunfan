@@ -1,7 +1,7 @@
 // The first row of a page, and under it what went wrong or changed without being asked.
 import { View, type JSX } from "nsh";
 import { away, failure, failureProblem, leave, leaving, returnTo, type Away, type Failure } from "./health";
-import { advice, dismissFailed, failed, proxyProblem, status, takenPort, toggle } from "./kernel";
+import { advice, dismissFailed, failed, proxyProblem, proxyTaken, status, takenPort, toggle } from "./kernel";
 import { openPage, openSettings, page, settingsSection } from "./navigation";
 import { checkNetwork } from "./network";
 import { changing, dismissProblem, setSystemProxy, settings, settingsProblem } from "./settings";
@@ -45,6 +45,18 @@ export function PageBar(props: { narrow?: boolean; children?: JSX.Element }) {
             </Notice>
           </View>
         )}
+      </If>
+      <If when={proxyTaken() && !settings().tun}>
+        <View class="px-4 pb-3">
+          <Notice tone="danger" text="系统代理被其他软件或系统设置改掉了，软件现在不经过云帆。">
+            <Button
+              testID="take-proxy-back"
+              label="重新设置"
+              busy={changing()}
+              onPress={() => void setSystemProxy(true)}
+            />
+          </Notice>
+        </View>
       </If>
       <If when={failure()}>{(f) => <NodeNotice of={f()} />}</If>
       <Each of={away()} key={(a: Away) => a.node}>

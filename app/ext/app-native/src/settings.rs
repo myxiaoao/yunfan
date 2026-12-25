@@ -133,17 +133,33 @@ pub fn sync_proxy(dir: &Path) -> anyhow::Result<()> {
         write_private(&file, port.to_string().as_bytes())?;
         return system_proxy::enable(port, &settings.bypass);
     }
-    if let Some(port) = std::fs::read_to_string(&file).ok().and_then(|t| t.parse().ok()) {
+    if let Some(port) = held_port(&file) {
         system_proxy::disable(port)?;
         std::fs::remove_file(&file)?;
     }
     Ok(())
 }
 
+/// Whether the system's proxy, which should be ours, is another one or off: other programs set it too.
+pub fn is_proxy_taken(dir: &Path) -> anyhow::Result<bool> {
+    let _settings = lock(&SETTINGS);
+    // Without a network the system has no proxy at all.
+    if !load(dir)?.system_proxy || kernel::api().is_err() || core_lib::lan::addresses().is_empty() {
+        return Ok(false);
+    }
+    Ok(held_port(&dir.join(PROXY_FILE)).is_some_and(|port| !system_proxy::is_current(port)))
+}
+
+fn held_port(file: &Path) -> Option<u16> {
+    std::fs::read_to_string(file).ok()?.parse().ok()
+}
+
 /// For quitting, which waits for nothing.
 pub fn release_proxy(dir: &Path) {
-    if std::fs::remove_file(dir.join(PROXY_FILE)).is_ok() {
-        system_proxy::disable_detached();
+    let file = dir.join(PROXY_FILE);
+    if let Some(port) = held_port(&file) {
+        let _ = std::fs::remove_file(file);
+        system_proxy::disable_detached(port);
     }
 }
 
