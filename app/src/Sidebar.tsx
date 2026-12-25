@@ -161,7 +161,7 @@ function Programs() {
   return (
     <View class="mx-px px-2.5">
       <If when={!isMissing()}>
-        <Program name="内核" memory={memory()?.kernel}>
+        <Program name="内核" memory={memory()?.kernel} withShared={memory()?.kernelWithShared}>
           <IconButton
             quiet
             testID="restart-kernel"
@@ -186,16 +186,19 @@ function Programs() {
   );
 }
 
-function Program(props: { name: string; memory?: number | null; children?: JSX.Element }) {
-  const used = () => (props.memory ? `内存 ${bytes(props.memory)}` : "–");
+/** With `withShared` the memory is that at most, as the system does not tell what is the program's alone. */
+function Program(props: { name: string; memory?: number | null; withShared?: boolean; children?: JSX.Element }) {
+  const used = () => (props.memory ? `内存${props.withShared ? " ≤" : ""} ${bytes(props.memory)}` : "–");
+  const about = () =>
+    props.withShared
+      ? "包括和其他软件共用的部分，实际占用更少。内核以 root 身份运行，系统只提供这个数字。"
+      : "实际占用的内存，同“活动监视器”里的“内存”。";
   return (
     <View class="flex-row items-center gap-1">
       <Label kind="note" class="flex-1">
         {props.name}
       </Label>
-      <Label kind="note" class="tabular-nums">
-        {used()}
-      </Label>
+      <Clipped kind="note" class="tabular-nums" text={used()} detail={props.memory ? about() : ""} />
       <View class="-me-2">{props.children}</View>
     </View>
   );

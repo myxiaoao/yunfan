@@ -3,6 +3,7 @@
 use super::{attempt, in_dir, run};
 use crate::{journal, kernel, records, settings, speed};
 use core_lib::health::verdict;
+use core_lib::process::Memory as Used;
 use nsh_core::prelude::*;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -120,7 +121,6 @@ pub struct Switch {
     pub to: String,
 }
 
-/// The bytes of memory that programs take, as the system counts them.
 #[derive(Debug, Clone, PartialEq, JsObject)]
 pub struct Lost {
     /// The group.
@@ -131,12 +131,15 @@ pub struct Lost {
     pub now: String,
 }
 
+/// The bytes of memory that programs take.
 #[derive(Debug, Clone, PartialEq, JsObject)]
 pub struct Memory {
-    /// The app itself.
+    /// The app itself, or 0 when the system does not tell.
     pub app: f64,
     /// The kernel, or `null` while none runs.
     pub kernel: Option<f64>,
+    /// Whether that of the kernel includes what it shares with other programs, as for one that runs as root.
+    pub kernel_with_shared: bool,
 }
 
 /// The one sing-box process the app runs.
@@ -187,7 +190,14 @@ impl Kernel {
     /// How much memory the app and the kernel take now.
     pub async fn memory() -> Result<Memory, String> {
         let (app, kernel) = attempt(kernel::memory).await?;
-        Ok(Memory { app: app as f64, kernel: kernel.map(|k| k as f64) })
+        let bytes = |m: Used| match m {
+            Used::Own(bytes) | Used::WithShared(bytes) => bytes as f64,
+        };
+        Ok(Memory {
+            app: app.map(bytes).unwrap_or_default(),
+            kernel: kernel.map(bytes),
+            kernel_with_shared: matches!(kernel, Some(Used::WithShared(_))),
+        })
     }
 
     /// The last connections that ended, newest first.

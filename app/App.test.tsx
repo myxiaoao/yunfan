@@ -237,6 +237,7 @@ function backend() {
     "Kernel.memory": () => ({
       app: 82 * 2 ** 20,
       kernel: state.calls.some((c) => c.startsWith("start")) ? 41 * 2 ** 20 : null,
+      kernelWithShared: state.settings.tun,
     }),
     "Kernel.mode": () => state.mode,
     "Kernel.mainWay": (mode: string) => (mode === "direct" ? "DIRECT" : state.mainWay),
@@ -903,6 +904,10 @@ test("shows the memory of the kernel and the app, and starts the kernel anew", a
   await app.waitFor("text:运行中");
   expect(kernelCalls(state.calls).at(-1)).toBe("start tun");
   expect(told).toEqual([]);
+  // Of one that runs as root the system tells only the most it can be.
+  state.settings.tun = true;
+  await app.clock!.runFor(3000);
+  await app.waitFor("text:内存 ≤ 41.0 MB");
 });
 
 test("goes on after the app was restarted as it was before", async () => {

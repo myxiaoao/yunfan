@@ -74,17 +74,33 @@ fn send(pid: libc::pid_t, signal: libc::c_int) {
     unsafe { libc::kill(pid, signal) };
 }
 
-/// How many bytes of memory each of these processes takes, `None` for one that is gone. The system tells
-/// us nothing of a kernel that runs as root, but it does tell `ps`.
-pub fn memory_of(ids: &[u32]) -> Result<Vec<Option<u64>>> {
-    let list = ids.iter().map(u32::to_string).collect::<Vec<_>>().join(",");
-    let output = Command::new("/bin/ps").args(["-o", "pid=,rss=", "-p", &list]).output().context("无法读取内存")?;
-    let text = String::from_utf8_lossy(&output.stdout).into_owned();
-    let found = |id: &u32| {
-        let own = text.lines().filter_map(|l| l.trim().split_once(' ')).find(|(pid, _)| *pid == id.to_string())?;
-        Some(own.1.trim().parse::<u64>().ok()? * 1024)
-    };
-    Ok(ids.iter().map(found).collect())
+/// The bytes of memory a process takes.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Memory {
+    /// What would be free without it.
+    Own(u64),
+    /// That, and what it shares with other programs, as the system's libraries. The system tells no more of
+    /// a process that runs as root.
+    WithShared(u64),
+}
+
+/// `None` for a process that is gone.
+pub fn memory_of(id: u32) -> Result<Option<Memory>> {
+    if let Some(bytes) = footprint(id) {
+        return Ok(Some(Memory::Own(bytes)));
+    }
+    let output = Command::new("/bin/ps").args(["-o", "rss=", "-p", &id.to_string()]).output();
+    let text = String::from_utf8_lossy(&output.context("无法读取内存")?.stdout).into_owned();
+    Ok(text.trim().parse::<u64>().ok().map(|kilobytes| Memory::WithShared(kilobytes * 1024)))
+}
+
+fn footprint(id: u32) -> Option<u64> {
+    // SAFETY: the system fills in the struct whose version is named, and all zeros are a valid one.
+    unsafe {
+        let mut usage: libc::rusage_info_v4 = std::mem::zeroed();
+        let result = libc::proc_pid_rusage(id as libc::c_int, libc::RUSAGE_INFO_V4, (&raw mut usage).cast());
+        (result == 0).then_some(usage.ri_phys_footprint)
+    }
 }
 
 /// The program that listens at a port, as an app or a file. `None` also when it is another user's, of
@@ -178,11 +194,11 @@ mod tests {
 
     #[test]
     fn reads_the_memory_of_processes() {
-        // No process has the highest id.
-        let found = memory_of(&[std::process::id(), 99_999, 1]).unwrap();
-        assert!(found[0].unwrap() > 1 << 20 && found[1].is_none());
+        assert!(matches!(memory_of(std::process::id()).unwrap(), Some(Memory::Own(bytes)) if bytes > 1 << 20));
         // One of root's, as the kernel is.
-        assert!(found[2].unwrap() > 1 << 20);
+        assert!(matches!(memory_of(1).unwrap(), Some(Memory::WithShared(bytes)) if bytes > 1 << 20));
+        // No process has the highest id.
+        assert_eq!(memory_of(99_999).unwrap(), None);
     }
 
     /// Needs the kernel: `SING_BOX=/path/to/sing-box cargo test -- --ignored`.

@@ -9,7 +9,7 @@ use core_lib::destination::Destination;
 use core_lib::groups::{self, Choice};
 use core_lib::hits::Follower;
 use core_lib::lan::Share;
-use core_lib::process::{Process, holder_of, memory_of, new_addresses, stop_leftover};
+use core_lib::process::{Memory, Process, holder_of, memory_of, new_addresses, stop_leftover};
 use core_lib::slots::{self, Slots};
 use core_lib::subscription::{Store, now};
 use core_lib::{health, lan, lookup, options, ports, rule_groups, rule_sets, rules, sleep, system_dns};
@@ -271,12 +271,10 @@ pub fn poll(dir: &Path, only_alive: bool) -> Result<Option<Snapshot>, String> {
     Ok(snapshot)
 }
 
-/// The bytes of memory the app takes, and the kernel while one runs.
-pub fn memory() -> anyhow::Result<(u64, Option<u64>)> {
-    let own = std::process::id();
+/// The memory the app takes, and the kernel while one runs.
+pub fn memory() -> anyhow::Result<(Option<Memory>, Option<Memory>)> {
     let id = kernel().as_ref().map(|r| r.process.id());
-    let found = memory_of(&[own, id.unwrap_or(own)])?;
-    Ok((found[0].unwrap_or_default(), found[1].filter(|_| id.is_some())))
+    Ok((memory_of(std::process::id())?, id.map(memory_of).transpose()?.flatten()))
 }
 
 pub fn closed() -> Vec<(Connection, SystemTime)> {
