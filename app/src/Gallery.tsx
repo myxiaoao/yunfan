@@ -77,6 +77,7 @@ function Gallery() {
         <Section title="Select、Dropdown、Combobox、TextField">
           <Select accessibilityLabel="选择" of={THREE} value={at()} onChange={choose} />
           <Select accessibilityLabel="安静的选择" quiet of={THREE} value={at()} onChange={choose} />
+          <Select accessibilityLabel="停用的选择" quiet muted of={THREE} value={at()} onChange={choose} />
           <Dropdown label="菜单" items={MENU} />
           <Dropdown accessibilityLabel="更多操作" items={MENU} />
           <IconButton icon="activity" label="图标按钮" onPress={() => {}} />
@@ -93,6 +94,12 @@ function Gallery() {
         </Section>
         <Section title="Tabs、Choices、Switch">
           <Tabs accessibilityLabel="视图" of={THREE} value={at()} onChange={choose} />
+          <Tabs
+            accessibilityLabel="有提醒的视图"
+            of={THREE.map((t) => ({ ...t, attention: t.value === 2 ? "需要处理的事" : "" }))}
+            value={at()}
+            onChange={choose}
+          />
           <Choices accessibilityLabel="设置" of={THREE} value={at()} onChange={choose} />
           <Switch accessibilityLabel="开关" checked={on()} onChange={({ checked }) => on.set(checked)} />
           <Switch accessibilityLabel="不可用" disabled checked={on()} onChange={() => {}} />

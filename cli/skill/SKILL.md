@@ -21,6 +21,6 @@ description: Look into and operate 云帆 (Yunfan), the sing-box proxy client on
 - **Which node is best**: `yunfan test-delays <group>`. `delay_ms` 0 means that it did not answer. Groups with `selectable: false` choose by themselves.
 - **Does a service work through a node**: `yunfan services` has the last check. `works` means that the service takes visitors from that country, not that an account has access. Run `yunfan check-services` only when that is old or missing.
 - **Send a site another way**: `yunfan add-rule domain_suffix example.com <group> "why" --dry-run`, then without `--dry-run`. `DIRECT` goes without a node, `REJECT` blocks. To only try something, add the minutes after the note: the rule then ends by itself and the one before decides again.
-- **Use a fixed way for one program**: `status` lists `ports`, each with a way of its own: set `https_proxy=http://127.0.0.1:<port>` for that program. The user adds such ports in 设置 → 网络.
+- **Use a fixed way for one program**: `status` lists `ports`, each with a way of its own: set `https_proxy=http://127.0.0.1:<port>` for that program. The user adds such ports in 设置 → 端口和共享.
 
 It cannot read subscription addresses or passwords, stop the proxy, remove anything or change settings. Ask the user to do that in the app.

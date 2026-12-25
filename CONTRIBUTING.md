@@ -41,12 +41,13 @@ node --test extension
 
 界面代码用 `npx prettier@3 --print-width 120 --write` 格式化。
 
-改动内核的配置、规则或端口时，再用真实的内核测试。它在临时目录中运行，不影响正在使用的代理，但两个测试要分开运行：
+改动内核的配置、规则或端口时，再用真实的内核测试。它在临时目录中运行，不影响正在使用的代理，但三个测试要分开运行：
 
 ```bash
 cd app/ext/app-native
 SING_BOX=/path/to/sing-box cargo test takes_each -- --ignored
 SING_BOX=/path/to/sing-box cargo test leaves_a -- --ignored
+SING_BOX=/path/to/sing-box cargo test takes_what -- --ignored
 ```
 
 界面有明显变化时，用 `scripts/screenshots.py` 重新生成文档中的截图。它使用虚构的数据，不读取本机的配置。

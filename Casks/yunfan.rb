@@ -31,6 +31,10 @@ cask "yunfan" do
     Yunfan is not notarized by Apple. This cask removes the quarantine mark
     from it, so that macOS opens it.
 
-    Turn off "登录时打开云帆" in its settings before you uninstall it.
+    It lives in the menu bar and has no icon in the Dock.
+
+    Before you uninstall it, turn off "登录时打开云帆" in its settings, and
+    if you used TUN mode, take back the kernel's permission to run as root
+    with "撤销授权…" under "设置 → 内核".
   EOS
 end

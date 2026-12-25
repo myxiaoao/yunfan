@@ -8,9 +8,9 @@
 
 | 服务 | 什么时候 | 目的 |
 | --- | --- | --- |
-| `api.github.com`、`github.com` | 安装内核时；打开云帆后，以及之后每天一次 | 检查和下载 sing-box |
-| 规则集的下载地址，常见的是 `raw.githubusercontent.com` | 添加规则集时；之后默认每天一次，可以改 | 更新规则集 |
-| `www.gstatic.com` | 测节点延迟时，包括启动内核后和自动选择的策略组 | 测延迟，地址可以改 |
+| `api.github.com`、`github.com` | 安装内核时；打开云帆后，以及之后每天一次 | 检查云帆和 sing-box 的新版本，下载 sing-box |
+| 规则集的下载地址，常见的是 `raw.githubusercontent.com` | 有了第一个节点后下载默认的国内规则集；添加规则集时；之后默认每天一次，可以改 | 更新规则集 |
+| `www.gstatic.com` | 测节点延迟时，包括启动内核后和自动选择的策略组；内核运行时，每分钟检查一次正在用的节点 | 测延迟，地址可以改 |
 | `connect.rom.miui.com` | 点“检查网络”时，以及节点没有响应时 | 判断是不是本地网络的问题 |
 | `speed.cloudflare.com`、`cachefly.cachefly.net` | 使用“下载最快”的策略组，或测下载速度时 | 测节点的下载速度 |
 | `ipinfo.io`、`www.cloudflare.com` | 点“检测出口和服务”时 | 查节点的出口 IP、国家和城市 |

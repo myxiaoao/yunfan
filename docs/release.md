@@ -8,6 +8,9 @@
 - [ ] 在仓库的 Settings → Security 中开启 Private vulnerability reporting，[SECURITY.md](../SECURITY.md) 用到它。
 - [ ] 填写仓库的说明和 Topics，例如 `macos`、`proxy`、`sing-box`、`tun`、`rust`。
 - [ ] 在 Settings → General → Social preview 中上传 `docs/images/social-preview.png`。
+- [ ] 添加 issue 模板：云帆、sing-box 和 macOS 的版本，警告和错误日志，已去掉订阅链接。
+- [ ] 在[TUN 模式的限制](guide.md#tun-模式的限制)中的两种网络上实测：系统 DNS 自动获取，以及有 IPv6 的网络。
+- [ ] 找 5 个没有用过云帆的人，在自己的 Mac 上只看 README 安装。至少 4 个人能在 10 分钟内让浏览器从节点出去，再公开。
 - [ ] 第一次发布完成后，删除 `README.md` 和 `README.en.md` 中“还没有发布”的提示。
 
 ## 发布一个版本
@@ -15,7 +18,9 @@
 1. 修改 `app/nsh.json` 中的 `version`，并把 `build` 加 1。浏览器扩展有改动时，也修改 `extension/manifest.json` 中的版本。
 2. 在 `CHANGELOG.md` 中写好这个版本的变化和日期。
 3. 运行[全部检查](../CONTRIBUTING.md#检查)。
-4. 生成发布文件：
+4. 在新建的 macOS 用户里，从头走一遍：打开后自动出现窗口，下载内核，添加订阅，启动，打开系统代理和 TUN 模式，停止后网络正常，撤销授权，卸载。
+5. 从上一个版本升级一次，升级时开着 TUN 模式。
+6. 生成发布文件：
 
    ```bash
    scripts/release.sh
@@ -23,7 +28,7 @@
 
    它在 `target/release-<版本>/` 生成 zip 和校验值，并把版本号和 SHA-256 写进 `Casks/yunfan.rb`。**每次运行得到的 SHA-256 都不同，上传的必须是最后一次生成的文件。**
 
-5. 提交，打 tag，推送：
+7. 提交，打 tag，推送：
 
    ```bash
    git add app/nsh.json CHANGELOG.md Casks/yunfan.rb
@@ -32,13 +37,13 @@
    git push origin main v0.1.0
    ```
 
-6. 创建 Release 并上传文件：
+8. 创建 Release 并上传文件。不要标为预发布，否则云帆的新版本提醒查不到它：
 
    ```bash
    gh release create v0.1.0 target/release-0.1.0/* --title "云帆 0.1.0" --notes-file <说明文件>
    ```
 
-7. 在另一台 Mac 或另一个用户下，按[安装说明](install.md)安装一次，确认能打开。
+9. 在另一台 Mac 或另一个用户下，按[安装说明](install.md)安装一次，确认能打开。
 
 推送 cask 和上传文件之间，`brew install` 会因为找不到文件而失败，两步要接着做。
 
