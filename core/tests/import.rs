@@ -205,6 +205,16 @@ fn keeps_what_came_from_each_address_apart() {
     bring(&mut t, &mut store, "https://sub.example/new", &served(["HK3", "JP1"], "f.example"));
     assert_eq!(group_of(&t, "e.example").as_deref(), Some("sub.example"));
 
+    // A note leaves it one of the import, and a group that was edited or lost its subscription is renewed.
+    let key = list(&t).into_iter().find(|r| r.value == "f.example").unwrap().key;
+    rules::edit(&mut t, &key, Some(("domain", "f.example")), "mine").unwrap();
+    let mut pick = groups::list(&t).pop().unwrap();
+    pick.nodes.as_mut().unwrap().filter = "(?i)^(?:HK3)$".into();
+    pick.nodes.as_mut().unwrap().subscriptions = vec!["Gone".into()];
+    groups::save(&mut t, Some("Pick"), &pick).unwrap();
+    bring(&mut t, &mut store, "https://sub.example/new", &served(["HK4", "JP1"], "g.example"));
+    assert_eq!((group_of(&t, "f.example"), filter(&t).as_str()), (None, "^(?:HK4)$"));
+
     // A group that comes to hold all of the nodes follows them too.
     let all = served(["HK4", "JP4"], "f.example").replace("proxies: [HK4]", "proxies: [HK4, JP4]");
     assert!(!bring(&mut t, &mut store, "https://sub.example/new", &all).picks_by_name);

@@ -70,7 +70,9 @@ pub fn merge(mut draft: Draft, name: &str, wish: &Wish, template: &mut Value, st
     let is_free = |name: &str| rule_groups::list(template).iter().all(|g| g.name != name);
     let rule_group = before.unwrap_or_else(|| unused(&name, is_free));
     let providers = add_subscriptions(&draft, store, &mut report)?;
-    let names = Names { nodes: draft.nodes.iter().map(|n| n.name.clone()).collect(), owner, providers };
+    let others = store.subscriptions.iter().map(|s| s.name.clone()).filter(|name| owner.as_ref() != Some(name));
+    let others = others.collect();
+    let names = Names { nodes: draft.nodes.iter().map(|n| n.name.clone()).collect(), owner, others, providers };
     add_groups(&mut draft, &names, template, &mut report);
     let sets = add_sets(&draft, template, &mut report)?;
     add_rules(&draft, &rule_group, &source, &sets, template, &mut report)?;
@@ -93,6 +95,8 @@ struct Names {
     nodes: HashSet<String>,
     /// The subscription that holds the file's own nodes.
     owner: Option<String>,
+    /// The other subscriptions there are.
+    others: HashSet<String>,
     providers: HashMap<String, String>,
 }
 
@@ -228,9 +232,11 @@ fn group_of(group: &Group, name: &str, draft: &Draft, names: &Names, template: &
     groups::Group { name: name.to_owned(), choice: group.choice, members, nodes }
 }
 
-/// Whether these are some of the file's own nodes, as [`group_of`] picks them.
+/// Whether these are some of the file's own nodes, as [`group_of`] picks them. The subscription may have
+/// had another name before it was removed, and the page for groups lets a pattern take either case.
 fn is_by_name(nodes: &Nodes, names: &Names) -> bool {
-    nodes.subscriptions.iter().eq(names.owner.iter()) && nodes.filter.starts_with(BY_NAME)
+    let is_own = !nodes.subscriptions.is_empty() && nodes.subscriptions.iter().all(|s| !names.others.contains(s));
+    is_own && nodes.filter.trim_start_matches("(?i)").starts_with(BY_NAME)
 }
 
 fn direct_index(template: &Value) -> Option<usize> {

@@ -92,7 +92,13 @@ fn turn(dir: &Path, api: &Api, router: &str) -> anyhow::Result<()> {
         let current = now(api)?;
         let back = |before: &str, after: &str, now: &str| (now == after && before != after).then(|| before.to_owned());
         let mode = back(&before.mode, &after.mode, &current.mode);
-        let member = back(&before.member, &after.member, &current.member);
+        let mut member = back(&before.member, &after.member, &current.member);
+        // A node that is gone by now must not keep the mode from going back.
+        if let Some(wanted) = &member
+            && !has(api, wanted)?
+        {
+            member = None;
+        }
         put(api, mode.as_deref(), member.as_deref())?;
         std::fs::remove_file(dir.join(FILE))?;
         journal::info(&format!("离开网络「{}」，恢复原来的模式和线路", network.name));

@@ -923,6 +923,16 @@ mod tests {
         assert_eq!(now("PROXY"), "自动选择");
         crate::networks::enter(dir, "elsewhere");
         assert_eq!((mode().as_str(), now("PROXY").as_str()), ("rule", "A / dead"));
+        // The mode goes back also when the node that was in use there is gone meanwhile.
+        crate::networks::enter(dir, "office");
+        let renamed = |store: &mut Store| {
+            store.subscriptions.clear();
+            store.add_manual("A", "trojan://p@127.0.0.1:1#other")
+        };
+        crate::subscriptions::change(dir, renamed).unwrap();
+        apply(dir).unwrap();
+        crate::networks::enter(dir, "elsewhere");
+        assert_eq!(mode(), "rule");
         crate::rules::change(dir, |t| core_lib::networks::remove(t, "office")).unwrap();
         crate::subscriptions::change(dir, clear).unwrap();
         apply(dir).unwrap();

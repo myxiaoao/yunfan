@@ -183,6 +183,10 @@ pub fn edit(template: &mut Value, key: &str, matching: Option<(&str, &str)>, not
         if rules.iter().enumerate().any(|(i, r)| i != index && until(r) == until(old) && has_condition(r, &rule)) {
             bail!("已有相同条件的规则");
         }
+        // With another condition it is the user's own, which the next import leaves alone.
+        if has_condition(old, &rule) {
+            write(&mut rule, FROM, old[FROM].as_str().unwrap_or_default());
+        }
         write(&mut rule, GROUP, old[GROUP].as_str().unwrap_or_default());
         if let Some(end) = until(old) {
             rule[UNTIL] = json!(end);

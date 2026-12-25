@@ -24,7 +24,7 @@
 
 ## 从用户的配置到内核的配置
 
-用户的配置在 `template.json`。它大体上是一份 sing-box 配置，另外带有云帆自己的键，例如规则的 `group`、`note`、`until`，以及顶层的 `ports`、`devices`、`networks`、`rule_groups` 和 `paused_groups`。
+用户的配置在 `template.json`。它大体上是一份 sing-box 配置，另外带有云帆自己的键，例如规则的 `group`、`note`、`until` 和 `from`（从哪份配置导入，再导入时只替换它们），以及顶层的 `ports`、`devices`、`networks`、`rule_groups` 和 `paused_groups`。
 
 每次修改后：
 
