@@ -1,7 +1,7 @@
 // Every control in every look and state, to judge a change of `ui` before the pages use it. It is no
 // part of the app: `nsh dev src/Gallery.tsx` shows it.
 import { mount, setColorScheme, signal, View, type JSX } from "nsh";
-import { Button, ChosenMark, Disclosure, IconButton, Option, Options } from "./ui/button";
+import { Button, CardBreak, ChosenMark, Disclosure, IconButton, Option, Options } from "./ui/button";
 import { Choices, NavTabs, Switch, Tabs } from "./ui/choice";
 import { Clipped } from "./ui/clipped";
 import { Dialog } from "./ui/dialog";
@@ -130,6 +130,10 @@ function Gallery() {
                 </Option>
               )}
             </Each>
+            <CardBreak />
+            <Option card selected={false} onPress={() => {}}>
+              <Label>另起一行</Label>
+            </Option>
           </Options>
         </View>
         <Section title="Label">

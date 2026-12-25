@@ -152,6 +152,9 @@ export function Options(props: {
   );
 }
 
+/** Among `cards`: those after it start a line of their own, a little apart. */
+export const CardBreak = () => <View class="col-span-full" />;
+
 /** One of several things to choose from, which shows more than a label. Disabled, it only informs. A
  * `card` fills its place in a grid, its lines one below the other. */
 export function Option(props: {

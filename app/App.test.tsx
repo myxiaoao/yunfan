@@ -2214,6 +2214,11 @@ test("lets groups that hold only others choose from the nodes", async () => {
   await app.press("id:test-PROXY");
   await app.clock!.runFor(1000);
   expect(app.texts().indexOf("不经过节点")).toBeLessThan(app.texts().indexOf("JP"));
+  // The nodes start a line of their own.
+  await app.press("id:group-NODE");
+  const [other, node] = ["DIRECT", "A / JP"].map((m) => app.layout(`id:member-${m}`)!);
+  expect(node!.y).toBeGreaterThan(other!.y + other!.height);
+  await app.press("id:group-NODE");
 
   // The others at once, and only when the user agrees.
   state.groups = [...state.groups, ...followers];

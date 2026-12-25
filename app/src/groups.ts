@@ -29,7 +29,7 @@ export function lacksNodes(group: Group): boolean {
   return hasSome && group.selectable && !group.takesNodes;
 }
 
-const isNode = (member: Member) => member.name.includes(NODE_MARK);
+export const isNode = (member: Member) => member.name.includes(NODE_MARK);
 
 /** Other groups and the direct way first, as they are. Then the fastest, then those that do not answer,
  * then those that are not tested. */

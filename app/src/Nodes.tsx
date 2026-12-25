@@ -15,7 +15,7 @@ import {
 } from "./exits";
 import { delayText, rate } from "./format";
 import { ALL, groups, mainWay, mode, modeLabel, select, setMode, status, test, tested, testing } from "./kernel";
-import { alikeGroups, lacksNodes, linesOf, rank } from "./groups";
+import { alikeGroups, isNode, lacksNodes, linesOf, rank } from "./groups";
 import { NextStep } from "./NextStep";
 import { addNodes, draft, editPolicy, policyProblem, removePolicy, savingPolicy } from "./policies";
 import { PageBar } from "./PageBar";
@@ -23,7 +23,7 @@ import { PolicyEditor } from "./PolicyEditor";
 import { targetName } from "./rules";
 import { matches } from "./search";
 import { step } from "./steps";
-import { Button, ChosenMark, Disclosure, Option, Options } from "./ui/button";
+import { Button, CardBreak, ChosenMark, Disclosure, Option, Options } from "./ui/button";
 import { Choices } from "./ui/choice";
 import { Clipped } from "./ui/clipped";
 import { confirm } from "./ui/dialog";
@@ -310,6 +310,17 @@ function GroupCard(props: { group: Group }) {
     const now = members().find((m) => m.name === props.group.now);
     return now && !few.includes(now) ? [now, ...few.slice(0, -1)] : few;
   };
+  const nodes = () => shown().filter(isNode);
+  /** Other groups and the direct way. */
+  const others = () => shown().filter((m) => !isNode(m));
+  const card = (member: () => Member) => (
+    <MemberCard
+      member={member()}
+      speed={props.group.bySpeed ? member().speed : null}
+      chosen={member().name === props.group.now}
+      onPress={() => select(name(), member().name)}
+    />
+  );
   return (
     <Card>
       <View class="flex-row items-center gap-3 px-3 py-2" onContextMenu={popup(actions)}>
@@ -342,15 +353,14 @@ function GroupCard(props: { group: Group }) {
             <Label kind="note">默认的线路：没有命中规则的流量都从这里走。</Label>
           </If>
           <Options cards accessibilityLabel={`${name()} 的线路`} disabled={!props.group.selectable}>
-            <Each of={shown()} key={(m: Member) => m.name}>
-              {(member) => (
-                <MemberCard
-                  member={member()}
-                  speed={props.group.bySpeed ? member().speed : null}
-                  chosen={member().name === props.group.now}
-                  onPress={() => select(name(), member().name)}
-                />
-              )}
+            <Each of={others()} key={(m: Member) => m.name}>
+              {card}
+            </Each>
+            <If when={others().length && nodes().length}>
+              <CardBreak />
+            </If>
+            <Each of={nodes()} key={(m: Member) => m.name}>
+              {card}
             </Each>
           </Options>
           <If when={lacksNodes(props.group)}>
