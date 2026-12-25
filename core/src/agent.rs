@@ -259,13 +259,13 @@ pub fn answer(stream: UnixStream, access: Access, act: impl FnOnce(&str, &Value)
 fn serve(line: &str, access: Access, act: impl FnOnce(&str, &Value) -> Result<Value>) -> Result<Value> {
     let request: Request = serde_json::from_str(line).context("请求格式错误")?;
     if access == Access::Off {
-        bail!("没有开启。请在云帆的“设置 → 通用 → 命令行和 AI 工具”中开启");
+        bail!("没有开启。请在云帆的“设置 → 数据和工具 → 命令行和 AI 工具”中开启");
     }
     let tool = tool(&request.tool).with_context(|| format!("没有这个操作：{}", request.tool))?;
     // To look at a change needs no more than to look at anything else.
     let is_dry = request.arguments["dry_run"] == true;
     if tool.needs > access && !is_dry {
-        bail!("现在只能查看。要切换或修改，请在云帆的“设置 → 通用 → 命令行和 AI 工具”中改为“可以查看和切换”");
+        bail!("现在只能查看。要切换或修改，请在云帆的“设置 → 数据和工具 → 命令行和 AI 工具”中改为“可以查看和切换”");
     }
     if let Some(missing) = tool.arguments.iter().find(|a| !a.2 && request.arguments[a.0].is_null()) {
         bail!("缺少参数 {}", missing.0);

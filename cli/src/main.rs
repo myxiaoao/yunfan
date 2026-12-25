@@ -88,7 +88,7 @@ fn help() -> String {
         "Asks the running Yunfan app. Answers are JSON.\n\n{}  yunfan mcp\n      Serves the same to AI tools over MCP (stdio).\n  \
          yunfan http [port]\n      Serves the same over HTTP on this Mac, with a token, until it is stopped.\n  \
          yunfan skill [install]\n      Prints what tells AI tools how to use this, or puts it where Claude Code and Codex look.\n\n\
-         What is allowed is set in the app: 设置 → 通用 → 命令行和 AI 工具",
+         What is allowed is set in the app: 设置 → 数据和工具 → 命令行和 AI 工具",
         TOOLS.iter().map(command).collect::<String>()
     )
 }

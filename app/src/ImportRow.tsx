@@ -113,7 +113,7 @@ function Report(props: { of: ImportReport }) {
     closeImport();
   };
   const detail = () => {
-    if (isImported()) return "导入前的内容留了备份，可以在“设置 → 通用 → 备份”中恢复。";
+    if (isImported()) return "导入前的内容留了备份，可以在“设置 → 数据和工具 → 备份”中恢复。";
     const { rules, replaces, known, nodes, follows, picksByName } = props.of;
     const parts = [
       nodes && follows ? "节点会成为一个订阅，之后自动更新。" : "",

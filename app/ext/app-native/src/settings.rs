@@ -24,7 +24,7 @@ const AUTHORIZE: &str = r#"on run argv
 set kernel to quoted form of item 1 of argv
 do shell script "/usr/sbin/chown root:admin " & kernel & " && /bin/chmod 4750 " & kernel with prompt "云帆要让内核以 root 身份运行，TUN 模式和按软件分流需要它。
 
-授权会一直有效，关闭 TUN 也不会收回。在此期间，本机管理员账户下的任何程序都能以 root 身份运行这个内核。可以在“设置 → 内核”中撤销。" with administrator privileges
+授权会一直有效，关闭 TUN 也不会收回。在此期间，本机管理员账户下的任何程序都能以 root 身份运行这个内核。可以在“设置 → 内核和节点”中撤销。" with administrator privileges
 end run"#;
 /// Gives the kernel back to the user.
 const REVOKE: &str = r#"on run argv

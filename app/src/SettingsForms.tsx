@@ -1,7 +1,8 @@
 // The settings that open in place to be typed.
-import { signal, View, type Accessor, type JSX, type Signal } from "nsh";
-import { Settings, type DelayTest, type KernelOptions } from "app-native";
+import { Clipboard, signal, View, type Accessor, type JSX, type Signal } from "nsh";
+import { Settings as Native, type DelayTest, type KernelOptions } from "app-native";
 import { message } from "./kernel";
+import { terminalCommand } from "./menus";
 import { ProblemOf, Setting } from "./SettingRow";
 import { changing, setBypass, setDelayTest, setOptions, setPort, settings, type Subject } from "./settings";
 import { Button } from "./ui/button";
@@ -157,7 +158,7 @@ export function PortRow() {
         <Setting
           of="port"
           title="代理端口"
-          detail={`系统代理，以及自己设置代理的软件，使用 127.0.0.1:${port()}（HTTP 和 SOCKS5）。`}
+          detail={`127.0.0.1:${port()}，支持 HTTP 和 SOCKS5。自己设置代理的软件填这个地址。`}
         >
           <TextField
             testID="port"
@@ -176,13 +177,40 @@ export function PortRow() {
   );
 }
 
+/** The first few say what kind of addresses these are. */
+const FEW = 3;
+
+/** Programs in a terminal go by what is set there, and not by the system. */
+export function TerminalRow() {
+  const copied = signal(false);
+  const copy = async () => {
+    await Clipboard.writeText(terminalCommand(settings().port ?? 0));
+    copied.set(true);
+    setTimeout(() => copied.set(false), 1500);
+  };
+  return (
+    <If when={settings().port}>
+      <Item>
+        <Row title="终端" detail="终端里的命令不看系统代理。复制后在终端运行，只对那个窗口有效。">
+          <Button testID="copy-terminal" label={copied() ? "已复制" : "复制代理命令"} onPress={copy} />
+        </Row>
+      </Item>
+    </If>
+  );
+}
+
 export function Bypass() {
+  const bypassed = () => {
+    const all = settings().bypass;
+    if (!all.length) return "没有例外，都走系统代理。";
+    return `${all.slice(0, FEW).join("、")}${all.length > FEW ? ` 等 ${all.length} 项` : ""}不走系统代理。`;
+  };
   return (
     <Form
       id="bypass"
       of="bypass"
-      title="系统代理的例外"
-      detail={`${settings().bypass.length} 项不走系统代理。`}
+      title="例外"
+      detail={bypassed()}
       draft={bypassDraft}
       load={async () => settings().bypass.join("\n")}
       save={(text) => setBypass(lines(text))}
@@ -206,9 +234,9 @@ export function DelayTestForm() {
       id="delay-test"
       of="delay-test"
       title="测速"
-      detail="测速使用的网址，以及自动策略组多久测一次。"
+      detail="使用的网址、自动测速的间隔和切换的容差。"
       draft={delayTestDraft}
-      load={() => Settings.delayTest()}
+      load={() => Native.delayTest()}
       save={setDelayTest}
     >
       {(f, replace) => {
@@ -258,9 +286,9 @@ export function KernelForm() {
       id="kernel"
       of="kernel"
       title="DNS、嗅探和 TUN"
-      detail="保存后内核会重新加载，现有连接会断开。"
+      detail="还有 MTU、不使用假 IP 的域名和不经过 TUN 的网段。保存时连接会断开。"
       draft={kernelDraft}
-      load={() => Settings.options()}
+      load={() => Native.options()}
       save={save}
     >
       {(f, replace) => {

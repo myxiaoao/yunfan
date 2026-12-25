@@ -1,6 +1,6 @@
 // The setting that lets other devices of the network use the proxy.
 import { signal, View } from "nsh";
-import { ProblemOf } from "./SettingRow";
+import { ProblemOf, Settings } from "./SettingRow";
 import { changing, setShare, setShareLogin, settings, type Share } from "./settings";
 import { Button } from "./ui/button";
 import { confirm, confirmDiscard } from "./ui/dialog";
@@ -8,7 +8,7 @@ import { TextField } from "./ui/field";
 import { onEscape } from "./ui/keys";
 import { glide } from "./ui/motion";
 import { Select } from "./ui/select";
-import { Group, Item, Row } from "./ui/surface";
+import { Item, Row } from "./ui/surface";
 
 const SHARES: { value: Share; label: string }[] = [
   { value: "off", label: "关闭" },
@@ -87,7 +87,7 @@ export function LanGroup() {
     return `${off}在其他设备上把 HTTP 或 SOCKS5 代理设为 ${address}，端口 ${settings().port}。${settings().shareUser ? `需要用户名和密码，${TRUSTED}` : FOR_ALL}`;
   };
   return (
-    <Group>
+    <Settings title="给其他设备">
       <Item>
         <Row title="局域网设备" detail={detail()}>
           <Select
@@ -128,6 +128,6 @@ export function LanGroup() {
           </If>
         </Item>
       </If>
-    </Group>
+    </Settings>
   );
 }

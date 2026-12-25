@@ -21,7 +21,7 @@ import {
   removePortRule,
   savePort,
 } from "./ports";
-import { ProblemOf } from "./SettingRow";
+import { ProblemOf, Settings } from "./SettingRow";
 import { ConditionFields, isAboutProgram } from "./RulePanels";
 import { RightsNotice } from "./RulesTabs";
 import { targetName } from "./rules";
@@ -34,7 +34,7 @@ import { Label } from "./ui/label";
 import { Dropdown } from "./ui/menu";
 import { glide } from "./ui/motion";
 import { Combobox } from "./ui/select";
-import { Group, Item, Row } from "./ui/surface";
+import { Item, Row } from "./ui/surface";
 
 export function PortsGroup() {
   void loadPorts().catch((e) => reportProblem("ports", message(e)));
@@ -50,12 +50,9 @@ export function PortsGroup() {
     }
   };
   return (
-    <Group>
+    <Settings title="只给一部分软件">
       <Item>
-        <Row
-          title="固定线路的端口"
-          detail="连接这个端口的软件走指定的线路，不受规则页和模式影响。端口也可以有自己的规则。"
-        >
+        <Row title="固定线路的端口" detail="连接这个端口的软件走指定的线路，不受规则页和模式影响。">
           <If when={ports().length}>
             <Button testID="show-extension" label="浏览器扩展…" onPress={() => void showExtension()} />
           </If>
@@ -84,7 +81,7 @@ export function PortsGroup() {
       <Each of={ports()} key={(p: Port) => p.port}>
         {(port) => <PortRow of={port()} />}
       </Each>
-    </Group>
+    </Settings>
   );
 }
 

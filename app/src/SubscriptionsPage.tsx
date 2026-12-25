@@ -68,7 +68,11 @@ export function SubscriptionsPage() {
           <Empty text="还没有节点。添加订阅链接，或直接粘贴节点链接。">
             <View class="flex-row gap-2">
               <Button variant="primary" label="添加订阅…" onPress={flip} />
-              <Button testID="go-import" label="从 Clash、Surge 导入…" onPress={() => openSettings("general")} />
+              <Button
+                testID="go-import"
+                label="从 Clash、Surge 导入…"
+                onPress={() => openSettings("tools", "导入和备份")}
+              />
             </View>
           </Empty>
         </If>

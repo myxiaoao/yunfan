@@ -11,7 +11,7 @@ description: Look into and operate 云帆 (Yunfan), the sing-box proxy client on
 
 1. Look before you change. `status` and `nodes` tell what is in use, `lookup` why an address goes where it goes.
 2. Before `select`, `set-mode` and `add-rule`, run the same command with `--dry-run` and tell the user what would change and how many connections it closes. Go on only when they asked for that change. `edit-rules` needs no such question: the app asks the user itself.
-3. When access is refused, tell the user to allow it in 设置 → 通用 → 命令行和 AI 工具. Do not look for another way, and do not read or edit the app's files: they hold passwords.
+3. When access is refused, tell the user to allow it in 设置 → 数据和工具 → 命令行和 AI 工具. Do not look for another way, and do not read or edit the app's files: they hold passwords.
 4. The output names the sites the user visits. Quote only what the question needs.
 5. Your own connection may go through this proxy. Switching to a node that does not work can cut you off, so test it first with `test-delays`.
 

@@ -31,6 +31,7 @@ import type {
 import { expect, open, test } from "nsh/test";
 import { siteOf } from "./src/domains";
 import { matches } from "./src/search";
+import { PLACES } from "./src/setting-places";
 import theme from "./theme.json";
 
 const connection: Connection = {
@@ -1000,11 +1001,32 @@ test("stays light or dark, or follows the system", async () => {
   }
 });
 
+test("finds a setting by what people call it, and goes to its place", async () => {
+  const { options } = backend();
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-settings");
+  await app.type("id:search", "mtu");
+  await app.waitFor("text:内核和节点 · 高级");
+  expect(app.shows("id:tun")).toBe(false);
+  await app.press("id:found-DNS、嗅探和 TUN");
+  await app.waitFor("id:edit-kernel");
+  await app.type("id:search", "nothing like it");
+  await app.waitFor("text:没有符合「nothing like it」的设置");
+  await app.press("id:clear-search");
+  await app.waitFor("id:edit-kernel");
+  // Each place is one that is there.
+  for (const place of PLACES) {
+    await app.type("id:search", place.name);
+    await app.press(`id:found-${place.name}`);
+    expect(app.texts()).toContain(place.group);
+  }
+});
+
 test("goes back to a backup, exports and imports", async () => {
   const { state, options } = backend();
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:page-settings");
-  await app.press("id:settings-general");
+  await app.press("id:settings-tools");
   let answer = "取消";
   app.onDialog(() => answer);
   const restore = async () => {
@@ -1048,6 +1070,7 @@ test("changes the kernel's options, and says when one is refused", async () => {
   const { state, options } = backend();
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:page-settings");
+  await app.press("id:settings-kernel");
   await app.press("id:edit-kernel");
   await app.waitFor("id:direct-dns");
   expect(app.texts()).not.toContain("代理 DNS");
@@ -1764,7 +1787,7 @@ test("brings in the config of another program", async () => {
   const { state, options } = backend();
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:page-settings");
-  await app.press("id:settings-general");
+  await app.press("id:settings-tools");
   await app.press("id:import-address");
   await app.type("id:import-url", "https://bad.example");
   await app.press("id:import-look");
@@ -1817,7 +1840,7 @@ test("brings in the rules that came along with a subscription", async () => {
   await app.press("id:add-import");
   await app.waitUntil(() => state.calls.includes("import with the rest"));
   // The way back is in the settings, and not below.
-  await app.waitFor("text:导入前的内容留了备份，可以在“设置 → 通用 → 备份”中恢复。");
+  await app.waitFor("text:导入前的内容留了备份，可以在“设置 → 数据和工具 → 备份”中恢复。");
   await app.press("id:close-import");
   // Later they can come in anew, though nothing asks for it any more.
   Object.assign(state.subscriptions[0]!, { rules: 0, groups: 0, broughtIn: true });
@@ -1836,7 +1859,7 @@ test("does not import rule sets without the kernel that downloads them", async (
   Object.assign(state.found, { rest: "Main", sets: 3 });
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:page-settings");
-  await app.press("id:settings-general");
+  await app.press("id:settings-tools");
   await app.press("id:import-file");
   await app.waitFor("text:需要先启动内核");
   await expect(app.press("id:add-import")).rejects.toMatchObject({ code: "ERR_NSH_TEST_DISABLED" });
@@ -1852,7 +1875,7 @@ test("lets a new user import rule sets before there is a node to download them t
   state.subscriptions = [];
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:page-settings");
-  await app.press("id:settings-general");
+  await app.press("id:settings-tools");
   await app.press("id:import-file");
   await app.waitFor("id:add-import");
   expect(app.texts()).not.toContain("需要先启动内核");
@@ -2142,7 +2165,7 @@ test("changes the port and the delay test", async () => {
   await app.waitUntil(() => state.settings.port === 8081);
   // The system's proxy names the port, so it follows.
   await app.waitUntil(() => state.calls.at(-1) === "no proxy");
-  await app.press("id:settings-nodes");
+  await app.press("id:settings-kernel");
   await app.press("id:edit-delay-test");
   await app.waitFor("id:test-interval");
   await app.clear("id:test-interval");
@@ -2688,7 +2711,7 @@ test("has its commands and keys in the menu bar", async () => {
   await app.reopen();
   await app.press("id:page-rules");
   await app.waitUntil(canFind);
-  await app.press("id:page-settings");
+  await app.press("id:page-subscriptions");
   await app.waitUntil(() => !canFind());
 });
 
@@ -3080,7 +3103,7 @@ test("lets other programs ask only when the user allows it", async () => {
   const { state, options } = backend();
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:page-settings");
-  await app.press("id:settings-general");
+  await app.press("id:settings-tools");
   expect(app.layout("id:install-command")).toBeNull();
   await app.press("id:agent");
   await app.press("role:option[可以查看和切换]");

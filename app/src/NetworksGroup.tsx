@@ -19,13 +19,13 @@ import {
 } from "./networks";
 import { targetName } from "./rules";
 import { changing, reportProblem } from "./settings";
-import { ProblemOf } from "./SettingRow";
+import { ProblemOf, Settings } from "./SettingRow";
 import { Button } from "./ui/button";
 import { Field, TextField } from "./ui/field";
 import { onEscape } from "./ui/keys";
 import { Dropdown } from "./ui/menu";
 import { Combobox, Select } from "./ui/select";
-import { Group, Item, Row } from "./ui/surface";
+import { Item, Row } from "./ui/surface";
 
 const REFRESH_MS = 5000;
 const SAME = "不改变";
@@ -40,12 +40,12 @@ export function NetworksGroup() {
   const router = () => currentRouter();
   const isNew = () => networkDraft() !== null && !isKnown(networkDraft()!.router);
   const detail = () => {
-    const about = "在公司、家里等不同的网络自动换模式或线路，离开后恢复。";
+    const about = "连上公司、家里等网络时自动换模式或线路，离开后恢复。";
     if (!router()) return `${about}现在没有连接网络，或认不出路由器。`;
     return isKnown(router()!) ? about : `${about}当前网络还没有设置。`;
   };
   return (
-    <Group>
+    <Settings title="不同的网络">
       <Item>
         <Row title="按网络切换" detail={detail()}>
           <Button
@@ -66,7 +66,7 @@ export function NetworksGroup() {
       <Each of={networks()} key={(n: Network) => n.router}>
         {(network) => <NetworkRow of={network()} />}
       </Each>
-    </Group>
+    </Settings>
   );
 }
 

@@ -175,7 +175,7 @@ fn list_sets(dir: &Path, address: &str) -> anyhow::Result<Value> {
 
 fn usage(dir: &Path, days: u64, search: &str, limit: usize) -> anyhow::Result<Value> {
     if !settings::load(dir)?.agent_usage {
-        bail!("没有允许查看访问汇总。请在云帆的“设置 → 通用 → 允许查看访问汇总”中开启");
+        bail!("没有允许查看访问汇总。请在云帆的“设置 → 数据和工具 → 允许查看访问汇总”中开启");
     }
     let days = days.clamp(1, 7) as u32;
     let found = core_lib::usage::read(dir, &date(days - 1))?;
@@ -301,7 +301,7 @@ pub fn undo(dir: &Path) -> anyhow::Result<()> {
     let (before, after) = lock(&UNDO).clone().context("没有可以撤销的改动")?;
     rules::change(dir, |t| {
         if *t != after {
-            bail!("之后又改过规则，不能直接撤销。可以在“设置 → 通用 → 备份”中恢复");
+            bail!("之后又改过规则，不能直接撤销。可以在“设置 → 数据和工具 → 备份”中恢复");
         }
         *t = before;
         Ok(())

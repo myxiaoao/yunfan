@@ -1,4 +1,5 @@
 // Which page the window shows.
+import type { ViewRef } from "nsh";
 import { openRules } from "./rules";
 import { read } from "./settings";
 import { state } from "./state";
@@ -22,8 +23,12 @@ const [page, setPage] = state<Page>("nodes");
 export type RulesView = "rules" | "groups" | "programs" | "sets";
 const [rulesView, setRulesView] = state<RulesView>("rules");
 /** The kinds of settings. */
-export type SettingsSection = "network" | "sharing" | "nodes" | "general" | "kernel";
+export type SettingsSection = "network" | "sharing" | "kernel" | "general" | "tools";
 const [settingsSection, setSettingsSection] = state<SettingsSection>("network");
+/** What is looked for among the settings; the kinds do not matter while it is not empty. */
+const [settingsSearch, setSettingsSearch] = state("");
+/** The groups of settings in the page by their titles, to scroll to one. */
+export const settingsGroups = new Map<string, ViewRef>();
 /** Whether the subscriptions page shows the form for a new one. */
 const [isAdding, setAdding] = state(false);
 /** Whether the window lists the keys it knows. */
@@ -34,8 +39,10 @@ export {
   rulesView,
   setAdding,
   setRulesView,
+  setSettingsSearch,
   setSettingsSection,
   setShortcutsShown,
+  settingsSearch,
   settingsSection,
   shortcutsShown,
 };
@@ -47,10 +54,14 @@ export function openPage(next: Page) {
   setPage(next);
 }
 
-/** Shows one kind of settings: a notice that sends people there is to end where the setting is. */
-export function openSettings(section: SettingsSection) {
+/** Shows one kind of settings, and in it the group with this title: a notice that sends people there is to
+ * end where the setting is. */
+export function openSettings(section: SettingsSection, group = "") {
+  setSettingsSearch("");
   setSettingsSection(section);
   openPage("settings");
+  // The page may just have come.
+  if (group) setTimeout(() => settingsGroups.get(group)?.reveal());
 }
 
 /** Shows the form for a new subscription. */
@@ -63,7 +74,7 @@ export function addSubscription() {
 export function openNews(id: string) {
   if (id.startsWith("subscription-")) return openPage("subscriptions");
   if (id === "kernel-update") return openSettings("kernel");
-  if (id === "app-update") return openSettings("general");
+  if (id === "app-update") return openSettings("general", "关于");
   if (id === "settings") return openSettings("network");
   if (id === "rule-sets") {
     setRulesView("sets");

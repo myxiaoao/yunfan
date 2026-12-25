@@ -1,13 +1,24 @@
 // A setting in its row, with why changing it failed.
-import type { JSX } from "nsh";
+import { cleanup, type JSX } from "nsh";
 import { proxyProblem } from "./kernel";
+import { settingsGroups } from "./navigation";
 import { changing, settingsProblem, type Subject } from "./settings";
 import { Switch as BaseSwitch } from "./ui/choice";
 import { Problem } from "./ui/layout";
-import { Item, Row } from "./ui/surface";
+import { Group, Item, Row } from "./ui/surface";
+
+/** Settings under a title, by which a search finds its way there. */
+export function Settings(props: { title: string; children?: JSX.Element }) {
+  cleanup(() => settingsGroups.delete(props.title));
+  return (
+    <Group title={props.title} ref={(ref) => settingsGroups.set(props.title, ref)}>
+      {props.children}
+    </Group>
+  );
+}
 
 /** A setting, and below it why changing it failed. */
-export function Setting(props: { of: Subject; title: string; detail: string; children?: JSX.Element }) {
+export function Setting(props: { of: Subject; title: string; detail?: string; children?: JSX.Element }) {
   return (
     <Item>
       <Row title={props.title} detail={props.detail}>

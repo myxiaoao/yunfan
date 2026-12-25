@@ -32,9 +32,22 @@ export function OpenForm(props: { children?: JSX.Element }) {
   );
 }
 
-/** Settings in one frame, each an `Item`. */
-export function Group(props: { children?: JSX.Element }) {
-  return <Card class="px-3">{props.children}</Card>;
+/** Settings in one frame, each an `Item`, under what they have in common. */
+export function Group(props: { title?: string; ref?: (view: ViewRef) => void; children?: JSX.Element }) {
+  return (
+    <View ref={props.ref} class={props.title ? "gap-1.5 pt-2 first:pt-1" : ""}>
+      <If when={props.title}>
+        {(title) => (
+          <View class="px-3">
+            <Label kind="heading" tone="muted">
+              {title()}
+            </Label>
+          </View>
+        )}
+      </If>
+      <Card class="px-3">{props.children}</Card>
+    </View>
+  );
 }
 
 /** A setting of a `Group`, with what belongs to it below: a line sets it off from the one above. */
