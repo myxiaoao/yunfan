@@ -23,6 +23,7 @@ pub mod rules;
 pub mod services;
 pub mod sleep;
 pub mod slots;
+pub mod speed;
 pub mod subscription;
 pub mod system_proxy;
 pub mod traffic;

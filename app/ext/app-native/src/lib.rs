@@ -11,6 +11,7 @@ mod rule_sets;
 mod rules;
 mod services;
 mod settings;
+mod speed;
 mod subscriptions;
 mod updates;
 

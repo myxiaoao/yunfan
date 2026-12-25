@@ -107,7 +107,7 @@ fn status(dir: &Path) -> anyhow::Result<Value> {
     let Ok(api) = kernel::api() else {
         return Ok(json!({ "running": false, "tun": settings.tun, "system_proxy": settings.system_proxy }));
     };
-    let (groups, mode) = (api.groups()?, api.mode()?);
+    let (groups, mode) = (kernel::groups()?, api.mode()?);
     let path = main_path(&groups, &mode);
     let node = path.last().cloned().unwrap_or_default();
     Ok(json!({
@@ -117,7 +117,7 @@ fn status(dir: &Path) -> anyhow::Result<Value> {
 }
 
 fn nodes() -> anyhow::Result<Value> {
-    let groups = kernel::api()?.groups()?;
+    let groups = kernel::groups()?;
     let member = |m: &String| json!({ "name": m, "delay_ms": kernel::delay_of(&groups, m) });
     let group = |g: &Group| {
         let members: Vec<_> = g.members.iter().map(member).collect();
@@ -174,10 +174,10 @@ fn count(goes: impl Fn(&core_lib::api::Connection) -> bool) -> anyhow::Result<us
 
 fn select(group: &str, member: &str, is_dry: bool) -> anyhow::Result<Value> {
     let api = kernel::api()?;
-    let groups = api.groups()?;
+    let groups = kernel::groups()?;
     let found = groups.iter().find(|g| g.name == group).with_context(|| format!("没有策略组「{group}」"))?;
     if !found.selectable {
-        bail!("「{group}」由内核自动选择，不能指定");
+        bail!("「{group}」是自动选择的，不能指定");
     }
     if !found.members.iter().any(|m| m == member) {
         bail!("「{group}」中没有「{member}」，可以用 nodes 查看完整名称");
@@ -199,7 +199,7 @@ fn set_mode(mode: &str, is_dry: bool) -> anyhow::Result<Value> {
         bail!("模式只能是 rule、global 或 direct");
     }
     let api = kernel::api()?;
-    let (groups, from) = (api.groups()?, api.mode()?);
+    let (groups, from) = (kernel::groups()?, api.mode()?);
     let plan = Plan {
         changed: from != mode,
         what: format!("模式改为 {mode}"),

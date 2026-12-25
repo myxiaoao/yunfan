@@ -3,7 +3,7 @@ import { computed, signal, View } from "nsh";
 import type { Group, Member } from "app-native";
 import type { MenuItem } from "nsh/desktop";
 import { checkExits, checkingExits, exitDetail, exitLine, exitsProblem, exitWords } from "./exits";
-import { delayText } from "./format";
+import { delayText, rate } from "./format";
 import { ALL, groups, select, status, test, tested, testing, toggle } from "./kernel";
 import { alikeGroups, linesOf, rank } from "./groups";
 import { draft, editPolicy, policyProblem, removePolicy, savingPolicy } from "./policies";
@@ -154,6 +154,10 @@ async function remove(name: string) {
 
 function GroupCard(props: { group: Group }) {
   const name = () => props.group.name;
+  const automatic = () => {
+    if (props.group.bySpeed) return "（下载最快）";
+    return props.group.selectable ? "" : "（自动）";
+  };
   const isOpen = () => wanted() !== "" || open().includes(name());
   const actions = (): MenuItem[] => [
     { label: "编辑策略组…", onSelect: () => void editPolicy(name()) },
@@ -195,7 +199,7 @@ function GroupCard(props: { group: Group }) {
             {name()}
           </Label>
           <Label kind="detail" class="flex-1 truncate">
-            {targetName(props.group.now) + (props.group.selectable ? "" : "（自动）")}
+            {targetName(props.group.now) + automatic()}
           </Label>
           <Label kind="note" class="tabular-nums">
             {`${props.group.members.length} 项`}
@@ -216,6 +220,7 @@ function GroupCard(props: { group: Group }) {
               {(member) => (
                 <MemberCard
                   member={member()}
+                  speed={props.group.bySpeed ? member().speed : null}
                   chosen={member().name === props.group.now}
                   onPress={() => select(name(), member().name)}
                 />
@@ -240,7 +245,7 @@ function GroupCard(props: { group: Group }) {
   );
 }
 
-function MemberCard(props: { member: Member; chosen: boolean; onPress: () => void }) {
+function MemberCard(props: { member: Member; speed?: number | null; chosen: boolean; onPress: () => void }) {
   const lines = () => linesOf(props.member.name);
   return (
     <Option card testID={`member-${props.member.name}`} selected={props.chosen} onPress={props.onPress}>
@@ -250,6 +255,13 @@ function MemberCard(props: { member: Member; chosen: boolean; onPress: () => voi
       </View>
       <View class="flex-row items-center gap-2">
         <Clipped kind="note" class="flex-1" text={lines().source} />
+        <If when={props.speed}>
+          {(speed) => (
+            <Label kind="note" class="tabular-nums">
+              {rate(speed())}
+            </Label>
+          )}
+        </If>
         <If when={props.member.delay != null}>
           <Label kind="note" tone={delayTone(props.member.delay ?? 0)} class="tabular-nums">
             {delayText(props.member.delay ?? 0)}

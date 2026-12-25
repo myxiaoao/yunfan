@@ -1,4 +1,6 @@
-use core_lib::groups::{Group, Nodes, Places, choices, list, place, preview, remove, rename_subscription, save};
+use core_lib::groups::{
+    Choice, Group, Nodes, Places, choices, list, place, preview, remove, rename_subscription, save,
+};
 use core_lib::subscription::Store;
 use serde_json::{Value, json};
 
@@ -25,7 +27,7 @@ fn template() -> Value {
 }
 
 fn group(name: &str, members: &[&str], nodes: Option<Nodes>) -> Group {
-    Group { name: name.into(), automatic: false, members: members.iter().map(|m| m.to_string()).collect(), nodes }
+    Group { name: name.into(), choice: Choice::User, members: members.iter().map(|m| m.to_string()).collect(), nodes }
 }
 
 #[test]
@@ -35,7 +37,7 @@ fn lists_groups_with_what_they_hold() {
     assert_eq!(groups[0], group("NODE", &[], Some(Nodes::default())));
     assert_eq!(groups[1], group("PROXY", &["NODE", "AUTO", "DIRECT"], None));
     let nodes = Nodes { filter: "HK".into(), subscriptions: vec!["A".into()], ..Nodes::default() };
-    assert_eq!(groups[4], Group { automatic: true, ..group("AUTO", &[], Some(nodes)) });
+    assert_eq!(groups[4], Group { choice: Choice::Delay, ..group("AUTO", &[], Some(nodes)) });
     assert_eq!(choices(&template())[0], "DIRECT");
 }
 
@@ -60,7 +62,7 @@ fn a_new_name_is_followed_everywhere_but_not_in_other_things_of_that_name() {
 fn adds_groups_of_both_kinds_and_changes_one_into_the_other() {
     let mut t = template();
     let nodes = Nodes { filter: "(?i)jp".into(), subscriptions: vec!["B".into()], ..Nodes::default() };
-    save(&mut t, None, &Group { automatic: true, ..group("JP", &[], Some(nodes)) }).unwrap();
+    save(&mut t, None, &Group { choice: Choice::Delay, ..group("JP", &[], Some(nodes)) }).unwrap();
     let added = t["outbounds"][6].clone();
     assert_eq!(added["nodes"], json!({ "filter": "(?i)jp", "subscriptions": ["B"] }));
     // It is tested as the other automatic group is.
@@ -144,4 +146,18 @@ fn takes_nodes_by_where_they_come_out() {
     let config = core_lib::config::build(&t, &store.subscriptions, &[]).unwrap().config;
     let made = config["outbounds"].as_array().unwrap().iter().find(|o| o["tag"] == "日本").unwrap();
     assert_eq!(made["outbounds"], json!(["A / one"]));
+}
+
+#[test]
+fn marks_a_group_for_the_fastest_download() {
+    let mut t = template();
+    let fast = Group { choice: Choice::Speed, ..group("Fast", &[], Some(Nodes::default())) };
+    save(&mut t, None, &fast).unwrap();
+    assert_eq!(list(&t).pop().unwrap(), fast);
+    // The kernel sees one that the user would choose in.
+    let config = core_lib::config::build(&t, &[], &[]).unwrap().config;
+    let made = config["outbounds"].as_array().unwrap().iter().find(|o| o["tag"] == "Fast").unwrap();
+    assert_eq!((&made["type"], made.get("pick")), (&json!("selector"), None));
+    save(&mut t, Some("Fast"), &Group { choice: Choice::User, ..fast }).unwrap();
+    assert_eq!(list(&t).pop().unwrap().choice, Choice::User);
 }

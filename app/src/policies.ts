@@ -18,12 +18,15 @@ export const REGIONS: { label: string; pattern: string }[] = [
 ];
 const ANY_CASE = "(?i)";
 
+/** Who chooses the member of a group: the user, or the app by delay or by download. */
+export type Choice = "user" | "delay" | "speed";
+
 /** A group while it changes. */
 export interface Draft {
   /** The name it had, or `null` for a new one. */
   old: string | null;
   name: string;
-  automatic: boolean;
+  choice: Choice;
   members: string[];
   hasNodes: boolean;
   /** The labels of places. A node of any of them, or one that `keyword` finds, is in. */
@@ -37,7 +40,7 @@ export interface Draft {
 const NEW: Draft = {
   old: null,
   name: "",
-  automatic: false,
+  choice: "user",
   members: [],
   hasNodes: true,
   regions: [],
@@ -98,7 +101,7 @@ export async function editPolicy(name: string | null) {
 const draftOf = (policy: Policy): Draft => ({
   old: policy.name,
   name: policy.name,
-  automatic: policy.automatic,
+  choice: policy.choice as Choice,
   members: policy.members,
   hasNodes: policy.nodes != null,
   ...partsOf(policy.nodes?.pattern ?? ""),
@@ -124,9 +127,9 @@ export async function leaveDraft(): Promise<boolean> {
 export async function savePolicy() {
   const now = draft();
   if (!now) return;
-  const { old, name, automatic, members, hasNodes, subscriptions, countries } = now;
+  const { old, name, choice, members, hasNodes, subscriptions, countries } = now;
   const nodes = hasNodes ? { pattern: patternOf(now), subscriptions, countries } : null;
-  if (await act(true, () => Policies.save(old, { name, automatic, members, nodes }))) closeDraft();
+  if (await act(true, () => Policies.save(old, { name, choice, members, nodes }))) closeDraft();
 }
 
 export const removePolicy = (name: string) => act(false, () => Policies.remove(name));

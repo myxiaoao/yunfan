@@ -1,16 +1,17 @@
 //! The one kernel the app runs.
 
-use crate::{journal, records, services, settings};
+use crate::{journal, records, services, settings, speed};
 use anyhow::{Context, bail};
 use core_lib::api::{Api, Connection, Group, Monitor, Snapshot, node_behind, path};
 use core_lib::config::{self, Skipped};
 use core_lib::delay::{self, Quality, TestEntry};
 use core_lib::destination::Destination;
+use core_lib::groups::{self, Choice};
 use core_lib::hits::Follower;
 use core_lib::process::{Process, new_addresses, stop_leftover};
 use core_lib::slots::{self, Slots};
 use core_lib::subscription::Store;
-use core_lib::{groups, health, lookup, options, ports, rule_sets, rules, sleep};
+use core_lib::{health, lookup, options, ports, rule_sets, rules, sleep};
 use serde_json::{Value, json};
 use std::collections::{HashMap, VecDeque};
 use std::io::ErrorKind;
@@ -65,6 +66,9 @@ static NODES: Mutex<Vec<String>> = Mutex::new(vec![]);
 /// The rules of the last config, which its log names by their index, and what is behind each.
 static RULES: Mutex<(Vec<Value>, Slots)> = Mutex::new((vec![], Slots::EMPTY));
 
+/// The groups that the app keeps on the fastest download.
+static BY_SPEED: Mutex<Vec<String>> = Mutex::new(vec![]);
+
 /// The last delay of each tested node; `None` for one that did not answer.
 static DELAYS: LazyLock<Mutex<HashMap<String, Option<u32>>>> = LazyLock::new(Mutex::default);
 
@@ -86,6 +90,22 @@ pub fn skipped() -> Vec<Skipped> {
 /// The running kernel's API, for calls that should not hold the lock.
 pub fn api() -> anyhow::Result<Api> {
     kernel().as_ref().map(|r| r.api.clone()).context("内核未运行")
+}
+
+/// The groups. The user has nothing to choose in one that goes by speed, though the kernel would let them.
+pub fn groups() -> anyhow::Result<Vec<Group>> {
+    let mut groups = api()?.groups()?;
+    groups.iter_mut().for_each(|g| g.selectable &= !is_by_speed(&g.name));
+    Ok(groups)
+}
+
+pub fn is_by_speed(group: &str) -> bool {
+    lock(&BY_SPEED).iter().any(|g| g == group)
+}
+
+/// Whether the kernel with this API still runs.
+pub fn runs(api: &Api) -> bool {
+    kernel().as_ref().is_some_and(|r| r.api.secret == api.secret)
 }
 
 /// Puts a renamed subscription to use. Its nodes get new tags, by which the kernel remembers what
@@ -161,6 +181,8 @@ pub fn start(dir: &Path) -> anyhow::Result<()> {
     wait_until_ready(api.clone())?;
     journal::info("内核已启动");
     let dir = dir.to_owned();
+    let (own_dir, own_api) = (dir.clone(), api.clone());
+    std::thread::spawn(move || speed::keep(&own_dir, &own_api));
     std::thread::spawn(move || count_hits(&dir, &api));
     Ok(())
 }
@@ -194,6 +216,8 @@ pub fn check_rules(dir: &Path, template: &Value) -> anyhow::Result<()> {
 fn write_config(dir: &Path, api: &Api, test: &TestEntry) -> anyhow::Result<()> {
     let store = Store::load(&dir.join(STORE_FILE))?;
     let mut template = template(dir, api)?;
+    let by_speed = groups::list(&template).into_iter().filter(|g| g.choice == Choice::Speed);
+    let by_speed: Vec<String> = by_speed.map(|g| g.name).collect();
     let config = dir.join(CONFIG_FILE);
     let in_use = kernel().is_some().then(|| std::fs::read(&config).ok()).flatten();
     let in_use: Option<Value> = in_use.and_then(|bytes| serde_json::from_slice(&bytes).ok());
@@ -205,6 +229,7 @@ fn write_config(dir: &Path, api: &Api, test: &TestEntry) -> anyhow::Result<()> {
     slots.publish(dir)?;
     *lock(&SKIPPED) = skipped;
     *lock(&NODES) = built.nodes;
+    *lock(&BY_SPEED) = by_speed;
     *lock(&RULES) = (built.config["route"]["rules"].as_array().cloned().unwrap_or_default(), slots);
     Ok(())
 }
@@ -234,8 +259,7 @@ fn wait_until_ready(api: Api) -> anyhow::Result<()> {
 
 /// Counts the rules connections meet, as long as the kernel with this API runs.
 fn count_hits(dir: &Path, api: &Api) {
-    let runs = || kernel().as_ref().is_some_and(|r| r.api.secret == api.secret);
-    while runs() {
+    while runs(api) {
         let mut follower = Follower::default();
         for line in api.follow_log().into_iter().flatten() {
             let Some((index, to)) = follower.read(&line) else { continue };
@@ -265,8 +289,17 @@ pub fn explain(connection: &Connection) -> String {
     }
 }
 
-/// Tests the nodes behind the members of a group, or every node. Results show as they come.
+/// Tests the nodes behind the members of a group, or every node. Results show as they come. A group
+/// that goes by speed chooses anew.
 pub fn test(dir: &Path, group: Option<&str>) -> anyhow::Result<()> {
+    test_delays(dir, group)?;
+    if group.is_some_and(is_by_speed) {
+        speed::ask();
+    }
+    Ok(())
+}
+
+pub fn test_delays(dir: &Path, group: Option<&str>) -> anyhow::Result<()> {
     let (entry, nodes) = test_entry()?;
     let wanted: Vec<usize> = match group {
         None => (0..nodes.len()).collect(),
@@ -656,7 +689,7 @@ mod tests {
     #[test]
     #[ignore]
     fn takes_each_change() {
-        use core_lib::groups::{Group, Nodes};
+        use core_lib::groups::{Choice, Group, Nodes};
         use std::io::{Read, Write};
         let dir = tempfile::tempdir().unwrap();
         let dir = dir.path();
@@ -757,10 +790,14 @@ mod tests {
 
         // Groups of both kinds, one with a new name that is in use.
         let nodes = Some(Nodes { filter: "(?i)hk".into(), subscriptions: vec!["Own".into()], countries: vec![] });
-        let hk = Group { name: "香港".into(), automatic: true, members: vec![], nodes };
+        let hk = Group { name: "香港".into(), choice: Choice::Delay, members: vec![], nodes };
         crate::groups::save(dir, None, &hk).unwrap();
-        let user =
-            Group { name: "TV".into(), automatic: false, members: vec!["香港".into(), "DIRECT".into()], nodes: None };
+        let user = Group {
+            name: "TV".into(),
+            choice: Choice::User,
+            members: vec!["香港".into(), "DIRECT".into()],
+            nodes: None,
+        };
         crate::groups::save(dir, None, &user).unwrap();
         api().unwrap().select("TV", "DIRECT").unwrap();
         crate::groups::save(dir, Some("TV"), &Group { name: "电视".into(), ..user }).unwrap();
@@ -773,6 +810,19 @@ mod tests {
         for name in ["电视", "HK"] {
             crate::rules::change(dir, |t| core_lib::groups::remove(t, name)).unwrap();
         }
+
+        // One that goes by speed is the app's to choose, and leaves a node that does not answer.
+        let fast = Group {
+            name: "Fast".into(),
+            choice: Choice::Speed,
+            members: vec!["DIRECT".into()],
+            nodes: Some(Nodes::default()),
+        };
+        crate::groups::save(dir, None, &fast).unwrap();
+        let is_selectable = super::groups().unwrap().iter().find(|g| g.name == "Fast").unwrap().selectable;
+        assert!(is_by_speed("Fast") && !is_selectable);
+        crate::rules::change(dir, |t| core_lib::groups::remove(t, "Fast")).unwrap();
+        assert!(!is_by_speed("Fast"));
 
         // Another port, but none that is taken.
         let (new, taken) = (free(), TcpListener::bind("127.0.0.1:0").unwrap());

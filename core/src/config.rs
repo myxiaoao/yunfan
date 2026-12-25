@@ -11,6 +11,7 @@
 //! in one of them.
 
 use crate::delay::{self, TestEntry};
+use crate::groups;
 use crate::ports;
 use crate::rule_groups;
 use crate::subscription::Subscription;
@@ -64,6 +65,7 @@ pub fn build(template: &Value, subscriptions: &[Subscription], skipped: &[Skippe
 
     let own = config["outbounds"].as_array().context("模板缺少 outbounds")?.clone();
     for mut group in own {
+        groups::strip(&mut group);
         if let Some(selection) = group.as_object_mut().and_then(|g| g.shift_remove("nodes")) {
             let tag = group["tag"].as_str().unwrap_or_default().to_owned();
             let mut members = group["outbounds"].as_array().cloned().unwrap_or_default();

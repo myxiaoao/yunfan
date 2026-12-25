@@ -15,17 +15,28 @@ const GLOBAL: &str = "GLOBAL";
 const NODE_MARK: &str = " / ";
 /// The keys that name an outbound, wherever they are.
 const REFERENCES: [&str; 4] = ["outbound", "detour", "download_detour", "default"];
+/// The key of the app's own that marks a group for the fastest download, which the app chooses.
+const PICK: &str = "pick";
 /// What only a group that chooses by itself has.
 const AUTOMATIC: [&str; 4] = ["url", "interval", "tolerance", "idle_timeout"];
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Group {
     pub name: String,
-    /// Whether the kernel chooses the fastest member, rather than the user.
-    pub automatic: bool,
+    pub choice: Choice,
     /// Other groups and the direct way, which come before the nodes.
     pub members: Vec<String>,
     pub nodes: Option<Nodes>,
+}
+
+/// Who chooses the member of a group.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Choice {
+    User,
+    /// The kernel, by the shortest delay.
+    Delay,
+    /// The app, by the fastest download.
+    Speed,
 }
 
 /// Which nodes a group holds.
@@ -48,7 +59,11 @@ pub fn list(template: &Value) -> Vec<Group> {
         .filter(|o| is_group(o))
         .map(|o| Group {
             name: tag(o).to_owned(),
-            automatic: o["type"] == "urltest",
+            choice: match (o["type"].as_str(), o[PICK].as_str()) {
+                (Some("urltest"), _) => Choice::Delay,
+                (_, Some("speed")) => Choice::Speed,
+                _ => Choice::User,
+            },
             members: strings(&o["outbounds"]),
             nodes: o.get("nodes").map(|n| Nodes {
                 filter: n["filter"].as_str().unwrap_or_default().to_owned(),
@@ -84,7 +99,11 @@ pub fn save(template: &mut Value, old: Option<&str>, group: &Group) -> Result<()
         |i| template["outbounds"][i].clone(),
     );
     let fields = outbound.as_object_mut().context("策略组格式错误")?;
-    fields.insert("type".into(), json!(if group.automatic { "urltest" } else { "selector" }));
+    fields.insert("type".into(), json!(if group.choice == Choice::Delay { "urltest" } else { "selector" }));
+    match group.choice {
+        Choice::Speed => drop(fields.insert(PICK.into(), json!("speed"))),
+        _ => drop(fields.shift_remove(PICK)),
+    }
     fields.insert("outbounds".into(), json!(group.members));
     match &group.nodes {
         Some(nodes) => drop(fields.insert("nodes".into(), selection(nodes))),
@@ -92,7 +111,7 @@ pub fn save(template: &mut Value, old: Option<&str>, group: &Group) -> Result<()
     }
     // The member it names may be gone.
     fields.shift_remove("default");
-    if !group.automatic {
+    if group.choice != Choice::Delay {
         AUTOMATIC.iter().for_each(|key| drop(fields.shift_remove(*key)));
     }
     let all = template["outbounds"].as_array_mut().context("模板缺少 outbounds")?;
@@ -100,7 +119,7 @@ pub fn save(template: &mut Value, old: Option<&str>, group: &Group) -> Result<()
         Some(i) => all[i] = outbound,
         None => all.push(outbound),
     }
-    if group.automatic {
+    if group.choice == Choice::Delay {
         options::write_test(template, &test)?;
     }
     if let Some(old) = old.filter(|old| *old != name) {
@@ -121,6 +140,13 @@ pub fn remove(template: &mut Value, name: &str) -> Result<()> {
     }
     template["outbounds"].as_array_mut().context("模板缺少 outbounds")?.remove(index);
     Ok(())
+}
+
+/// Takes out what only the app knows: the kernel refuses it.
+pub(crate) fn strip(outbound: &mut Value) {
+    if let Some(fields) = outbound.as_object_mut() {
+        fields.shift_remove(PICK);
+    }
 }
 
 /// Whether the countries of the nodes decide what any group holds.

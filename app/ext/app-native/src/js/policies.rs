@@ -2,6 +2,7 @@
 
 use super::in_dir;
 use crate::{groups, kernel, rules, services, subscriptions};
+use core_lib::groups::Choice;
 use nsh_core::prelude::*;
 
 /// Which nodes a policy group holds.
@@ -20,8 +21,8 @@ pub struct NodeFilter {
 pub struct Policy {
     /// Its name.
     pub name: String,
-    /// Whether the kernel chooses the fastest member, rather than the user.
-    pub automatic: bool,
+    /// Who chooses the member: the `user`, or the app by `delay` or by `speed`, that of a download.
+    pub choice: String,
     /// Other groups and `DIRECT`, which come before the nodes.
     pub members: Vec<String>,
     /// The nodes it holds, or `null` for none.
@@ -46,7 +47,12 @@ impl Policies {
     pub async fn list() -> Result<Vec<Policy>, String> {
         let policy = |g: core_lib::groups::Group| Policy {
             name: g.name,
-            automatic: g.automatic,
+            choice: match g.choice {
+                Choice::User => "user",
+                Choice::Delay => "delay",
+                Choice::Speed => "speed",
+            }
+            .into(),
             members: g.members,
             nodes: g.nodes.map(|n| NodeFilter {
                 pattern: n.filter,
@@ -63,7 +69,11 @@ impl Policies {
     pub async fn save(old: Option<String>, policy: Policy) -> Result<(), String> {
         let group = core_lib::groups::Group {
             name: policy.name,
-            automatic: policy.automatic,
+            choice: match policy.choice.as_str() {
+                "delay" => Choice::Delay,
+                "speed" => Choice::Speed,
+                _ => Choice::User,
+            },
             members: policy.members,
             nodes: policy.nodes.map(nodes),
         };

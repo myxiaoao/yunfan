@@ -15,6 +15,7 @@ import {
   REGIONS,
   savePolicy,
   savingPolicy,
+  type Choice,
   type Draft,
 } from "./policies";
 import { targetName } from "./rules";
@@ -27,9 +28,10 @@ import { Label } from "./ui/label";
 import { Problem } from "./ui/layout";
 import { Card } from "./ui/surface";
 
-const WAYS = [
-  { value: false, label: "手动选择", testID: "policy-by-hand" },
-  { value: true, label: "自动选最快", testID: "policy-automatic" },
+const WAYS: { value: Choice; label: string; testID: string }[] = [
+  { value: "user", label: "手动选择", testID: "policy-by-hand" },
+  { value: "delay", label: "延迟最低", testID: "policy-by-delay" },
+  { value: "speed", label: "下载最快", testID: "policy-by-speed" },
 ];
 /** The nodes a preview names. */
 const NAMED = 5;
@@ -58,10 +60,15 @@ function Editor(props: { of: Draft }) {
         <Choices
           accessibilityLabel="选择方式"
           of={WAYS}
-          value={props.of.automatic}
-          onChange={({ value }) => changeDraft({ automatic: value })}
+          value={props.of.choice}
+          onChange={({ value }) => changeDraft({ choice: value })}
         />
       </View>
+      <If when={props.of.choice === "speed"}>
+        <Label kind="note">
+          每小时让延迟最低的 4 个节点各下载 1 MB 来比较，明显更快才切换。每天约用 100 MB 节点流量。
+        </Label>
+      </If>
       <Chips
         id="include"
         title="包含的策略组"

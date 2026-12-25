@@ -47,9 +47,15 @@ const connection: Connection = {
 function backend() {
   const state = {
     groups: [
-      { name: "PROXY", selectable: true, now: "NODE", members: [{ name: "NODE" }, { name: "DIRECT" }] },
-      { name: "NODE", selectable: true, now: "A / HK", members: [{ name: "A / HK" }, { name: "A / JP" }] },
-      { name: "AUTO", selectable: false, now: "A / HK", members: [{ name: "A / HK" }] },
+      { name: "PROXY", selectable: true, bySpeed: false, now: "NODE", members: [{ name: "NODE" }, { name: "DIRECT" }] },
+      {
+        name: "NODE",
+        selectable: true,
+        bySpeed: false,
+        now: "A / HK",
+        members: [{ name: "A / HK" }, { name: "A / JP" }],
+      },
+      { name: "AUTO", selectable: false, bySpeed: false, now: "A / HK", members: [{ name: "A / HK" }] },
     ] as Group[],
     subscriptions: [
       {
@@ -94,8 +100,8 @@ function backend() {
     } as KernelOptions,
     delayTest: { url: "https://t.example", interval: 300, tolerance: 20 } as DelayTest,
     policies: [
-      { name: "PROXY", automatic: false, members: ["NODE", "DIRECT"], nodes: null },
-      { name: "NODE", automatic: false, members: [], nodes: { pattern: "", subscriptions: [], countries: [] } },
+      { name: "PROXY", choice: "user", members: ["NODE", "DIRECT"], nodes: null },
+      { name: "NODE", choice: "user", members: [], nodes: { pattern: "", subscriptions: [], countries: [] } },
     ] as Policy[],
     ruleSets: [
       { name: "cn", url: "https://a.example/cn.srs", updated: Date.parse("2026-01-02T03:04:00"), failures: 0 },
@@ -297,10 +303,16 @@ function backend() {
       if (!policy.name) throw new Error("请填写策略组名称");
       const rest = state.policies.filter((p) => p.name !== old);
       state.policies = [...rest, policy];
-      const members = [{ name: "A / HK" }];
+      const members = [{ name: "A / HK", speed: 2 << 20 }];
       state.groups = [
         ...state.groups.filter((g) => g.name !== old),
-        { name: policy.name, selectable: !policy.automatic, now: "A / HK", members },
+        {
+          name: policy.name,
+          selectable: policy.choice === "user",
+          bySpeed: policy.choice === "speed",
+          now: "A / HK",
+          members,
+        },
       ];
     },
     "Policies.remove": (name: string) => {
@@ -850,6 +862,7 @@ test("stays quick with hundreds of nodes", async () => {
   const group = (name: string, now: string, first: string[]) => ({
     name,
     selectable: true,
+    bySpeed: false,
     now,
     members: [...first.map((n) => ({ name: n })), ...nodes],
   });
@@ -932,7 +945,7 @@ test("makes, changes and removes policy groups", async () => {
   await app.press("id:save-policy");
   await app.waitFor("text:请填写策略组名称");
   await app.type("id:policy-name", "香港");
-  await app.press("id:policy-automatic");
+  await app.press("id:policy-by-delay");
   await app.press("id:region-香港");
   await app.waitFor("text:现在有 1 个节点：A / HK");
   await app.type("id:policy-keyword", "IPLC");
@@ -940,8 +953,19 @@ test("makes, changes and removes policy groups", async () => {
   await app.press("id:save-policy");
   await app.waitFor("id:policy-more-香港");
   const made = state.policies.at(-1)!;
-  expect(made).toMatchObject({ name: "香港", automatic: true, members: ["DIRECT"] });
+  expect(made).toMatchObject({ name: "香港", choice: "delay", members: ["DIRECT"] });
   expect(made.nodes!.pattern).toMatch(/^\(\?i\)\(\?:香港.*\|IPLC$/);
+
+  // One can go by the download too, which costs traffic.
+  await app.press("id:nodes-more");
+  await app.press("role:menuitem[新建策略组…]");
+  await app.type("id:policy-name", "Fast");
+  await app.press("id:policy-by-speed");
+  await app.waitUntil(() => app.texts().some((t) => t.includes("每天约用 100 MB")));
+  await app.press("id:save-policy");
+  await app.waitFor("text:A / HK（下载最快）");
+  await app.press("id:group-Fast");
+  await app.waitFor("text:2.0 MB/s");
 
   // What was saved comes back as it was put in.
   const choose = async (group: string, label: string) => {
@@ -954,7 +978,7 @@ test("makes, changes and removes policy groups", async () => {
   await app.clear("id:policy-keyword");
   await app.press("id:region-香港");
   await app.press("id:save-policy");
-  await app.waitUntil(() => state.policies.at(-1)!.nodes!.pattern === "");
+  await app.waitUntil(() => state.policies.at(-1)!.name === "香港" && state.policies.at(-1)!.nodes!.pattern === "");
 
   app.onDialog(() => "删除");
   await choose("NODE", "删除…");
@@ -1193,6 +1217,7 @@ test("puts fast nodes first and folds groups that are all alike", async () => {
   const follower = (name: string) => ({
     name,
     selectable: true,
+    bySpeed: false,
     now: "NODE",
     members: [member("NODE"), member("DIRECT")],
   });
@@ -1200,6 +1225,7 @@ test("puts fast nodes first and folds groups that are all alike", async () => {
     {
       name: "NODE",
       selectable: true,
+      bySpeed: false,
       now: "slow",
       members: [member("slow", 900), member("dead", 0), member("fast", 90)],
     },

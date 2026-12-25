@@ -1,7 +1,7 @@
 //! The kernel, and the traffic through it.
 
 use super::{attempt, in_dir, run};
-use crate::{journal, kernel, records, settings};
+use crate::{journal, kernel, records, settings, speed};
 use core_lib::health::verdict;
 use nsh_core::prelude::*;
 use std::path::PathBuf;
@@ -84,8 +84,10 @@ pub struct Snapshot {
 pub struct Group {
     /// Its name.
     pub name: String,
-    /// Whether the user chooses the member; the kernel does in the others.
+    /// Whether the user chooses the member; the others go to the fastest by themselves.
     pub selectable: bool,
+    /// Whether the fastest is the one that downloads fastest, and not the one with the shortest delay.
+    pub by_speed: bool,
     /// The member in use.
     pub now: String,
     /// Nodes and other groups.
@@ -99,6 +101,8 @@ pub struct Member {
     pub name: String,
     /// Milliseconds in the last test of the node behind it; 0 when it did not answer.
     pub delay: Option<u32>,
+    /// Bytes a second in its last download, which only groups that go by speed make.
+    pub speed: Option<f64>,
 }
 
 /// A group that was given over to an automatic one.
@@ -242,13 +246,18 @@ impl Kernel {
 
     /// The policy groups, in the order of the config.
     pub async fn groups() -> Result<Vec<Group>, String> {
-        let groups = attempt(|| kernel::api()?.groups()).await?;
-        let member = |m: &String| Member { name: m.clone(), delay: kernel::delay_of(&groups, m) };
+        let groups = attempt(kernel::groups).await?;
+        let member = |m: &String| Member {
+            name: m.clone(),
+            delay: kernel::delay_of(&groups, m),
+            speed: speed::of(m).map(|s| s as f64),
+        };
         Ok(groups
             .iter()
             .map(|g| Group {
                 name: g.name.clone(),
                 selectable: g.selectable,
+                by_speed: kernel::is_by_speed(&g.name),
                 now: g.now.clone(),
                 members: g.members.iter().map(member).collect(),
             })
