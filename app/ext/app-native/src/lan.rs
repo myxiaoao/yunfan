@@ -2,7 +2,7 @@
 
 use crate::{journal, kernel, settings};
 use anyhow::bail;
-use core_lib::lan::{self, Share};
+use core_lib::lan::{self, Login, Share};
 use std::io::ErrorKind;
 use std::net::UdpSocket;
 use std::path::Path;
@@ -43,6 +43,24 @@ pub fn set(dir: &Path, share: Share) -> anyhow::Result<()> {
         let _ = settings::change(dir, |s| s.share = before.share);
         let _ = kernel::apply(dir);
     })
+}
+
+/// Has the proxy port ask other devices for a name and a password, or nobody with an empty name.
+pub fn set_login(dir: &Path, user: &str, password: &str) -> anyhow::Result<()> {
+    let before = settings::load(dir)?.login;
+    let password = match password {
+        "" => before.map(|l| l.password).unwrap_or_default(),
+        new => new.to_owned(),
+    };
+    if !user.is_empty() && password.is_empty() {
+        bail!("请填写密码");
+    }
+    if user.contains(':') {
+        bail!("用户名不能有冒号");
+    }
+    let login = (!user.is_empty()).then(|| Login { user: user.to_owned(), password });
+    settings::change(dir, |s| s.login = login)?;
+    kernel::apply(dir)
 }
 
 /// The kernel would not start with a port that another program has.

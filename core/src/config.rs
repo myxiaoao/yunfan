@@ -11,6 +11,7 @@
 //! in one of them.
 
 use crate::delay::{self, TestEntry};
+use crate::devices;
 use crate::groups;
 use crate::lan;
 use crate::ports;
@@ -84,7 +85,8 @@ pub fn build(template: &Value, subscriptions: &[Subscription], skipped: &[Skippe
     }
     config["outbounds"] = Value::Array(outbounds);
     ports::open(&mut config)?;
-    lan::open(&mut config)?;
+    let is_shared = lan::open(&mut config)?;
+    devices::open(&mut config, is_shared)?;
     Ok(Built { config, nodes: entries.into_iter().map(|e| e.tag).collect() })
 }
 
@@ -137,10 +139,13 @@ pub(crate) fn put_first(config: &mut Value, mut rules: Vec<Value>) {
     config["route"]["rules"] = Value::Array(rules);
 }
 
-/// Whether the app added a rule for one of its own inbounds: it is none of the user's rules.
+/// Whether the app added a rule, for one of its own inbounds or a device: it is none of the user's rules.
 pub fn is_added(rule: &Value) -> bool {
     let inbound = rule["inbound"][0].as_str().or(rule["rules"][0]["inbound"][0].as_str()).unwrap_or_default();
-    inbound == TEST_INBOUND || inbound.starts_with(ports::MARK) || inbound.starts_with(lan::MARK)
+    inbound == TEST_INBOUND
+        || inbound.starts_with(ports::MARK)
+        || inbound.starts_with(lan::MARK)
+        || devices::is_way(rule)
 }
 
 /// Where the kernel would download rule sets through.

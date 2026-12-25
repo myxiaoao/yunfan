@@ -2,6 +2,7 @@
 
 mod agent;
 mod backups;
+mod devices;
 mod groups;
 mod import;
 mod journal;
@@ -18,9 +19,9 @@ mod subscriptions;
 mod updates;
 
 use js::{
-    agent::Agent, agent::Exits, backups::Backups, imports::Imports, kernel::Kernel, policies::Policies, ports::Ports,
-    rules::RuleSets, rules::Rules, settings::Settings, settings::Updates, subscriptions::Subscriptions,
-    traffic::Traffic,
+    agent::Agent, agent::Exits, backups::Backups, devices::Devices, imports::Imports, kernel::Kernel,
+    policies::Policies, ports::Ports, rules::RuleSets, rules::Rules, settings::Settings, settings::Updates,
+    subscriptions::Subscriptions, traffic::Traffic,
 };
 use nsh_core::prelude::*;
 
@@ -29,5 +30,5 @@ fn native(registry: &mut Registry) {
     registry.module::<Kernel>().module::<Subscriptions>().module::<Settings>();
     registry.module::<Rules>().module::<Updates>().module::<Backups>();
     registry.module::<RuleSets>().module::<Policies>().module::<Traffic>();
-    registry.module::<Agent>().module::<Exits>().module::<Ports>().module::<Imports>();
+    registry.module::<Agent>().module::<Exits>().module::<Ports>().module::<Imports>().module::<Devices>();
 }

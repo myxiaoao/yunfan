@@ -4,6 +4,7 @@ import type {
   Condition,
   Connection,
   DelayTest,
+  Device,
   Exit,
   Group,
   ImportReport,
@@ -88,6 +89,7 @@ function backend() {
       autoSwitch: false,
       agent: "off",
       share: "off",
+      shareUser: "",
       addresses: ["192.168.1.5"],
       forwarding: false,
       authorized: false,
@@ -115,6 +117,7 @@ function backend() {
     update: { installed: "1.0.0", latest: "1.0.0", newer: false } as UpdateState,
     mode: "rule",
     ports: [] as Port[],
+    devices: [] as Device[],
     exits: [] as Exit[],
     found: {
       name: "other",
@@ -359,6 +362,14 @@ function backend() {
     "Ports.showExtension": () => void state.calls.push("extension"),
     "Ports.remove": (port: number) => {
       state.ports = state.ports.filter((p) => p.port !== port);
+    },
+    "Settings.setShareLogin": (user: string, password: string) => {
+      if (user && !password && !state.settings.shareUser) throw new Error("请填写密码");
+      state.settings.shareUser = user;
+    },
+    "Devices.list": () => state.devices,
+    "Devices.save": (key: string, name: string, target: string) => {
+      state.devices = state.devices.map((d) => (d.key === key ? { ...d, name, target } : d));
     },
     "Settings.setShare": (share: string) => {
       if (share === "gateway" && !state.settings.tun) throw new Error("作为网关需要先开启 TUN 模式");
@@ -971,6 +982,18 @@ test("lets other devices of the network in", async () => {
   await says("把网关和 DNS 都设为 192.168.1.5");
   expect(app.layout("id:forward")).toBeNull();
 
+  // The proxy port can ask for a password.
+  await app.press("id:edit-login");
+  await app.type("id:login-user", "tv");
+  await app.press("id:save-login");
+  await app.waitFor("text:请填写密码");
+  await app.type("id:login-password", "secret");
+  await app.press("id:save-login");
+  await says("用户名 tv。");
+  expect(app.layout("id:login-user")).toBeNull();
+  await app.press("id:clear-login");
+  await says("没有密码。");
+
   // A restart of the Mac turns the forwarding off, and leaving the TUN makes it a proxy.
   state.settings.forwarding = false;
   await app.press("id:system-proxy");
@@ -978,6 +1001,43 @@ test("lets other devices of the network in", async () => {
   await app.waitUntil(() => state.settings.forwarding);
   await app.press("id:tun");
   await says("暂时不能作为网关");
+});
+
+test("sends a device its own way", async () => {
+  const { state, options } = backend();
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-connections");
+  await app.press("id:show-devices");
+  await app.waitFor("text:开放给局域网设备后，可以在这里看到它们，并单独指定线路。");
+  state.settings.share = "proxy";
+  const mac = "00:1b:0c:0d:0e:0f";
+  const seen = { ip: "192.168.1.9", connections: 2, upload: 0, download: 2048, last: Date.now() };
+  state.devices = [{ key: mac, name: "", target: "", ...seen }];
+  await app.press("id:open-share");
+  await app.press("id:page-connections");
+  await app.waitFor("text:192.168.1.9");
+  expect(app.texts()).toContain("2 个连接");
+  await app.press(`id:device-target-${mac}`);
+  await app.press("role:option[拦截]");
+  await app.waitUntil(() => state.devices[0]!.target === "REJECT");
+  await app.press(`id:device-more-${mac}`);
+  await app.press("role:menuitem[改名…]");
+  await app.type("id:device-name", "客厅电视");
+  await app.press("id:save-name");
+  await app.waitFor("text:客厅电视");
+  expect(state.devices[0]).toMatchObject({ name: "客厅电视", target: "REJECT" });
+
+  // Its connections have no program, so they show who it is.
+  state.poll = () => ({
+    upload: 0,
+    download: 0,
+    uploadRate: 0,
+    downloadRate: 0,
+    connections: [{ ...connection, process: "", source: "192.168.1.9:5000" }],
+  });
+  await app.press("id:toggle");
+  await app.press("id:show-open");
+  await app.waitFor("text:客厅电视");
 });
 
 test("gives a port a way of its own", async () => {

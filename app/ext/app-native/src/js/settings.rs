@@ -102,6 +102,8 @@ pub struct SettingsState {
     pub agent: String,
     /// What other devices of the network may use: `off`, `proxy` or `gateway`.
     pub share: String,
+    /// The name the proxy port asks them for, or empty when it lets all in. The password stays here.
+    pub share_user: String,
     /// The addresses of this Mac for them.
     pub addresses: Vec<String>,
     /// Whether the system passes on what they send, which a gateway needs. A restart of the Mac ends it.
@@ -133,6 +135,7 @@ impl Settings {
                 auto_switch: settings.auto_switch,
                 agent: serde_json::to_value(settings.agent)?.as_str().unwrap_or_default().to_owned(),
                 share: serde_json::to_value(settings.share)?.as_str().unwrap_or_default().to_owned(),
+                share_user: settings.login.map(|l| l.user).unwrap_or_default(),
                 addresses: core_lib::lan::addresses().iter().map(ToString::to_string).collect(),
                 forwarding: core_lib::lan::is_forwarding(),
                 authorized: settings::is_authorized(dir),
@@ -274,6 +277,12 @@ impl Settings {
     /// password, and so does leaving it.
     pub async fn set_share(share: String) -> Result<(), String> {
         in_dir(move |dir| lan::set(dir, serde_json::from_value(share.into())?)).await
+    }
+
+    /// Has the proxy port ask other devices for a name and a password; an empty name lets all in. An
+    /// empty password keeps the one there is.
+    pub async fn set_share_login(user: String, password: String) -> Result<(), String> {
+        in_dir(move |dir| lan::set_login(dir, user.trim(), &password)).await
     }
 
     /// Asks for an administrator's password, in the system's own dialog, to let the kernel run as root.

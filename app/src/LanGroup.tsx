@@ -1,7 +1,11 @@
 // The setting that lets other devices of the network use the proxy.
+import { signal, View } from "nsh";
 import { ProblemOf } from "./SettingRow";
-import { changing, setShare, settings, type Share } from "./settings";
+import { changing, setShare, setShareLogin, settings, type Share } from "./settings";
 import { Button } from "./ui/button";
+import { TextField } from "./ui/field";
+import { onEscape } from "./ui/keys";
+import { glide } from "./ui/motion";
 import { Select } from "./ui/select";
 import { Group, Item, Row } from "./ui/surface";
 
@@ -10,9 +14,54 @@ const SHARES: { value: Share; label: string }[] = [
   { value: "proxy", label: "共享代理端口" },
   { value: "gateway", label: "作为网关" },
 ];
-const FOR_ALL = "同一网络的任何设备都能使用，只在可信的网络开启。";
+const TRUSTED = "只在可信的网络开启。";
+const FOR_ALL = `同一网络的任何设备都能使用，${TRUSTED}`;
+
+/** What is typed as the name and the password, while they are put in. */
+const login = signal<{ user: string; password: string } | null>(null);
+const isTyping = () => login() !== null;
+
+function LoginFields(props: { onDone: () => void }) {
+  onEscape(() => props.onDone());
+  const now = () => login() ?? { user: "", password: "" };
+  const save = async () => {
+    if (await setShareLogin(now().user, now().password)) props.onDone();
+  };
+  return (
+    <View class="gap-2">
+      <View class="flex-row items-center gap-2">
+        <TextField
+          testID="login-user"
+          class="flex-1"
+          accessibilityLabel="用户名"
+          placeholder="用户名"
+          autoFocus
+          value={now().user}
+          onChange={({ value }) => login.set({ ...now(), user: value })}
+          onSubmit={save}
+        />
+        <TextField
+          testID="login-password"
+          class="flex-1"
+          masked
+          accessibilityLabel="密码"
+          placeholder={settings().shareUser ? "密码，留空不修改" : "密码"}
+          value={now().password}
+          onChange={({ value }) => login.set({ ...now(), password: value })}
+          onSubmit={save}
+        />
+        <Button testID="save-login" variant="primary" label="保存" busy={changing()} onPress={save} />
+      </View>
+      <ProblemOf subject="share" />
+    </View>
+  );
+}
 
 export function LanGroup() {
+  const flip = () => {
+    glide();
+    login.set(login() ? null : { user: settings().shareUser, password: "" });
+  };
   const share = () => settings().share as Share;
   const isGateway = () => share() === "gateway" && settings().tun;
   const detail = () => {
@@ -22,7 +71,7 @@ export function LanGroup() {
     if (isGateway())
       return `在其他设备上手动设置 IP，把网关和 DNS 都设为 ${address}，它们的全部流量按这里的规则走。电脑睡眠或内核停止时，它们会断网。${FOR_ALL}`;
     const off = share() === "gateway" ? "TUN 模式已关闭，暂时不能作为网关。" : "";
-    return `${off}在其他设备上把 HTTP 或 SOCKS5 代理设为 ${address}，端口 ${settings().port}。${FOR_ALL}`;
+    return `${off}在其他设备上把 HTTP 或 SOCKS5 代理设为 ${address}，端口 ${settings().port}。${settings().shareUser ? `需要用户名和密码，${TRUSTED}` : FOR_ALL}`;
   };
   return (
     <Group>
@@ -42,8 +91,35 @@ export function LanGroup() {
             <Button testID="forward" label="重新开启…" busy={changing()} onPress={() => void setShare("gateway")} />
           </Row>
         </If>
-        <ProblemOf subject="share" />
+        <If when={!isTyping()}>
+          <ProblemOf subject="share" />
+        </If>
       </Item>
+      <If when={share() !== "off"}>
+        <Item>
+          <Row
+            title="代理密码"
+            detail={
+              settings().shareUser
+                ? `用户名 ${settings().shareUser}。这台电脑自己的软件不需要密码，用网关的设备也不会被询问。`
+                : "没有密码。可以要求其他设备使用代理时填写用户名和密码。"
+            }
+          >
+            <If when={settings().shareUser}>
+              <Button
+                testID="clear-login"
+                label="取消密码"
+                disabled={changing()}
+                onPress={() => void setShareLogin("", "")}
+              />
+            </If>
+            <Button testID="edit-login" label="修改…" expanded={isTyping()} disabled={changing()} onPress={flip} />
+          </Row>
+          <If when={isTyping()}>
+            <LoginFields onDone={flip} />
+          </If>
+        </Item>
+      </If>
     </Group>
   );
 }

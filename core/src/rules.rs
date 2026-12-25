@@ -363,6 +363,9 @@ pub fn explain(rule: &str) -> String {
     if condition == FINAL {
         return OTHERS.into();
     }
+    if condition.contains("ip_is_private") && condition.contains("source_") {
+        return "设备的线路".into();
+    }
     // A port's own rule has the port before its condition.
     if let Some((port, own)) = condition.split_once(' ').filter(|(p, _)| p.starts_with("inbound=")) {
         return format!("{}：{}", explain(port), explain(own));

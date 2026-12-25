@@ -20,6 +20,7 @@ const [settings, setSettings] = state<SettingsState>({
   autoSwitch: false,
   agent: "off",
   share: "off",
+  shareUser: "",
   addresses: [],
   forwarding: false,
   authorized: false,
@@ -133,6 +134,9 @@ export const setAgent = (access: AgentAccess) => change("agent", () => Settings.
 /** What other devices of the network may use. */
 export type Share = "off" | "proxy" | "gateway";
 export const setShare = (share: Share) => change("share", () => Settings.setShare(share));
+/** Has the proxy port ask other devices for these; an empty name lets all in. */
+export const setShareLogin = (user: string, password: string) =>
+  change("share", () => Settings.setShareLogin(user, password));
 export const setAutoStart = (on: boolean) => change("auto-start", () => Settings.setAutoStart(on));
 export const setTraySpeed = (on: boolean) => change("tray-speed", () => Settings.setTraySpeed(on));
 export const setOpenAtLogin = (on: boolean) => change("open-at-login", () => Application.setLaunchAtLogin(on));

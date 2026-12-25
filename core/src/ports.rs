@@ -72,7 +72,7 @@ pub(crate) fn rename_subscription(template: &mut Value, old: &str, new: &str) ->
     any
 }
 
-fn rename_node(way: &mut Value, old: &str, new: &str) -> bool {
+pub(crate) fn rename_node(way: &mut Value, old: &str, new: &str) -> bool {
     let node = way["outbound"].as_str().and_then(|o| o.strip_prefix(old)).map(|node| format!("{new}{node}"));
     node.map(|node| way["outbound"] = json!(node)).is_some()
 }

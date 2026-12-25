@@ -25,18 +25,27 @@ pub enum Share {
     Gateway,
 }
 
-/// Notes in a template what [`open`] is to do. Only a TUN can take what other devices send on.
-pub fn share(template: &mut Value, share: Share, addresses: &[Ipv4Addr]) {
+/// Who may use the proxy port.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Login {
+    pub user: String,
+    pub password: String,
+}
+
+/// Notes in a template what [`open`] is to do. Only a TUN can take what other devices send on, and
+/// nobody can ask those for a `login`.
+pub fn share(template: &mut Value, share: Share, addresses: &[Ipv4Addr], login: Option<&Login>) {
     let has_tun = template["inbounds"].as_array().is_some_and(|all| all.iter().any(|i| i["type"] == "tun"));
     if share != Share::Off && !addresses.is_empty() {
-        template[KEY] = json!({ "addresses": addresses, "gateway": share == Share::Gateway && has_tun });
+        template[KEY] =
+            json!({ "addresses": addresses, "gateway": share == Share::Gateway && has_tun, "login": login });
     }
 }
 
-/// Listens on the addresses of this Mac in its networks, and not on all there are: other programs may
+/// Whether devices can come. Listens on the addresses of this Mac in its networks, and not on all there are: other programs may
 /// have the same port on `127.0.0.1`.
-pub(crate) fn open(config: &mut Value) -> Result<()> {
-    let Some(wanted) = config.as_object_mut().and_then(|c| c.shift_remove(KEY)) else { return Ok(()) };
+pub(crate) fn open(config: &mut Value) -> Result<bool> {
+    let Some(wanted) = config.as_object_mut().and_then(|c| c.shift_remove(KEY)) else { return Ok(false) };
     let port = options::port(config).context("模板中没有 mixed 入站")?;
     let is_gateway = wanted["gateway"] == true;
     let addresses: Vec<&str> = wanted["addresses"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
@@ -47,7 +56,11 @@ pub(crate) fn open(config: &mut Value) -> Result<()> {
     let mut names: Vec<Value> = vec![];
     for address in addresses {
         let tag = format!("{MARK}{address}");
-        inbounds.push(json!({ "type": "mixed", "tag": tag, "listen": address, "listen_port": port }));
+        let mut proxy = json!({ "type": "mixed", "tag": tag, "listen": address, "listen_port": port });
+        if let Ok(login) = Login::deserialize(&wanted["login"]) {
+            proxy["users"] = json!([{ "username": login.user, "password": login.password }]);
+        }
+        inbounds.push(proxy);
         from.push(json!(tag));
         if is_gateway {
             let tag = format!("{MARK}dns-{address}");
@@ -70,7 +83,7 @@ pub(crate) fn open(config: &mut Value) -> Result<()> {
     }
     config["inbounds"] = Value::Array(inbounds);
     config::put_first(config, rules);
-    Ok(())
+    Ok(true)
 }
 
 /// The addresses of this Mac in private networks, by cable or Wi-Fi.
@@ -131,8 +144,9 @@ mod tests {
         if tun {
             template["inbounds"].as_array_mut().unwrap().push(json!({ "type": "tun", "tag": "tun" }));
         }
-        share(&mut template, kind, &[Ipv4Addr::new(192, 168, 1, 5)]);
-        open(&mut template).unwrap();
+        let login = Login { user: "tv".into(), password: "secret".into() };
+        share(&mut template, kind, &[Ipv4Addr::new(192, 168, 1, 5)], Some(&login));
+        assert_eq!(open(&mut template).unwrap(), kind != Share::Off);
         assert!(template.get(KEY).is_none());
         template
     }
@@ -146,6 +160,8 @@ mod tests {
             (inbounds.len(), &inbounds[2]["listen"], &inbounds[2]["listen_port"]),
             (3, &json!("192.168.1.5"), &json!(7890))
         );
+        // This Mac's own programs need none.
+        assert_eq!((inbounds[0].get("users"), &inbounds[2]["users"][0]["username"]), (None, &json!("tv")));
         let rules = config["route"]["rules"].as_array().unwrap();
         assert_eq!((rules.len(), &rules[0]["rules"][0]["inbound"]), (2, &json!(["lan-192.168.1.5"])));
         assert!(is_added(&rules[0]) && !is_added(&rules[1]));

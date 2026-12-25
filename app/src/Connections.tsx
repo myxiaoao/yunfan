@@ -2,12 +2,15 @@
 import { cleanup, resource, signal, View, type Resource } from "nsh";
 import { Menu, type MenuItem } from "nsh/desktop";
 import { Kernel, type Connection } from "app-native";
+import { deviceAt, loadDevices } from "./devices";
+import { DevicesView } from "./DevicesView";
 import { bytes, dateTime, duration, rate } from "./format";
 import { DoneNotice } from "./DoneNotice";
 import { disconnect, snapshot, status } from "./kernel";
 import { PageBar } from "./PageBar";
 import { addRule, rulesProblem, targetName, targets } from "./rules";
 import { matches } from "./search";
+import { settings } from "./settings";
 import { TrafficView } from "./TrafficView";
 import { Button } from "./ui/button";
 import { Tabs } from "./ui/choice";
@@ -20,7 +23,7 @@ import { Table, type DataTableColumn, type DataTableContextMenu, type DataTableS
 
 const COLUMNS: DataTableColumn[] = [
   { key: "host", title: "目标", width: 140, grow: 1, sortable: true },
-  { key: "process", title: "进程", width: 84, grow: 1, sortable: true },
+  { key: "process", title: "进程或设备", width: 84, grow: 1, sortable: true },
   { key: "node", title: "节点", width: 96, grow: 1, sortable: true },
   { key: "rule", title: "规则", width: 84, grow: 1, sortable: true },
   { key: "download", title: "下载", width: 90, align: "end", sortable: true },
@@ -32,7 +35,7 @@ const REFRESH_MS = 1000;
 
 const search = signal("");
 const sort = signal<DataTableSort | null>(null);
-type Shown = "open" | "closed" | "traffic";
+type Shown = "open" | "closed" | "traffic" | "devices";
 const view = signal<Shown>("open");
 const showClosed = () => view() === "closed";
 
@@ -40,9 +43,12 @@ const VIEWS: { value: Shown; label: string; testID: string }[] = [
   { value: "open", label: "活动", testID: "show-open" },
   { value: "closed", label: "已关闭", testID: "show-closed" },
   { value: "traffic", label: "流量", testID: "show-traffic" },
+  { value: "devices", label: "设备", testID: "show-devices" },
 ];
 
 const node = (c: Connection) => targetName(c.chain[0] ?? "");
+/** The program, or for what comes from elsewhere the device. */
+const maker = (c: Connection) => c.process || deviceAt(c.source);
 const opened = (c: Connection) => Date.parse(c.start);
 const age = (c: Connection) => (c.end ?? Date.now()) - opened(c);
 
@@ -50,7 +56,7 @@ const age = (c: Connection) => (c.end ?? Date.now()) - opened(c);
 function sortValue(c: Connection, key: string): string | number {
   switch (key) {
     case "process":
-      return c.process.toLowerCase();
+      return maker(c).toLowerCase();
     case "node":
       return node(c);
     case "rule":
@@ -81,7 +87,14 @@ function ViewTabs() {
 
 export function Connections() {
   return (
-    <If when={view() === "traffic"} else={<ConnectionTable />}>
+    <If
+      when={view() === "traffic"}
+      else={
+        <If when={view() === "devices"} else={<ConnectionTable />}>
+          <DevicesView tabs={<ViewTabs />} />
+        </If>
+      }
+    >
       <TrafficView tabs={<ViewTabs />} />
     </If>
   );
@@ -97,6 +110,7 @@ function ConnectionTable() {
     return before && next.length === before.length && next[0]?.id === before[0]?.id ? before : next;
   });
   const timer = setInterval(() => showClosed() && closed.refetch(), REFRESH_MS);
+  if (settings().share !== "off") void loadDevices();
   cleanup(() => clearInterval(timer));
   const clearClosed = () => {
     Kernel.clearClosed();
@@ -104,11 +118,11 @@ function ConnectionTable() {
   };
   const shown = () => {
     const all = showClosed() ? (closed() ?? []) : snapshot().connections;
-    return sorted(all.filter((c) => matches(`${c.host} ${c.process} ${node(c)} ${c.rule}`, search())));
+    return sorted(all.filter((c) => matches(`${c.host} ${maker(c)} ${node(c)} ${c.rule}`, search())));
   };
   const row = (c: Connection) => ({
     host: c.host,
-    process: c.process,
+    process: maker(c),
     node: node(c),
     rule: c.rule,
     // An ended connection has no speed: what it moved in all says more.
@@ -179,7 +193,7 @@ function Details(props: { of: Connection; onClose: () => void }) {
   const facts: [string, string][] = [
     ["目标", c.host],
     ...(c.address ? [["目标 IP", c.address] as [string, string]] : []),
-    ["来源", c.source],
+    ["来源", [deviceAt(c.source), c.source].filter((p) => p !== "").join("，")],
     ["协议", c.network.toUpperCase()],
     ["进程", c.processPath || "未知"],
     ["规则", c.rule],

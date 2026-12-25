@@ -1,6 +1,7 @@
 //! The policy groups of the user's template: what each holds, and changing them.
 
 use crate::config;
+use crate::devices;
 use crate::options;
 use crate::ports;
 use crate::rules::{REJECT, rules, target};
@@ -183,6 +184,7 @@ pub fn preview(subscriptions: &[Subscription], nodes: &Nodes, places: &Places) -
 /// Follows a subscription's new name; whether a group or a port named the old one.
 pub fn rename_subscription(template: &mut Value, old: &str, new: &str) -> bool {
     let mut any = ports::rename_subscription(template, old, new);
+    any |= devices::rename_subscription(template, old, new);
     for group in template["outbounds"].as_array_mut().into_iter().flatten() {
         let Some(names) = group.get_mut("nodes").and_then(|n| n.get_mut("subscriptions")) else { continue };
         for name in names.as_array_mut().into_iter().flatten().filter(|n| *n == old) {
@@ -245,6 +247,8 @@ fn uses(template: &Value, name: &str) -> Vec<String> {
     uses.extend(holders.map(|g| format!("策略组「{}」", g.name)));
     let ports = ports::list(template).into_iter().filter(|p| p.uses(name));
     uses.extend(ports.map(|p| format!("端口 {} ", p.port)));
+    let devices = devices::list(template).into_iter().filter(|d| d.outbound == name);
+    uses.extend(devices.map(|d| format!("设备「{}」", if d.name.is_empty() { d.key } else { d.name })));
     if named_in(&template["dns"], name) {
         uses.push(" DNS ".into());
     }

@@ -2,6 +2,7 @@
 
 pub mod agent;
 pub mod backups;
+pub mod devices;
 pub mod imports;
 pub mod kernel;
 pub mod policies;

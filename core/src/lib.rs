@@ -6,6 +6,7 @@ pub mod backup;
 pub mod config;
 pub mod delay;
 pub mod destination;
+pub mod devices;
 pub mod groups;
 pub mod health;
 pub mod hits;

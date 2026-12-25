@@ -1,6 +1,6 @@
 //! The one kernel the app runs.
 
-use crate::{journal, records, services, settings, speed};
+use crate::{devices, journal, records, services, settings, speed};
 use anyhow::{Context, bail};
 use core_lib::api::{Api, Connection, Group, Monitor, Snapshot, node_behind, path};
 use core_lib::config::{self, Skipped};
@@ -179,6 +179,9 @@ pub fn poll(dir: &Path) -> Result<Option<Snapshot>, String> {
     running.wake(sleep::total());
     let snapshot = running.monitor.as_mut().and_then(|m| m.poll().ok());
     drop(guard);
+    if let (Some(own), Some(snapshot)) = (lock(&SHARED).clone(), &snapshot) {
+        devices::note(&own, snapshot);
+    }
     follow_network(dir);
     if let Some(snapshot) = &snapshot {
         records::add(dir, snapshot);
@@ -543,7 +546,7 @@ fn template(dir: &Path, api: &Api) -> anyhow::Result<Value> {
         config::remove_tun(&mut template);
     }
     let addresses = lan::addresses();
-    lan::share(&mut template, settings.share, &addresses);
+    lan::share(&mut template, settings.share, &addresses, settings.login.as_ref());
     *lock(&SHARED) = (settings.share != Share::Off).then_some(addresses);
     template["experimental"] = json!({
         "clash_api": { "external_controller": format!("127.0.0.1:{}", api.port), "secret": api.secret },
@@ -868,11 +871,48 @@ mod tests {
         if let Some(address) = lan::addresses().first() {
             assert!(std::net::TcpStream::connect((*address, super::port(dir).unwrap())).is_err());
             crate::lan::set(dir, Share::Proxy).unwrap();
-            assert!(std::net::TcpStream::connect((*address, super::port(dir).unwrap())).is_ok());
+            let port = super::port(dir).unwrap();
+            // This Mac by its own address is a device like others: it goes the way of its hardware address.
+            let server = TcpListener::bind("0.0.0.0:0").unwrap();
+            server.set_nonblocking(true).unwrap();
+            let to = server.local_addr().unwrap().port();
+            let reaches = |login: &str| {
+                let mut stream = std::net::TcpStream::connect((*address, port)).unwrap();
+                // One public address of this Mac's own is not to be had, so a name stands in for it.
+                write!(stream, "CONNECT 127.0.0.1:{to} HTTP/1.1\r\nHost: x\r\n{login}\r\n").unwrap();
+                std::thread::sleep(Duration::from_millis(500));
+                server.accept().is_ok()
+            };
+            assert!(reaches(""));
+            let login = core_lib::lan::Login { user: "tv".into(), password: "secret".into() };
+            crate::settings::change(dir, |s| s.login = Some(login)).unwrap();
+            apply(dir).unwrap();
+            assert!(!reaches("") && reaches("Proxy-Authorization: Basic dHY6c2VjcmV0\r\n"));
+            crate::settings::change(dir, |s| s.login = None).unwrap();
+            let held = |outbound: &str| {
+                let device = core_lib::devices::Device {
+                    key: address.to_string(),
+                    name: String::new(),
+                    outbound: outbound.into(),
+                };
+                crate::rules::change(dir, |t| core_lib::devices::save(t, &device)).unwrap();
+                let mut stream = std::net::TcpStream::connect((*address, port)).unwrap();
+                write!(stream, "CONNECT 203.0.113.7:80 HTTP/1.1\r\nHost: x\r\n\r\n").unwrap();
+                std::thread::sleep(Duration::from_millis(400));
+                let open = Monitor::new(api().unwrap()).poll().unwrap().connections;
+                let from =
+                    |c: &&Connection| c.host.starts_with("203.0.113.7") && c.source.starts_with(&address.to_string());
+                (open.iter().find(from).map(explain), crate::devices::list(dir).unwrap())
+            };
+            assert_eq!(held("REJECT").0, None);
+            let (rule, devices) = held("DIRECT");
+            assert_eq!(rule.as_deref(), Some("设备的线路"));
+            assert_eq!((devices.len(), devices[0].device.outbound.as_str()), (1, "DIRECT"));
+            held("");
             assert!(crate::lan::set(dir, Share::Gateway).unwrap_err().to_string().contains("TUN"));
             crate::lan::set(dir, Share::Off).unwrap();
             let mut template = load_template(dir).unwrap();
-            lan::share(&mut template, Share::Gateway, &[*address]);
+            lan::share(&mut template, Share::Gateway, &[*address], None);
             let built = config::build(&template, &[], &[]).unwrap();
             assert!(built.config.to_string().contains("lan-dns-"));
             let file = dir.join("gateway.json");
