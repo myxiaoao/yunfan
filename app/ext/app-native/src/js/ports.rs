@@ -3,6 +3,7 @@
 use super::in_dir;
 use crate::{agent, kernel, rules, subscriptions};
 use anyhow::Context as _;
+use core_lib::lan::Login;
 use core_lib::{groups, ports};
 use nsh_core::prelude::*;
 use std::collections::HashMap;
@@ -30,6 +31,8 @@ pub struct Port {
     pub rules: Vec<PortRule>,
     /// What it is for.
     pub note: String,
+    /// The name it asks for, or empty when it lets all in. The password stays here.
+    pub user: String,
 }
 
 /// More ports for programs to connect to. A change is checked, and undone when the kernel refuses it.
@@ -48,6 +51,7 @@ impl Ports {
             rules: p.rules.iter().filter_map(rule).collect(),
             target: p.outbound,
             note: p.note,
+            user: p.login.map(|l| l.user).unwrap_or_default(),
         };
         let ports = in_dir(|dir| Ok(ports::list(&kernel::load_template(dir)?))).await?;
         Ok(ports.into_iter().map(port).collect())
@@ -63,16 +67,20 @@ impl Ports {
         .await
     }
 
-    /// Puts one in the place of that numbered `old`, or adds it without `old`.
-    pub async fn save(old: Option<u32>, port: Port) -> Result<(), String> {
+    /// Puts one in the place of that numbered `old`, or adds it without `old`. An empty password keeps the
+    /// one there is.
+    pub async fn save(old: Option<u32>, port: Port, password: String) -> Result<(), String> {
         in_dir(move |dir| {
             let number = u16::try_from(port.port).ok().context("端口应在 1024 到 65535 之间")?;
             kernel::check_port(dir, number)?;
             rules::change(dir, |t| {
                 let own = port.rules.iter().map(|r| core_lib::rules::make(t, &r.kind, &r.value, &r.target));
                 let rules = own.collect::<anyhow::Result<_>>()?;
-                let wanted = ports::Port { port: number, outbound: port.target, rules, note: port.note };
-                ports::save(t, old.and_then(|o| o.try_into().ok()), &wanted)
+                let old = old.and_then(|o| u16::try_from(o).ok());
+                let before = ports::list(t).into_iter().find(|p| Some(p.port) == old).and_then(|p| p.login);
+                let login = Login::new(&port.user, &password, before)?;
+                let wanted = ports::Port { port: number, outbound: port.target, rules, note: port.note, login };
+                ports::save(t, old, &wanted)
             })
         })
         .await

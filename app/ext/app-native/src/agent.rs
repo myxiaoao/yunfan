@@ -109,7 +109,9 @@ fn main_path(groups: &[Group], mode: &str) -> Vec<String> {
 fn status(dir: &Path) -> anyhow::Result<Value> {
     let settings = settings::load(dir)?;
     let port = kernel::port(dir).ok();
-    let ports = core_lib::ports::list(&kernel::load_template(dir)?);
+    // A port's password is none of theirs, only that it has one.
+    let port_of = |p: core_lib::ports::Port| json!({ "port": p.port, "outbound": p.outbound, "rules": p.rules, "note": p.note, "needs_password": p.login.is_some() });
+    let ports: Vec<Value> = core_lib::ports::list(&kernel::load_template(dir)?).into_iter().map(port_of).collect();
     let Ok(api) = kernel::api() else {
         return Ok(json!({ "running": false, "tun": settings.tun, "system_proxy": settings.system_proxy }));
     };

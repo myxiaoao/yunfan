@@ -109,11 +109,14 @@ function PortRow(props: { of: Port }) {
       : target
         ? `${rest}走 ${targetName(target)}`
         : "其余按规则页";
-    return [props.of.note, own, way].filter((p) => p !== "").join("，");
+    return [props.of.note, own, way, props.of.user ? "需要密码" : ""].filter((p) => p !== "").join("，");
   };
   const actions = (): MenuItem[] => [
     { label: "复制地址", onSelect: () => void Clipboard.writeText(`127.0.0.1:${props.of.port}`) },
-    { label: "复制终端代理命令", onSelect: () => void Clipboard.writeText(terminalCommand(props.of.port)) },
+    {
+      label: "复制终端代理命令",
+      onSelect: () => void Clipboard.writeText(terminalCommand(props.of.port, props.of.user)),
+    },
     { type: "separator" },
     {
       label: "修改…",
@@ -147,7 +150,8 @@ function PortFields() {
     closePort();
   };
   onEscape(close);
-  const now = () => portDraft() ?? { old: null, port: "", target: "", note: "", rules: [] };
+  const now = () => portDraft() ?? { old: null, port: "", target: "", note: "", rules: [], user: "", password: "" };
+  const hasPassword = () => ports().some((p) => p.port === now().old && p.user !== "");
   const ways = () => [
     // Without rules of its own it would be the port that is there already.
     ...(now().rules.length ? [{ value: "", title: "按规则页" }] : []),
@@ -207,6 +211,29 @@ function PortFields() {
               }}
             />
           </View>
+        </View>
+      </Field>
+      <Field title="密码" detail="不填用户名就不需要密码。云帆的浏览器扩展不支持有密码的端口。">
+        <View class="flex-row gap-3 pt-1">
+          <TextField
+            testID="port-user"
+            class="flex-1"
+            accessibilityLabel="用户名"
+            placeholder="用户名"
+            value={now().user}
+            onChange={({ value }) => changePort({ user: value })}
+            onSubmit={savePort}
+          />
+          <TextField
+            testID="port-password"
+            class="flex-1"
+            masked
+            accessibilityLabel="密码"
+            placeholder={hasPassword() ? "密码，留空不修改" : "密码"}
+            value={now().password}
+            onChange={({ value }) => changePort({ password: value })}
+            onSubmit={savePort}
+          />
         </View>
       </Field>
       <View class="flex-row items-center justify-end gap-2">

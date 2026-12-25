@@ -2,7 +2,7 @@
 
 use crate::config;
 use crate::options;
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::ffi::CStr;
@@ -25,11 +25,31 @@ pub enum Share {
     Gateway,
 }
 
-/// Who may use the proxy port.
+/// Who may use a proxy port.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Login {
     pub user: String,
     pub password: String,
+}
+
+impl Login {
+    /// The one to keep: an empty `user` lets all in, and an empty `password` leaves the one of `before`.
+    pub fn new(user: &str, password: &str, before: Option<Login>) -> Result<Option<Login>> {
+        let user = user.trim();
+        let password =
+            if password.is_empty() { before.map(|l| l.password).unwrap_or_default() } else { password.into() };
+        match user {
+            "" => Ok(None),
+            _ if password.is_empty() => bail!("请填写密码"),
+            _ if user.contains(':') => bail!("用户名不能有冒号"),
+            _ => Ok(Some(Login { user: user.into(), password })),
+        }
+    }
+
+    /// As the kernel's proxies have it.
+    pub(crate) fn users(&self) -> Value {
+        json!([{ "username": self.user, "password": self.password }])
+    }
 }
 
 /// Notes in a template what [`open`] is to do. Only a TUN can take what other devices send on, and
@@ -58,7 +78,7 @@ pub(crate) fn open(config: &mut Value) -> Result<bool> {
         let tag = format!("{MARK}{address}");
         let mut proxy = json!({ "type": "mixed", "tag": tag, "listen": address, "listen_port": port });
         if let Ok(login) = Login::deserialize(&wanted["login"]) {
-            proxy["users"] = json!([{ "username": login.user, "password": login.password }]);
+            proxy["users"] = login.users();
         }
         inbounds.push(proxy);
         from.push(json!(tag));
@@ -180,6 +200,16 @@ mod tests {
         assert_eq!(rules[0]["rules"][0]["inbound"], json!(["lan-192.168.1.5", "lan-dns-192.168.1.5", "tun"]));
         assert_eq!(rules[1], json!({ "inbound": ["lan-dns-192.168.1.5"], "action": "hijack-dns" }));
         assert!(is_added(&rules[0]) && is_added(&rules[1]));
+    }
+
+    #[test]
+    fn keeps_a_password_that_is_not_typed_again() {
+        let had = || Some(Login { user: "a".into(), password: "old".into() });
+        let login = |user: &str, password: &str| Login { user: user.into(), password: password.into() };
+        assert_eq!(Login::new(" b ", "", had()).unwrap(), Some(login("b", "old")));
+        assert_eq!(Login::new("b", "new", had()).unwrap(), Some(login("b", "new")));
+        assert_eq!(Login::new("", "", had()).unwrap(), None);
+        assert!(Login::new("b", "", None).is_err() && Login::new("a:b", "c", None).is_err());
     }
 
     #[test]

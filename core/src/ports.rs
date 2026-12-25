@@ -1,8 +1,10 @@
 //! Local ports with a way of their own: what comes in on one goes by the port's own rules, and then
-//! through one group or node, whatever the user's other rules and the mode say. The template keeps them under a key of the app's own.
+//! through one group or node, whatever the user's other rules and the mode say. The template keeps them
+//! under a key of the app's own.
 
 use crate::config::{self, tag_prefix};
 use crate::groups;
+use crate::lan::Login;
 use crate::options;
 use crate::rules::{self, REJECT};
 use anyhow::{Context, Result, bail};
@@ -25,6 +27,9 @@ pub struct Port {
     /// What it is for.
     #[serde(default)]
     pub note: String,
+    /// What it asks for; `None` lets every program of this Mac in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub login: Option<Login>,
 }
 
 pub fn list(template: &Value) -> Vec<Port> {
@@ -122,10 +127,15 @@ pub(crate) fn open(config: &mut Value) -> Result<()> {
     let known = groups::choices(config);
     let tag = |p: &Port| format!("{MARK}{}", p.port);
     let rules: Vec<Value> = ports.iter().flat_map(|p| p.steps(&known)).collect();
+    let inbound = |p: &Port| {
+        let mut inbound = json!({ "type": "mixed", "tag": tag(p), "listen": config::LOCAL, "listen_port": p.port });
+        if let Some(login) = &p.login {
+            inbound["users"] = login.users();
+        }
+        inbound
+    };
     let mut inbounds = config["inbounds"].as_array().cloned().unwrap_or_default();
-    inbounds.extend(
-        ports.iter().map(|p| json!({ "type": "mixed", "tag": tag(p), "listen": config::LOCAL, "listen_port": p.port })),
-    );
+    inbounds.extend(ports.iter().map(inbound));
     config["inbounds"] = Value::Array(inbounds);
     config::put_first(config, rules);
     Ok(())

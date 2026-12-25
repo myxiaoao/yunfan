@@ -47,18 +47,7 @@ pub fn set(dir: &Path, share: Share) -> anyhow::Result<()> {
 
 /// Has the proxy port ask other devices for a name and a password, or nobody with an empty name.
 pub fn set_login(dir: &Path, user: &str, password: &str) -> anyhow::Result<()> {
-    let before = settings::load(dir)?.login;
-    let password = match password {
-        "" => before.map(|l| l.password).unwrap_or_default(),
-        new => new.to_owned(),
-    };
-    if !user.is_empty() && password.is_empty() {
-        bail!("请填写密码");
-    }
-    if user.contains(':') {
-        bail!("用户名不能有冒号");
-    }
-    let login = (!user.is_empty()).then(|| Login { user: user.to_owned(), password });
+    let login = Login::new(user, password, settings::load(dir)?.login)?;
     settings::change(dir, |s| s.login = login)?;
     kernel::apply(dir)
 }

@@ -639,6 +639,18 @@ mod tests {
         assert_eq!((&status["node"], &status["mode"]), (&json!("A / n"), &json!("global")));
         let choice = json!({ "group": "PROXY", "member": "DIRECT" });
         assert!(ask("select", choice.clone()).is_err());
+        // Nor do they learn a password.
+        let port = core_lib::ports::Port {
+            port: 7999,
+            outbound: "PROXY".into(),
+            rules: vec![],
+            note: String::new(),
+            login: Some(core_lib::lan::Login { user: "tv".into(), password: "secret".into() }),
+        };
+        crate::rules::change(dir.path(), |t| core_lib::ports::save(t, None, &port)).unwrap();
+        let told = ask("status", json!({})).unwrap();
+        assert!(told["ports"][0]["needs_password"] == true && !told.to_string().contains("secret"));
+        crate::rules::change(dir.path(), |t| core_lib::ports::remove(t, 7999)).unwrap();
         crate::settings::change(dir.path(), |s| s.agent = core_lib::agent::Access::Control).unwrap();
         // A look at a change makes none, and says what the change then does.
         let dry = ask("select", json!({ "group": "PROXY", "member": "DIRECT", "dry_run": true })).unwrap();
@@ -1020,6 +1032,7 @@ mod tests {
             outbound: outbound.into(),
             rules: vec![],
             note: String::new(),
+            login: None,
         };
         let (direct, dead, gone) = (own("DIRECT"), own("Own / HK"), own("Own / gone"));
         for port in [&direct, &dead, &gone] {
@@ -1047,6 +1060,16 @@ mod tests {
         let open = Monitor::new(api().unwrap()).poll().unwrap().connections;
         let rule = open.iter().map(explain).find(|r| r.contains(&dead.port.to_string()));
         assert_eq!(rule, Some(format!("代理端口 {}：端口 {to}", dead.port)));
+        // One with a password lets nobody else in.
+        let login = Some(core_lib::lan::Login { user: "tv".into(), password: "secret".into() });
+        let closed = ports::Port { login, ..direct.clone() };
+        crate::rules::change(dir, |t| ports::save(t, Some(direct.port), &closed)).unwrap();
+        for (login, arrives) in [("", false), ("Proxy-Authorization: Basic dHY6c2VjcmV0\r\n", true)] {
+            let mut stream = std::net::TcpStream::connect(("127.0.0.1", direct.port)).unwrap();
+            write!(stream, "CONNECT 127.0.0.1:{to} HTTP/1.1\r\nHost: x\r\n{login}\r\n").unwrap();
+            std::thread::sleep(Duration::from_millis(500));
+            assert_eq!(target.accept().is_ok(), arrives, "{login}");
+        }
         set_mode("rule").unwrap();
         crate::rules::change(dir, |t| ports::remove(t, direct.port)).unwrap();
         assert!(std::net::TcpStream::connect(("127.0.0.1", direct.port)).is_err());

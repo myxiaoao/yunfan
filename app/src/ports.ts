@@ -13,6 +13,9 @@ export interface PortDraft {
   note: string;
   /** Its own rules, first match first. */
   rules: PortRule[];
+  user: string;
+  /** What is typed of it; empty keeps the one there is. */
+  password: string;
 }
 
 /** A number few programs take, for the first; the next ones count on. */
@@ -41,10 +44,10 @@ export async function loadPorts() {
 
 export function newPort() {
   const port = String(Math.max(FIRST_PORT - 1, ...ports().map((p) => p.port)) + 1);
-  setPortDraft({ old: null, port, target: "", note: "", rules: [] });
+  setPortDraft({ old: null, port, target: "", note: "", rules: [], user: "", password: "" });
 }
 
-export const editPort = (of: Port) => setPortDraft({ ...of, old: of.port, port: String(of.port) });
+export const editPort = (of: Port) => setPortDraft({ ...of, old: of.port, port: String(of.port), password: "" });
 export const closePort = () => setPortDraft(null);
 export const changePort = (part: Partial<PortDraft>) => {
   const now = portDraft();
@@ -54,10 +57,11 @@ export const changePort = (part: Partial<PortDraft>) => {
 export async function savePort() {
   const now = portDraft();
   if (!now || changing()) return;
-  const { old, port, target, note } = now;
+  const { old, port, target, note, user, password } = now;
   // A row that was never filled in is no rule.
   const rules = now.rules.filter((r) => r.value.trim() !== "");
-  if (await act(() => Ports.save(old, { port: Number(port), target, note, rules }))) closePort();
+  const next = { port: Number(port), target, note, rules, user };
+  if (await act(() => Ports.save(old, next, password))) closePort();
 }
 
 export const removePort = (port: number) => act(() => Ports.remove(port));

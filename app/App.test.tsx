@@ -368,7 +368,8 @@ function backend() {
     },
     "Ports.list": () => state.ports,
     "Ports.targets": () => ["DIRECT", "PROXY", "NODE", "A / HK", "A / JP"],
-    "Ports.save": (old: number | null, port: Port) => {
+    "Ports.save": (old: number | null, port: Port, password: string) => {
+      if (port.user && !password && !state.ports.some((p) => p.port === old && p.user)) throw new Error("请填写密码");
       if (!port.target) throw new Error("请选择线路");
       state.ports = [...state.ports.filter((p) => p.port !== old), port];
     },
@@ -1123,7 +1124,7 @@ test("gives a port a way of its own", async () => {
   await app.type("id:port-note", "work");
   await app.press("id:save-port-way");
   await app.waitFor("text:127.0.0.1:7901");
-  expect(state.ports).toEqual([{ port: 7901, target: "A / JP", note: "work", rules: [] }]);
+  expect(state.ports).toEqual([{ port: 7901, target: "A / JP", note: "work", rules: [], user: "" }]);
   expect(app.texts()).toContain("work，走 A / JP");
   expect(app.layout("id:port-number")).toBeNull();
 
@@ -1139,6 +1140,10 @@ test("gives a port a way of its own", async () => {
   await choose("修改…");
   await app.clear("id:port-number");
   await app.type("id:port-number", "7950");
+  await app.type("id:port-user", "me");
+  await app.press("id:save-port-way");
+  await app.waitFor("text:请填写密码");
+  await app.type("id:port-password", "secret");
   // Its own rules, of which an empty one is none.
   await app.press("id:add-port-rule");
   await app.type("id:rule-value", "a.example");
@@ -1146,8 +1151,8 @@ test("gives a port a way of its own", async () => {
   await app.press("id:save-port-way");
   await app.waitFor("text:127.0.0.1:7950");
   const rules = [{ kind: "domain_suffix", value: "a.example", target: "DIRECT" }];
-  expect(state.ports).toEqual([{ port: 7950, target: "A / JP", note: "work", rules }]);
-  expect(app.texts()).toContain("work，先按自己的 1 条规则，其余走 A / JP");
+  expect(state.ports).toEqual([{ port: 7950, target: "A / JP", note: "work", rules, user: "me" }]);
+  expect(app.texts()).toContain("work，先按自己的 1 条规则，其余走 A / JP，需要密码");
 
   app.onDialog(() => "删除");
   await app.press("id:port-more-7950");
@@ -1157,7 +1162,7 @@ test("gives a port a way of its own", async () => {
 
 test("says when the way of a port is gone", async () => {
   const { state, options } = backend();
-  state.ports = [{ port: 7901, target: "A / old", note: "", rules: [] }];
+  state.ports = [{ port: 7901, target: "A / old", note: "", rules: [], user: "" }];
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:page-settings");
   await app.waitFor("text:「A / old」已不存在，连接会被拒绝");

@@ -1,5 +1,6 @@
 use core_lib::config::{build, is_added};
 use core_lib::groups;
+use core_lib::lan::Login;
 use core_lib::options;
 use core_lib::parse::parse;
 use core_lib::ports::{Port, list, remove, save};
@@ -20,7 +21,7 @@ fn template() -> Value {
 }
 
 fn port(port: u16, outbound: &str) -> Port {
-    Port { port, outbound: outbound.into(), rules: vec![], note: " work ".into() }
+    Port { port, outbound: outbound.into(), rules: vec![], note: " work ".into(), login: None }
 }
 
 #[test]
@@ -96,6 +97,19 @@ fn has_rules_of_its_own() {
     assert_eq!((steps[4].get("outbound"), &steps[5]), (None, &json!({ "action": "sniff" })));
     assert!(groups::remove(&mut t, "TV").unwrap_err().to_string().contains("端口 7901"));
     assert_eq!(explain("inbound=port-7901 domain_suffix=a.example => route(DIRECT)"), "代理端口 7901：域名 a.example");
+}
+
+#[test]
+fn asks_for_a_password() {
+    let mut t = template();
+    let login = Login::new("me", "secret", None).unwrap();
+    save(&mut t, None, &Port { login: login.clone(), ..port(7901, "TV") }).unwrap();
+    save(&mut t, None, &port(7902, "TV")).unwrap();
+    assert_eq!(list(&t)[0].login, login);
+    let config = build(&t, &[], &[]).unwrap().config;
+    let inbounds = config["inbounds"].as_array().unwrap();
+    assert_eq!(inbounds[1]["users"], json!([{ "username": "me", "password": "secret" }]));
+    assert!(inbounds[2].get("users").is_none());
 }
 
 #[test]
