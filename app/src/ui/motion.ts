@@ -1,6 +1,7 @@
 // The app's motion: how long things take, how they ease, and how far they go. Nothing else names a
 // duration. All of it is still when the user asks for less motion.
-import { LayoutAnimation, reduceMotion, type MotionSpec } from "nsh";
+import { createAnimatedValue, Easing, effect, LayoutAnimation, reduceMotion, type MotionSpec } from "nsh";
+import { focusedWindow } from "nsh/desktop";
 
 /** Milliseconds, for what is not a class. */
 const FAST_MS = 180;
@@ -50,4 +51,48 @@ const GLIDE = { type: "easeInEaseOut", property: "opacity" } as const;
 export function glide() {
   if (!reduceMotion())
     LayoutAnimation.configureNext({ duration: BASE_MS, create: GLIDE, update: GLIDE, delete: GLIDE });
+}
+
+/** Enough for what moves this slowly, and less work for the screen. */
+const SLOW_HZ = 30;
+const SETTLE_MS = 600;
+
+/** Whether what moves by itself may: only while the user is at the window, as it costs power. */
+const isWatched = () => focusedWindow() !== null && !reduceMotion();
+
+/** Goes on to the left by `width` each `duration`, over and over, while `when`. It rests where it is, and
+ * goes on from there. */
+export function drift(when: () => boolean, width: () => number, duration: number) {
+  const x = createAnimatedValue(0);
+  const goes = () => when() && isWatched();
+  const go = async () => {
+    const { value } = await x.stop();
+    if (!goes()) return;
+    const left = 1 + value / width();
+    const { finished } = await x.timing(-width(), {
+      duration: duration * left,
+      easing: Easing.linear,
+      frameRate: SLOW_HZ,
+    });
+    if (finished && goes())
+      void x.keyframes([0, -width()], { duration, easing: Easing.linear, iterations: "infinite", frameRate: SLOW_HZ });
+  };
+  effect(() => void (goes() ? go() : x.stop()));
+  return x;
+}
+
+/** Sways to both sides of its place by `size`, over and over, while `when`, and settles there after. */
+export function sway(when: () => boolean, size: number, duration: number) {
+  const value = createAnimatedValue(0);
+  effect(() => {
+    if (when() && isWatched())
+      void value.keyframes([0, size, 0, -size, 0], {
+        duration,
+        easing: Easing.inOut(Easing.sin),
+        iterations: "infinite",
+        frameRate: SLOW_HZ,
+      });
+    else void value.timing(0, { duration: SETTLE_MS, frameRate: SLOW_HZ });
+  });
+  return value;
 }
