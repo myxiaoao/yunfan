@@ -1,15 +1,42 @@
 // Run with `node --test extension`.
 import assert from "node:assert/strict";
-import { beforeEach, test } from "node:test";
+import { beforeEach, mock, test } from "node:test";
 import { exit, isPort, obstacle, saved, turnOff, turnOn } from "./route.js";
 
 let state;
 
 /** A browser that notes what it is told. */
 beforeEach(() => {
-  state = { stored: {}, proxy: null, calls: null, badge: "", control: "controllable_by_this_extension" };
+  state = {
+    stored: {},
+    session: {},
+    proxy: null,
+    calls: null,
+    badge: "",
+    control: "controllable_by_this_extension",
+    lasting: [],
+    passing: [],
+    alarm: false,
+    reloaded: [],
+  };
+  const replace = (list, { removeRuleIds, addRules }) => [...list.filter((r) => !removeRuleIds.includes(r.id)), ...addRules];
   globalThis.chrome = {
-    storage: { local: { get: async () => state.stored, set: async (part) => Object.assign(state.stored, part) } },
+    storage: {
+      local: { get: async () => state.stored, set: async (part) => Object.assign(state.stored, part) },
+      session: { get: async () => state.session, set: async (part) => Object.assign(state.session, part) },
+    },
+    declarativeNetRequest: {
+      updateDynamicRules: async (change) => (state.lasting = replace(state.lasting, change)),
+      updateSessionRules: async (change) => (state.passing = replace(state.passing, change)),
+    },
+    alarms: {
+      create: async () => (state.alarm = true),
+      clear: async () => (state.alarm = false),
+      onAlarm: { addListener: (f) => (state.onAlarm = f) },
+    },
+    runtime: { onStartup: { addListener: () => {} }, onInstalled: { addListener: () => {} } },
+    webNavigation: { onErrorOccurred: { addListener: (f) => (state.onError = f) } },
+    tabs: { reload: async (id) => state.reloaded.push(id) },
     proxy: {
       settings: {
         get: async () => ({ levelOfControl: state.control }),
@@ -34,15 +61,14 @@ test("sends all through the port, and calls too", async () => {
   assert.equal(state.proxy.mode, "fixed_servers");
   assert.deepEqual(state.proxy.rules.singleProxy, { scheme: "socks5", host: "127.0.0.1", port: 7901 });
   assert.equal(state.calls, "disable_non_proxied_udp");
-  assert.equal(state.badge, "7901");
-  assert.deepEqual(await saved(), { port: 7901, on: true });
+  assert.deepEqual(await saved(), { port: 7901, on: true, country: "" });
 });
 
 test("leaves nothing behind when it is off", async () => {
   await turnOn(7901);
   await turnOff();
-  assert.deepEqual([state.proxy, state.calls, state.badge], [null, null, ""]);
-  assert.deepEqual(await saved(), { port: 7901, on: false });
+  assert.deepEqual([state.proxy, state.calls], [null, null]);
+  assert.deepEqual(await saved(), { port: 7901, on: false, country: "" });
 });
 
 test("refuses what is no port", async () => {
@@ -64,4 +90,50 @@ test("reads where it comes out", async () => {
   assert.deepEqual(await exit(), { ip: "203.0.113.7", country: "JP" });
   globalThis.fetch = async () => new Response("<html>");
   await assert.rejects(exit());
+});
+
+/** Pages open when nothing blocks them, or something of more weight lets them through. */
+const isOpen = () => state.lasting.length === 0 || state.passing.length > 0;
+const comesOutIn = (country) => (globalThis.fetch = async () => new Response(`ip=203.0.113.7\nloc=${country}\n`));
+
+test("opens pages only from the chosen country", async () => {
+  // The module takes the browser's functions as it loads.
+  const { check, listen, setCountry } = await import("./guard.js?guard");
+  listen();
+  comesOutIn("US");
+  await turnOn(7901);
+  assert.equal((await check()).country, "US");
+  assert.deepEqual([isOpen(), state.alarm, state.badge], [true, false, "7901"]);
+
+  assert.equal((await setCountry("US")).isWrong, false);
+  assert.deepEqual([isOpen(), state.lasting.length > 0, state.alarm], [true, true, true]);
+
+  // The exit moves: pages stop, and those that were tried come back with it.
+  comesOutIn("JP");
+  await state.onAlarm();
+  assert.deepEqual([isOpen(), state.badge], [false, "停"]);
+  await state.onError({ tabId: 5, frameId: 0, error: "net::ERR_BLOCKED_BY_CLIENT" });
+  await state.onError({ tabId: 6, frameId: 0, error: "net::ERR_TIMED_OUT" });
+  await state.onError({ tabId: 7, frameId: 3, error: "net::ERR_BLOCKED_BY_CLIENT" });
+  comesOutIn("US");
+  await state.onAlarm();
+  assert.deepEqual([isOpen(), state.badge, state.reloaded], [true, "7901", [5]]);
+
+  // A browser that starts has forgotten the pass, so nothing opens before the check.
+  state.passing = [];
+  assert.equal(isOpen(), false);
+  mock.timers.enable({ apis: ["setTimeout"] });
+  globalThis.fetch = async () => Promise.reject(new Error("no network"));
+  const failing = check();
+  for (let i = 0; i < 20; i++) await Promise.resolve();
+  mock.timers.runAll();
+  assert.equal(await failing, null);
+  mock.timers.reset();
+  assert.equal(isOpen(), false);
+
+  // Without the port or the wish there is nothing to guard.
+  await turnOff();
+  comesOutIn("JP");
+  await check();
+  assert.deepEqual([isOpen(), state.lasting, state.alarm, state.badge], [true, [], false, ""]);
 });

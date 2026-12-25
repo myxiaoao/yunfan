@@ -20,6 +20,13 @@
         <input id="port" type="text" inputmode="numeric" autocomplete="off" maxlength="5" />
       </label>
       <p id="status" role="status" aria-live="polite"></p>
+      <label class="row" id="only" hidden>
+        <span class="text">
+          <span class="title" id="only-title"></span>
+          <span class="detail">每次打开浏览器和之后每分钟检查出口，国家不对就停止打开网页。</span>
+        </span>
+        <input id="guard" type="checkbox" role="switch" />
+      </label>
       <button id="check" type="submit">检查线路</button>
       <p class="detail">端口在云帆的“设置 → 网络 → 固定线路的端口”中添加。端口没有打开时，网页会打不开，不会改走其他线路。</p>
     </form>

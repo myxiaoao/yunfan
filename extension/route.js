@@ -7,10 +7,10 @@ const PATIENCE_MS = 10_000;
 
 export const isPort = (port) => Number.isInteger(port) && port >= 1024 && port <= 65535;
 
-/** What the user chose: `{ port, on }`. */
+/** What the user chose. `country` is the only one pages may open from, or empty. */
 export async function saved() {
-  const { port = 7901, on = false } = await chrome.storage.local.get(["port", "on"]);
-  return { port, on };
+  const { port = 7901, on = false, country = "" } = await chrome.storage.local.get(["port", "on", "country"]);
+  return { port, on, country };
 }
 
 /** Why the way cannot be set here, or an empty text. */
@@ -30,21 +30,19 @@ export async function turnOn(port) {
   // Calls would tell the real address around the proxy.
   await chrome.privacy.network.webRTCIPHandlingPolicy.set({ value: "disable_non_proxied_udp" });
   await chrome.storage.local.set({ port, on: true });
-  await mark();
 }
 
 export async function turnOff() {
   await chrome.proxy.settings.clear({ scope: "regular" });
   await chrome.privacy.network.webRTCIPHandlingPolicy.clear({});
   await chrome.storage.local.set({ on: false });
-  await mark();
 }
 
-/** Shows the port on the button, so a window tells which way it goes. */
-export async function mark() {
+/** Shows the port on the button, so a window tells which way it goes, or `problem` in its place. */
+export async function mark(problem) {
   const { port, on } = await saved();
-  await chrome.action.setBadgeBackgroundColor({ color: "#525252" });
-  await chrome.action.setBadgeText({ text: on ? String(port).slice(-4) : "" });
+  await chrome.action.setBadgeBackgroundColor({ color: problem ? "#b91c1c" : "#525252" });
+  await chrome.action.setBadgeText({ text: problem || (on ? String(port) : "") });
 }
 
 /** Where pages come out now: `{ ip, country }`. */
