@@ -1,7 +1,7 @@
 use core_lib::config::build;
 use core_lib::groups::{self, Choice};
 use core_lib::import::{Report, Wish, drop_sets, merge, read};
-use core_lib::rules::list;
+use core_lib::rules::{self, list};
 use core_lib::subscription::Store;
 use serde_json::{Value, json};
 
@@ -144,7 +144,47 @@ fn follows_an_address_and_takes_the_rest_when_wanted() {
     // Its nodes are those of one subscription, which can be downloaded again.
     let own = &store.subscriptions[0];
     assert_eq!((store.subscriptions.len(), own.name.as_str(), own.is_manual()), (2, "sub.example", false));
-    assert!(own.interval.is_some() && !own.is_due() && own.has_extras_in);
+    assert!(own.interval.is_some() && !own.is_due());
+    assert_eq!(own.rules_in.as_deref(), Some("sub.example"));
+}
+
+/// A config as a provider serves it: its nodes, some of them in a group, and one rule.
+fn served(nodes: [&str; 2], rule: &str) -> String {
+    let [a, b] = nodes;
+    let node = |n: &str| format!("  - {{ name: {n}, type: trojan, server: a.example, port: 443, password: p }}\n");
+    format!(
+        "proxies:\n{}{}proxy-groups:\n  - {{ name: Pick, type: select, proxies: [{a}] }}\nrules:\n  - DOMAIN,{rule},Pick\n",
+        node(a),
+        node(b)
+    )
+}
+
+#[test]
+fn keeps_what_came_from_each_address_apart() {
+    let (mut t, mut store) = (template(), Store::default());
+    rules::add(&mut t, "domain", "mine.example", "DIRECT", "", "sub.example").unwrap();
+    let bring = |t: &mut Value, store: &mut Store, url: &str, text: &str| {
+        let wish = Wish { source: Some(url), takes_rest: false };
+        merge(read(text).unwrap(), "sub.example", &wish, t, store).unwrap()
+    };
+    let group_of = |t: &Value, value: &str| list(t).into_iter().find(|r| r.value == value).map(|r| r.group);
+    let (a, b) = ("https://sub.example/a", "https://sub.example/b");
+
+    // The user's own group of that name stays, and so does what came from another address.
+    let first = bring(&mut t, &mut store, a, &served(["HK1", "JP1"], "a.example"));
+    assert_eq!((first.name.as_str(), first.rule_group.as_str(), first.nodes), ("sub.example", "sub.example 2", 2));
+    let second = bring(&mut t, &mut store, b, &served(["HK1", "JP1"], "b.example"));
+    assert_eq!((second.name.as_str(), second.replaces), ("sub.example 2", false));
+    assert_eq!(group_of(&t, "mine.example").as_deref(), Some("sub.example"));
+
+    // The same address again takes the place of what it brought, in the groups too.
+    store.subscriptions[0].enabled = false;
+    let again = bring(&mut t, &mut store, a, &served(["HK2", "JP1"], "c.example"));
+    assert_eq!((again.replaces, again.nodes, store.subscriptions.len()), (true, 0, 2));
+    assert_eq!((group_of(&t, "a.example"), group_of(&t, "c.example")), (None, Some("sub.example 2".into())));
+    assert_eq!(group_of(&t, "b.example").as_deref(), Some("sub.example 2 2"));
+    assert!(store.subscriptions[0].enabled && store.subscriptions[0].nodes[0].name == "HK2");
+    assert_eq!(groups::list(&t).pop().unwrap().nodes.unwrap().filter, "^(?:HK2)$");
 }
 
 const SURGE: &str = r#"
@@ -193,6 +233,13 @@ fn adds_a_surge_config() {
     );
     let why = |what: &str| report.skipped.iter().find(|s| s.what.contains(what)).unwrap().why.clone();
     assert!(why("USER-AGENT").contains("HTTPS") && why("[mitm]").contains("HTTPS") && why("Chained").contains("链式"));
+}
+
+#[test]
+fn a_config_that_is_kept_up_to_date_is_no_module() {
+    let (mut t, mut store) = (template(), Store::default());
+    let managed = format!("#!MANAGED-CONFIG https://sub.example/s interval=86400\n{SURGE}");
+    assert_eq!(import(&managed, &mut t, &mut store).rest.as_deref(), Some("Pick"));
 }
 
 #[test]

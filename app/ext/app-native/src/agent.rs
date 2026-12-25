@@ -15,8 +15,6 @@ use std::process::Command;
 use std::sync::Mutex;
 use std::time::Duration;
 
-/// The group that takes what no rule sends elsewhere by name.
-pub const MAIN: &str = "PROXY";
 /// A program that connects and says nothing is not waited for.
 const PATIENCE: Duration = Duration::from_secs(5);
 const LIMIT: u64 = 50;
@@ -98,12 +96,7 @@ fn act(dir: &Path, tool: &str, arguments: &Value) -> anyhow::Result<Value> {
 
 /// The way most traffic takes, down to the node.
 fn main_path(groups: &[Group], mode: &str) -> Vec<String> {
-    let start = match mode {
-        "direct" => "DIRECT",
-        _ if groups.iter().any(|g| g.name == MAIN) => MAIN,
-        _ => groups.first().map_or("DIRECT", |g| &g.name),
-    };
-    path(groups, start).into_iter().map(str::to_owned).collect()
+    path(groups, &kernel::main_way(mode)).into_iter().map(str::to_owned).collect()
 }
 
 fn status(dir: &Path) -> anyhow::Result<Value> {
@@ -329,16 +322,6 @@ fn link(tool: &Path, folder: &Path) -> anyhow::Result<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn follows_the_mode_to_the_node() {
-        let group =
-            |name: &str, now: &str| Group { name: name.into(), selectable: true, now: now.into(), members: vec![] };
-        let groups = [group("A", "x"), group("PROXY", "NODE"), group("NODE", "n")];
-        assert_eq!(main_path(&groups, "rule"), ["PROXY", "NODE", "n"]);
-        assert_eq!(main_path(&groups, "direct"), ["DIRECT"]);
-        assert_eq!(main_path(&groups[..1], "rule"), ["A", "x"]);
-    }
 
     #[test]
     fn links_the_command_but_replaces_no_file() {

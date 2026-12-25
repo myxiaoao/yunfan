@@ -107,7 +107,10 @@ export async function savePort() {
   if (await act(() => Ports.save(old, next, password))) closePort();
 }
 
-export const removePort = (port: number) => act(() => Ports.remove(port));
+export async function removePort(port: number) {
+  // What was typed for it goes along.
+  if ((await act(() => Ports.remove(port))) && portDraft()?.old === port) closePort();
+}
 
 const act = (action: () => Promise<unknown>) =>
   change("ports", async () => {

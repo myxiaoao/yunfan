@@ -17,9 +17,11 @@ pub struct LeftOut {
 /// What a config adds to what there is.
 #[derive(Debug, Clone, PartialEq, JsObject)]
 pub struct ImportReport {
-    /// The name of its nodes and of its group of rules.
+    /// The name of its nodes.
     pub name: String,
-    /// How many nodes it has.
+    /// The name of its group of rules.
+    pub rule_group: String,
+    /// How many nodes it adds.
     pub nodes: u32,
     /// Whether a subscription keeps them up to date.
     pub follows: bool,
@@ -44,6 +46,7 @@ pub struct ImportReport {
 fn report(r: Report) -> ImportReport {
     ImportReport {
         name: r.name,
+        rule_group: r.rule_group,
         nodes: r.nodes as u32,
         follows: r.follows,
         rest: r.rest,

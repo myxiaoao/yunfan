@@ -2,8 +2,9 @@
 //!
 //! It is added to what the user has and changes none of it: their own rules come first, and a group,
 //! a subscription or a set that is there already is used as it is. The rules come as one group, so
-//! they can be told from the others, and bringing the same file in again replaces them. Only where the
-//! rest goes can follow the file, when the user wants that.
+//! they can be told from the others, and bringing the same file in again replaces them. So do the nodes
+//! of the groups that came from the same address. Only where the rest goes can follow the file, when the
+//! user wants that.
 
 mod clash;
 pub(crate) mod list;
@@ -14,6 +15,7 @@ mod surge;
 pub use merge::{Report, Wish, drop_sets, merge};
 pub use rule::REST_STAYS;
 pub(crate) use rule::readable;
+pub(crate) use surge::is_surge;
 
 use crate::groups::Choice;
 use crate::parse::Node;

@@ -5,7 +5,7 @@ use anyhow::{Context, bail};
 use core_lib::backup::Backup;
 use core_lib::import::{self, REST_STAYS, Report, Skipped, Wish};
 use core_lib::rule_sets;
-use core_lib::subscription::{self, Store};
+use core_lib::subscription::{self, Store, Subscription};
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -79,7 +79,15 @@ fn name_of(from: &str) -> String {
 
 fn add(dir: &Path, from: &str, text: &str, takes_rest: bool) -> anyhow::Result<Report> {
     let (mut all, mut report) = merged(dir, from, text, takes_rest)?;
-    if !report.sets.is_empty() {
+    let has_nodes = subscriptions::load(dir)?.iter().any(Subscription::gives_nodes);
+    // Most sets cannot be reached without a node, and the first ones come with this.
+    if !report.sets.is_empty() && !has_nodes {
+        rule_sets::put_off(&mut all.template, &report.sets);
+        let what = format!("{} 个规则集", report.sets.len());
+        report
+            .skipped
+            .push(Skipped { what, why: "有节点后会自动下载，在那之前相关规则不起作用".into() });
+    } else if !report.sets.is_empty() {
         let agent = kernel::downloader().context("配置中有规则集，要先启动内核才能下载")?;
         rule_sets::update(&all.template, dir, &report.sets, &agent, &kernel::binary(dir))?;
         let sets = rule_sets::list(&all.template, dir).into_iter().filter(|s| report.sets.contains(&s.name));

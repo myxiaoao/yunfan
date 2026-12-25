@@ -177,6 +177,9 @@ function Card(props: { of: Subscription }) {
   };
   const actions = (): MenuItem[] => [
     { label: "编辑…", disabled: editing(), onSelect: () => flip(editing) },
+    ...(props.of.broughtIn
+      ? [{ label: "重新导入规则和策略组…", disabled: importing() !== null, onSelect: () => see(id()) }]
+      : []),
     { type: "separator" },
     { label: "删除…", destructive: true, onSelect: () => void remove() },
   ];
@@ -277,6 +280,12 @@ function Card(props: { of: Subscription }) {
 /** Fewer rules than this only say where everything goes. */
 const FEW_RULES = 2;
 
+/** Shows what a subscription has besides its nodes, to bring that in. */
+function see(id: string) {
+  glide();
+  void lookInto(id);
+}
+
 /** Says that only the nodes of a config are used, and brings the rest in when asked. */
 function Extras(props: { of: Subscription }) {
   const isShown = () => importOwner() === props.of.id && (report() !== null || importing() !== null);
@@ -284,10 +293,6 @@ function Extras(props: { of: Subscription }) {
     [props.of.rules ? `${props.of.rules} 条规则` : "", props.of.groups ? `${props.of.groups} 个策略组` : ""]
       .filter((p) => p !== "")
       .join("、");
-  const see = () => {
-    glide();
-    void lookInto(props.of.id);
-  };
   return (
     <>
       <If when={props.of.rules >= FEW_RULES && !(isShown() && report())}>
@@ -301,7 +306,7 @@ function Extras(props: { of: Subscription }) {
             label="查看并导入…"
             busy={importing() === "look" && importOwner() === props.of.id}
             disabled={importing() !== null}
-            onPress={see}
+            onPress={() => see(props.of.id)}
           />
         </View>
       </If>

@@ -1,5 +1,6 @@
 //! The user's subscriptions: every one stays visible with its nodes, any number can be enabled.
 
+use crate::import::is_surge;
 use crate::parse::{self, Node};
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
@@ -43,9 +44,10 @@ pub struct Subscription {
     /// What came along with the nodes at the last success and is not used.
     #[serde(default)]
     pub extras: Extras,
-    /// Whether the user brought that in, so there is nothing to tell of it any more.
+    /// The group of its rules, once the user brought them in: there is nothing to tell of them any more,
+    /// and the next time they take the place of those.
     #[serde(default)]
-    pub has_extras_in: bool,
+    pub rules_in: Option<String>,
 }
 
 /// What a config has besides its nodes.
@@ -78,9 +80,14 @@ pub fn fetch(url: &str) -> Result<Fetched> {
     Ok(Fetched { nodes: parse::parse(&body)?, usage, extras: parse::extras(&body) })
 }
 
-/// Whether a subscription can hold this, so its address can be asked again.
+/// Whether a subscription can hold this, so its address can be asked again. Any line with an address
+/// reads as a link, so one of the nodes has to be of use, and a config of Surge is none.
 pub fn can_follow(body: &str) -> bool {
-    parse::parse(body).is_ok()
+    !is_surge(body) && parse::parse(body).is_ok_and(|nodes| has_usable(&nodes))
+}
+
+fn has_usable(nodes: &[Node]) -> bool {
+    nodes.iter().any(|n| n.outbound.is_ok())
 }
 
 /// The text behind an address, asked for as a subscription is.
@@ -110,6 +117,9 @@ impl Subscription {
     /// Records an update. A failure keeps the nodes in use.
     pub fn apply(&mut self, result: Result<Fetched>) {
         self.tried = Some(now());
+        // A notice of the provider, that it has ended, reads as a node when there is an address in it.
+        let is_worse = |f: &Fetched| !has_usable(&f.nodes) && has_usable(&self.nodes);
+        let result = result.and_then(|f| if is_worse(&f) { bail!("内容中没有可以使用的节点") } else { Ok(f) });
         match result {
             Ok(fetched) => {
                 self.nodes = fetched.nodes;
@@ -129,6 +139,11 @@ impl Subscription {
     /// Whether its nodes were put in by hand, so there is nothing to download.
     pub fn is_manual(&self) -> bool {
         self.url.is_empty()
+    }
+
+    /// Whether the groups get any node from it.
+    pub fn gives_nodes(&self) -> bool {
+        self.enabled && has_usable(&self.nodes)
     }
 
     pub fn is_due(&self) -> bool {
@@ -185,25 +200,25 @@ impl Store {
         Ok(name)
     }
 
-    /// Finds the subscription with this address, or adds one that has these nodes for now. Gives its name.
-    pub(crate) fn follow(&mut self, name: &str, url: &str, nodes: Vec<Node>) -> Result<String> {
-        if let Some(known) = self.subscriptions.iter_mut().find(|s| s.url == url) {
-            known.has_extras_in = true;
-            return Ok(known.name.clone());
-        }
-        let name = self.unused_name(name);
-        let subscription = self.add(&name, url)?;
-        subscription.nodes = nodes;
-        subscription.has_extras_in = true;
-        (subscription.updated, subscription.tried) = (Some(now()), Some(now()));
-        Ok(name)
+    pub(crate) fn at(&mut self, url: &str) -> Option<&mut Subscription> {
+        self.subscriptions.iter_mut().find(|s| s.url == url)
     }
 
-    /// This name, with a number when it is taken.
+    /// Gives the subscription with this address these nodes, which were just downloaded, and turns it on:
+    /// what is brought in with them goes through them. Adds one when there is none.
+    pub(crate) fn follow(&mut self, name: &str, url: &str, nodes: Vec<Node>) -> Result<&mut Subscription> {
+        if self.at(url).is_none() {
+            self.add(&self.unused_name(name), url)?;
+        }
+        let subscription = self.at(url).context("没有这个订阅")?;
+        (subscription.nodes, subscription.enabled) = (nodes, true);
+        (subscription.updated, subscription.tried) = (Some(now()), Some(now()));
+        (subscription.error, subscription.failures) = (None, 0);
+        Ok(subscription)
+    }
+
     pub(crate) fn unused_name(&self, name: &str) -> String {
-        let is_free = |name: &String| self.subscriptions.iter().all(|s| s.name != *name);
-        let mut names = std::iter::once(name.to_owned()).chain((2..).map(|n| format!("{name} {n}")));
-        names.find(is_free).unwrap_or_default()
+        unused(name, |name| self.subscriptions.iter().all(|s| s.name != name))
     }
 
     /// Adds more nodes to those put in by hand.
@@ -243,7 +258,7 @@ impl Store {
             error: None,
             failures: 0,
             extras: Extras::default(),
-            has_extras_in: false,
+            rules_in: None,
         });
         Ok(self.subscriptions.last_mut().expect("just pushed"))
     }
@@ -256,8 +271,10 @@ impl Store {
         }
         let subscription = self.subscriptions.iter_mut().find(|s| s.id == id).context("没有这个订阅")?;
         subscription.name = name;
-        if let Some(url) = url {
+        if let Some(url) = url.filter(|url| *url != subscription.url) {
             subscription.url = url.into();
+            // They are not those of another address.
+            (subscription.extras, subscription.rules_in) = (Extras::default(), None);
         }
         Ok(())
     }
@@ -272,6 +289,12 @@ impl Store {
         }
         Ok(name.into())
     }
+}
+
+/// This name, with a number when it is taken.
+pub(crate) fn unused(name: &str, is_free: impl Fn(&str) -> bool) -> String {
+    let mut names = std::iter::once(name.to_owned()).chain((2..).map(|n| format!("{name} {n}")));
+    names.find(|n| is_free(n)).unwrap_or_default()
 }
 
 /// The nodes in what the user pasted, when at least one can be used.
@@ -317,6 +340,25 @@ mod tests {
         assert_eq!(sub.nodes.len(), 1);
         assert_eq!(sub.error.as_deref(), Some("下载失败"));
         assert!(store.add("A", "https://other.example").is_err());
+    }
+
+    #[test]
+    fn a_notice_with_an_address_is_no_update() {
+        let notice = "Your plan has ended, see https://shop.example";
+        assert!(!can_follow(notice) && !can_follow("[Proxy]\nHK = ss, a.example, 1\ntrojan://p@h.example:443#n"));
+        assert!(can_follow("trojan://p@h.example:443#n"));
+        let mut store = Store::default();
+        let sub = store.follow("A", "https://a.example", parse::parse("trojan://p@h.example:443#n").unwrap()).unwrap();
+        sub.rules_in = Some("A".into());
+        let fetched = Fetched { nodes: parse::parse(notice).unwrap(), usage: None, extras: Extras::default() };
+        sub.apply(Ok(fetched));
+        assert_eq!((sub.nodes[0].name.as_str(), sub.failures), ("n", 1));
+        // The rules of one address are not those of the next.
+        let id = sub.id.clone();
+        store.edit(&id, "B", Some("https://a.example")).unwrap();
+        assert!(store.subscriptions[0].rules_in.is_some());
+        store.edit(&id, "B", Some("https://b.example")).unwrap();
+        assert!(store.subscriptions[0].rules_in.is_none());
     }
 
     #[test]

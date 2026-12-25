@@ -1,7 +1,7 @@
 // What lists of groups leave out, so what there is to choose stays in sight.
 import type { Group, Member } from "app-native";
-import { groups, mode } from "./kernel";
-import { targetName } from "./rules";
+import { groups, mainWay } from "./kernel";
+import { NOWHERE, targetName } from "./names";
 
 /** Fewer groups than this show one by one, though they are all alike. */
 const MIN_FOLDED = 3;
@@ -41,9 +41,9 @@ const NODE_MARK = " / ";
 /** A member in two lines: its name, and the subscription it is from or the node it leads to. */
 export function linesOf(name: string): { title: string; source: string } {
   if (name === "DIRECT") return { title: targetName(name), source: "不经过节点" };
+  if (name === NOWHERE) return { title: targetName(name), source: "连接会被拒绝" };
   const node = nodeBehind(name);
-  if (node !== name)
-    return { title: name, source: `当前：${node === "DIRECT" ? targetName(node) : linesOf(node).title}` };
+  if (node !== name) return { title: name, source: `当前：${linesOf(node).title}` };
   const at = name.indexOf(NODE_MARK);
   return at < 0 ? { title: name, source: "" } : { title: name.slice(at + NODE_MARK.length), source: name.slice(0, at) };
 }
@@ -60,15 +60,10 @@ function nodeBehind(name: string): string {
   return at;
 }
 
-/** The group that takes what no rule sends elsewhere by name. */
-export const MAIN = "PROXY";
-
 /** The node most of the traffic goes through, with its delay; none while no group is known. */
 export function currentNode(): Member | null {
   if (!groups().length) return null;
-  if (mode() === "direct") return { name: "DIRECT" };
-  const main = groups().find((g) => g.name === MAIN) ?? groups()[0]!;
-  const name = nodeBehind(main.name);
+  const name = nodeBehind(mainWay());
   return (
     groups()
       .flatMap((g) => g.members)

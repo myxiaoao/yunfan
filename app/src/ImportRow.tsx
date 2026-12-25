@@ -10,6 +10,7 @@ import {
   importProblem,
   isImported,
   look,
+  needsKernel,
   report,
   setTakesRest,
   summaryOf,
@@ -112,19 +113,18 @@ function Report(props: { of: ImportReport }) {
     closeImport();
   };
   const detail = () => {
-    if (isImported()) return "导入前的内容留了备份，可以在下面恢复。";
-    const { rules, replaces, known, nodes, follows } = props.of;
+    if (isImported()) return "导入前的内容留了备份，可以在“设置 → 通用 → 备份”中恢复。";
+    const { rules, replaces, known, nodes, follows, groups } = props.of;
     const parts = [
-      nodes && follows ? "节点会跟着订阅每天更新。" : "",
+      nodes && follows ? "节点会成为一个订阅，之后自动更新。" : "",
+      groups.length && follows ? "策略组按现在的名称挑选节点，服务商改名后要重新导入。" : "",
       nodes && !follows ? "这些节点不会自动更新，有订阅链接的请在“订阅”页添加。" : "",
-      rules ? `规则会放在“${props.of.name}”分组，排在你自己的规则后面。` : "",
+      rules ? `规则会放在“${props.of.ruleGroup}”分组，排在你自己的规则后面。` : "",
       replaces ? "上次导入的同名分组会被替换。" : "",
       known ? `${known} 条规则已经有了，不再添加。` : "",
     ];
     return parts.join("");
   };
-  /** The sets come through the kernel, so without it the import would end half way. */
-  const needsKernel = () => !isImported() && props.of.sets > 0 && status().kind !== "running";
   return (
     <View class="gap-3">
       <View class="gap-1">

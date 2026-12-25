@@ -219,6 +219,11 @@ impl Kernel {
         attempt(|| kernel::api()?.mode()).await
     }
 
+    /// Where most of the traffic goes in this mode: a group, or the direct way.
+    pub async fn main_way(mode: String) -> Result<String, String> {
+        Ok(kernel::main_way(&mode))
+    }
+
     /// Switches the mode, and closes the connections made under the one before.
     pub async fn set_mode(mode: String) -> Result<(), String> {
         attempt(move || kernel::set_mode(&mode)).await

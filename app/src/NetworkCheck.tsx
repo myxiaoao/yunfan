@@ -5,7 +5,8 @@ import { linesOf } from "./groups";
 import { mode } from "./kernel";
 import { addSubscription, openPage } from "./navigation";
 import { checkNetwork, checking, checkProblem, checkShown, closeCheck, found } from "./network";
-import { takesTraffic } from "./status";
+import { setSystemProxy } from "./settings";
+import { isByRulesOnly, takesTraffic } from "./status";
 import { subscriptions } from "./subscriptions";
 import { Button } from "./ui/button";
 import { Dialog } from "./ui/dialog";
@@ -32,7 +33,12 @@ const VERDICTS: Record<string, { title: string; tone: LabelLook["tone"]; advice:
   untaken: {
     title: "没有接管流量",
     tone: "warning",
-    advice: "本地网络和节点都正常，但系统代理和 TUN 模式都关着，多数软件不会经过云帆。可以在左侧打开。",
+    advice: "本地网络和节点都正常，但系统代理和 TUN 模式都没有生效，多数软件不会经过云帆。",
+  },
+  rules: {
+    title: "本地网络正常",
+    tone: undefined,
+    advice: "没有命中规则的流量直接出去，只有规则指定的流量经过节点。可以在规则页查询一个网站的走向。",
   },
 };
 
@@ -41,7 +47,7 @@ function verdictOf(now: NonNullable<ReturnType<typeof found>>): string {
   if (now.verdict !== "good") return now.verdict;
   if (mode() === "direct") return "direct";
   if (!subscriptions().length) return "empty";
-  if (!now.node) return "unused";
+  if (!now.node) return isByRulesOnly() ? "rules" : "unused";
   return takesTraffic() ? "good" : "untaken";
 }
 
@@ -54,6 +60,10 @@ export function NetworkCheck() {
   const chooseNode = () => {
     closeCheck();
     openPage("nodes");
+  };
+  const take = () => {
+    closeCheck();
+    void setSystemProxy(true);
   };
   const subscribe = () => {
     closeCheck();
@@ -84,6 +94,9 @@ export function NetworkCheck() {
         </If>
         <If when={kind() === "empty"}>
           <Button testID="check-subscribe" label="添加订阅…" onPress={subscribe} />
+        </If>
+        <If when={kind() === "untaken"}>
+          <Button testID="check-take" label="打开系统代理" onPress={take} />
         </If>
         <Button testID="check-again" label="重新检查" busy={checking()} onPress={checkNetwork} />
         <Button testID="close-check" label="关闭" onPress={closeCheck} />

@@ -5,7 +5,7 @@ use crate::groups::{self, Choice, Nodes};
 use crate::rule_groups;
 use crate::rule_sets;
 use crate::rules::{self, GROUP, REJECT, bare, rules_mut, target, write};
-use crate::subscription::Store;
+use crate::subscription::{Store, unused};
 use anyhow::{Context, Result};
 use serde_json::{Map, Value, json};
 use std::collections::{HashMap, HashSet};
@@ -14,12 +14,17 @@ use std::collections::{HashMap, HashSet};
 const MANY: usize = 300;
 /// The group that takes what no rule sends elsewhere by name.
 const MAIN: &str = "PROXY";
+/// What a pattern for nodes by their names begins with.
+const BY_NAME: &str = "^(?:";
 
 /// What came of it.
 #[derive(Debug, Default)]
 pub struct Report {
-    /// The name of its nodes, and of its group of rules.
+    /// The name of its nodes.
     pub name: String,
+    /// The name of its group of rules.
+    pub rule_group: String,
+    /// The nodes it adds.
     pub nodes: usize,
     /// Whether a subscription keeps its nodes up to date.
     pub follows: bool,
@@ -52,18 +57,31 @@ pub struct Wish<'a> {
 pub fn merge(mut draft: Draft, name: &str, wish: &Wish, template: &mut Value, store: &mut Store) -> Result<Report> {
     let name = clean(draft.name.as_deref().filter(|n| !n.is_empty()).unwrap_or(name));
     let mut report = Report { skipped: std::mem::take(&mut draft.skipped), ..Report::default() };
+    // The rules that came from this address before.
+    let before = wish.source.and_then(|url| store.at(url)?.rules_in.clone());
     let owner = add_nodes(&mut draft, &name, wish.source, store, &mut report)?;
+    let name = owner.clone().filter(|_| report.follows).unwrap_or(name);
+    // A group that the user made has another name than what comes in.
+    let is_free = |name: &str| rule_groups::list(template).iter().all(|g| g.name != name);
+    let rule_group = match before {
+        Some(before) => before,
+        None if report.follows => unused(&name, is_free),
+        None => name.clone(),
+    };
+    if let Some(followed) = wish.source.and_then(|url| store.at(url)) {
+        followed.rules_in = Some(rule_group.clone());
+    }
     let providers = add_subscriptions(&draft, store, &mut report)?;
     let names = Names { nodes: draft.nodes.iter().map(|n| n.name.clone()).collect(), owner, providers };
     add_groups(&mut draft, &names, template, &mut report);
     let sets = add_sets(&draft, template, &mut report)?;
-    add_rules(&draft, &name, &sets, template, &mut report)?;
+    add_rules(&draft, &rule_group, &sets, template, &mut report)?;
     report.rest = rest(&draft, template);
     if let Some(rest) = report.rest.as_ref().filter(|_| wish.takes_rest) {
         template["route"]["final"] = json!(rest);
         report.skipped.retain(|s| s.why != REST_STAYS);
     }
-    report.name = name;
+    (report.name, report.rule_group) = (name, rule_group);
     Ok(report)
 }
 
@@ -98,13 +116,15 @@ fn add_nodes(
         }
     }
     draft.nodes.retain(|n| n.outbound.is_ok());
-    report.nodes = draft.nodes.len();
     if draft.nodes.is_empty() {
         return Ok(None);
     }
     report.follows = source.is_some();
+    // A subscription that is there already has them.
+    let is_known = source.is_some_and(|url| store.at(url).is_some());
+    report.nodes = if is_known { 0 } else { draft.nodes.len() };
     match source {
-        Some(url) => store.follow(name, url, draft.nodes.clone()),
+        Some(url) => store.follow(name, url, draft.nodes.clone()).map(|s| s.name.clone()),
         None => store.put_manual(name, draft.nodes.clone()),
     }
     .map(Some)
@@ -150,16 +170,24 @@ fn add_groups(draft: &mut Draft, names: &Names, template: &mut Value, report: &m
         }
         for group in ready {
             let name = clean(&group.name);
-            let new = group_of(&group, &name, draft, names, template);
-            // One of the same name does its work: the user made it.
-            if groups::choices(template).contains(&name) {
+            let mut new = group_of(&group, &name, draft, names, template);
+            let by_name =
+                |g: &groups::Group| report.follows && g.nodes.as_ref().is_some_and(|nodes| is_by_name(nodes, names));
+            let known = groups::list(template).into_iter().find(|g| g.name == name);
+            // One that came from here before looks for its nodes by the names they had then.
+            let old = known.filter(|old| by_name(old) && by_name(&new));
+            if let Some(old) = &old {
+                new = groups::Group { nodes: new.nodes, ..old.clone() };
+            } else if groups::choices(template).contains(&name) {
+                // One of the same name does its work: the user made it.
                 if !groups::list(template).contains(&new) {
                     let why = "已有同名的策略组，继续用现有的".into();
                     report.skipped.push(Skipped { what: format!("策略组 {name}"), why });
                 }
                 continue;
             }
-            match groups::save(template, None, &new) {
+            match groups::save(template, old.as_ref().map(|g| g.name.as_str()), &new) {
+                Ok(()) if old.is_some() => {}
                 Ok(()) => report.groups.push(name),
                 Err(e) => report.skipped.push(Skipped { what: format!("策略组 {name}"), why: format!("{e:#}") }),
             }
@@ -184,7 +212,7 @@ fn group_of(group: &Group, name: &str, draft: &Draft, names: &Names, template: &
         // The nodes by their names, unless that is all of them.
         if subscriptions.is_empty() && !group.all && own.len() < names.nodes.len() {
             let names: Vec<_> = own.iter().map(|n| fancy_regex::escape(n).into_owned()).collect();
-            filter = format!("^(?:{})$", names.join("|"));
+            filter = format!("{BY_NAME}{})$", names.join("|"));
         }
         subscriptions.push(owner.clone());
     }
@@ -199,6 +227,11 @@ fn group_of(group: &Group, name: &str, draft: &Draft, names: &Names, template: &
         members.retain(|m| known.iter().position(|k| k == m) != direct_index(template));
     }
     groups::Group { name: name.to_owned(), choice: group.choice, members, nodes }
+}
+
+/// Whether these are some of the file's own nodes, as [`group_of`] picks them.
+fn is_by_name(nodes: &Nodes, names: &Names) -> bool {
+    nodes.subscriptions.iter().eq(names.owner.iter()) && nodes.filter.starts_with(BY_NAME)
 }
 
 fn direct_index(template: &Value) -> Option<usize> {

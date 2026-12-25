@@ -2,7 +2,6 @@
 import { cleanup, View } from "nsh";
 import type { MenuItem } from "nsh/desktop";
 import type { Network } from "app-native";
-import { MAIN } from "./groups";
 import { groups, message, MODES } from "./kernel";
 import {
   changeNetwork,
@@ -30,6 +29,8 @@ import { Group, Item, Row } from "./ui/surface";
 
 const REFRESH_MS = 5000;
 const SAME = "不改变";
+/** The group whose member a network can change. */
+const MAIN = "PROXY";
 
 export function NetworksGroup() {
   const load = () => loadNetworks().catch((e) => reportProblem("networks", message(e)));

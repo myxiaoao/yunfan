@@ -1,6 +1,5 @@
 //! Changes the mode and the main group's member with the network, and back when this Mac leaves it.
 
-use crate::agent::MAIN;
 use crate::journal;
 use crate::kernel::{self, lock};
 use core_lib::api::Api;
@@ -12,6 +11,8 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+/// The group whose member a network can change.
+pub const MAIN: &str = "PROXY";
 /// What was changed is kept over a restart, as the kernel keeps the change too.
 const FILE: &str = "network.json";
 /// Another network can have the same address for this Mac.

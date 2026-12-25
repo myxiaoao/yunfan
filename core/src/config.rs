@@ -83,7 +83,7 @@ pub fn build(template: &Value, subscriptions: &[Subscription], skipped: &[Skippe
         outbounds.push(group);
     }
     if entries.is_empty() {
-        put_empty_last(&mut outbounds);
+        leave_empty_out(&mut outbounds);
     }
     if needs_block {
         outbounds.push(json!({ "type": "block", "tag": EMPTY_GROUP }));
@@ -95,15 +95,31 @@ pub fn build(template: &Value, subscriptions: &[Subscription], skipped: &[Skippe
     Ok(Built { config, nodes: entries.into_iter().map(|e| e.tag).collect() })
 }
 
-/// Without any node there is nothing to go through. A group then starts with a member that leads
-/// somewhere, as the direct way, or the whole computer would be offline until the first subscription.
-/// What the user chose by hand stays chosen: the kernel remembers it.
-fn put_empty_last(outbounds: &mut [Value]) {
-    let leads_nowhere = |o: &&Value| o["outbounds"] == json!([EMPTY_GROUP]);
-    let empty: Vec<Value> = outbounds.iter().filter(leads_nowhere).map(|o| o["tag"].clone()).collect();
-    for members in outbounds.iter_mut().filter_map(|o| o.get_mut("outbounds")?.as_array_mut()) {
-        // A stable sort: the others keep their order.
-        members.sort_by_key(|m| empty.contains(m));
+/// Without any node there is nothing to go through. A group then does without the members that lead
+/// nowhere, when it has others, as the direct way: the whole computer would be offline until the first
+/// subscription. The kernel remembers what the user chose, so that is back with the nodes.
+fn leave_empty_out(outbounds: &mut [Value]) {
+    let mut empty = vec![json!(EMPTY_GROUP)];
+    // A group of empty ones is empty too.
+    loop {
+        let is_empty = |o: &&Value| {
+            let members = o["outbounds"].as_array();
+            !empty.contains(&o["tag"]) && members.is_some_and(|all| all.iter().all(|m| empty.contains(m)))
+        };
+        let more: Vec<Value> = outbounds.iter().filter(is_empty).map(|o| o["tag"].clone()).collect();
+        if more.is_empty() {
+            break;
+        }
+        empty.extend(more);
+    }
+    for group in outbounds.iter_mut().filter(|o| !empty.contains(&o["tag"])).filter_map(Value::as_object_mut) {
+        if let Some(members) = group.get_mut("outbounds").and_then(Value::as_array_mut) {
+            members.retain(|m| !empty.contains(m));
+        }
+        // The kernel does not start with one that names no member.
+        if group.get("default").is_some_and(|d| empty.contains(d)) {
+            group.shift_remove("default");
+        }
     }
 }
 

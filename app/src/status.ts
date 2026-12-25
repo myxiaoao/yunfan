@@ -1,13 +1,17 @@
 // Whether the traffic goes through a node, in words and in a tone: what the sidebar and the tray tell.
 import { currentNode, linesOf } from "./groups";
-import { isRunning, mode, modeLabel, status } from "./kernel";
+import { isRunning, mainWay, mode, modeLabel, proxyProblem, status } from "./kernel";
+import { NOWHERE } from "./names";
 import { settings } from "./settings";
 import type { LabelLook } from "./ui/label";
 
 /** Whether programs come by without being told to. Without it only those that name the port do. */
-export const takesTraffic = () => settings().tun || settings().systemProxy;
+export const takesTraffic = () => settings().tun || (settings().systemProxy && !proxyProblem());
+/** Whether only what the rules name goes through nodes, which is a way to use them. */
+export const isByRulesOnly = () => mode() === "rule" && mainWay() === "DIRECT";
 /** Whether what comes by goes straight on, though the mode is one with nodes. */
-const usesNoNode = () => mode() !== "direct" && currentNode()?.name === "DIRECT";
+const usesNoNode = () => mode() !== "direct" && !isByRulesOnly() && currentNode()?.name === "DIRECT";
+const isRefused = () => currentNode()?.name === NOWHERE;
 
 export function statusText(): string {
   switch (status().kind) {
@@ -27,7 +31,7 @@ export function statusText(): string {
 export function statusTone(): LabelLook["tone"] {
   if (status().kind === "failed") return "danger";
   if (!isRunning() || !takesTraffic() || mode() === "direct") return "muted";
-  return usesNoNode() ? "warning" : "success";
+  return usesNoNode() || isRefused() ? "warning" : "success";
 }
 
 /** What a look at the status alone would get wrong; empty when there is nothing. */
@@ -37,6 +41,8 @@ export function statusNote(): string {
       return "启动完成前，软件直接上网";
     case "running":
       if (!takesTraffic()) return "没有接管流量，只有设置了代理端口的软件经过云帆";
+      if (isRefused()) return "策略组里没有节点，连接会被拒绝";
+      if (isByRulesOnly()) return "只有规则指定的流量走节点";
       return usesNoNode() ? "没有使用节点，流量直接出去" : "";
     default:
       return "软件直接上网，不经过节点";

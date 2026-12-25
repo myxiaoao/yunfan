@@ -14,8 +14,8 @@ import {
   exitWords,
 } from "./exits";
 import { delayText, rate } from "./format";
-import { ALL, groups, mode, modeLabel, select, setMode, status, test, tested, testing } from "./kernel";
-import { alikeGroups, linesOf, MAIN, rank } from "./groups";
+import { ALL, groups, mainWay, mode, modeLabel, select, setMode, status, test, tested, testing } from "./kernel";
+import { alikeGroups, linesOf, rank } from "./groups";
 import { NextStep } from "./NextStep";
 import { draft, editPolicy, policyProblem, removePolicy, savingPolicy } from "./policies";
 import { PageBar } from "./PageBar";
@@ -163,7 +163,11 @@ export function Nodes() {
 
 /** Says how much a choice here does, in a mode that leaves the rules out. */
 function ModeNotice() {
-  const what = () => (mode() === "direct" ? "选择的节点暂时不起作用" : `只有 ${MAIN} 的选择起作用，其他策略组暂时不用`);
+  const what = () => {
+    if (mode() === "direct") return "选择的节点暂时不起作用";
+    if (groups().some((g) => g.name === mainWay())) return `只有 ${mainWay()} 的选择起作用，其他策略组暂时不用`;
+    return `全部流量走${targetName(mainWay())}，策略组暂时不用`;
+  };
   return (
     <If when={mode() !== "rule"}>
       <Notice text={`现在是「${modeLabel()}」，${what()}。`}>
@@ -295,7 +299,7 @@ function GroupCard(props: { group: Group }) {
       </View>
       <If when={isOpen()}>
         <View class="gap-2 px-3 pb-3">
-          <If when={name() === MAIN}>
+          <If when={mode() === "rule" && name() === mainWay()}>
             <Label kind="note">默认的线路：没有命中规则的流量都从这里走。</Label>
           </If>
           <Options cards accessibilityLabel={`${name()} 的线路`} disabled={!props.group.selectable}>

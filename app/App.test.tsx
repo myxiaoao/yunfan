@@ -74,6 +74,7 @@ function backend() {
         total: 2048,
         rules: 0,
         groups: 0,
+        broughtIn: false,
         nodes: [
           { name: "HK", protocol: "vless" },
           { name: "旧节点", protocol: "ssr", issue: "不支持 ssr 协议" },
@@ -120,6 +121,8 @@ function backend() {
     update: { installed: "1.0.0", latest: "1.0.0", newer: false } as UpdateState,
     release: null as AppRelease | null,
     mode: "rule",
+    /** Where the last rule leads, and global mode. */
+    mainWay: "PROXY",
     ports: [] as Port[],
     devices: [] as Device[],
     networks: [] as Network[],
@@ -127,6 +130,7 @@ function backend() {
     exits: [] as Exit[],
     found: {
       name: "other",
+      ruleGroup: "other",
       nodes: 2,
       follows: false,
       rest: null,
@@ -195,6 +199,7 @@ function backend() {
     "Kernel.cleanUp": () => void state.calls.push("clean up"),
     "Kernel.poll": () => state.poll(),
     "Kernel.mode": () => state.mode,
+    "Kernel.mainWay": (mode: string) => (mode === "direct" ? "DIRECT" : state.mainWay),
     "Kernel.groups": () => state.groups,
     "Kernel.select": (group: string, now: string) => {
       state.groups = state.groups.map((g) => (g.name === group ? { ...g, now } : g));
@@ -459,13 +464,13 @@ function backend() {
     "Subscriptions.add": (name: string, url: string) => {
       if (!url.startsWith("https://")) throw new Error("订阅链接应以 http:// 或 https:// 开头");
       const added = { id: "2", name, host: "b.example", manual: false, enabled: true, nodes: [], rules: 0, groups: 0 };
-      state.subscriptions.push({ ...added, error: "连接超时", failures: 1 });
+      state.subscriptions.push({ ...added, broughtIn: false, error: "连接超时", failures: 1 });
     },
     "Subscriptions.addManual": (name: string, links: string) => {
       if (!links.includes("://")) throw new Error("没有识别到节点");
       const nodes = links.split("\n").map((l) => ({ name: l.split("#")[1]!, protocol: "trojan" }));
       const own = { id: "3", name, host: "", manual: true, enabled: true, failures: 0, rules: 0, groups: 0 };
-      state.subscriptions.push({ ...own, nodes });
+      state.subscriptions.push({ ...own, broughtIn: false, nodes });
     },
     "Subscriptions.addNodes": (id: string, links: string) => {
       find(id).nodes.push({ name: links.split("#")[1]!, protocol: "trojan" });
@@ -627,6 +632,57 @@ test("the system proxy follows the setting and the kernel", async () => {
   await app.press("id:toggle");
   await app.waitUntil(() => state.calls.length === before + 2);
   expect(state.calls.slice(before)).toEqual(["start", "proxy"]);
+});
+
+test("does not take a system proxy that could not be set for one", async () => {
+  const { state, options } = backend();
+  let isRefused = true;
+  const told: string[] = [];
+  const native = {
+    ...options.modules["app-native"],
+    "Settings.syncProxy": () => {
+      if (isRefused && state.settings.systemProxy) throw new Error("设置系统代理失败：requires admin privileges");
+    },
+  };
+  const nsh = { "Notifications.show": (n: { title: string }) => void told.push(n.title) };
+  const modules = { ...options.modules, "app-native": native, nsh };
+  const app = await open("./src/Preview.tsx", { ...options, modules });
+  await app.press("id:toggle");
+  await app.press("id:side-system-proxy");
+  await app.waitFor("text:设置系统代理失败：requires admin privileges");
+  expect(app.texts()).toContain("没有接管流量，只有设置了代理端口的软件经过云帆");
+  // The settings tell it beside the switch, and elsewhere it is above the page.
+  await app.press("id:page-settings");
+  await app.waitFor("id:settings-general");
+  expect(app.layout("id:retry-proxy")).toBeNull();
+  await app.press("id:settings-general");
+  isRefused = false;
+  await app.press("id:retry-proxy");
+  await app.waitUntil(() => app.layout("id:retry-proxy") === null);
+  expect(app.texts()).not.toContain("没有接管流量，只有设置了代理端口的软件经过云帆");
+  expect(told).toEqual([]);
+});
+
+test("puts a setting to use that was changed while the kernel started", async () => {
+  const { state, options } = backend();
+  state.settings.authorized = true;
+  let goOn = () => {};
+  const native = {
+    ...options.modules["app-native"],
+    "Kernel.start": async () => {
+      state.calls.push(state.settings.tun ? "start tun" : "start");
+      if (!state.settings.tun) await new Promise<void>((done) => (goOn = done));
+    },
+  };
+  const app = await open("./src/Preview.tsx", { ...options, modules: { ...options.modules, "app-native": native } });
+  await app.press("id:toggle");
+  await app.waitFor("text:正在启动");
+  await app.press("id:side-tun");
+  await app.waitUntil(() => state.settings.tun);
+  goOn();
+  await app.waitUntil(() => state.calls.includes("start tun"));
+  await app.waitFor("text:运行中");
+  expect(kernelCalls(state.calls)).toEqual(["clean up", "start", "stop", "start tun"]);
 });
 
 test("finds a font by typing", async () => {
@@ -828,13 +884,19 @@ test("does not take the update of the kernel for a crash", async () => {
   const { state, options } = backend();
   const told: string[] = [];
   let isGone = false;
+  let polls = 0;
   const native = {
     ...options.modules["app-native"],
     "Kernel.poll": () => {
+      polls++;
       if (isGone) throw new Error("内核已停止");
       return state.poll();
     },
     "Updates.install": async () => {
+      // While it downloads, the kernel is followed as ever.
+      const looks = polls;
+      await new Promise((done) => setTimeout(done, 3000));
+      expect(polls).toBeGreaterThan(looks);
       isGone = true;
       await new Promise((done) => setTimeout(done, 3000));
       isGone = false;
@@ -852,7 +914,7 @@ test("does not take the update of the kernel for a crash", async () => {
   await app.press("id:settings-kernel");
   await app.press("id:check-update");
   await app.press("id:install-update");
-  await app.clock!.runFor(4000);
+  await app.clock!.runFor(7000);
   await app.waitFor("text:更新完成");
   expect(told).toEqual([]);
   expect(kernelCalls(state.calls)).toEqual(["clean up", "start"]);
@@ -1168,7 +1230,7 @@ test("brings in the rules that came along with a subscription", async () => {
   await app.press("id:extras-A");
   await app.waitFor("text:其他流量改走「Main」");
   expect(state.calls).toContain("look into 1");
-  expect(app.texts().some((t) => t.includes("节点会跟着订阅每天更新"))).toBe(true);
+  expect(app.texts().some((t) => t.includes("节点会成为一个订阅，之后自动更新。策略组按现在的名称"))).toBe(true);
   // It is shown here, and not in the settings too.
   await app.press("id:page-settings");
   await app.press("id:settings-general");
@@ -1176,6 +1238,15 @@ test("brings in the rules that came along with a subscription", async () => {
   await app.press("id:page-subscriptions");
   await app.press("id:add-import");
   await app.waitUntil(() => state.calls.includes("import with the rest"));
+  // The way back is in the settings, and not below.
+  await app.waitFor("text:导入前的内容留了备份，可以在“设置 → 通用 → 备份”中恢复。");
+  await app.press("id:close-import");
+  // Later they can come in anew, though nothing asks for it any more.
+  Object.assign(state.subscriptions[0]!, { rules: 0, groups: 0, broughtIn: true });
+  await app.press("id:update-A");
+  await app.press("id:subscription-more-A");
+  await app.press("role:menuitem[重新导入规则和策略组…]");
+  await app.waitUntil(() => state.calls.filter((c) => c === "look into 1").length === 2);
 });
 
 test("does not import rule sets without the kernel that downloads them", async () => {
@@ -1189,6 +1260,20 @@ test("does not import rule sets without the kernel that downloads them", async (
   await expect(app.press("id:add-import")).rejects.toMatchObject({ code: "ERR_NSH_TEST_DISABLED" });
   await app.press("id:import-start");
   await app.press("id:import-rest");
+  await app.press("id:add-import");
+  await app.waitUntil(() => state.calls.includes("import"));
+});
+
+test("lets a new user import rule sets before there is a node to download them through", async () => {
+  const { state, options } = backend();
+  Object.assign(state.found, { sets: 3 });
+  state.subscriptions = [];
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-settings");
+  await app.press("id:settings-general");
+  await app.press("id:import-file");
+  await app.waitFor("id:add-import");
+  expect(app.texts()).not.toContain("需要先启动内核");
   await app.press("id:add-import");
   await app.waitUntil(() => state.calls.includes("import"));
 });
@@ -1265,8 +1350,13 @@ test("sets a mode and a way for a network", async () => {
   await app.press("id:cancel-network");
   await app.press("id:network-more-公司");
   app.onDialog(() => "删除");
+  await app.press("role:menuitem[修改…]");
+  await app.waitFor("id:network-name");
+  await app.press("id:network-more-公司");
   await app.press("role:menuitem[删除…]");
   await app.waitUntil(() => state.networks.length === 0);
+  // Its draft goes along, and does not turn into that of a new one.
+  await app.waitUntil(() => app.layout("id:network-name") === null);
 });
 
 test("adds a rule that ends", async () => {
@@ -1908,6 +1998,48 @@ test("names the node in use beside every page", async () => {
   await app.waitFor("text:直连");
 });
 
+test("names the node of the way that most traffic takes", async () => {
+  const { state, options } = backend();
+  state.settings.systemProxy = true;
+  state.groups.push({ name: "Main", selectable: true, bySpeed: false, now: "A / JP", members: [{ name: "A / JP" }] });
+  // As after an import that took the rest along.
+  state.mainWay = "Main";
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:toggle");
+  await app.waitFor("text:JP");
+  await app.press("id:page-nodes");
+  await app.press("id:group-Main");
+  await app.waitFor("text:默认的线路：没有命中规则的流量都从这里走。");
+  state.mode = "global";
+  await app.waitFor("text:现在是「全局代理」，只有 Main 的选择起作用，其他策略组暂时不用。");
+  state.mainWay = "DIRECT";
+  await app.waitFor("text:没有使用节点，流量直接出去");
+  expect(app.texts()).toContain("现在是「全局代理」，全部流量走直连，策略组暂时不用。");
+  // With rules it is a choice to send only some through nodes.
+  state.mode = "rule";
+  await app.waitFor("text:只有规则指定的流量走节点");
+  // A group that lost its nodes lets nothing out.
+  state.mainWay = "Main";
+  state.groups = state.groups.map((g) =>
+    g.name === "Main" ? { ...g, now: "NO-NODE", members: [{ name: "NO-NODE" }] } : g,
+  );
+  await app.waitFor("text:策略组里没有节点，连接会被拒绝");
+  expect(app.texts()).not.toContain("NO-NODE");
+});
+
+test("keeps the menu of the tray up to date without a window", async () => {
+  const { state, options } = backend();
+  Object.assign(state.settings, { autoStart: true, systemProxy: true });
+  let tray: { menu: Menu[] } = { menu: [] };
+  const desktop = { ...options.modules["nsh/desktop"], "Tray.set": (t: typeof tray) => void (tray = t) };
+  const app = await open("./App.tsx", { ...options, modules: { ...options.modules, "nsh/desktop": desktop } });
+  await app.waitUntil(() => tray.menu[0]!.label === "运行中 · HK");
+  // As when the network changes the mode.
+  state.mode = "direct";
+  await app.clock!.runFor(11_000);
+  expect(tray.menu[0]!.label).toBe("运行中 · 全部直连 · 直连");
+});
+
 test("tells whether the network or the node is slow", async () => {
   const { state, options } = backend();
   const app = await open("./src/Preview.tsx", options);
@@ -1932,6 +2064,7 @@ test("tells whether the network or the node is slow", async () => {
   const line = { asked: 6, lost: 0, average: 18, jitter: 3 };
   state.check = { verdict: "good", local: line, node: line };
   await again("没有接管流量");
+  expect(app.layout("id:check-take")).not.toBeNull();
   state.check = { verdict: "good", local: line, node: null };
   await again("没有使用节点");
   expect(app.layout("id:choose-node")).not.toBeNull();

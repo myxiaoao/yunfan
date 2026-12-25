@@ -63,18 +63,28 @@ impl Ways {
         system.into_iter().chain(kernel).chain([config().build().into()]).collect()
     }
 
-    /// Asks one way after the other, until there is an answer.
     fn ask<T>(&self, timeout: Duration, f: impl Fn(&ureq::Agent) -> Result<T, ureq::Error>) -> Result<T> {
-        let mut result = Err(ureq::Error::ConnectionFailed);
-        for agent in self.agents(timeout) {
-            result = f(&agent);
-            // Another way would hear the same.
-            if matches!(result, Ok(_) | Err(ureq::Error::StatusCode(_))) {
-                break;
-            }
-        }
-        result.context("连不上 GitHub")
+        first_answer(self.agents(timeout), |agent| f(agent))
     }
+}
+
+/// Asks one way after the other, until there is an answer.
+fn first_answer<W, T>(ways: Vec<W>, f: impl Fn(&W) -> Result<T, ureq::Error>) -> Result<T> {
+    let (mut last, mut is_limited) = (ureq::Error::ConnectionFailed, false);
+    for way in &ways {
+        match f(way) {
+            Ok(answer) => return Ok(answer),
+            // What is not there is not there by another way either.
+            Err(e @ ureq::Error::StatusCode(404)) => return Err(e).context("GitHub 上没有这个文件"),
+            // GitHub counts by address, and many people share that of a node.
+            Err(ureq::Error::StatusCode(403 | 429)) => is_limited = true,
+            Err(e) => last = e,
+        }
+    }
+    if is_limited {
+        bail!("GitHub 限制了这个出口的请求次数，请换一个节点，或过一小时再试");
+    }
+    Err(last).context("连不上 GitHub")
 }
 
 /// The latest stable release for this Mac.
@@ -181,6 +191,28 @@ mod tests {
         assert!(is_newer("1.14.11", &installed(Path::new("/nowhere/sing-box")).unwrap()));
         assert!(!is_newer("1.14.11", "1.14.11"));
         assert!(!is_newer("1.14.11", "1.15.0-beta.5"));
+    }
+
+    #[test]
+    fn asks_another_way_unless_that_would_hear_the_same() {
+        use ureq::Error::{ConnectionFailed, StatusCode};
+        let ask = |answers: &[Option<u16>]| {
+            let asked = std::cell::Cell::new(0);
+            let result = first_answer(answers.to_vec(), |status| {
+                asked.set(asked.get() + 1);
+                match status {
+                    Some(200) => Ok(()),
+                    Some(status) => Err(StatusCode(*status)),
+                    None => Err(ConnectionFailed),
+                }
+            });
+            (result.map_err(|e| e.to_string()), asked.get())
+        };
+        assert_eq!(ask(&[None, Some(403), Some(200)]), (Ok(()), 3));
+        assert_eq!(ask(&[Some(404), Some(200)]).1, 1);
+        // The limit is what the user can do something about.
+        assert!(ask(&[Some(403), None]).0.unwrap_err().contains("限制"));
+        assert!(ask(&[None, None]).0.unwrap_err().contains("连不上"));
     }
 
     #[test]

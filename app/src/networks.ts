@@ -68,7 +68,8 @@ export async function removeNetwork(of: Network) {
       : "以后要连上这个网络才能重新设置，也可以在设置的“备份”中恢复。",
     action: "删除",
   });
-  if (goOn) await act(() => Networks.remove(of.router));
+  // What was typed for it goes along.
+  if (goOn && (await act(() => Networks.remove(of.router))) && networkDraft()?.router === of.router) closeNetwork();
 }
 
 const act = (action: () => Promise<unknown>) =>

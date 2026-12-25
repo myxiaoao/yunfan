@@ -28,6 +28,8 @@ const [status, setStatus] = state<Status>({ kind: "stopped" });
 const [snapshot, setSnapshot] = state<Snapshot>(EMPTY);
 const [groups, setGroups] = state<Group[]>([]);
 const [mode, setShownMode] = state("rule");
+/** Where most of the traffic goes in this mode: a group, or the direct way. */
+const [mainWay, setMainWay] = state("");
 /** Stands for all nodes among the groups whose delay test runs. */
 export const ALL = "";
 /** The groups whose delay test runs. */
@@ -38,7 +40,7 @@ const [tested, setTested] = state(0);
 const [failed, setFailed] = state<{ what: string; reason: string } | null>(null);
 /** Why the system's proxy could not be set. */
 const [proxyProblem, setProxyProblem] = state("");
-export { failed, groups, mode, proxyProblem, snapshot, status, tested, testing };
+export { failed, groups, mainWay, mode, proxyProblem, snapshot, status, tested, testing };
 
 export const isRunning = () => status().kind === "running";
 
@@ -77,7 +79,11 @@ export async function toggle() {
   if (now.kind === "failed" && !focusedWindow()) notify("代理没有启动", GOES_DIRECT + advice(now.reason));
 }
 
-async function start() {
+/** The last start, which may still go on. */
+let starting: Promise<void> = Promise.resolve();
+const start = () => (starting = launch());
+
+async function launch() {
   setStatus({ kind: "starting" });
   try {
     await Kernel.start();
@@ -96,7 +102,12 @@ async function start() {
 /** Lets the system's proxy follow the kernel: one that points to no kernel cuts programs off. */
 export async function syncProxy() {
   setProxyProblem("");
-  await Settings.syncProxy().catch((e) => setProxyProblem(message(e)));
+  try {
+    await Settings.syncProxy();
+  } catch (e) {
+    setProxyProblem(message(e));
+    if (!focusedWindow()) notify("系统代理没有生效", message(e), "settings");
+  }
 }
 
 let crashes: number[] = [];
@@ -133,6 +144,8 @@ export async function hold(action: () => Promise<unknown>) {
 
 /** Puts settings the kernel reads as it starts to use, if it runs. */
 export async function restart() {
+  // One that is starting read them before they changed.
+  await starting;
   if (!isRunning()) return;
   await toggle();
   await toggle();
@@ -142,10 +155,15 @@ export async function refreshGroups() {
   if (!isRunning()) return;
   // While it reloads its config the kernel does not answer; the next refresh does.
   const next = await Kernel.groups().catch(() => null);
-  // An equal value would still rebuild the tray's menu, which may be open.
-  if (next && isRunning() && JSON.stringify(next) !== JSON.stringify(groups())) setGroups(next);
   const nextMode = await Kernel.mode().catch(() => null);
-  if (nextMode && isRunning()) setShownMode(nextMode);
+  const nextWay = nextMode && (await Kernel.mainWay(nextMode).catch(() => null));
+  if (!isRunning()) return;
+  batch(() => {
+    // An equal value would still rebuild the tray's menu, which may be open.
+    if (next && JSON.stringify(next) !== JSON.stringify(groups())) setGroups(next);
+    if (nextMode) setShownMode(nextMode);
+    if (nextWay) setMainWay(nextWay);
+  });
 }
 
 /** Closes one connection, or all without an `id`. */
@@ -188,19 +206,24 @@ export async function test(group: string) {
   });
 }
 
+/** Without a window only the menu of the tray tells of the node and the mode, which also change by
+ * themselves: every so many looks are enough for that. */
+const UNSEEN_LOOKS = 10;
+
 /** Follows the kernel while the caller lives. `shown` is the page in sight, if any; `listed` tells
  * whether it lists connections. */
 export function keepFresh(shown: () => Page | null, listed: () => boolean) {
   let busy = false;
+  let unseen = 0;
   const timer = setInterval(async () => {
-    if (busy || isHeld || !isRunning()) return;
+    if (busy || !isRunning()) return;
     busy = true;
     try {
       const next = await Kernel.poll(listed());
       // The user may have stopped it meanwhile.
       if (next && isRunning()) setSnapshot(next);
       // The sidebar names the node in use on every page.
-      if (shown()) await refreshGroups();
+      if (shown() || ++unseen % UNSEEN_LOOKS === 0) await refreshGroups();
     } catch (e) {
       if (isRunning() && !isHeld) await recover(message(e));
     } finally {

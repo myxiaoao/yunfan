@@ -75,7 +75,7 @@ const progressText = (done: number, total: number) =>
 
 /** Where GitHub cannot be reached there is a way without this app. */
 const problemText = (reason: string) =>
-  reason.includes("GitHub") ? `没有下载成功。可以先用其他代理软件打开系统代理，再试一次。（${reason}）` : reason;
+  reason.includes("连不上") ? `没有下载成功。可以先用其他代理软件打开系统代理，再试一次。（${reason}）` : reason;
 
 /** Looks for a new version of the app. It cannot replace itself, so this only tells. */
 export async function checkApp() {

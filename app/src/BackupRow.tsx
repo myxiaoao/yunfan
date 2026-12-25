@@ -14,7 +14,7 @@ import { Item, Row } from "./ui/surface";
 
 /** What both ways back do. */
 const REPLACES =
-  "全部规则、策略组、端口和订阅都会换成当时的，现在的内容会先另存一份备份。TUN、系统代理和共享的开关不变。";
+  "全部规则、策略组、端口、订阅，以及外观、自动启动等设置都会换成当时的，现在的内容会先另存一份备份。TUN、系统代理和共享的开关不变。";
 const FILTERS = [{ name: "云帆备份", extensions: ["json"] }];
 
 export function BackupRow() {

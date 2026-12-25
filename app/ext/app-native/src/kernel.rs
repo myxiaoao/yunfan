@@ -25,6 +25,8 @@ const START_TIMEOUT: Duration = Duration::from_secs(30);
 pub const CONFIG_FILE: &str = "config.json";
 pub const TEMPLATE_FILE: &str = "template.json";
 pub const STORE_FILE: &str = "subscriptions.json";
+/// What the kernel remembers: the members the user chose, and its answers for names.
+const CACHE_FILE: &str = "cache.db";
 /// Ended connections that are kept.
 const MAX_CLOSED: usize = 500;
 /// How long an address stays before it is the one of a new network.
@@ -68,6 +70,9 @@ static SKIPPED: Mutex<Vec<Skipped>> = Mutex::new(vec![]);
 static NODES: Mutex<Vec<String>> = Mutex::new(vec![]);
 /// The rules of the last config, which its log names by their index, and what is behind each.
 static RULES: Mutex<(Vec<Value>, Slots)> = Mutex::new((vec![], Slots::EMPTY));
+
+/// Where the last config sends what no rule takes, and everything in global mode.
+static MAIN: Mutex<(String, String)> = Mutex::new((String::new(), String::new()));
 
 /// The groups that the app keeps on the fastest download.
 static BY_SPEED: Mutex<Vec<String>> = Mutex::new(vec![]);
@@ -118,6 +123,16 @@ pub fn has_by_speed() -> bool {
 
 pub fn is_by_speed(group: &str) -> bool {
     lock(&BY_SPEED).iter().any(|g| g == group)
+}
+
+/// Where most of the traffic goes in this mode: a group, or the direct way.
+pub fn main_way(mode: &str) -> String {
+    let (rest, all) = lock(&MAIN).clone();
+    match mode {
+        "direct" => "DIRECT".into(),
+        "global" => all,
+        _ => rest,
+    }
 }
 
 /// Whether the last config had any node.
@@ -226,6 +241,7 @@ pub fn start(dir: &Path) -> anyhow::Result<()> {
         bail!("TUN 需要先在设置中授权内核");
     }
     stop_leftover(&binary(dir), dir)?;
+    own_cache(dir)?;
     // No kernel reads the files of earlier configs any more.
     let _ = std::fs::remove_dir_all(dir.join(slots::FOLDER));
     let (api, test) = new_addresses()?;
@@ -240,6 +256,20 @@ pub fn start(dir: &Path) -> anyhow::Result<()> {
     std::thread::spawn(move || speed::keep(&own_dir, &own_api));
     std::thread::spawn(move || count_hits(&dir, &api));
     Ok(())
+}
+
+/// Takes over what a kernel that ran as root remembers. The file is root's, and one that runs as the user
+/// would not start with it.
+fn own_cache(dir: &Path) -> std::io::Result<()> {
+    let cache = dir.join(CACHE_FILE);
+    let opened = std::fs::OpenOptions::new().write(true).open(&cache);
+    if !opened.is_err_and(|e| e.kind() == ErrorKind::PermissionDenied) {
+        return Ok(());
+    }
+    let own = cache.with_extension("own");
+    // Not a copy of the file, which would keep who may write it.
+    std::fs::write(&own, std::fs::read(&cache)?)?;
+    std::fs::rename(own, cache)
 }
 
 /// Puts what changed to use. A config that comes out the same leaves the kernel, and with it the
@@ -291,6 +321,8 @@ fn write_config(dir: &Path, api: &Api, test: &TestEntry) -> anyhow::Result<()> {
     *lock(&LIMITED) = limited;
     *lock(&SKIPPED) = skipped;
     *lock(&NODES) = built.nodes;
+    let rest = built.config["route"]["final"].as_str().unwrap_or(networks::MAIN).to_owned();
+    *lock(&MAIN) = (rest.clone(), rules::global(&template).unwrap_or(rest));
     *lock(&BY_SPEED) = by_speed;
     *lock(&RULES) = (built.config["route"]["rules"].as_array().cloned().unwrap_or_default(), slots);
     Ok(())
@@ -599,7 +631,7 @@ fn template(dir: &Path, api: &Api) -> anyhow::Result<Value> {
     *lock(&SHARED) = (settings.share != Share::Off).then_some(addresses);
     template["experimental"] = json!({
         "clash_api": { "external_controller": format!("127.0.0.1:{}", api.port), "secret": api.secret },
-        "cache_file": { "enabled": true, "path": "cache.db", "store_fakeip": true },
+        "cache_file": { "enabled": true, "path": CACHE_FILE, "store_fakeip": true },
     });
     Ok(template)
 }
@@ -647,11 +679,14 @@ mod tests {
         let target = || rules::list(&load_template(dir.path()).unwrap()).pop().unwrap().target;
         crate::rules::change(dir.path(), |t| rules::set_target(t, "final", "DIRECT")).unwrap();
         assert_eq!((target().as_str(), reloads()), ("DIRECT", 2));
+        // The way most traffic takes follows, and not a group by its name.
+        assert_eq!((main_way("rule").as_str(), main_way("global").as_str()), ("DIRECT", "DIRECT"));
         let entry = &core_lib::backup::list(dir.path())[0];
         assert_eq!(entry.subscriptions, 1);
         let mut backup = core_lib::backup::load(dir.path(), entry.time).unwrap();
         crate::rules::restore(dir.path(), &backup).unwrap();
         assert_eq!((target().as_str(), reloads()), ("PROXY", 3));
+        assert_eq!((main_way("rule").as_str(), main_way("direct").as_str()), ("PROXY", "DIRECT"));
         assert_eq!(core_lib::backup::list(dir.path()).len(), 2);
         // One that does not work changes nothing.
         backup.template["outbounds"] = json!([{ "tag": "X", "type": "selector", "nodes": { "filter": "(" } }]);
@@ -848,6 +883,42 @@ mod tests {
         crate::subscriptions::change(dir, clear).unwrap();
         apply(dir).unwrap();
         assert_eq!(now("PROXY"), "DIRECT");
+        // The rules of an import wait for their sets, which nothing reaches before its nodes are there.
+        let (template, config) = (load_template(dir).unwrap(), dir.join("clash.yaml"));
+        let text = "proxies:\n  - { name: n, type: trojan, server: 127.0.0.1, port: 1, password: p }\n\
+                    rule-providers:\n  ads: { type: http, behavior: domain, url: 'http://127.0.0.1:1/ads.txt' }\n\
+                    rules:\n  - RULE-SET,ads,REJECT\n";
+        std::fs::write(&config, text).unwrap();
+        crate::import::look(dir, config.to_str().unwrap()).unwrap();
+        let report = crate::import::bring_in(dir, false).unwrap();
+        assert_eq!((report.nodes, report.rules, report.sets.len()), (1, 1, 1));
+        assert_eq!(rule_sets::list(&load_template(dir).unwrap(), dir).pop().unwrap().state.failures, 0);
+        std::fs::write(dir.join(TEMPLATE_FILE), template.to_string()).unwrap();
+        crate::subscriptions::change(dir, clear).unwrap();
+        apply(dir).unwrap();
+        // Nor is it when the user chose the group by hand, and that is back with the nodes.
+        crate::subscriptions::change(dir, |store| store.add_manual("A", links)).unwrap();
+        apply(dir).unwrap();
+        api().unwrap().select("PROXY", "A / dead").unwrap();
+        api().unwrap().select("PROXY", "自动选择").unwrap();
+        crate::subscriptions::change(dir, clear).unwrap();
+        apply(dir).unwrap();
+        assert_eq!(now("PROXY"), "DIRECT");
+        api().unwrap().select("PROXY", "DIRECT").unwrap();
+        crate::subscriptions::change(dir, |store| store.add_manual("A", links)).unwrap();
+        apply(dir).unwrap();
+        api().unwrap().select("PROXY", "A / dead").unwrap();
+        crate::subscriptions::change(dir, clear).unwrap();
+        apply(dir).unwrap();
+        crate::subscriptions::change(dir, |store| store.add_manual("A", links)).unwrap();
+        apply(dir).unwrap();
+        assert_eq!(now("PROXY"), "A / dead");
+        // One that ran as root leaves a file that only root may write.
+        stop();
+        let cache = dir.join(CACHE_FILE);
+        std::fs::set_permissions(&cache, std::os::unix::fs::PermissionsExt::from_mode(0o444)).unwrap();
+        start(dir).unwrap();
+        assert_eq!(now("PROXY"), "A / dead");
         stop();
     }
 

@@ -1,10 +1,10 @@
 // Bringing in the config of another program: first a look at what it adds, then the import.
 import { Imports, type ImportReport } from "app-native";
 import { loadExits } from "./exits";
-import { message, refreshGroups } from "./kernel";
+import { isRunning, message, refreshGroups } from "./kernel";
 import { reloadRules } from "./rules";
 import { state } from "./state";
-import { load } from "./subscriptions";
+import { load, subscriptions } from "./subscriptions";
 
 const [report, setReport] = state<ImportReport | null>(null);
 /** Whether `report` is of what was done, and not of what would be. */
@@ -31,6 +31,13 @@ async function lookFor(owner: string | null, action: () => Promise<ImportReport>
   setTakesRest(true);
   await run("look", action);
 }
+
+/** Whether the sets need the kernel to be downloaded. The first ones wait for the nodes that come along. */
+export const needsKernel = () =>
+  !isImported() &&
+  !!report()?.sets &&
+  !isRunning() &&
+  subscriptions().some((s) => s.enabled && s.nodes.some((n) => !n.issue));
 
 /** Adds what is shown. */
 export async function addImport() {

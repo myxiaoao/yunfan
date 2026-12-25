@@ -22,7 +22,7 @@ use std::time::Duration;
 
 const FOLDER: &str = "rule-sets";
 /// The key of the app's own for a set only the app downloads: one in the words of Clash or Surge, which
-/// it puts in the kernel's, or one that comes with the app. The kernel starts without it.
+/// it puts in the kernel's, or one that was there before the first node. The kernel starts without it.
 const FOREIGN: &str = "list";
 /// Where the common sets are.
 const COMMON: &str = "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite/{name}.srs";
@@ -107,6 +107,13 @@ pub fn add(template: &mut Value, name: &str, url: &str) -> Result<()> {
     }
     sets.push(set);
     Ok(())
+}
+
+/// Lets the kernel start before these are downloaded, which happens once there is a node.
+pub fn put_off(template: &mut Value, names: &[String]) {
+    let sets = template.pointer_mut("/route/rule_set").and_then(Value::as_array_mut);
+    let wanted = sets.into_iter().flatten().filter(|s| names.iter().any(|n| s["tag"] == n.as_str()));
+    wanted.for_each(|set| set[FOREIGN] = json!(true));
 }
 
 /// The set that comes from this address.
@@ -241,7 +248,8 @@ fn download(
     // An address without an ending can have a set of the kernel's own behind it.
     let is_foreign = set.get(FOREIGN).is_some();
     let format = if is_foreign && bytes.starts_with(BINARY) { "binary" } else { format(set) };
-    if is_foreign && format != "binary" {
+    // Neither has one the kernel's own words begin like.
+    if is_foreign && format != "binary" && !bytes.trim_ascii_start().starts_with(b"{") {
         bytes = serde_json::to_vec(&list::to_source(&String::from_utf8_lossy(&bytes))?)?;
     }
     // Another name than `write_private` uses for its own.

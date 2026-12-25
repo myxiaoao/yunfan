@@ -112,7 +112,10 @@ function Network() {
 
 function NodeSettings() {
   /** Only a group that is a member of the one in use can take over. */
-  const isWithout = () => isRunning() && !groups().some((g) => !g.selectable);
+  const isWithout = () => {
+    const automatic = new Set(groups().flatMap((g) => (g.selectable ? [] : [g.name])));
+    return isRunning() && !groups().some((g) => g.selectable && g.members.some((m) => automatic.has(m.name)));
+  };
   return (
     <Group>
       <Setting
@@ -120,7 +123,7 @@ function NodeSettings() {
         title="节点故障时自动切换"
         detail={
           isWithout()
-            ? "现在不会切换：没有自动选节点的策略组。先在“节点”页新建一个，并把它加进正在用的策略组。"
+            ? "现在不会切换：手动选择的策略组里没有自动选节点的策略组。先在“节点”页新建一个，再把它加进正在用的策略组。"
             : "正在用的节点没有响应时，改用同一策略组里自动选节点的策略组，恢复后再切回来。切换时连接会断开。"
         }
       >

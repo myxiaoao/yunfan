@@ -27,7 +27,8 @@ pub fn read(text: &str) -> Draft {
     let mut left_out: BTreeMap<String, usize> = BTreeMap::new();
     for line in text.lines().map(str::trim) {
         if let Some(about) = line.strip_prefix("#!") {
-            draft.is_module = true;
+            // A whole config can start with where it is kept up to date.
+            draft.is_module |= ["name", "desc"].iter().any(|key| about.starts_with(key));
             draft.name = draft
                 .name
                 .or(about.strip_prefix("name").and_then(|n| n.trim().strip_prefix('=')).map(|n| n.trim().to_owned()));

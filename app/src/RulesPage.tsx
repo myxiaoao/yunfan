@@ -66,7 +66,9 @@ function runsOf(list: Rule[]): Run[] {
 
 /** Whether it is the rule that takes what no other did. */
 const isRest = (r: Rule) => r.key === "final";
-const text = (r: Rule) => `${r.label} ${r.value} ${r.note} ${r.group} ${targetName(r.target)} ${r.target}`;
+/** The last rule only stands with the group before it. */
+const text = (r: Rule) =>
+  `${r.label} ${r.value} ${r.note} ${isRest(r) ? "" : r.group} ${targetName(r.target)} ${r.target}`;
 
 /** The window's width that holds how the rules work beside their number. */
 const ROOM_FOR_ORDER = 1100;
