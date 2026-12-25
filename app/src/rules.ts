@@ -1,6 +1,7 @@
 // The routing rules as the window shows them.
 import { batch, Storage } from "nsh";
 import { Rules, type Condition, type Rule, type RuleGroup, type Way } from "app-native";
+import { SERVICES } from "./common";
 import { duration } from "./format";
 import { isRunning, message, mode, refreshGroups } from "./kernel";
 import { targetName } from "./names";
@@ -140,6 +141,9 @@ export function collapse(names: string[]) {
   Storage.setItem(COLLAPSED, JSON.stringify(names)).catch(() => {});
 }
 
+/** Stands among the kinds of conditions for one of the common services. */
+export const SERVICE = "service";
+
 export interface NewRule {
   condition: Condition;
   target: string;
@@ -151,9 +155,13 @@ export interface NewRule {
 }
 
 export async function addRule({ condition, target, note = "", group = "", minutes }: NewRule): Promise<boolean> {
-  const added = await save(() =>
-    minutes ? Rules.addFor(condition, target, note, minutes) : Rules.add(condition, target, note, group),
-  );
+  const service = condition.kind === SERVICE && SERVICES.find((s) => s.label === condition.value);
+  if (condition.kind === SERVICE && !service) return refuse("请选择服务");
+  const added = await save(() => {
+    if (service) return Rules.addForSets(service.sets, target, note || service.label, group, minutes ?? null);
+    return minutes ? Rules.addFor(condition, target, note, minutes) : Rules.add(condition, target, note, group);
+  });
+  if (service) void loadRuleSets();
   const start = () => {
     if (isRunning() && mode() !== "rule") return "，改回“按规则”后生效";
     if (minutes) return "";
@@ -210,7 +218,10 @@ export async function findWay(text: string) {
 }
 
 /** Says why something was not even tried. */
-export const refuse = (reason: string) => setRulesProblem(reason);
+export function refuse(reason: string): false {
+  setRulesProblem(reason);
+  return false;
+}
 
 /** Whether the change was made. */
 async function save(change: () => Promise<unknown>): Promise<boolean> {

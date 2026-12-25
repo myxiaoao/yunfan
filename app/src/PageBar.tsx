@@ -1,7 +1,20 @@
 // The first row of a page, and under it what went wrong or changed without being asked.
 import { View, type JSX } from "nsh";
-import { away, failure, failureProblem, leave, leaving, returnTo, type Away, type Failure } from "./health";
+import type { Lost } from "app-native";
+import {
+  away,
+  dismissLost,
+  failure,
+  failureProblem,
+  leave,
+  leaving,
+  lost,
+  returnTo,
+  type Away,
+  type Failure,
+} from "./health";
 import { advice, dismissFailed, failed, proxyProblem, proxyTaken, status, takenPort, toggle } from "./kernel";
+import { targetName } from "./names";
 import { openPage, openSettings, page, settingsSection } from "./navigation";
 import { checkNetwork } from "./network";
 import { changing, dismissProblem, setSystemProxy, settings, settingsProblem } from "./settings";
@@ -59,6 +72,16 @@ export function PageBar(props: { narrow?: boolean; children?: JSX.Element }) {
         </View>
       </If>
       <If when={failure()}>{(f) => <NodeNotice of={f()} />}</If>
+      <If when={lost().length}>
+        <View class="px-4 pb-3">
+          <Notice text={lost().map(lostText).join("")}>
+            <If when={page() !== "nodes"}>
+              <Button testID="choose-other-node" label="选择节点" onPress={() => openPage("nodes")} />
+            </If>
+            <Button testID="dismiss-lost" label="知道了" onPress={dismissLost} />
+          </Notice>
+        </View>
+      </If>
       <Each of={away()} key={(a: Away) => a.node}>
         {(left) => <AwayNotice of={left()} />}
       </Each>
@@ -96,6 +119,8 @@ function KernelNotice(props: { reason: string }) {
     </View>
   );
 }
+
+const lostText = (l: Lost) => `${l.group} 选的节点 ${l.node} 已不在订阅里，现在改用 ${targetName(l.now)}。`;
 
 /** Says which node was left without asking. */
 function AwayNotice(props: { of: Away }) {

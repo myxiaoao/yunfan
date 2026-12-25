@@ -184,6 +184,14 @@ pub(crate) fn add_as(template: &mut Value, name: &str, url: &str) -> Result<Stri
     Ok(name)
 }
 
+/// The name of the set from this address, which is added when there is none.
+pub fn ensure(template: &mut Value, name: &str, url: &str) -> Result<String> {
+    match name_of(template, url) {
+        Some(name) => Ok(name),
+        None => add_as(template, name, url),
+    }
+}
+
 /// Removes one that no rule names.
 pub fn remove(template: &mut Value, name: &str) -> Result<()> {
     let count = [&template["route"]["rules"], &template["dns"]["rules"]]

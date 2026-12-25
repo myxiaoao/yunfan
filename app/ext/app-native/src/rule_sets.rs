@@ -4,6 +4,7 @@ use crate::kernel::{self, binary, load_template, lock};
 use crate::{journal, rules};
 use anyhow::bail;
 use core_lib::rule_sets::{self, RuleSet};
+use serde_json::Value;
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -16,17 +17,43 @@ pub fn list(dir: &Path) -> anyhow::Result<Vec<RuleSet>> {
 /// Downloads a new set and adds it. The kernel would not start with one it cannot get, so one that
 /// cannot be downloaded is not added.
 pub fn add(dir: &Path, name: &str, url: &str) -> anyhow::Result<()> {
-    let update = lock(&UPDATE);
     let mut template = load_template(dir)?;
     rule_sets::add(&mut template, name, url)?;
-    let name = name.trim();
-    rule_sets::update(&template, dir, &[name.to_owned()], &kernel::downloader()?, &binary(dir))?;
-    let added = rule_sets::list(&template, dir).into_iter().find(|s| s.name == name);
-    if let Some(error) = added.and_then(|s| s.state.error) {
-        bail!(error);
-    }
-    drop(update);
+    download(dir, &template, &[name.trim().to_owned()])?;
     rules::change(dir, |t| rule_sets::add(t, name, url))
+}
+
+/// Downloads these sets of `template`, and fails when one does not come.
+fn download(dir: &Path, template: &Value, names: &[String]) -> anyhow::Result<()> {
+    let _update = lock(&UPDATE);
+    rule_sets::update(template, dir, names, &kernel::downloader()?, &binary(dir))?;
+    let wanted = rule_sets::list(template, dir).into_iter().filter(|s| names.contains(&s.name));
+    match wanted.filter_map(|s| s.state.error).next() {
+        Some(error) => bail!(error),
+        None => Ok(()),
+    }
+}
+
+/// Adds a rule for each of these sets, by name and address, and those sets that are not there yet. All in
+/// one change: the kernel closes the connections as it learns of a set. `add` adds a rule for a set's name.
+pub fn add_with_rules(
+    dir: &Path,
+    sets: &[(String, String)],
+    add: impl Fn(&mut Value, &str) -> anyhow::Result<()>,
+) -> anyhow::Result<()> {
+    let before = list(dir)?;
+    let mut template = load_template(dir)?;
+    let ensure = |t: &mut Value| -> anyhow::Result<Vec<String>> {
+        sets.iter().map(|(name, url)| rule_sets::ensure(t, name, url)).collect()
+    };
+    let new: Vec<String> = ensure(&mut template)?.into_iter().filter(|n| before.iter().all(|s| s.name != *n)).collect();
+    if !new.is_empty() {
+        download(dir, &template, &new)?;
+    }
+    rules::change(dir, |t| {
+        // Each goes before the one added last.
+        ensure(t)?.iter().rev().try_for_each(|name| add(t, name))
+    })
 }
 
 /// Downloads the sets `wanted` picks; whether there were any. Failures are kept in their state.

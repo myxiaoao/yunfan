@@ -49,6 +49,15 @@ pub struct Condition {
     pub value: String,
 }
 
+/// Where a set is downloaded from.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct SetSource {
+    /// What it is called when it is new.
+    pub name: String,
+    /// Its address.
+    pub url: String,
+}
+
 /// Where an address goes.
 #[derive(Debug, Clone, PartialEq, JsObject)]
 pub struct Way {
@@ -127,6 +136,26 @@ impl Rules {
         in_dir(move |dir| {
             let end = rules::end_after(minutes.into())?;
             rules::change(dir, |t| core_lib::rules::add_until(t, &c.kind, &c.value, &target, &note, end))
+        })
+        .await
+    }
+
+    /// Adds one for each of these sets, which are downloaded when they are not there yet. With `minutes`
+    /// they end after that time, and are in no group.
+    pub async fn add_for_sets(
+        sets: Vec<SetSource>,
+        target: String,
+        note: String,
+        group: String,
+        minutes: Option<u32>,
+    ) -> Result<(), String> {
+        in_dir(move |dir| {
+            let end = minutes.map(|m| rules::end_after(m.into())).transpose()?;
+            let sets: Vec<_> = sets.into_iter().map(|s| (s.name, s.url)).collect();
+            rule_sets::add_with_rules(dir, &sets, |t, name| match end {
+                Some(end) => core_lib::rules::add_until(t, "rule_set", name, &target, &note, end),
+                None => core_lib::rules::add(t, "rule_set", name, &target, &note, &group),
+            })
         })
         .await
     }

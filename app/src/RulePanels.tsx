@@ -1,10 +1,11 @@
 // What opens above the rules: a form for a new one, and the question where an address goes.
 import { signal, View } from "nsh";
 import type { Condition } from "app-native";
+import { SERVICES } from "./common";
 import { ruleSets } from "./rule-sets";
 import { RightsNotice } from "./RulesTabs";
 import { setRulesView } from "./navigation";
-import { addRule, findWay, finding, refuse, ruleGroups, saving, targetName, targets, way } from "./rules";
+import { addRule, findWay, finding, refuse, ruleGroups, saving, SERVICE, targetName, targets, way } from "./rules";
 import { Button } from "./ui/button";
 import { TextField } from "./ui/field";
 import { onEscape } from "./ui/keys";
@@ -20,6 +21,7 @@ const KINDS = [
   { value: "ip_cidr", label: "IP", hint: "IP 或网段，例如 10.0.0.0/8" },
   { value: "port", label: "端口", hint: "443，或 8000-9000 这样的范围" },
 ];
+const COMMON = { value: SERVICE, label: "常用服务", hint: "" };
 /** Its value is one of the sets there are. */
 const RULE_SET = { value: "rule_set", label: "规则集", hint: "" };
 
@@ -90,15 +92,18 @@ export function ConditionFields(props: {
   of: Condition;
   /** Whether it leaves the keyboard where it is, as one of several does. */
   quiet?: boolean;
+  /** Whether it can also be a common service, whose sets are then downloaded. */
+  services?: boolean;
   onChange: (next: Condition) => void;
   onSubmit: () => void;
 }) {
-  const kinds = () => (ruleSets().length ? [...KINDS, RULE_SET] : KINDS);
+  const kinds = () => [...(props.services ? [COMMON] : []), ...KINDS, ...(ruleSets().length ? [RULE_SET] : [])];
+  const isTyped = (kind: string) => KINDS.some((k) => k.value === kind);
   const kind = () => kinds().find((k) => k.value === props.of.kind);
   const isSet = () => props.of.kind === RULE_SET.value;
   const change = (next: string) => {
     // The name of a set is no domain, nor the other way round.
-    const keeps = isSet() === (next === RULE_SET.value);
+    const keeps = isTyped(props.of.kind) && isTyped(next);
     props.onChange({ kind: next, value: keeps ? props.of.value : "" });
   };
   return (
@@ -112,32 +117,46 @@ export function ConditionFields(props: {
         other={props.of.kind}
         onChange={({ value }) => change(value)}
       />
-      <If
-        when={isSet()}
-        else={
-          <TextField
-            testID="rule-value"
+      <If when={props.of.kind === SERVICE}>
+        <Select
+          testID="rule-service"
+          fill
+          align="start"
+          accessibilityLabel="服务"
+          of={SERVICES.map((s) => ({ value: s.label, label: s.label }))}
+          value={props.of.value}
+          other="选择服务"
+          onChange={({ value }) => props.onChange({ kind: props.of.kind, value })}
+        />
+      </If>
+      <If when={isSet() || isTyped(props.of.kind)}>
+        <If
+          when={isSet()}
+          else={
+            <TextField
+              testID="rule-value"
+              class="flex-1"
+              accessibilityLabel="规则内容"
+              autoFocus={!props.quiet}
+              placeholder={kind()?.hint}
+              value={props.of.value}
+              onChange={({ value }) => props.onChange({ kind: props.of.kind, value })}
+              onSubmit={props.onSubmit}
+            />
+          }
+        >
+          <Combobox
             class="flex-1"
-            accessibilityLabel="规则内容"
-            autoFocus={!props.quiet}
-            placeholder={kind()?.hint}
+            testID="rule-set"
+            inputTestID="rule-set-search"
+            accessibilityLabel="规则集"
+            placeholder="选择规则集，可以输入名称查找"
+            items={ruleSets().map((s) => ({ value: s.name, title: s.name }))}
             value={props.of.value}
             onChange={({ value }) => props.onChange({ kind: props.of.kind, value })}
-            onSubmit={props.onSubmit}
+            empty="没有这个规则集"
           />
-        }
-      >
-        <Combobox
-          class="flex-1"
-          testID="rule-set"
-          inputTestID="rule-set-search"
-          accessibilityLabel="规则集"
-          placeholder="选择规则集，可以输入名称查找"
-          items={ruleSets().map((s) => ({ value: s.name, title: s.name }))}
-          value={props.of.value}
-          onChange={({ value }) => props.onChange({ kind: props.of.kind, value })}
-          empty="没有这个规则集"
-        />
+        </If>
       </If>
     </>
   );
@@ -154,7 +173,7 @@ export function AddForm() {
   const add = async () => {
     const { condition, target, note, minutes, newGroup } = draft();
     const name = isNew() ? newGroup!.trim() : group();
-    if (isNew() && !name) return refuse("请填写新分组的名称");
+    if (isNew() && !name) return void refuse("请填写新分组的名称");
     if (await addRule({ condition, target, note, group: name, minutes }))
       // The next one goes beside it.
       draft.set({ ...draft(), condition: { ...condition, value: "" }, note: "", group: name, newGroup: null });
@@ -174,6 +193,7 @@ export function AddForm() {
     <View class="gap-2">
       <View class="flex-row items-center gap-2">
         <ConditionFields
+          services
           of={draft().condition}
           onChange={(condition) => draft.set({ ...draft(), condition })}
           onSubmit={add}
@@ -231,6 +251,9 @@ export function AddForm() {
         </If>
         <Button testID="add-rule" variant="primary" label="添加" busy={saving()} onPress={add} />
       </View>
+      <If when={draft().condition.kind === SERVICE}>
+        <Label kind="note">第一次使用时会从 MetaCubeX 的规则库下载这个服务的规则集，现有连接会断开一次。</Label>
+      </If>
       <If when={isAboutProgram(draft().condition)}>
         <RightsNotice />
       </If>

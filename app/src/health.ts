@@ -1,7 +1,8 @@
 // Tells when a node the user chose stops answering, which otherwise only shows as pages that do not load.
 import { cleanup, Storage } from "nsh";
-import { Kernel, type Switch } from "app-native";
-import { message, mode, refreshGroups, status } from "./kernel";
+import { Kernel, type Lost, type Switch } from "app-native";
+import { groups, message, mode, refreshGroups, status } from "./kernel";
+import { targetName } from "./names";
 import { notify } from "./notify";
 import { settings } from "./settings";
 import { state } from "./state";
@@ -32,7 +33,21 @@ const [failure, setFailure] = state<Failure | null>(null);
 /** Why the automatic group did not take over. */
 const [failureProblem, setFailureProblem] = state("");
 const [leaving, setLeaving] = state(false);
+const [gone, setGone] = state<Lost[]>([]);
 export { away, failure, failureProblem, leaving };
+
+/** The chosen nodes that are gone, while their groups still use what the kernel took instead. */
+export const lost = () => gone().filter((l) => groups().some((g) => g.name === l.group && g.now === l.now));
+export const dismissLost = () => setGone([]);
+
+const LOST_MS = 5000;
+
+async function lookForLost() {
+  const more = await Kernel.takeLost().catch(() => []);
+  if (!more.length) return;
+  setGone([...gone().filter((l) => !more.some((m) => m.group === l.group)), ...more]);
+  notify("选中的节点已不在订阅里", more.map((l) => `${l.group} 改用 ${targetName(l.now)}`).join("；"), "node");
+}
 
 let misses = new Map<string, number>();
 /** How often in a row the nodes that were left answered. */
@@ -52,8 +67,10 @@ export function keepHealthy() {
     () => {},
   );
   timer = setTimeout(look, CHECK_MS);
+  const lostTimer = setInterval(() => void lookForLost(), LOST_MS);
   cleanup(() => {
     ended = true;
+    clearInterval(lostTimer);
     clearTimeout(timer);
   });
 }

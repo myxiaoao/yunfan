@@ -122,6 +122,16 @@ pub struct Switch {
 
 /// The bytes of memory that programs take, as the system counts them.
 #[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct Lost {
+    /// The group.
+    pub group: String,
+    /// The node the user chose there, which no subscription has any more.
+    pub node: String,
+    /// What the group uses instead.
+    pub now: String,
+}
+
+#[derive(Debug, Clone, PartialEq, JsObject)]
 pub struct Memory {
     /// The app itself.
     pub app: f64,
@@ -213,6 +223,12 @@ impl Kernel {
     pub async fn come_back(switches: Vec<Switch>) -> Result<(), String> {
         let switch = |s: Switch| kernel::Switch { group: s.group, from: s.from, to: s.to };
         attempt(move || kernel::come_back(switches.into_iter().map(switch).collect())).await
+    }
+
+    /// The chosen nodes that went since the last call.
+    pub async fn take_lost() -> Result<Vec<Lost>, String> {
+        let lost = |l: kernel::Lost| Lost { group: l.group, node: l.node, now: l.now };
+        Ok(kernel::take_lost().into_iter().map(lost).collect())
     }
 
     /// Whether the network or `node` is to blame for a slow connection.

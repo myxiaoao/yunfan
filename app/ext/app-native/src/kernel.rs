@@ -74,6 +74,9 @@ static NODES: Mutex<Vec<String>> = Mutex::new(vec![]);
 /// The rules of the last config, which its log names by their index, and what is behind each.
 static RULES: Mutex<(Vec<Value>, Slots)> = Mutex::new((vec![], Slots::EMPTY));
 
+/// The nodes the user chose that are gone.
+static LOST: Mutex<Vec<Lost>> = Mutex::new(vec![]);
+
 /// Where the last config sends what no rule takes, and everything in global mode.
 static MAIN: Mutex<(String, String)> = Mutex::new((String::new(), String::new()));
 
@@ -158,7 +161,7 @@ pub fn runs(api: &Api) -> bool {
 pub fn apply_renamed(dir: &Path, old: &str, new: &str) -> anyhow::Result<()> {
     let (old, new) = (config::tag_prefix(old), config::tag_prefix(new));
     let groups = api().and_then(|a| a.groups()).unwrap_or_default();
-    apply(dir)?;
+    reload(dir)?;
     for group in groups.iter().filter(|g| g.selectable) {
         if let Some(node) = group.now.strip_prefix(&old) {
             api()?.select(&group.name, &format!("{new}{node}"))?;
@@ -303,6 +306,13 @@ fn own_cache(dir: &Path) -> std::io::Result<()> {
 /// Puts what changed to use. A config that comes out the same leaves the kernel, and with it the
 /// open connections, alone: the kernel reads changed rules by itself.
 pub fn apply(dir: &Path) -> anyhow::Result<()> {
+    let chosen = chosen_nodes();
+    reload(dir)?;
+    note_lost(chosen);
+    Ok(())
+}
+
+fn reload(dir: &Path) -> anyhow::Result<()> {
     let _config = lock(&CONFIG);
     let Some((api, test)) = kernel().as_ref().map(|r| (r.api.clone(), r.test.clone())) else { return Ok(()) };
     let before = std::fs::read(dir.join(CONFIG_FILE))?;
@@ -479,6 +489,42 @@ pub fn failing_nodes(dir: &Path) -> anyhow::Result<Option<Vec<String>>> {
 /// The automatic groups that can take over from a node.
 pub fn substitutes(dir: &Path, node: &str) -> anyhow::Result<Vec<(String, String)>> {
     Ok(health::rescue(&api()?.groups()?, &targets(dir)?, node))
+}
+
+/// A node the user chose that is in no subscription any more, and what its group uses instead.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Lost {
+    pub group: String,
+    pub node: String,
+    pub now: String,
+}
+
+/// Those since the last time this was asked.
+pub fn take_lost() -> Vec<Lost> {
+    std::mem::take(&mut *lock(&LOST))
+}
+
+/// The nodes that groups use by the user's choice, with those groups.
+fn chosen_nodes() -> Vec<(String, String)> {
+    let nodes = lock(&NODES).clone();
+    let groups = groups().unwrap_or_default().into_iter();
+    groups.filter(|g| g.selectable && nodes.contains(&g.now)).map(|g| (g.name, g.now)).collect()
+}
+
+/// Notes which of these are gone. The kernel then uses the first member of the group without a word, and
+/// goes back when the node is there again.
+fn note_lost(chosen: Vec<(String, String)>) {
+    let nodes = lock(&NODES).clone();
+    let gone: Vec<_> = chosen.into_iter().filter(|(_, node)| !nodes.contains(node)).collect();
+    if gone.is_empty() {
+        return;
+    }
+    let groups = groups().unwrap_or_default();
+    for (group, node) in gone {
+        let Some(now) = groups.iter().find(|g| g.name == group).map(|g| g.now.clone()) else { continue };
+        journal::warn(&format!("{group} 选的节点 {node} 已不在订阅里，改用 {now}"));
+        lock(&LOST).push(Lost { group, node, now });
+    }
 }
 
 /// A group that was given over to an automatic one, and what it used before.
@@ -963,6 +1009,23 @@ mod tests {
         crate::networks::enter(dir, "elsewhere");
         assert_eq!(mode(), "rule");
         crate::rules::change(dir, |t| core_lib::networks::remove(t, "office")).unwrap();
+        // A chosen node that goes is told of, and used again when it is back.
+        api().unwrap().select("PROXY", "A / other").unwrap();
+        take_lost();
+        let put = |links: &'static str| {
+            let put = move |store: &mut Store| {
+                store.subscriptions.clear();
+                store.add_manual("A", links)
+            };
+            crate::subscriptions::change(dir, put).unwrap();
+            apply(dir).unwrap();
+        };
+        put(links);
+        let lost = Lost { group: "PROXY".into(), node: "A / other".into(), now: "自动选择".into() };
+        assert_eq!((take_lost(), take_lost()), (vec![lost], vec![]));
+        put("trojan://p@127.0.0.1:1#other");
+        assert_eq!((now("PROXY").as_str(), take_lost()), ("A / other", vec![]));
+        api().unwrap().select("PROXY", "自动选择").unwrap();
         crate::subscriptions::change(dir, clear).unwrap();
         apply(dir).unwrap();
         // The rules of an import wait for their sets, which nothing reaches before its nodes are there.
@@ -1041,6 +1104,9 @@ mod tests {
         let mut template = load_template(dir).unwrap();
         options::set_port(&mut template, free()).unwrap();
         template["route"]["final"] = json!("DIRECT");
+        // Downloads take the first group then, and the node here is dead.
+        let direct = json!({ "type": "selector", "tag": "OUT", "outbounds": ["DIRECT"] });
+        template["outbounds"].as_array_mut().unwrap().insert(0, direct);
         // The rules that come with the app name sets of their own.
         rule_groups::remove(&mut template, "国内").unwrap();
         template["route"]["rule_set"] =

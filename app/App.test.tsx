@@ -11,6 +11,7 @@ import type {
   ImportReport,
   KernelOptions,
   LogLine,
+  Lost,
   Network,
   NetworkCheck,
   NodeFilter,
@@ -19,6 +20,7 @@ import type {
   Rule,
   RuleGroup,
   RuleSet,
+  SetSource,
   SettingsState,
   Subscription,
   Switch,
@@ -179,6 +181,8 @@ function backend() {
     } as NetworkCheck,
     /** The nodes that do not answer; `null` without a network. */
     failing: [] as string[] | null,
+    /** The chosen nodes that are gone. */
+    lost: [] as Lost[],
     /** Whether the nodes that were left answer again. */
     answers: false,
     traffic: (days: number): TrafficSummary => ({
@@ -259,6 +263,7 @@ function backend() {
       return [{ group: "PROXY", from: "NODE", to: "AUTO" }];
     },
     "Kernel.answers": () => state.answers,
+    "Kernel.takeLost": () => state.lost.splice(0),
     "Kernel.comeBack": (switches: Switch[]) => void state.calls.push(`back ${switches.map((s) => s.from)}`),
     "Rules.hitsSince": () => Date.parse("2026-01-01T08:00:00"),
     "Rules.clearHits": () => {
@@ -306,6 +311,11 @@ function backend() {
         { key: "new", label: "进程", value, target, note, group, hits: 0, simple: condition },
         ...state.rules,
       ];
+    },
+    "Rules.addForSets": (sets: SetSource[], target: string, note: string, group: string) => {
+      state.calls.push(`sets ${sets.map((s) => s.name)}`);
+      const rules = sets.map((s) => ({ key: s.name, label: "规则集", value: s.name, target, note, group, hits: 0 }));
+      state.rules = [...rules, ...state.rules];
     },
     "Rules.addFor": (condition: Condition, target: string, note: string, minutes: number) => {
       const until = Date.now() + minutes * 60_000;
@@ -1165,6 +1175,42 @@ test("lists, searches and adds rules", async () => {
   for (const key of "office") await app.keyboard.press(key);
   await app.waitFor("text:1 条");
   await app.clear("id:search");
+});
+
+test("sends a common service its own way", async () => {
+  const { state, options } = backend();
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-rules");
+  await app.press("id:open-add");
+  await app.press("id:rule-kind");
+  await app.press("role:option[常用服务]");
+  await app.press("id:add-rule");
+  await app.waitFor("text:请选择服务");
+  await app.press("id:rule-service");
+  await app.press("role:option[Telegram]");
+  await app.press("id:add-rule");
+  await app.waitUntil(() => state.calls.includes("sets telegram,telegram-ip"));
+  expect(state.rules[0]).toMatchObject({ value: "telegram", note: "Telegram" });
+  await app.waitFor("text:telegram-ip");
+  // What is typed for another kind is no service.
+  await app.press("id:rule-kind");
+  await app.press("role:option[域名]");
+  await app.waitFor("id:rule-value");
+});
+
+test("tells of a chosen node that is gone", async () => {
+  const { state, options } = backend();
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:toggle");
+  await app.waitFor("id:page-rules");
+  await app.press("id:page-rules");
+  state.lost = [{ group: "NODE", node: "A / TW", now: "A / HK" }];
+  await app.clock!.runFor(5000);
+  await app.waitFor("text:NODE 选的节点 A / TW 已不在订阅里，现在改用 A / HK。");
+  // Another choice settles it.
+  state.groups = state.groups.map((g) => (g.name === "NODE" ? { ...g, now: "A / JP" } : g));
+  await app.clock!.runFor(2000);
+  await app.waitUntil(() => app.layout("id:dismiss-lost") === null);
 });
 
 test("changes, moves and removes rules, and looks an address up", async () => {
