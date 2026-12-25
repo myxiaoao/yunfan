@@ -1,6 +1,6 @@
 // Where the nodes come out, and which services take visitors from there.
 import { Exits, type Exit } from "app-native";
-import { countryName } from "./countries";
+import { cityName, countryName, flagOf } from "./countries";
 import { dateTime } from "./format";
 import { message } from "./kernel";
 import { state } from "./state";
@@ -35,12 +35,18 @@ export async function checkExits() {
 }
 
 /** The city, unless it says no more than the country does. */
-const cityOf = (exit: Exit) => (["HK", "MO", "SG"].includes(exit.country) ? "" : exit.city);
+const cityOf = (exit: Exit) => (["HK", "MO", "SG"].includes(exit.country) ? "" : cityName(exit.country, exit.city));
 const placeOf = (exit: Exit) => [countryName(exit.country), cityOf(exit)].filter((p) => p !== "").join(" ");
-/** Where a node comes out: `日本 Tokyo`, or empty before a check. */
+/** The same after the flag, unless the node has that in its name. */
+function flaggedPlace(exit: Exit): string {
+  const flag = flagOf(exit.country);
+  return flag && !exit.node.includes(flag) ? `${flag} ${placeOf(exit)}` : placeOf(exit);
+}
+
+/** Where a node comes out: `🇯🇵 日本 东京`, or empty before a check. */
 export function exitPlace(node: string): string {
   const exit = exits().get(node);
-  return exit?.country ? placeOf(exit) : "";
+  return exit?.country ? flaggedPlace(exit) : "";
 }
 export const exitCountry = (node: string) => exits().get(node)?.country ?? "";
 
@@ -51,18 +57,18 @@ export function exitCountries(): { country: string; count: number }[] {
   return [...counts].sort((a, b) => b[1] - a[1]).map(([country, count]) => ({ country, count }));
 }
 
-/** `香港 · 不支持 ChatGPT`: the place, and what is missing there. Empty before a check. */
+/** `🇭🇰 香港 · 不支持 ChatGPT`: the place, and what is missing there. Empty before a check. */
 export function exitLine(node: string): string {
   const exit = exits().get(node);
   if (!exit?.ip) return "";
   const missing = exit.refused.length ? `不支持 ${exit.refused.join("、")}` : "";
-  return [placeOf(exit), missing || (exit.works.length ? "服务都支持" : "")].filter((p) => p !== "").join(" · ");
+  return [flaggedPlace(exit), missing || (exit.works.length ? "服务都支持" : "")].filter((p) => p !== "").join(" · ");
 }
 
 /** What a search can find a node by: its place, and what takes visitors from there. */
 export function exitWords(node: string): string {
   const exit = exits().get(node);
-  return exit?.ip ? `${placeOf(exit)} ${exit.works.join(" ")}` : "";
+  return exit?.ip ? `${placeOf(exit)} ${exit.city} ${exit.works.join(" ")}` : "";
 }
 
 /** All that was found, a thing to a line. */

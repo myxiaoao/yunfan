@@ -1,7 +1,7 @@
 // A policy group while it changes: its name, how it chooses, and what it chooses from.
 import { resource, View } from "nsh";
 import { Policies } from "app-native";
-import { countryName } from "./countries";
+import { flaggedName } from "./countries";
 import { exitCountries } from "./exits";
 import { message } from "./kernel";
 import {
@@ -137,7 +137,7 @@ function NodeFields(props: { of: Draft }) {
           title="实测出口"
           detail="按检测到的出口国家，都不选就是全部。没有检测过的节点不会加入。"
           of={countries()}
-          nameOf={countryName}
+          nameOf={flaggedName}
           chosen={props.of.countries}
           onChange={(chosen) => changeDraft({ countries: chosen })}
         />

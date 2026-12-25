@@ -1731,7 +1731,7 @@ test("finds where nodes come out and what works there", async () => {
   await app.waitFor("id:nodes-more");
   await app.press("id:nodes-more");
   await app.press("role:menuitem[检测出口和服务]");
-  await app.waitFor("text:日本 Tokyo · 不支持 Claude");
+  await app.waitFor("text:🇯🇵 日本 东京 · 不支持 Claude");
   // A service finds the nodes it works through.
   await app.type("id:search", "netflix");
   await app.waitUntil(() => app.layout("id:member-A / JP") === null);
@@ -1739,7 +1739,7 @@ test("finds where nodes come out and what works there", async () => {
   await app.clear("id:search");
 
   // The sidebar says where the traffic comes out.
-  expect(app.texts()).toContain("出口在 日本 Tokyo");
+  expect(app.texts()).toContain("出口在 🇯🇵 日本 东京");
   expect(app.layout("id:place-all")).toBeNull();
   // A group can hold the nodes of a place.
   await app.press("id:nodes-more");
@@ -1761,6 +1761,7 @@ test("shows the nodes of one place", async () => {
   ];
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:toggle");
+  await app.waitFor("text:🇭🇰 香港");
   await app.press("id:place-JP");
   await app.waitUntil(() => app.layout("id:member-A / HK") === null);
   expect(app.layout("id:member-A / JP")).not.toBeNull();
@@ -1770,6 +1771,27 @@ test("shows the nodes of one place", async () => {
   await app.press("id:clear-search");
   await app.waitFor("id:member-A / HK");
   await app.waitFor("id:member-NODE");
+});
+
+test("shows a flag once, and a city without a Chinese name as it is", async () => {
+  const { state, options } = backend();
+  const flagged = "A / 🇯🇵 JP";
+  state.groups = state.groups.map((g) => ({
+    ...g,
+    members: g.members.map((m) => (m.name === "A / JP" ? { ...m, name: flagged } : m)),
+  }));
+  const exit = { ip: "203.0.113.7", works: [], refused: [], unknown: [], at: 0 };
+  state.exits = [
+    { ...exit, node: "A / HK", country: "JP", city: "Nagano" },
+    { ...exit, node: flagged, country: "JP", city: "Osaka" },
+    // The system does not draw this one everywhere.
+    { ...exit, node: "A / other", country: "TW", city: "Taipei" },
+  ];
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:toggle");
+  await app.waitFor("text:🇯🇵 日本 Nagano");
+  await app.waitFor("text:日本 大阪");
+  await app.waitFor("text:台湾");
 });
 
 test("lets other programs ask only when the user allows it", async () => {

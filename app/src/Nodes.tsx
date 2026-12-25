@@ -2,7 +2,7 @@
 import { computed, signal, View } from "nsh";
 import type { Group, Member } from "app-native";
 import type { MenuItem } from "nsh/desktop";
-import { countryName } from "./countries";
+import { flaggedName } from "./countries";
 import {
   checkExits,
   checkingExits,
@@ -171,7 +171,7 @@ function Places() {
               place.set(p().country);
             }}
           >
-            <Label>{p().country ? countryName(p().country) : "全部出口"}</Label>
+            <Label>{p().country ? flaggedName(p().country) : "全部出口"}</Label>
             <If when={p().count}>
               <Label kind="note" class="tabular-nums">
                 {String(p().count)}
