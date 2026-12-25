@@ -1,5 +1,5 @@
 // What holds things together: cards, and groups of settings.
-import { View, type JSX, type ViewProps } from "nsh";
+import { View, type JSX, type ViewProps, type ViewRef } from "nsh";
 import { Progress } from "nsh/base";
 import { Label } from "./label";
 
@@ -10,10 +10,12 @@ export function Card(props: {
   solid?: boolean;
   /** How what it holds is laid out. */
   class?: string;
+  ref?: (view: ViewRef) => void;
   children?: JSX.Element;
 }) {
   return (
     <View
+      ref={props.ref}
       class={`rounded-lg border border-border ${props.editor ? "bg-muted/40" : ""} ${props.solid ? "bg-background" : ""} ${props.class ?? ""}`}
     >
       {props.children}
@@ -67,7 +69,7 @@ export function Meter(props: { accessibilityLabel: string; share: number; short:
       accessibilityLabel={props.accessibilityLabel}
       value={props.share * 100}
       trackClass="h-1.5 overflow-hidden rounded-full bg-track"
-      indicatorClass={`h-full rounded-full ${props.short ? "bg-warning" : "bg-muted-foreground"}`}
+      indicatorClass={`h-full rounded-full ${props.short ? "bg-warning" : "bg-primary"}`}
     />
   );
 }
@@ -77,7 +79,7 @@ export function Bar(props: { share: number }) {
   return (
     <View class="flex-1">
       <View
-        class="h-2 min-w-0.5 rounded-e-sm bg-muted-foreground"
+        class="h-2 min-w-0.5 rounded-e-sm bg-primary/70"
         style={{ width: `${props.share * 100}%` } satisfies ViewProps["style"]}
       />
     </View>

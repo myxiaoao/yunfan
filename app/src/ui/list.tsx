@@ -63,7 +63,7 @@ export function MovableRow(props: {
       onContextMenu={props.menu ? popup(() => props.menu ?? []) : undefined}
       class={`flex-row items-center gap-3 py-1 ps-3 pe-4 hover:bg-muted data-dragging:opacity-50 ${TINT}`}
     >
-      <If when={line()}>{(side) => <View class={`absolute inset-x-0 h-0.5 bg-foreground ${side()}`} />}</If>
+      <If when={line()}>{(side) => <View class={`absolute inset-x-0 h-0.5 bg-primary ${side()}`} />}</If>
       <Icon name="grip" class={props.still ? "opacity-0" : "tint-muted-foreground"} />
       {props.children}
     </View>

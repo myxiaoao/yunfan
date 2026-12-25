@@ -15,6 +15,8 @@ export const PRESS = `transition duration-180 ease-soft active:scale-[0.97] moti
 export const PRESS_ICON = `transition duration-180 ease-soft active:scale-95 motion-reduce:active:scale-100 ${STILL}`;
 /** A part that moves to another place in its control. */
 export const MOVE = `transition-transform duration-240 ease-in-out ${STILL}`;
+/** The sails as they are set and taken in: slower than a control, as it is seen and not waited for. */
+export const RAISE = `transition duration-700 ease-soft ${STILL}`;
 /** What pops up: it grows from the corner at its trigger, and leaves faster than it came. */
 export const POP = {
   popupClass: `origin-top-right transition duration-240 ease-out ${STILL}`,

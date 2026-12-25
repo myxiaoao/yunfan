@@ -962,6 +962,8 @@ test("holds the whole sidebar in the smallest window, and in the lowest that nam
   for (const [width, height, last] of [
     [760, 440, "text:HK"],
     [1080, 590, "id:restart-app"],
+    // The lowest that has the picture too.
+    [1080, 690, "id:restart-app"],
   ] as const) {
     const { state, options } = backend();
     state.settings.systemProxy = true;
@@ -2432,6 +2434,28 @@ test("puts fast nodes first and folds groups that are all alike", async () => {
   expect(app.shows("id:group-TV")).toBe(false);
   await app.press("id:alike");
   expect(app.shows("id:group-TV")).toBe(true);
+});
+
+test("leads from the sidebar to where the node is chosen, and to the connections", async () => {
+  const { state, options } = backend();
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:toggle");
+  await app.waitFor("id:side-node");
+  // A group says which node it comes to in the end.
+  await app.waitFor("text:NODE → HK");
+  await app.press("id:group-NODE");
+  expect(app.shows("id:member-A / JP")).toBe(false);
+  await app.type("id:search", "nothing like it");
+  await app.press("id:side-speed");
+  await app.waitFor("text:目标");
+  await app.press("id:side-node");
+  await app.waitFor("id:member-A / JP");
+  expect(app.texts()).not.toContain("清除搜索");
+  // With no choice left to the user, the page opens all the same.
+  state.mainWay = "AUTO";
+  await app.press("id:page-logs");
+  await app.press("id:side-node");
+  await app.waitFor("id:group-NODE");
 });
 
 test("lets groups that hold only others choose from the nodes", async () => {

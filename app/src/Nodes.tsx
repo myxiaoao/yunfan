@@ -1,5 +1,5 @@
 // The policy groups, and the choice of a member in each.
-import { computed, signal, View } from "nsh";
+import { cleanup, computed, signal, View, type ViewRef } from "nsh";
 import type { Group, Member } from "app-native";
 import type { MenuItem } from "nsh/desktop";
 import { flaggedName } from "./countries";
@@ -29,7 +29,18 @@ import {
   testing,
   testNode,
 } from "./kernel";
-import { alikeGroups, bySource, isNode, lacksNodes, linesOf, rank, type Source } from "./groups";
+import {
+  alikeGroups,
+  bySource,
+  decidingGroup,
+  isNode,
+  lacksNodes,
+  linesOf,
+  nodeBehind,
+  rank,
+  type Source,
+} from "./groups";
+import { openPage } from "./navigation";
 import { NextStep } from "./NextStep";
 import { addNodes, draft, editPolicy, policyProblem, removePolicy, savingPolicy } from "./policies";
 import { PageBar } from "./PageBar";
@@ -65,6 +76,23 @@ const open = signal<string[]>(["NODE", "PROXY"]);
 const byDelay = signal(true);
 const showAlike = signal(false);
 const search = signal("");
+
+/** The groups in the page, to scroll to one. */
+const cards = new Map<string, ViewRef>();
+
+/** Shows where the node in use is chosen. */
+export function openChoice() {
+  const group = decidingGroup();
+  if (group) {
+    search.set("");
+    place.set("");
+    if (!open().includes(group.name)) open.set([...open(), group.name]);
+    if (alikeGroups().includes(group)) showAlike.set(true);
+  }
+  openPage("nodes");
+  // The page may just have come.
+  if (group) setTimeout(() => cards.get(group.name)?.reveal({ vertical: "nearest" }));
+}
 
 /** The country the nodes shown come out in, or empty for all. */
 const place = signal("");
@@ -285,6 +313,13 @@ function GroupCard(props: { group: Group }) {
     if (props.group.bySpeed) return "（下载最快）";
     return props.group.selectable ? "" : "（自动）";
   };
+  /** What is chosen, and the node that comes to when it is another group. */
+  const leadsTo = () => {
+    const { now } = props.group;
+    const node = nodeBehind(now);
+    return node === now ? targetName(now) : `${now} → ${linesOf(node).title}`;
+  };
+  cleanup(() => cards.delete(name()));
   const isOpen = () => wanted() !== "" || open().includes(name());
   const actions = (): MenuItem[] => [
     { label: "编辑策略组…", onSelect: () => void editPolicy(name()) },
@@ -338,7 +373,7 @@ function GroupCard(props: { group: Group }) {
         ]),
       ),
   );
-  const card = (member: () => Member, note: () => string, under?: () => string) => (
+  const memberCard = (member: () => Member, note: () => string, under?: () => string) => (
     <MemberCard
       member={member()}
       note={note()}
@@ -349,12 +384,12 @@ function GroupCard(props: { group: Group }) {
     />
   );
   return (
-    <Card>
+    <Card ref={(ref) => cards.set(name(), ref)}>
       <View class="flex-row items-center gap-3 px-3 py-2" onContextMenu={popup(actions)}>
         <Disclosure testID={`group-${name()}`} expanded={isOpen()} onPress={flip}>
           <Clipped kind="title" class="w-36" text={name()} />
           <Label kind="detail" class="flex-1 truncate">
-            {targetName(props.group.now) + automatic()}
+            {leadsTo() + automatic()}
           </Label>
           <Label kind="note" class="tabular-nums">
             {`${props.group.members.length} 项`}
@@ -381,7 +416,7 @@ function GroupCard(props: { group: Group }) {
           </If>
           <Options cards accessibilityLabel={`${name()} 的线路`} disabled={!props.group.selectable}>
             <Each of={others()} key={(m: Member) => m.name}>
-              {(member) => card(member, () => linesOf(member().name).source)}
+              {(member) => memberCard(member, () => linesOf(member().name).source)}
             </Each>
             <Each of={sources()} key={(s: Source) => s.name}>
               {(source) => {
@@ -399,7 +434,7 @@ function GroupCard(props: { group: Group }) {
                     </CardsTitle>
                     <Each of={source().nodes} key={(m: Member) => m.name}>
                       {(member) =>
-                        card(
+                        memberCard(
                           member,
                           () => (shared() ? "" : exitLine(member().name)),
                           () => [source().name, shared()].filter((l) => l !== "").join("，"),

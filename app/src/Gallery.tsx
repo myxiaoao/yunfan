@@ -1,7 +1,7 @@
 // Every control in every look and state, to judge a change of `ui` before the pages use it. It is no
 // part of the app: `nsh dev src/Gallery.tsx` shows it.
 import { mount, setColorScheme, signal, View, type JSX } from "nsh";
-import { Button, CardsTitle, ChosenMark, Disclosure, IconButton, Option, Options } from "./ui/button";
+import { Button, CardsTitle, ChosenMark, Disclosure, IconButton, Option, Options, Tile } from "./ui/button";
 import { Choices, NavTabs, Switch, Tabs } from "./ui/choice";
 import { Clipped } from "./ui/clipped";
 import { Dialog } from "./ui/dialog";
@@ -12,6 +12,7 @@ import { Empty, Page, Problem } from "./ui/layout";
 import { ListRow, ListTitle } from "./ui/list";
 import { Dropdown } from "./ui/menu";
 import { Notice, Toast } from "./ui/notice";
+import { Scene } from "./ui/scene";
 import { Combobox, Select } from "./ui/select";
 import { Bar, Card, Group, Item, Meter, OpenForm, Row } from "./ui/surface";
 
@@ -204,7 +205,7 @@ function Gallery() {
                 <NavTabs
                   compact={compact()}
                   accessibilityLabel="页面"
-                  of={THREE.map((t) => ({ ...t, icon: "server" as const, attention: t.value ? "" : "需要处理" }))}
+                  of={THREE.map((t) => ({ ...t, icon: "anchor" as const, attention: t.value ? "" : "需要处理" }))}
                   value={at()}
                   onChange={choose}
                 />
@@ -215,6 +216,14 @@ function Gallery() {
         <Empty text="没有内容时。">
           <Button variant="primary" label="添加…" onPress={() => {}} />
         </Empty>
+        <Switch accessibilityLabel="扬帆" checked={on()} onChange={({ checked }) => on.set(checked)} />
+        <Scene size="large" sailing={on()} />
+        <Card solid class="w-50">
+          <Scene size="band" sailing={on()} />
+          <Tile accessibilityLabel="能点的一块" onPress={() => {}}>
+            <Label>能点的一块</Label>
+          </Tile>
+        </Card>
         <Section title="Dialog">
           <Button label="打开对话框…" onPress={() => shown.set(true)} />
         </Section>

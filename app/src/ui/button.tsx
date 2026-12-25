@@ -133,6 +133,28 @@ export function Disclosure(props: { expanded: boolean; testID?: string; children
   );
 }
 
+/** Lines that lead to where they are changed. The wash of the pointer reaches past them, so they stay in
+ * line with what is around. */
+export function Tile(props: {
+  accessibilityLabel: string;
+  testID?: string;
+  /** How what it holds is laid out. */
+  class?: string;
+  children?: JSX.Element;
+  onPress: () => void;
+}) {
+  return (
+    <BaseButton
+      testID={props.testID}
+      accessibilityLabel={props.accessibilityLabel}
+      onPress={props.onPress}
+      class={`-mx-1.5 rounded-md px-1.5 ${QUIET} ${TINT} ${FOCUS_RING} ${props.class ?? ""}`}
+    >
+      {props.children}
+    </BaseButton>
+  );
+}
+
 /** Holds the `Option`s of one choice: the keyboard gets to them in one step, and the arrow keys move
  * among them. `cards` lays them out in a grid. */
 export function Options(props: {
@@ -187,5 +209,5 @@ export function Option(props: {
 
 /** The mark of the `Option` that is chosen. It keeps its place in the others. */
 export function ChosenMark() {
-  return <Icon name="check" class={`tint-foreground opacity-0 group-aria-pressed:opacity-100`} />;
+  return <Icon name="check" class={`tint-primary opacity-0 group-aria-pressed:opacity-100`} />;
 }

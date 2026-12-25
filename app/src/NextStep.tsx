@@ -1,12 +1,13 @@
 // The step a new user is at, with the button that takes it.
 import { View, type JSX } from "nsh";
-import { groups, toggle } from "./kernel";
+import { groups, isRunning, toggle } from "./kernel";
 import { addSubscription } from "./navigation";
 import { changing, setSystemProxy, setTun } from "./settings";
 import { finishSteps, step } from "./steps";
 import { Button } from "./ui/button";
 import { Label } from "./ui/label";
 import { Empty } from "./ui/layout";
+import { Scene } from "./ui/scene";
 import { Notice } from "./ui/notice";
 import { install, updateNote, updating } from "./updates";
 
@@ -60,10 +61,20 @@ export function NextStep() {
   );
 }
 
+/** The page before there is anything to choose: the boat waits for its sails. */
+function Welcome(props: { text: string; children?: JSX.Element }) {
+  return (
+    <View class="items-center pt-4">
+      <Scene size="large" sailing={isRunning()} />
+      <Empty text={props.text}>{props.children}</Empty>
+    </View>
+  );
+}
+
 /** In the middle of a page that has nothing else, and above what there is. */
 function Place(props: { text: string; children?: JSX.Element }) {
   return (
-    <If when={groups().length} else={<Empty text={props.text}>{props.children}</Empty>}>
+    <If when={groups().length} else={<Welcome text={props.text}>{props.children}</Welcome>}>
       <Notice text={props.text}>{props.children}</Notice>
     </If>
   );

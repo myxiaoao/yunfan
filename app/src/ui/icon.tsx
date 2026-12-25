@@ -1,6 +1,7 @@
 // The app's icons, from Lucide (ISC license).
 import { Image } from "nsh";
 import activity from "./icons/activity.svg";
+import anchor from "./icons/anchor.svg";
 import arrowDown from "./icons/arrow-down.svg";
 import arrowLeftRight from "./icons/arrow-left-right.svg";
 import arrowUp from "./icons/arrow-up.svg";
@@ -14,13 +15,13 @@ import restart from "./icons/rotate-cw.svg";
 import route from "./icons/route.svg";
 import rss from "./icons/rss.svg";
 import scrollText from "./icons/scroll-text.svg";
-import server from "./icons/server.svg";
-import settings from "./icons/settings.svg";
+import shipWheel from "./icons/ship-wheel.svg";
 import x from "./icons/x.svg";
 import { MOVE } from "./motion";
 
 export const ICONS = {
   activity,
+  anchor,
   arrowDown,
   arrowLeftRight,
   arrowUp,
@@ -34,8 +35,7 @@ export const ICONS = {
   route,
   rss,
   scrollText,
-  server,
-  settings,
+  shipWheel,
   x,
 };
 const SIZE = { sm: "size-3", md: "size-4" };

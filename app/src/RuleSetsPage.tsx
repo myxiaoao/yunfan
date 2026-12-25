@@ -238,9 +238,21 @@ function SetRow(props: { of: RuleSet }) {
       </ListRow>
       <If when={props.of.error}>
         {(error) => (
-          <Label kind="note" tone="danger" class="px-4 pb-1">
-            {`${props.of.updated == null ? "更新失败" : "更新失败，仍在使用之前的版本"}：${error()}`}
-          </Label>
+          <View class="flex-row items-center gap-3 ps-4 pe-15 pb-2">
+            <Label kind="note" tone="danger" class="flex-1">
+              {`${props.of.updated == null ? "更新失败" : "更新失败，仍在使用之前的版本"}：${error()}`}
+            </Label>
+            <If when={props.of.url != null}>
+              <Button
+                testID={`retry-set-${props.of.name}`}
+                size="sm"
+                accessibilityLabel={`重试更新 ${props.of.name}`}
+                label="重试"
+                busy={isUpdating(props.of.name)}
+                onPress={() => void updateRuleSet(props.of.name)}
+              />
+            </If>
+          </View>
         )}
       </If>
     </View>

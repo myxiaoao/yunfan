@@ -6,6 +6,7 @@ import { exitDetail, exitPlace } from "./exits";
 import { bytes, delayText, rate } from "./format";
 import { currentNode, linesOf } from "./groups";
 import {
+  groups,
   isRunning,
   loadMemory,
   memory,
@@ -25,11 +26,13 @@ import { restartApp } from "./relaunch";
 import { attentionOn } from "./reminders";
 import { changing, setSystemProxy, setTun, settings } from "./settings";
 import { statusNote, statusText, statusTone } from "./status";
-import { IconButton } from "./ui/button";
+import { openChoice } from "./Nodes";
+import { IconButton, Tile } from "./ui/button";
 import { NavTabs, Switch } from "./ui/choice";
 import { Clipped } from "./ui/clipped";
 import { Icon, type IconName } from "./ui/icon";
 import { Label } from "./ui/label";
+import { Scene } from "./ui/scene";
 import { Select } from "./ui/select";
 import { Card } from "./ui/surface";
 import { SideBar } from "./ui/title-bar";
@@ -37,6 +40,12 @@ import { isMissing } from "./updates";
 
 /** The window's size that holds the names beside the icons, and all of the state below them. */
 const ROOM = { width: 900, height: 590 };
+
+/** The height that has a place for the picture over the state too. */
+const PICTURE_HEIGHT = 690;
+
+/** Whether the page shows the same picture, larger. */
+const isWelcoming = () => page() === "nodes" && !groups().length;
 
 export const isCompact = () => windowSize().width < ROOM.width || windowSize().height < ROOM.height;
 
@@ -58,12 +67,19 @@ export function Sidebar() {
           </Label>
           <If when={isRunning() ? currentNode() : null}>
             {(node) => (
-              <Clipped
-                kind="note"
-                class="w-full text-center"
-                text={linesOf(node().name).title}
-                detail={nodeDetail(node())}
-              />
+              <Tile
+                testID="side-node"
+                accessibilityLabel={`切换节点，当前 ${nodeDetail(node())}`}
+                class="w-full"
+                onPress={openChoice}
+              >
+                <Clipped
+                  kind="note"
+                  class="w-full text-center"
+                  text={linesOf(node().name).title}
+                  detail={nodeDetail(node())}
+                />
+              </Tile>
             )}
           </If>
         </View>
@@ -91,6 +107,11 @@ function State() {
   return (
     <View class="mt-auto gap-1">
       <Card solid class="gap-3 px-2.5 py-3">
+        <If when={windowSize().height >= PICTURE_HEIGHT && !isWelcoming()}>
+          <View class="-mx-2.5 -mt-3">
+            <Scene size="band" sailing={statusTone() === "success"} />
+          </View>
+        </If>
         <View class="gap-1">
           <View class="flex-row items-center gap-2">
             <Label kind="title" tone={statusTone()} class="flex-1">
@@ -104,10 +125,15 @@ function State() {
               <CurrentNode />
             </If>
             <If when={!isMissing()}>
-              <View class="mt-auto flex-row gap-1">
+              <Tile
+                testID="side-speed"
+                accessibilityLabel={`查看连接，下载 ${rate(snapshot().downloadRate)}，上传 ${rate(snapshot().uploadRate)}`}
+                class="mt-auto flex-row gap-1"
+                onPress={() => openPage("connections")}
+              >
                 <Speed icon="arrowDown" of={snapshot().downloadRate} label="下载速度" />
                 <Speed icon="arrowUp" of={snapshot().uploadRate} label="上传速度" />
-              </View>
+              </Tile>
             </If>
           </View>
         </View>
@@ -230,7 +256,12 @@ function CurrentNode() {
   return (
     <If when={node()}>
       {(found) => (
-        <View class="gap-1">
+        <Tile
+          testID="side-node"
+          accessibilityLabel={`切换节点，当前 ${nodeDetail(found())}`}
+          class="gap-1"
+          onPress={openChoice}
+        >
           <View class="flex-row items-center gap-2">
             <Clipped class="flex-1" text={linesOf(found().name).title} detail={found().name} />
             <If when={found().delay != null}>
@@ -242,7 +273,7 @@ function CurrentNode() {
           <If when={statusNote() ? "" : origin(found().name)}>
             {(place) => <Clipped kind="note" text={place()} detail={exitDetail(found().name) || place()} />}
           </If>
-        </View>
+        </Tile>
       )}
     </If>
   );

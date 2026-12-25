@@ -87,7 +87,7 @@ export function Tabs<T>(props: {
       <BaseTabs
         accessibilityLabel={props.accessibilityLabel}
         class="flex-row gap-1"
-        indicatorClass="bottom-0 h-0.5 rounded-full bg-foreground"
+        indicatorClass="bottom-0 h-0.5 rounded-full bg-primary"
       >
         <Each of={props.of} key="index">
           {(tab) => (
@@ -125,7 +125,7 @@ export function NavTabs<T>(props: {
       accessibilityLabel={props.accessibilityLabel}
       orientation="vertical"
       class="gap-0.5"
-      indicatorClass="inset-x-0 rounded-md bg-foreground/10"
+      indicatorClass="inset-x-0 rounded-md bg-primary/12"
     >
       <Each of={props.of} key="index">
         {(tab) => (
@@ -137,7 +137,7 @@ export function NavTabs<T>(props: {
             onPress={() => props.onChange({ value: tab().value })}
             class={`group items-center rounded-md px-2 hover:bg-foreground/5 active:bg-foreground/15 ${props.compact ? "gap-0.5 py-1.5" : "min-h-8 flex-row gap-2"} ${TINT} ${FOCUS_RING}`}
           >
-            <Icon name={tab().icon} class="tint-muted-foreground group-selected:tint-foreground" />
+            <Icon name={tab().icon} class="tint-muted-foreground group-selected:tint-primary" />
             <Text class={`text-foreground ${props.compact ? "text-xs" : "text-sm"} group-selected:font-medium`}>
               {tab().label}
             </Text>

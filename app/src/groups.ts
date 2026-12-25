@@ -75,8 +75,22 @@ export function bySource(members: Member[]): Source[] {
   return [...found.values()];
 }
 
+/** The group that decides which node most of the traffic goes through: the last on the way there that
+ * leaves the choice to the user. */
+export function decidingGroup(): Group | null {
+  let found: Group | null = null;
+  let at = groups().find((g) => g.name === mainWay());
+  // As many steps as there are groups, in case they lead in a circle.
+  for (let i = 0; at && i < groups().length; i++) {
+    if (at.selectable) found = at;
+    const { now } = at;
+    at = groups().find((g) => g.name === now);
+  }
+  return found;
+}
+
 /** The node a group uses by way of others, or the name itself when it is no group. */
-function nodeBehind(name: string): string {
+export function nodeBehind(name: string): string {
   let at = name;
   // As many steps as there are groups, in case they lead in a circle.
   for (let i = 0; i < groups().length; i++) {
