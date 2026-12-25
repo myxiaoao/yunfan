@@ -21,6 +21,10 @@ pub struct ImportReport {
     pub name: String,
     /// How many nodes it has.
     pub nodes: u32,
+    /// Whether a subscription keeps them up to date.
+    pub follows: bool,
+    /// Where it sends what no rule takes, when the user can have that too.
+    pub rest: Option<String>,
     /// The names of new subscriptions.
     pub subscriptions: Vec<String>,
     /// The names of new policy groups.
@@ -41,6 +45,8 @@ fn report(r: Report) -> ImportReport {
     ImportReport {
         name: r.name,
         nodes: r.nodes as u32,
+        follows: r.follows,
+        rest: r.rest,
         subscriptions: r.subscriptions,
         groups: r.groups,
         sets: r.sets.len() as u32,
@@ -62,8 +68,14 @@ impl Imports {
         in_dir(move |dir| import::look(dir, &from)).await.map(report)
     }
 
+    /// The same for the rules and groups that came along with a subscription.
+    pub async fn look_into(id: String) -> Result<ImportReport, String> {
+        in_dir(move |dir| import::look_into(dir, &id)).await.map(report)
+    }
+
     /// Adds what was looked at last. A backup is kept, and all is undone when the kernel refuses it.
-    pub async fn add() -> Result<ImportReport, String> {
-        in_dir(import::bring_in).await.map(report)
+    /// With `takes_rest`, what no rule takes goes to `rest` of the report.
+    pub async fn add(takes_rest: bool) -> Result<ImportReport, String> {
+        in_dir(move |dir| import::bring_in(dir, takes_rest)).await.map(report)
     }
 }

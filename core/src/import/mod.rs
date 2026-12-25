@@ -2,7 +2,8 @@
 //!
 //! It is added to what the user has and changes none of it: their own rules come first, and a group,
 //! a subscription or a set that is there already is used as it is. The rules come as one group, so
-//! they can be told from the others, and bringing the same file in again replaces them.
+//! they can be told from the others, and bringing the same file in again replaces them. Only where the
+//! rest goes can follow the file, when the user wants that.
 
 mod clash;
 pub(crate) mod list;
@@ -10,7 +11,8 @@ mod merge;
 mod rule;
 mod surge;
 
-pub use merge::{Report, drop_sets, merge};
+pub use merge::{Report, Wish, drop_sets, merge};
+pub use rule::REST_STAYS;
 pub(crate) use rule::readable;
 
 use crate::groups::Choice;
@@ -38,6 +40,8 @@ pub struct Draft {
     /// The name for each set of rules, by its address. Until they are merged, rules name the address.
     sets: Vec<(String, String)>,
     rules: Vec<Rule>,
+    /// Where it sends what no rule takes.
+    rest: Option<String>,
     /// What another name stands for, such as a node that is only the direct way.
     aliases: HashMap<String, String>,
     /// Whether it is made to be added to any config, whose names it cannot know.

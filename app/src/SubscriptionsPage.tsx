@@ -3,6 +3,9 @@ import { signal, View, type Signal } from "nsh";
 import { Subscriptions, type Node, type Subscription } from "app-native";
 import type { MenuItem } from "nsh/desktop";
 import { bytes, date, dateTime } from "./format";
+import { ImportSteps } from "./ImportRow";
+import { importing, importOwner, lookInto, report } from "./imports";
+import { openSettings } from "./navigation";
 import { PageBar } from "./PageBar";
 import { isNearlyUsed, remindersOf } from "./reminders";
 import { act, busy, problem, subscriptions } from "./subscriptions";
@@ -59,7 +62,10 @@ export function SubscriptionsPage() {
         <Problem text={problem()} />
         <If when={!subscriptions().length && !isAdding()}>
           <Empty text="还没有节点。添加订阅链接，或直接粘贴节点链接。">
-            <Button variant="primary" label="添加订阅…" onPress={flip} />
+            <View class="flex-row gap-2">
+              <Button variant="primary" label="添加订阅…" onPress={flip} />
+              <Button testID="go-import" label="从 Clash、Surge 导入…" onPress={() => openSettings("general")} />
+            </View>
           </Empty>
         </If>
         <Each of={subscriptions()} key={(s: Subscription) => s.id}>
@@ -218,6 +224,7 @@ function Card(props: { of: Subscription }) {
           <Problem text={`${props.of.nodes.length ? "更新失败，仍在使用上次的节点" : "下载失败"}：${error()}`} />
         )}
       </If>
+      <Extras of={props.of} />
       <View class="flex-row items-center gap-1">
         <If when={!props.of.manual}>
           <Select
@@ -254,6 +261,44 @@ function Card(props: { of: Subscription }) {
         </Each>
       </If>
     </Frame>
+  );
+}
+
+/** Fewer rules than this only say where everything goes. */
+const FEW_RULES = 2;
+
+/** Says that only the nodes of a config are used, and brings the rest in when asked. */
+function Extras(props: { of: Subscription }) {
+  const isShown = () => importOwner() === props.of.id && (report() !== null || importing() !== null);
+  const what = () =>
+    [props.of.rules ? `${props.of.rules} 条规则` : "", props.of.groups ? `${props.of.groups} 个策略组` : ""]
+      .filter((p) => p !== "")
+      .join("、");
+  const see = () => {
+    glide();
+    void lookInto(props.of.id);
+  };
+  return (
+    <>
+      <If when={props.of.rules >= FEW_RULES && !(isShown() && report())}>
+        <View class="flex-row items-center gap-2">
+          <Label kind="detail" class="flex-1">
+            {`它自带的 ${what()}没有使用，云帆只取节点。`}
+          </Label>
+          <Button
+            testID={`extras-${props.of.name}`}
+            size="sm"
+            label="查看并导入…"
+            busy={importing() === "look" && importOwner() === props.of.id}
+            disabled={importing() !== null}
+            onPress={see}
+          />
+        </View>
+      </If>
+      <If when={importOwner() === props.of.id}>
+        <ImportSteps />
+      </If>
+    </>
   );
 }
 

@@ -33,6 +33,10 @@ pub struct Subscription {
     pub expire: Option<f64>,
     /// All its nodes, the unusable ones too.
     pub nodes: Vec<Node>,
+    /// Rules that came along and are not used.
+    pub rules: u32,
+    /// Policy groups that came along and are not used.
+    pub groups: u32,
 }
 
 /// A node of a subscription.
@@ -177,6 +181,7 @@ fn describe(s: core_lib::subscription::Subscription, skipped: &[core_lib::config
     let millis = |seconds: u64| seconds as f64 * 1000.0;
     let host = s.url.split('/').nth(2).unwrap_or_default().rsplit('@').next().unwrap_or_default();
     let manual = s.is_manual();
+    let extras = if s.has_extras_in { Default::default() } else { s.extras };
     let nodes = s.nodes.into_iter().map(|n| {
         let tag = format!("{}{}", core_lib::config::tag_prefix(&s.name), n.name);
         let refused = skipped.iter().find(|k| k.tag == tag).map(|k| k.reason.clone());
@@ -184,6 +189,8 @@ fn describe(s: core_lib::subscription::Subscription, skipped: &[core_lib::config
     });
     Subscription {
         nodes: nodes.collect(),
+        rules: extras.rules as u32,
+        groups: extras.groups as u32,
         host: host.to_owned(),
         manual,
         failures: s.failures,

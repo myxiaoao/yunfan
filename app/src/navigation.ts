@@ -19,13 +19,22 @@ const [page, setPage] = state<Page>("nodes");
 /** What the rules page shows: the rules, the programs with their own, or the lists rules name. */
 export type RulesView = "rules" | "programs" | "sets";
 const [rulesView, setRulesView] = state<RulesView>("rules");
+/** The kinds of settings. */
+export type SettingsSection = "network" | "sharing" | "nodes" | "general" | "kernel";
+const [settingsSection, setSettingsSection] = state<SettingsSection>("network");
 /** Whether the window lists the keys it knows. */
 const [shortcutsShown, setShortcutsShown] = state(false);
-export { page, rulesView, setRulesView, setShortcutsShown, shortcutsShown };
+export { page, rulesView, setRulesView, setSettingsSection, setShortcutsShown, settingsSection, shortcutsShown };
 
 /** Shows a page, with what may have changed outside the app read again. */
 export function openPage(next: Page) {
   if (next === "rules" || next === "connections") openRules();
   if (next === "settings") void read().catch(() => {});
   setPage(next);
+}
+
+/** Shows one kind of settings: a notice that sends people there is to end where the setting is. */
+export function openSettings(section: SettingsSection) {
+  setSettingsSection(section);
+  openPage("settings");
 }

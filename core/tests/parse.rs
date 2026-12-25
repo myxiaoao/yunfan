@@ -93,3 +93,14 @@ fn other_bodies_are_errors() {
         assert!(parse(body).is_err(), "{body:?}");
     }
 }
+
+#[test]
+fn counts_what_comes_besides_the_nodes() {
+    let count = |body: &str| {
+        let extras = core_lib::parse::extras(body);
+        (extras.rules, extras.groups)
+    };
+    assert_eq!(count("proxies: []\nproxy-groups:\n  - { name: A }\nrules:\n  - MATCH,A\n  - x\n"), (2, 1));
+    assert_eq!(count("proxies: []\n"), (0, 0));
+    assert_eq!(count("trojan://p@h.example:443#rules:"), (0, 0));
+}

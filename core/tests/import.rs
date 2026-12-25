@@ -1,6 +1,6 @@
 use core_lib::config::build;
 use core_lib::groups::{self, Choice};
-use core_lib::import::{Report, drop_sets, merge, read};
+use core_lib::import::{Report, Wish, drop_sets, merge, read};
 use core_lib::rules::list;
 use core_lib::subscription::Store;
 use serde_json::{Value, json};
@@ -25,7 +25,7 @@ fn template() -> Value {
 }
 
 fn import(text: &str, template: &mut Value, store: &mut Store) -> Report {
-    merge(read(text).unwrap(), "file", template, store).unwrap()
+    merge(read(text).unwrap(), "file", &Wish::default(), template, store).unwrap()
 }
 
 /// Condition and target of each rule, in words.
@@ -104,6 +104,7 @@ fn adds_a_clash_config() {
     assert!(skipped("RULE-SET,bad").unwrap().contains("mrs"));
     assert!(skipped("策略 Loop").is_some() && skipped("SCRIPT").is_some() && skipped("MATCH").is_some());
     assert_eq!(skipped("策略组 Some"), Some("改为选延迟最低的节点"));
+    assert!(skipped("策略组 PROXY").unwrap().contains("同名"));
 
     // The groups hold what they did there.
     let all = groups::list(&t);
@@ -125,6 +126,25 @@ fn adds_a_clash_config() {
     let again = import(CLASH, &mut t, &mut store);
     assert_eq!((t, store.subscriptions.len(), store.subscriptions[0].nodes.len()), (before, 2, nodes));
     assert!(again.replaces && again.groups.is_empty() && again.sets.is_empty() && again.subscriptions.is_empty());
+}
+
+#[test]
+fn follows_an_address_and_takes_the_rest_when_wanted() {
+    let (mut t, mut store) = (template(), Store::default());
+    let mut take = |takes_rest: bool| {
+        let wish = Wish { source: Some("https://sub.example/me"), takes_rest };
+        let report = merge(read(CLASH).unwrap(), "sub.example", &wish, &mut t, &mut store).unwrap();
+        let stays = report.skipped.iter().any(|s| s.what.contains("MATCH"));
+        (report.rest, report.follows, stays, t["route"]["final"].as_str().unwrap().to_owned())
+    };
+    assert_eq!(take(false), (Some("Main".into()), true, true, "PROXY".into()));
+    assert_eq!(take(true), (Some("Main".into()), true, false, "Main".into()));
+    // There is nothing left to offer.
+    assert_eq!(take(false).0, None);
+    // Its nodes are those of one subscription, which can be downloaded again.
+    let own = &store.subscriptions[0];
+    assert_eq!((store.subscriptions.len(), own.name.as_str(), own.is_manual()), (2, "sub.example", false));
+    assert!(own.interval.is_some() && !own.is_due() && own.has_extras_in);
 }
 
 const SURGE: &str = r#"

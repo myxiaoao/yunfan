@@ -37,7 +37,7 @@ pub fn read(text: &str) -> Result<Draft> {
             Err(why) => draft.skip(line, why),
         }
     }
-    draft.sets = reader.sets;
+    (draft.sets, draft.rest) = (reader.sets, reader.rest);
     Ok(draft)
 }
 

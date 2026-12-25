@@ -1,11 +1,12 @@
 // The settings, in a few kinds.
-import { resource, signal, View } from "nsh";
+import { resource, View } from "nsh";
 import { Settings } from "app-native";
 import { AgentRow } from "./AgentRow";
 import { BackupRow } from "./BackupRow";
 import { ImportRow } from "./ImportRow";
 import { LanGroup } from "./LanGroup";
 import { NetworksGroup } from "./NetworksGroup";
+import { setSettingsSection, settingsSection, type SettingsSection } from "./navigation";
 import { PageBar } from "./PageBar";
 import { PortsGroup } from "./PortsGroup";
 import { ProblemOf, Setting, Switch } from "./SettingRow";
@@ -34,15 +35,12 @@ import { Combobox } from "./ui/select";
 import { Group, Item, Row } from "./ui/surface";
 import { available, check, install, installed, isMissing, updateNote, updating } from "./updates";
 
-type Section = "network" | "nodes" | "general" | "kernel";
-const SECTIONS: { value: Section; label: string; testID: string }[] = [
+const SECTIONS: { value: SettingsSection; label: string; testID: string }[] = [
   { value: "network", label: "网络", testID: "settings-network" },
   { value: "nodes", label: "节点", testID: "settings-nodes" },
   { value: "general", label: "通用", testID: "settings-general" },
   { value: "kernel", label: "内核", testID: "settings-kernel" },
 ];
-/** Kept while other pages show. */
-const section = signal<Section>("network");
 
 export function SettingsPage() {
   return (
@@ -51,22 +49,22 @@ export function SettingsPage() {
         <Tabs
           accessibilityLabel="设置分类"
           of={SECTIONS}
-          value={section()}
-          onChange={({ value }) => section.set(value)}
+          value={settingsSection()}
+          onChange={({ value }) => setSettingsSection(value)}
         />
       </PageBar>
       <Page narrow>
         <ProblemOf subject="page" />
-        <If when={section() === "network"}>
+        <If when={settingsSection() === "network"}>
           <Network />
         </If>
-        <If when={section() === "nodes"}>
+        <If when={settingsSection() === "nodes"}>
           <NodeSettings />
         </If>
-        <If when={section() === "general"}>
+        <If when={settingsSection() === "general"}>
           <General />
         </If>
-        <If when={section() === "kernel"}>
+        <If when={settingsSection() === "kernel"}>
           <KernelSettings />
         </If>
       </Page>

@@ -1,6 +1,6 @@
 //! Adds what a file has to the user's own template and subscriptions.
 
-use super::{Draft, Group, Rule, Skipped};
+use super::{Draft, Group, REST_STAYS, Rule, Skipped};
 use crate::groups::{self, Choice, Nodes};
 use crate::rule_groups;
 use crate::rule_sets;
@@ -21,6 +21,10 @@ pub struct Report {
     /// The name of its nodes, and of its group of rules.
     pub name: String,
     pub nodes: usize,
+    /// Whether a subscription keeps its nodes up to date.
+    pub follows: bool,
+    /// Where the file sends what no rule takes, when that is another way than now.
+    pub rest: Option<String>,
     /// The names of new subscriptions.
     pub subscriptions: Vec<String>,
     /// The names of new groups.
@@ -35,18 +39,37 @@ pub struct Report {
     pub skipped: Vec<Skipped>,
 }
 
+/// What the user wants of it, besides what is there to add.
+#[derive(Debug, Default)]
+pub struct Wish<'a> {
+    /// The address it is from, when a subscription can follow that.
+    pub source: Option<&'a str>,
+    /// Whether what no rule takes goes where the file sends it.
+    pub takes_rest: bool,
+}
+
 /// `name` is for a file that has none of its own.
-pub fn merge(mut draft: Draft, name: &str, template: &mut Value, store: &mut Store) -> Result<Report> {
+pub fn merge(mut draft: Draft, name: &str, wish: &Wish, template: &mut Value, store: &mut Store) -> Result<Report> {
     let name = clean(draft.name.as_deref().filter(|n| !n.is_empty()).unwrap_or(name));
     let mut report = Report { skipped: std::mem::take(&mut draft.skipped), ..Report::default() };
-    let owner = add_nodes(&mut draft, &name, store, &mut report)?;
+    let owner = add_nodes(&mut draft, &name, wish.source, store, &mut report)?;
     let providers = add_subscriptions(&draft, store, &mut report)?;
     let names = Names { nodes: draft.nodes.iter().map(|n| n.name.clone()).collect(), owner, providers };
     add_groups(&mut draft, &names, template, &mut report);
     let sets = add_sets(&draft, template, &mut report)?;
     add_rules(&draft, &name, &sets, template, &mut report)?;
+    report.rest = rest(&draft, template);
+    if let Some(rest) = report.rest.as_ref().filter(|_| wish.takes_rest) {
+        template["route"]["final"] = json!(rest);
+        report.skipped.retain(|s| s.why != REST_STAYS);
+    }
     report.name = name;
     Ok(report)
+}
+
+fn rest(draft: &Draft, template: &Value) -> Option<String> {
+    let policy = draft.rest.as_ref().filter(|_| !draft.is_module)?;
+    outbound(policy, draft, template).filter(|to| to != REJECT && template["route"]["final"] != to.as_str())
 }
 
 /// What the file's names became.
@@ -62,7 +85,13 @@ fn clean(name: &str) -> String {
     name.replace(" / ", "/").trim().to_owned()
 }
 
-fn add_nodes(draft: &mut Draft, name: &str, store: &mut Store, report: &mut Report) -> Result<Option<String>> {
+fn add_nodes(
+    draft: &mut Draft,
+    name: &str,
+    source: Option<&str>,
+    store: &mut Store,
+    report: &mut Report,
+) -> Result<Option<String>> {
     for node in &draft.nodes {
         if let Err(why) = &node.outbound {
             report.skipped.push(Skipped { what: format!("节点 {}", node.name), why: why.clone() });
@@ -73,7 +102,12 @@ fn add_nodes(draft: &mut Draft, name: &str, store: &mut Store, report: &mut Repo
     if draft.nodes.is_empty() {
         return Ok(None);
     }
-    store.put_manual(name, draft.nodes.clone()).map(Some)
+    report.follows = source.is_some();
+    match source {
+        Some(url) => store.follow(name, url, draft.nodes.clone()),
+        None => store.put_manual(name, draft.nodes.clone()),
+    }
+    .map(Some)
 }
 
 /// Gives the name here for each name there.
@@ -116,11 +150,16 @@ fn add_groups(draft: &mut Draft, names: &Names, template: &mut Value, report: &m
         }
         for group in ready {
             let name = clean(&group.name);
+            let new = group_of(&group, &name, draft, names, template);
             // One of the same name does its work: the user made it.
             if groups::choices(template).contains(&name) {
+                if !groups::list(template).contains(&new) {
+                    let why = "已有同名的策略组，继续用现有的".into();
+                    report.skipped.push(Skipped { what: format!("策略组 {name}"), why });
+                }
                 continue;
             }
-            match groups::save(template, None, &group_of(&group, &name, draft, names, template)) {
+            match groups::save(template, None, &new) {
                 Ok(()) => report.groups.push(name),
                 Err(e) => report.skipped.push(Skipped { what: format!("策略组 {name}"), why: format!("{e:#}") }),
             }

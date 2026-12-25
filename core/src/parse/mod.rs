@@ -4,6 +4,7 @@ mod clash;
 mod link;
 mod singbox;
 
+use crate::subscription::Extras;
 use anyhow::{Result, bail};
 use base64::Engine;
 use base64::alphabet;
@@ -42,6 +43,16 @@ pub fn parse(body: &str) -> Result<Vec<Node>> {
         bail!("订阅中没有节点");
     }
     Ok(nodes)
+}
+
+/// How much of a Clash config is not nodes. Other bodies have nothing the app could bring in.
+pub fn extras(body: &str) -> Extras {
+    if !body.lines().any(|l| l.starts_with("rules:") || l.starts_with("proxy-groups:")) {
+        return Extras::default();
+    }
+    let doc: serde_yaml_ng::Value = serde_yaml_ng::from_str(body).unwrap_or_default();
+    let count = |key: &str| doc.get(key).and_then(|v| v.as_sequence()).map_or(0, Vec::len);
+    Extras { rules: count("rules"), groups: count("proxy-groups") }
 }
 
 /// Accepts both alphabets, with or without padding, and wrapped lines.

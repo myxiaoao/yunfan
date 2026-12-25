@@ -40,6 +40,19 @@ pub struct Subscription {
     /// Failures since the last success.
     #[serde(default)]
     pub failures: u32,
+    /// What came along with the nodes at the last success and is not used.
+    #[serde(default)]
+    pub extras: Extras,
+    /// Whether the user brought that in, so there is nothing to tell of it any more.
+    #[serde(default)]
+    pub has_extras_in: bool,
+}
+
+/// What a config has besides its nodes.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+pub struct Extras {
+    pub rules: usize,
+    pub groups: usize,
 }
 
 /// Bytes, and unix seconds for `expire`.
@@ -54,6 +67,7 @@ pub struct Usage {
 pub struct Fetched {
     pub nodes: Vec<Node>,
     pub usage: Option<Usage>,
+    pub extras: Extras,
 }
 
 /// Blocks; call it off the UI thread.
@@ -61,7 +75,12 @@ pub fn fetch(url: &str) -> Result<Fetched> {
     let mut response = ask(url)?;
     let usage = response.headers().get("subscription-userinfo").and_then(|h| h.to_str().ok()).map(parse_usage);
     let body = response.body_mut().read_to_string().context("读取失败")?;
-    Ok(Fetched { nodes: parse::parse(&body)?, usage })
+    Ok(Fetched { nodes: parse::parse(&body)?, usage, extras: parse::extras(&body) })
+}
+
+/// Whether a subscription can hold this, so its address can be asked again.
+pub fn can_follow(body: &str) -> bool {
+    parse::parse(body).is_ok()
 }
 
 /// The text behind an address, asked for as a subscription is.
@@ -95,6 +114,7 @@ impl Subscription {
             Ok(fetched) => {
                 self.nodes = fetched.nodes;
                 self.usage = fetched.usage;
+                self.extras = fetched.extras;
                 self.updated = Some(now());
                 self.error = None;
                 self.failures = 0;
@@ -165,6 +185,20 @@ impl Store {
         Ok(name)
     }
 
+    /// Finds the subscription with this address, or adds one that has these nodes for now. Gives its name.
+    pub(crate) fn follow(&mut self, name: &str, url: &str, nodes: Vec<Node>) -> Result<String> {
+        if let Some(known) = self.subscriptions.iter_mut().find(|s| s.url == url) {
+            known.has_extras_in = true;
+            return Ok(known.name.clone());
+        }
+        let name = self.unused_name(name);
+        let subscription = self.add(&name, url)?;
+        subscription.nodes = nodes;
+        subscription.has_extras_in = true;
+        (subscription.updated, subscription.tried) = (Some(now()), Some(now()));
+        Ok(name)
+    }
+
     /// This name, with a number when it is taken.
     pub(crate) fn unused_name(&self, name: &str) -> String {
         let is_free = |name: &String| self.subscriptions.iter().all(|s| s.name != *name);
@@ -208,6 +242,8 @@ impl Store {
             tried: None,
             error: None,
             failures: 0,
+            extras: Extras::default(),
+            has_extras_in: false,
         });
         Ok(self.subscriptions.last_mut().expect("just pushed"))
     }
@@ -276,7 +312,7 @@ mod tests {
         let mut store = Store::default();
         let sub = store.add("A", "https://example.com").unwrap();
         let nodes = parse::parse("trojan://p@h.example:443#n").unwrap();
-        sub.apply(Ok(Fetched { nodes, usage: None }));
+        sub.apply(Ok(Fetched { nodes, usage: None, extras: Extras::default() }));
         sub.apply(Err(anyhow::anyhow!("下载失败")));
         assert_eq!(sub.nodes.len(), 1);
         assert_eq!(sub.error.as_deref(), Some("下载失败"));

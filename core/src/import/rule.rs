@@ -9,9 +9,14 @@ use std::sync::LazyLock;
 /// Where the common sets are, in the kernel's own format.
 const COMMON: &str = "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo";
 
+/// Why the last rule stays out unless the user wants it.
+pub const REST_STAYS: &str = "“其他流量”保持现在的设置";
+
 /// Reads the rules of one file, and collects the sets they name.
 #[derive(Default)]
 pub struct Reader {
+    /// Where the file sends what no rule takes.
+    pub rest: Option<String>,
     /// The addresses of the sets that the file has names for.
     pub named: HashMap<String, String>,
     /// The name wanted for each set in use, by its address.
@@ -24,7 +29,8 @@ impl Reader {
         let fields = fields(line);
         let kind = fields[0].to_uppercase();
         if matches!(kind.as_str(), "MATCH" | "FINAL") {
-            return Err("“其他流量”保持现在的设置".into());
+            self.rest = fields.get(1).map(|policy| unquote(policy).to_owned());
+            return Err(REST_STAYS.into());
         }
         let (Some(value), Some(policy)) = (fields.get(1), fields.get(2)) else { return Err("规则不完整".into()) };
         Ok((self.condition(&kind, unquote(value))?, unquote(policy).to_owned()))

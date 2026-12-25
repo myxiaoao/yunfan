@@ -1,9 +1,9 @@
 //! Brings in the config of another program, from a file or an address.
 
-use crate::{backups, journal, kernel, rules};
+use crate::{backups, journal, kernel, rules, subscriptions};
 use anyhow::{Context, bail};
 use core_lib::backup::Backup;
-use core_lib::import::{self, Report, Skipped};
+use core_lib::import::{self, REST_STAYS, Report, Skipped, Wish};
 use core_lib::rule_sets;
 use core_lib::subscription::{self, Store};
 use std::path::Path;
@@ -18,17 +18,30 @@ static SEEN: Mutex<Option<(String, String)>> = Mutex::new(None);
 /// What `from`, a path or an address, would add. Nothing changes yet.
 pub fn look(dir: &Path, from: &str) -> anyhow::Result<Report> {
     let from = from.trim();
-    let is_address = from.starts_with("https://") || from.starts_with("http://");
-    let text = if is_address { subscription::download(from)? } else { read(Path::new(from))? };
-    let (_, report) = merged(dir, from, &text)?;
+    let text = if is_address(from) { subscription::download(from)? } else { read(Path::new(from))? };
+    let (_, mut report) = merged(dir, from, &text, false)?;
+    // What the user decides beside the list is not in it.
+    if report.rest.is_some() {
+        report.skipped.retain(|s| s.why != REST_STAYS);
+    }
     *kernel::lock(&SEEN) = Some((from.to_owned(), text));
     Ok(report)
 }
 
-/// Adds what was looked at last.
-pub fn bring_in(dir: &Path) -> anyhow::Result<Report> {
+/// The same for what a subscription has besides its nodes. Its address stays here.
+pub fn look_into(dir: &Path, id: &str) -> anyhow::Result<Report> {
+    let found = subscriptions::load(dir)?.into_iter().find(|s| s.id == id);
+    look(dir, &found.context("没有这个订阅")?.url)
+}
+
+fn is_address(from: &str) -> bool {
+    from.starts_with("https://") || from.starts_with("http://")
+}
+
+/// Adds what was looked at last. With `takes_rest`, what no rule takes goes where that sends it.
+pub fn bring_in(dir: &Path, takes_rest: bool) -> anyhow::Result<Report> {
     let (from, text) = kernel::lock(&SEEN).clone().context("请先选择要导入的配置")?;
-    let result = add(dir, &from, &text);
+    let result = add(dir, &from, &text, takes_rest);
     let report = journal::failed("导入失败", result)?;
     journal::info(&format!("导入了「{}」：{} 个节点，{} 条规则", report.name, report.nodes, report.rules));
     *kernel::lock(&SEEN) = None;
@@ -42,10 +55,17 @@ fn read(path: &Path) -> anyhow::Result<String> {
     std::fs::read_to_string(path).context("无法读取文件")
 }
 
-fn merged(dir: &Path, from: &str, text: &str) -> anyhow::Result<(Backup, Report)> {
+fn merged(dir: &Path, from: &str, text: &str, takes_rest: bool) -> anyhow::Result<(Backup, Report)> {
     let mut all = Backup { settings: None, ..backups::current(dir)? };
     let mut store = Store { subscriptions: all.subscriptions };
-    let report = import::merge(import::read(text)?, &name_of(from), &mut all.template, &mut store)?;
+    let source = Some(from).filter(|from| is_address(from) && subscription::can_follow(text));
+    let known = store.subscriptions.iter().find(|s| source == Some(s.url.as_str())).map(|s| s.name.clone());
+    // Another way for the rest than the one that came with the app is the user's own choice.
+    let is_untouched = kernel::has_shipped_main_way(&all.template);
+    let wish = Wish { source, takes_rest: takes_rest && is_untouched };
+    let name = known.unwrap_or_else(|| name_of(from));
+    let mut report = import::merge(import::read(text)?, &name, &wish, &mut all.template, &mut store)?;
+    report.rest = report.rest.filter(|_| is_untouched);
     all.subscriptions = store.subscriptions;
     Ok((all, report))
 }
@@ -57,10 +77,10 @@ fn name_of(from: &str) -> String {
     host.map(str::to_owned).or_else(file).unwrap_or_else(|| "导入".into())
 }
 
-fn add(dir: &Path, from: &str, text: &str) -> anyhow::Result<Report> {
-    let (mut all, mut report) = merged(dir, from, text)?;
+fn add(dir: &Path, from: &str, text: &str, takes_rest: bool) -> anyhow::Result<Report> {
+    let (mut all, mut report) = merged(dir, from, text, takes_rest)?;
     if !report.sets.is_empty() {
-        let agent = kernel::downloader().context("配置中有规则集，要通过内核下载")?;
+        let agent = kernel::downloader().context("配置中有规则集，要先打开代理才能下载")?;
         rule_sets::update(&all.template, dir, &report.sets, &agent, &kernel::binary(dir))?;
         let sets = rule_sets::list(&all.template, dir).into_iter().filter(|s| report.sets.contains(&s.name));
         let failed: Vec<(String, String)> = sets.filter_map(|s| Some((s.name, s.state.error?))).collect();

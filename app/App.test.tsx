@@ -71,6 +71,8 @@ function backend() {
         interval: 1440,
         used: 1024,
         total: 2048,
+        rules: 0,
+        groups: 0,
         nodes: [
           { name: "HK", protocol: "vless" },
           { name: "旧节点", protocol: "ssr", issue: "不支持 ssr 协议" },
@@ -125,6 +127,8 @@ function backend() {
     found: {
       name: "other",
       nodes: 2,
+      follows: false,
+      rest: null,
       subscriptions: [],
       groups: ["Mine"],
       sets: 0,
@@ -362,8 +366,12 @@ function backend() {
       state.calls.push(`look ${from}`);
       return state.found;
     },
-    "Imports.add": () => {
-      state.calls.push("import");
+    "Imports.lookInto": (id: string) => {
+      state.calls.push(`look into ${id}`);
+      return state.found;
+    },
+    "Imports.add": (takesRest: boolean) => {
+      state.calls.push(takesRest ? "import with the rest" : "import");
       return { ...state.found, rules: state.found.rules - 1 };
     },
     "Rules.removeGroup": (name: string) => {
@@ -444,13 +452,14 @@ function backend() {
     "Subscriptions.list": () => state.subscriptions.map((s) => ({ ...s })),
     "Subscriptions.add": (name: string, url: string) => {
       if (!url.startsWith("https://")) throw new Error("订阅链接应以 http:// 或 https:// 开头");
-      const added = { id: "2", name, host: "b.example", manual: false, enabled: true, nodes: [] };
+      const added = { id: "2", name, host: "b.example", manual: false, enabled: true, nodes: [], rules: 0, groups: 0 };
       state.subscriptions.push({ ...added, error: "连接超时", failures: 1 });
     },
     "Subscriptions.addManual": (name: string, links: string) => {
       if (!links.includes("://")) throw new Error("没有识别到节点");
       const nodes = links.split("\n").map((l) => ({ name: l.split("#")[1]!, protocol: "trojan" }));
-      state.subscriptions.push({ id: "3", name, host: "", manual: true, enabled: true, nodes, failures: 0 });
+      const own = { id: "3", name, host: "", manual: true, enabled: true, failures: 0, rules: 0, groups: 0 };
+      state.subscriptions.push({ ...own, nodes });
     },
     "Subscriptions.addNodes": (id: string, links: string) => {
       find(id).nodes.push({ name: links.split("#")[1]!, protocol: "trojan" });
@@ -1005,6 +1014,41 @@ test("brings in the config of another program", async () => {
   await app.press("id:group-more-Own");
   await app.press("role:menuitem[删除分组和规则…]");
   await app.waitUntil(() => state.rules.length === 1);
+});
+
+test("brings in the rules that came along with a subscription", async () => {
+  const { state, options } = backend();
+  Object.assign(state.subscriptions[0]!, { rules: 312, groups: 8 });
+  Object.assign(state.found, { rest: "Main", follows: true, sets: 0 });
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-subscriptions");
+  await app.waitFor("text:它自带的 312 条规则、8 个策略组没有使用，云帆只取节点。");
+  await app.press("id:extras-A");
+  await app.waitFor("text:其他流量改走「Main」");
+  expect(state.calls).toContain("look into 1");
+  expect(app.texts().some((t) => t.includes("节点会跟着订阅每天更新"))).toBe(true);
+  // It is shown here, and not in the settings too.
+  await app.press("id:page-settings");
+  await app.press("id:settings-general");
+  expect(app.layout("id:add-import")).toBeNull();
+  await app.press("id:page-subscriptions");
+  await app.press("id:add-import");
+  await app.waitUntil(() => state.calls.includes("import with the rest"));
+});
+
+test("does not import rule sets without the kernel that downloads them", async () => {
+  const { state, options } = backend();
+  Object.assign(state.found, { rest: "Main", sets: 3 });
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-settings");
+  await app.press("id:settings-general");
+  await app.press("id:import-file");
+  await app.waitFor("text:需要先打开代理");
+  await expect(app.press("id:add-import")).rejects.toMatchObject({ code: "ERR_NSH_TEST_DISABLED" });
+  await app.press("id:import-start");
+  await app.press("id:import-rest");
+  await app.press("id:add-import");
+  await app.waitUntil(() => state.calls.includes("import"));
 });
 
 test("lets other devices of the network in", async () => {

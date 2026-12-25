@@ -11,14 +11,30 @@ const [report, setReport] = state<ImportReport | null>(null);
 const [isImported, setImported] = state(false);
 const [importing, setImporting] = state<"look" | "add" | null>(null);
 const [importProblem, setImportProblem] = state("");
-export { importing, importProblem, isImported, report };
+/** The id of the subscription it came along with, or `null` for a file or an address. The import shows
+ * where it was asked for. */
+const [importOwner, setImportOwner] = state<string | null>(null);
+/** Whether what no rule takes is to go where the file sends it. */
+const [takesRest, setTakesRest] = state(true);
+export { importing, importOwner, importProblem, isImported, report, setTakesRest, takesRest };
 
 /** Shows what a file or an address would add. */
-export const look = (from: string) => run("look", () => Imports.look(from));
+export const look = (from: string) => lookFor(null, () => Imports.look(from));
+
+/** Shows what came along with the nodes of a subscription. */
+export const lookInto = (id: string) => lookFor(id, () => Imports.lookInto(id));
+
+async function lookFor(owner: string | null, action: () => Promise<ImportReport>) {
+  if (importing()) return;
+  setReport(null);
+  setImportOwner(owner);
+  setTakesRest(true);
+  await run("look", action);
+}
 
 /** Adds what is shown. */
 export async function addImport() {
-  const done = await run("add", () => Imports.add());
+  const done = await run("add", () => Imports.add(takesRest() && !!report()?.rest));
   if (!done) return;
   await Promise.all([load(), reloadRules(), loadExits()]).catch(() => {});
   await refreshGroups();

@@ -572,6 +572,16 @@ pub fn load_template(dir: &Path) -> anyhow::Result<Value> {
     })
 }
 
+/// Whether what no rule takes still goes the way that came with the app, through a group nobody changed.
+pub fn has_shipped_main_way(template: &Value) -> bool {
+    let shipped: Value = serde_json::from_str(include_str!("template.json")).unwrap_or_default();
+    let main = |t: &Value| {
+        let last = t["route"]["final"].clone();
+        t["outbounds"].as_array().into_iter().flatten().find(|o| o["tag"] == last).cloned()
+    };
+    main(template).is_some() && main(template) == main(&shipped)
+}
+
 fn template(dir: &Path, api: &Api) -> anyhow::Result<Value> {
     let mut template = load_template(dir)?;
     // The log page needs the times, and what each connection matched.
@@ -878,6 +888,8 @@ mod tests {
         let mut template = load_template(dir).unwrap();
         options::set_port(&mut template, free()).unwrap();
         template["route"]["final"] = json!("DIRECT");
+        // The rules that come with the app name sets of their own.
+        rule_groups::remove(&mut template, "国内").unwrap();
         template["route"]["rule_set"] =
             json!([{ "type": "remote", "tag": "set", "format": "binary", "url": url.clone() }]);
         std::fs::write(dir.join(TEMPLATE_FILE), template.to_string()).unwrap();
@@ -1079,7 +1091,7 @@ mod tests {
         let before = load_template(dir).unwrap();
         let report = crate::import::look(dir, other.to_str().unwrap()).unwrap();
         assert_eq!((report.rules, report.sets.len(), load_template(dir).unwrap() == before), (3, 2, true));
-        let report = crate::import::bring_in(dir).unwrap();
+        let report = crate::import::bring_in(dir, false).unwrap();
         assert_eq!((report.name.as_str(), report.rules, report.sets.clone()), ("other", 2, vec!["three".to_owned()]));
         assert_eq!((way("a.three.example"), way("d.example")), ("规则集 three".into(), "完整域名 d.example".into()));
         assert_eq!(

@@ -62,7 +62,7 @@ pub fn read(text: &str) -> Draft {
         };
         draft.skip(format!("[{section}] 的 {count} 行"), why);
     }
-    draft.sets = reader.sets;
+    (draft.sets, draft.rest) = (reader.sets, reader.rest);
     draft
 }
 
