@@ -1,0 +1,36 @@
+cask "yunfan" do
+  version "0.1.0"
+  sha256 "0000000000000000000000000000000000000000000000000000000000000000"
+
+  url "https://github.com/myxiaoao/yunfan/releases/download/v#{version}/Yunfan-#{version}-arm64.zip"
+  name "Yunfan"
+  name "云帆"
+  desc "Proxy client with rules, groups and TUN, on top of sing-box"
+  homepage "https://github.com/myxiaoao/yunfan"
+
+  depends_on arch: :arm64
+  depends_on macos: :sonoma
+
+  app "Yunfan.app"
+  binary "#{appdir}/Yunfan.app/Contents/Helpers/yunfan"
+
+  # The app is signed ad hoc, not notarized by Apple: Gatekeeper would refuse to open it. The checksum
+  # above is what vouches for the download.
+  postflight_steps do
+    run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{appdir}}/Yunfan.app"]
+  end
+
+  uninstall quit: "io.github.myxiaoao.yunfan"
+
+  zap trash: [
+    "~/Library/Application Support/io.github.myxiaoao.yunfan",
+    "~/Library/Preferences/io.github.myxiaoao.yunfan.plist",
+  ]
+
+  caveats <<~EOS
+    Yunfan is not notarized by Apple. This cask removes the quarantine mark
+    from it, so that macOS opens it.
+
+    Turn off "登录时打开云帆" in its settings before you uninstall it.
+  EOS
+end
