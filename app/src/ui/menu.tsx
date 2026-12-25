@@ -95,11 +95,13 @@ function Choosable(props: { of: Action }) {
       disabled={item().disabled}
       destructive={item().destructive}
       onSelect={() => item().onSelect?.()}
-      indicatorClass="w-4 opacity-0 checked:opacity-100"
-      indicator={item().checked === undefined ? undefined : <Icon name="check" class="tint-popover-foreground" />}
-      class={`group flex-row items-center gap-2 ${POPUP_ITEM}`}
+      class={`group flex-row items-center gap-3 ${POPUP_ITEM}`}
     >
-      <Text class="text-sm text-popover-foreground group-data-destructive:text-destructive">{item().label}</Text>
+      <Text class="flex-1 text-sm text-popover-foreground group-data-destructive:text-destructive">{item().label}</Text>
+      {/* At the end, as in `Select`: before the text it would push this one in, and not its neighbours. */}
+      <If when={item().checked !== undefined}>
+        <Icon name="check" class="tint-popover-foreground opacity-0 group-checked:opacity-100" />
+      </If>
     </Item>
   );
 }

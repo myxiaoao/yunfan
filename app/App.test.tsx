@@ -1205,6 +1205,12 @@ test("tells how often rules are met, and which never are", async () => {
     await app.press(`role:${role}[${label}]`);
     await app.clock!.runFor(200);
   };
+  // One that can be checked starts where its neighbours do.
+  await app.press("id:rules-more");
+  await app.waitFor("text:只看没命中过的规则");
+  expect(app.layout("text:只看没命中过的规则")!.x).toBe(app.layout("text:重新开始统计命中…")!.x);
+  await app.press("id:rules-more");
+  await app.clock!.runFor(200);
   await choose("menuitemcheckbox", "只看没命中过的规则");
   await app.waitFor("text:从 2026-01-01 08:00 起没有命中过的规则");
   expect(app.texts()).toContain("cn");
