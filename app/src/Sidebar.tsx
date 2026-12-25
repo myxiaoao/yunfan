@@ -31,6 +31,7 @@ import { Clipped } from "./ui/clipped";
 import { Icon, type IconName } from "./ui/icon";
 import { Label } from "./ui/label";
 import { Select } from "./ui/select";
+import { Card } from "./ui/surface";
 import { SideBar } from "./ui/title-bar";
 import { isMissing } from "./updates";
 
@@ -88,52 +89,59 @@ function Power() {
 function State() {
   const note = () => (isMissing() ? "需要先下载代理内核" : statusNote());
   return (
-    <View class="mt-auto gap-3">
-      <View class="gap-1 px-2">
-        <View class="flex-row items-center gap-2">
-          <Label kind="title" tone={statusTone()} class="flex-1">
-            {statusText()}
-          </Label>
-          <Power />
+    <View class="mt-auto gap-1">
+      <Card solid class="gap-3 px-2.5 py-3">
+        <View class="gap-1">
+          <View class="flex-row items-center gap-2">
+            <Label kind="title" tone={statusTone()} class="flex-1">
+              {statusText()}
+            </Label>
+            <Power />
+          </View>
+          <View class={isMissing() ? "" : "min-h-15 gap-1"}>
+            <If when={note()}>{(text) => <Label kind="note">{text()}</Label>}</If>
+            <If when={isRunning()}>
+              <CurrentNode />
+            </If>
+            <If when={!isMissing()}>
+              <View class="mt-auto flex-row gap-1">
+                <Speed icon="arrowDown" of={snapshot().downloadRate} label="下载速度" />
+                <Speed icon="arrowUp" of={snapshot().uploadRate} label="上传速度" />
+              </View>
+            </If>
+          </View>
         </View>
-        <View class="min-h-15 gap-1">
-          <If when={note()}>{(text) => <Label kind="note">{text()}</Label>}</If>
-          <If when={isRunning()}>
-            <CurrentNode />
-            <View class="flex-row gap-3">
-              <Speed icon="arrowDown" of={snapshot().downloadRate} label="下载速度" />
-              <Speed icon="arrowUp" of={snapshot().uploadRate} label="上传速度" />
+        <If when={!isMissing()}>
+          <View class="gap-3 border-t border-border pt-3">
+            <Taker id="side-system-proxy" label="系统代理" on={settings().systemProxy} onChange={setSystemProxy} />
+            <Taker id="side-tun" label="TUN 模式" on={settings().tun} onChange={setTun} />
+            <View class="flex-row items-center gap-2">
+              <Label class="flex-1">模式</Label>
+              {/* As wide as the longest needs, whatever it says. */}
+              <View class="w-25">
+                <Select
+                  testID="mode"
+                  fill
+                  accessibilityLabel="模式"
+                  of={MODES.map((m) => ({ value: m.mode, label: m.label }))}
+                  // Only a kernel that runs knows its mode.
+                  value={isRunning() ? mode() : ""}
+                  other={isRunning() ? modeLabel() : "–"}
+                  disabled={!isRunning()}
+                  onChange={({ value }) => void setMode(value)}
+                />
+              </View>
+              <IconButton
+                testID="check-network"
+                icon="activity"
+                label="检查网络…"
+                disabled={!isRunning()}
+                onPress={checkNetwork}
+              />
             </View>
-          </If>
-        </View>
-      </View>
-      <If when={!isMissing()}>
-        <View class="gap-2 px-2">
-          <Taker id="side-system-proxy" label="系统代理" on={settings().systemProxy} onChange={setSystemProxy} />
-          <Taker id="side-tun" label="TUN 模式" on={settings().tun} onChange={setTun} />
-        </View>
-        <View class="flex-row gap-2">
-          <Select
-            testID="mode"
-            fill
-            align="start"
-            accessibilityLabel="模式"
-            of={MODES.map((m) => ({ value: m.mode, label: m.label }))}
-            // Only a kernel that runs knows its mode.
-            value={isRunning() ? mode() : ""}
-            other={isRunning() ? modeLabel() : "模式"}
-            disabled={!isRunning()}
-            onChange={({ value }) => void setMode(value)}
-          />
-          <IconButton
-            testID="check-network"
-            icon="activity"
-            label="检查网络…"
-            disabled={!isRunning()}
-            onPress={checkNetwork}
-          />
-        </View>
-      </If>
+          </View>
+        </If>
+      </Card>
       <Programs />
     </View>
   );
@@ -151,7 +159,7 @@ function Programs() {
   const timer = setInterval(() => void loadMemory(), MEMORY_MS);
   cleanup(() => clearInterval(timer));
   return (
-    <View class="border-t border-border pt-2">
+    <View class="mx-px px-2.5">
       <If when={!isMissing()}>
         <Program name="内核" memory={memory()?.kernel}>
           <IconButton
@@ -181,12 +189,14 @@ function Programs() {
 function Program(props: { name: string; memory?: number | null; children?: JSX.Element }) {
   const used = () => (props.memory ? `内存 ${bytes(props.memory)}` : "–");
   return (
-    <View class="flex-row items-center gap-2 ps-2">
-      <Label class="flex-1">{props.name}</Label>
+    <View class="flex-row items-center gap-1">
+      <Label kind="note" class="flex-1">
+        {props.name}
+      </Label>
       <Label kind="note" class="tabular-nums">
         {used()}
       </Label>
-      {props.children}
+      <View class="-me-2">{props.children}</View>
     </View>
   );
 }
@@ -209,9 +219,11 @@ function Taker(props: { id: string; label: string; on: boolean; onChange: (on: b
 
 const nodeDetail = (node: Member) => (node.delay == null ? node.name : `${node.name}  ${delayText(node.delay)}`);
 
-/** The node most of the traffic goes through. */
+/** The node most of the traffic goes through, and where that comes out, or whose it is before that was
+ * looked for. */
 function CurrentNode() {
   const node = () => currentNode();
+  const origin = (name: string) => exitPlace(name) || linesOf(name).source;
   return (
     <If when={node()}>
       {(found) => (
@@ -224,8 +236,8 @@ function CurrentNode() {
               </Label>
             </If>
           </View>
-          <If when={statusNote() ? "" : exitPlace(found().name)}>
-            {(place) => <Clipped kind="note" text={`出口在 ${place()}`} detail={exitDetail(found().name)} />}
+          <If when={statusNote() ? "" : origin(found().name)}>
+            {(place) => <Clipped kind="note" text={place()} detail={exitDetail(found().name)} />}
           </If>
         </View>
       )}

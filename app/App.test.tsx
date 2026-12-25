@@ -2602,7 +2602,7 @@ test("finds where nodes come out and what works there", async () => {
   await app.clear("id:search");
 
   // The sidebar says where the traffic comes out.
-  expect(app.texts()).toContain("出口在 🇯🇵 日本 东京");
+  expect(app.texts()).toContain("🇯🇵 日本 东京");
   expect(app.layout("id:place-all")).toBeNull();
   // A group can hold the nodes of a place.
   await app.press("id:nodes-more");

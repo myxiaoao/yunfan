@@ -161,6 +161,9 @@ function Gallery() {
             <Problem text="为什么没有改成" />
           </Item>
         </Group>
+        <Card solid class="p-3">
+          <Label>侧栏上的面板</Label>
+        </Card>
         <Card editor class="gap-4 p-3">
           <Field title="编辑中的卡片" detail="填写说明。">
             <TextField multiline accessibilityLabel="多行" value={text()} onChange={(e) => text.set(e.value)} />

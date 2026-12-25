@@ -3,15 +3,19 @@ import { View, type JSX, type ViewProps } from "nsh";
 import { Progress } from "nsh/base";
 import { Label } from "./label";
 
-/** A frame around what belongs together. `editor` is one that changes something in its place. */
+/** A frame around what belongs together. `editor` is one that changes something in its place, `solid` one
+ * over the window's material, which would show through it. */
 export function Card(props: {
   editor?: boolean;
+  solid?: boolean;
   /** How what it holds is laid out. */
   class?: string;
   children?: JSX.Element;
 }) {
   return (
-    <View class={`rounded-lg border border-border ${props.editor ? "bg-muted/40" : ""} ${props.class ?? ""}`}>
+    <View
+      class={`rounded-lg border border-border ${props.editor ? "bg-muted/40" : ""} ${props.solid ? "bg-background" : ""} ${props.class ?? ""}`}
+    >
       {props.children}
     </View>
   );
