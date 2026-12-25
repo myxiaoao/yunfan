@@ -87,6 +87,14 @@ pub fn follow_subscription(dir: &Path, old: &str, new: &str) -> anyhow::Result<(
     if groups::rename_subscription(&mut template, old, new) { save(dir, &template) } else { Ok(()) }
 }
 
+/// Lets the rules that were brought in with a subscription follow it to its new address. The kernel sees
+/// nothing of that.
+pub fn follow_address(dir: &Path, old: &str, new: &str) -> anyhow::Result<()> {
+    let _template = lock(&TEMPLATE);
+    let mut template = load_template(dir)?;
+    if core_lib::rules::follow_address(&mut template, old, new)? { save(dir, &template) } else { Ok(()) }
+}
+
 fn save(dir: &Path, template: &Value) -> anyhow::Result<()> {
     write_private(&dir.join(TEMPLATE_FILE), &serde_json::to_vec_pretty(template)?)
 }

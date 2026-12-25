@@ -44,10 +44,12 @@ pub struct Subscription {
     /// What came along with the nodes at the last success and is not used.
     #[serde(default)]
     pub extras: Extras,
-    /// The group of its rules, once the user brought them in: there is nothing to tell of them any more,
-    /// and the next time they take the place of those.
+    /// Whether the user brought that in, so there is nothing to tell of it any more.
     #[serde(default)]
-    pub rules_in: Option<String>,
+    pub has_extras_in: bool,
+    /// What tells the file that nodes without an address came from.
+    #[serde(default)]
+    pub from: Option<String>,
 }
 
 /// What a config has besides its nodes.
@@ -186,17 +188,17 @@ impl Store {
         Ok(())
     }
 
-    /// Puts these nodes in the place of those that were put in under this name, or adds them. Gives the
-    /// name they have, another one when a subscription has it.
-    pub(crate) fn put_manual(&mut self, name: &str, nodes: Vec<Node>) -> Result<String> {
-        if let Some(same) = self.subscriptions.iter_mut().find(|s| s.name == name && s.is_manual()) {
-            same.nodes = nodes;
-            return Ok(name.to_owned());
+    /// Puts these nodes in the place of those that came from there before, or adds them. Gives the name
+    /// they have, another one when that is taken.
+    pub(crate) fn put_manual(&mut self, name: &str, from: &str, nodes: Vec<Node>) -> Result<String> {
+        if let Some(same) = self.subscriptions.iter_mut().find(|s| s.is_manual() && s.from.as_deref() == Some(from)) {
+            (same.nodes, same.enabled) = (nodes, true);
+            return Ok(same.name.clone());
         }
         let name = self.unused_name(name);
         let subscription = self.push(&name, "")?;
         subscription.interval = None;
-        subscription.nodes = nodes;
+        (subscription.nodes, subscription.from) = (nodes, Some(from.into()));
         Ok(name)
     }
 
@@ -211,7 +213,7 @@ impl Store {
             self.add(&self.unused_name(name), url)?;
         }
         let subscription = self.at(url).context("没有这个订阅")?;
-        (subscription.nodes, subscription.enabled) = (nodes, true);
+        (subscription.nodes, subscription.enabled, subscription.has_extras_in) = (nodes, true, true);
         (subscription.updated, subscription.tried) = (Some(now()), Some(now()));
         (subscription.error, subscription.failures) = (None, 0);
         Ok(subscription)
@@ -258,7 +260,8 @@ impl Store {
             error: None,
             failures: 0,
             extras: Extras::default(),
-            rules_in: None,
+            has_extras_in: false,
+            from: None,
         });
         Ok(self.subscriptions.last_mut().expect("just pushed"))
     }
@@ -273,8 +276,8 @@ impl Store {
         subscription.name = name;
         if let Some(url) = url.filter(|url| *url != subscription.url) {
             subscription.url = url.into();
-            // They are not those of another address.
-            (subscription.extras, subscription.rules_in) = (Extras::default(), None);
+            // What another address has was not looked at yet.
+            (subscription.extras, subscription.has_extras_in) = (Extras::default(), false);
         }
         Ok(())
     }
@@ -349,16 +352,15 @@ mod tests {
         assert!(can_follow("trojan://p@h.example:443#n"));
         let mut store = Store::default();
         let sub = store.follow("A", "https://a.example", parse::parse("trojan://p@h.example:443#n").unwrap()).unwrap();
-        sub.rules_in = Some("A".into());
         let fetched = Fetched { nodes: parse::parse(notice).unwrap(), usage: None, extras: Extras::default() };
         sub.apply(Ok(fetched));
         assert_eq!((sub.nodes[0].name.as_str(), sub.failures), ("n", 1));
-        // The rules of one address are not those of the next.
+        // What came along from one address says nothing of the next.
         let id = sub.id.clone();
         store.edit(&id, "B", Some("https://a.example")).unwrap();
-        assert!(store.subscriptions[0].rules_in.is_some());
+        assert!(store.subscriptions[0].has_extras_in);
         store.edit(&id, "B", Some("https://b.example")).unwrap();
-        assert!(store.subscriptions[0].rules_in.is_none());
+        assert!(!store.subscriptions[0].has_extras_in);
     }
 
     #[test]

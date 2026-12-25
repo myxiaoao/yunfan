@@ -131,6 +131,7 @@ function backend() {
     found: {
       name: "other",
       ruleGroup: "other",
+      picksByName: false,
       nodes: 2,
       follows: false,
       rest: null,
@@ -651,6 +652,18 @@ test("does not take a system proxy that could not be set for one", async () => {
   await app.press("id:side-system-proxy");
   await app.waitFor("text:设置系统代理失败：requires admin privileges");
   expect(app.texts()).toContain("没有接管流量，只有设置了代理端口的软件经过云帆");
+  // Trying again is no success yet: the step of a new user stays, and so does the reason.
+  await app.press("id:page-nodes");
+  await app.press("id:retry-proxy");
+  await app.clock!.runFor(1000);
+  await app.waitFor("id:step-system-proxy");
+  // Another switch that fails has its own words and its own button.
+  state.denied = true;
+  await app.press("id:side-tun");
+  await app.waitFor("text:已取消授权");
+  expect(app.texts()).toContain("设置系统代理失败：requires admin privileges");
+  await app.press("id:dismiss-problem");
+  await app.waitUntil(() => !app.texts().includes("已取消授权"));
   // The settings tell it beside the switch, and elsewhere it is above the page.
   await app.press("id:page-settings");
   await app.waitFor("id:settings-general");
@@ -880,29 +893,24 @@ test("tells once of a new version of the app, and how to get it", async () => {
   expect(app.openedUrls()).toEqual(["https://releases.example/v9.0.0"]);
 });
 
-test("does not take the update of the kernel for a crash", async () => {
+test("follows the kernel while an update downloads", async () => {
   const { state, options } = backend();
   const told: string[] = [];
   let isGone = false;
-  let polls = 0;
+  let finish = () => {};
   const native = {
     ...options.modules["app-native"],
     "Kernel.poll": () => {
-      polls++;
-      if (isGone) throw new Error("内核已停止");
+      if (isGone) throw new Error("fatal error: out of memory");
       return state.poll();
     },
-    "Updates.install": async () => {
-      // While it downloads, the kernel is followed as ever.
-      const looks = polls;
-      await new Promise((done) => setTimeout(done, 3000));
-      expect(polls).toBeGreaterThan(looks);
-      isGone = true;
-      await new Promise((done) => setTimeout(done, 3000));
+    "Kernel.start": () => {
       isGone = false;
+      state.calls.push("start");
     },
+    "Updates.install": () => new Promise<void>((done) => (finish = done)),
   };
-  const nsh = { "Notifications.show": (n: { title: string }) => void told.push(n.title) };
+  const nsh = { "Notifications.show": (n: { title: string; body: string }) => void told.push(`${n.title}：${n.body}`) };
   const app = await open("./src/Preview.tsx", {
     ...options,
     modules: { ...options.modules, "app-native": native, nsh },
@@ -914,10 +922,16 @@ test("does not take the update of the kernel for a crash", async () => {
   await app.press("id:settings-kernel");
   await app.press("id:check-update");
   await app.press("id:install-update");
-  await app.clock!.runFor(7000);
-  await app.waitFor("text:更新完成");
+  await app.clock!.runFor(5000);
   expect(told).toEqual([]);
-  expect(kernelCalls(state.calls)).toEqual(["clean up", "start"]);
+  // One that ends meanwhile is started again at once.
+  isGone = true;
+  await app.clock!.runFor(5000);
+  expect(told).toEqual(["内核已自动重启：刚才异常退出：fatal error: out of memory"]);
+  expect(app.texts()).not.toContain("更新完成");
+  finish();
+  await app.waitFor("text:更新完成");
+  expect(kernelCalls(state.calls)).toEqual(["clean up", "start", "start"]);
 });
 
 test("lists, searches and adds rules", async () => {
@@ -1223,14 +1237,24 @@ test("brings in the config of another program", async () => {
 test("brings in the rules that came along with a subscription", async () => {
   const { state, options } = backend();
   Object.assign(state.subscriptions[0]!, { rules: 312, groups: 8 });
-  Object.assign(state.found, { rest: "Main", follows: true, sets: 0 });
-  const app = await open("./src/Preview.tsx", options);
+  Object.assign(state.found, { rest: "Main", follows: true, picksByName: true, sets: 0 });
+  let isSlow = false;
+  let goOn = () => {};
+  const native = {
+    ...options.modules["app-native"],
+    "Imports.lookInto": async (id: string) => {
+      state.calls.push(`look into ${id}`);
+      if (isSlow) await new Promise<void>((done) => (goOn = done));
+      return state.found;
+    },
+  };
+  const app = await open("./src/Preview.tsx", { ...options, modules: { ...options.modules, "app-native": native } });
   await app.press("id:page-subscriptions");
   await app.waitFor("text:它自带的 312 条规则、8 个策略组没有使用，云帆只取节点。");
   await app.press("id:extras-A");
   await app.waitFor("text:其他流量改走「Main」");
   expect(state.calls).toContain("look into 1");
-  expect(app.texts().some((t) => t.includes("节点会成为一个订阅，之后自动更新。策略组按现在的名称"))).toBe(true);
+  expect(app.texts().some((t) => t.includes("节点会成为一个订阅，之后自动更新。有的策略组按现在的名称"))).toBe(true);
   // It is shown here, and not in the settings too.
   await app.press("id:page-settings");
   await app.press("id:settings-general");
@@ -1243,10 +1267,14 @@ test("brings in the rules that came along with a subscription", async () => {
   await app.press("id:close-import");
   // Later they can come in anew, though nothing asks for it any more.
   Object.assign(state.subscriptions[0]!, { rules: 0, groups: 0, broughtIn: true });
+  isSlow = true;
   await app.press("id:update-A");
   await app.press("id:subscription-more-A");
   await app.press("role:menuitem[重新导入规则和策略组…]");
-  await app.waitUntil(() => state.calls.filter((c) => c === "look into 1").length === 2);
+  await app.waitFor("text:正在重新读取它的规则和策略组。");
+  goOn();
+  await app.waitFor("text:其他流量改走「Main」");
+  expect(state.calls.filter((c) => c === "look into 1").length).toBe(2);
 });
 
 test("does not import rule sets without the kernel that downloads them", async () => {
@@ -2025,6 +2053,10 @@ test("names the node of the way that most traffic takes", async () => {
   );
   await app.waitFor("text:策略组里没有节点，连接会被拒绝");
   expect(app.texts()).not.toContain("NO-NODE");
+  const line = { asked: 6, lost: 0, average: 18, jitter: 3 };
+  state.check = { verdict: "good", local: line, node: null };
+  await app.press("id:check-network");
+  await app.waitFor("text:没有可用的节点");
 });
 
 test("keeps the menu of the tray up to date without a window", async () => {
@@ -2034,6 +2066,11 @@ test("keeps the menu of the tray up to date without a window", async () => {
   const desktop = { ...options.modules["nsh/desktop"], "Tray.set": (t: typeof tray) => void (tray = t) };
   const app = await open("./App.tsx", { ...options, modules: { ...options.modules, "nsh/desktop": desktop } });
   await app.waitUntil(() => tray.menu[0]!.label === "运行中 · HK");
+  // New delays alone do not make the menu again, which may be open.
+  const before = tray;
+  state.groups = state.groups.map((g) => ({ ...g, members: g.members.map((m) => ({ ...m, delay: 77 })) }));
+  await app.clock!.runFor(11_000);
+  expect(tray).toBe(before);
   // As when the network changes the mode.
   state.mode = "direct";
   await app.clock!.runFor(11_000);

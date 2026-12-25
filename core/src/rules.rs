@@ -1,10 +1,11 @@
 //! The routing rules of the user's template.
 //!
 //! A rule may also have keys of the app's own, which the kernel never sees: `note`, a few words about
-//! it, `group`, the name of the group it is shown in, and `until`, the unix second at which it ends. `rule_groups` of the template says
-//! more about the groups by their names.
+//! it, `group`, the name of the group it is shown in, `until`, the unix second at which it ends, and
+//! `from`, what tells the config it was brought in from. `rule_groups` of the template says more about
+//! the groups by their names.
 
-use crate::{ports, rule_groups};
+use crate::{ports, rule_groups, rule_sets};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 
@@ -17,6 +18,7 @@ pub const OTHERS: &str = "其他流量";
 pub(crate) const NOTE: &str = "note";
 pub(crate) const GROUP: &str = "group";
 const UNTIL: &str = "until";
+pub(crate) const FROM: &str = "from";
 /// The group of the rules that end.
 pub const PASSING: &str = "临时规则";
 /// The values of one rule that are named; an import can bring thousands.
@@ -254,7 +256,7 @@ pub(crate) fn bare(rule: &Value) -> Value {
 /// Takes out the keys of the app's own.
 pub(crate) fn strip(rule: &mut Value) {
     if let Some(rule) = rule.as_object_mut() {
-        [NOTE, GROUP, UNTIL].iter().for_each(|key| drop(rule.shift_remove(*key)));
+        [NOTE, GROUP, UNTIL, FROM].iter().for_each(|key| drop(rule.shift_remove(*key)));
     }
 }
 
@@ -306,6 +308,23 @@ pub fn add_modes(config: &mut Value) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// What the rules say of where they came from: an address can be a password.
+pub(crate) fn source(from: &str) -> String {
+    rule_sets::id(from)
+}
+
+/// Lets the rules that came from one address be those of another, which the same provider now has.
+/// Whether there were any.
+pub fn follow_address(template: &mut Value, old: &str, new: &str) -> Result<bool> {
+    let (old, new) = (source(old), source(new));
+    let mut any = false;
+    for rule in rules_mut(template)?.iter_mut().filter(|r| r[FROM] == old.as_str()) {
+        write(rule, FROM, &new);
+        any = true;
+    }
+    Ok(any)
 }
 
 pub fn remove(template: &mut Value, key: &str) -> Result<()> {

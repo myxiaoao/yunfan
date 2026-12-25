@@ -58,13 +58,17 @@ fn read(path: &Path) -> anyhow::Result<String> {
 fn merged(dir: &Path, from: &str, text: &str, takes_rest: bool) -> anyhow::Result<(Backup, Report)> {
     let mut all = Backup { settings: None, ..backups::current(dir)? };
     let mut store = Store { subscriptions: all.subscriptions };
-    let source = Some(from).filter(|from| is_address(from) && subscription::can_follow(text));
-    let known = store.subscriptions.iter().find(|s| source == Some(s.url.as_str())).map(|s| s.name.clone());
+    let draft = import::read(text)?;
+    // The next version of a file may lie elsewhere, and is known by what it calls itself.
+    let own_name = draft.name.clone().filter(|name| !name.is_empty() && !is_address(from));
     // Another way for the rest than the one that came with the app is the user's own choice.
     let is_untouched = kernel::has_shipped_main_way(&all.template);
-    let wish = Wish { source, takes_rest: takes_rest && is_untouched };
-    let name = known.unwrap_or_else(|| name_of(from));
-    let mut report = import::merge(import::read(text)?, &name, &wish, &mut all.template, &mut store)?;
+    let wish = Wish {
+        from: own_name.as_deref().unwrap_or(from),
+        follows: is_address(from) && subscription::can_follow(text),
+        takes_rest: takes_rest && is_untouched,
+    };
+    let mut report = import::merge(draft, &name_of(from), &wish, &mut all.template, &mut store)?;
     report.rest = report.rest.filter(|_| is_untouched);
     all.subscriptions = store.subscriptions;
     Ok((all, report))

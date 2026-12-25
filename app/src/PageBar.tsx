@@ -1,10 +1,10 @@
 // The first row of a page, and under it what went wrong or changed without being asked.
 import { View, type JSX } from "nsh";
 import { away, failure, failureProblem, leave, leaving, returnTo, type Away, type Failure } from "./health";
-import { advice, dismissFailed, failed, proxyProblem, status, syncProxy, takenPort, toggle } from "./kernel";
+import { advice, dismissFailed, failed, proxyProblem, status, takenPort, toggle } from "./kernel";
 import { openPage, openSettings, page, settingsSection } from "./navigation";
 import { checkNetwork } from "./network";
-import { dismissProblem, settings, settingsProblem } from "./settings";
+import { changing, dismissProblem, setSystemProxy, settings, settingsProblem } from "./settings";
 import { Button } from "./ui/button";
 import { Notice } from "./ui/notice";
 import { Toolbar } from "./ui/title-bar";
@@ -27,12 +27,21 @@ export function PageBar(props: { narrow?: boolean; children?: JSX.Element }) {
         {(text) => (
           <View class="px-4 pb-3">
             <Notice tone="danger" text="设置没有生效" detail={text()}>
-              <If
-                when={proxyProblem()}
-                else={<Button testID="dismiss-problem" label="关闭" onPress={dismissProblem} />}
-              >
-                <Button testID="retry-proxy" label="重试" onPress={syncProxy} />
-              </If>
+              <Button testID="dismiss-problem" label="关闭" onPress={dismissProblem} />
+            </Notice>
+          </View>
+        )}
+      </If>
+      <If when={isSaidBelow() ? "" : proxyProblem()}>
+        {(text) => (
+          <View class="px-4 pb-3">
+            <Notice tone="danger" text="系统代理没有生效" detail={text()}>
+              <Button
+                testID="retry-proxy"
+                label="重试"
+                busy={changing()}
+                onPress={() => void setSystemProxy(settings().systemProxy)}
+              />
             </Notice>
           </View>
         )}
@@ -51,11 +60,13 @@ function reason(): string {
   return now.kind === "failed" ? now.reason : "";
 }
 
-/** What went wrong with a switch of the sidebar, unless the settings in sight say it beside their own. */
+/** Whether the settings in sight say what is wrong with the switches of the sidebar beside their own. */
+const isSaidBelow = () => page() === "settings" && settingsSection() === "network";
+
+/** What went wrong as the user turned a switch of the sidebar. */
 function takerProblem(): string {
-  if (page() === "settings" && settingsSection() === "network") return "";
   const problem = settingsProblem();
-  return problem && ["tun", "system-proxy"].includes(problem.of) ? problem.text : proxyProblem();
+  return problem && !isSaidBelow() && ["tun", "system-proxy"].includes(problem.of) ? problem.text : "";
 }
 
 function KernelNotice(props: { reason: string }) {

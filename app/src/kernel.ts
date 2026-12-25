@@ -87,27 +87,27 @@ async function launch() {
   setStatus({ kind: "starting" });
   try {
     await Kernel.start();
-    setStatus({ kind: "running" });
-    // Only now it is plain what the news would be about.
-    void askToNotify();
-    await refreshGroups();
-    // Not awaited: the nodes page and the tray show the results as they come.
-    void test(ALL);
   } catch (e) {
     end({ kind: "failed", reason: message(e) });
+    await syncProxy();
+    return;
   }
+  // Before it shows as running: whether it takes any traffic is told along with that.
   await syncProxy();
+  setStatus({ kind: "running" });
+  // Only now it is plain what the news would be about.
+  void askToNotify();
+  await refreshGroups();
+  // Not awaited: the nodes page and the tray show the results as they come.
+  void test(ALL);
 }
 
 /** Lets the system's proxy follow the kernel: one that points to no kernel cuts programs off. */
 export async function syncProxy() {
-  setProxyProblem("");
-  try {
-    await Settings.syncProxy();
-  } catch (e) {
-    setProxyProblem(message(e));
-    if (!focusedWindow()) notify("系统代理没有生效", message(e), "settings");
-  }
+  // What went wrong before stands until this is known to be better.
+  const problem = await Settings.syncProxy().then(() => "", message);
+  setProxyProblem(problem);
+  if (problem && !focusedWindow()) notify("系统代理没有生效", problem, "settings");
 }
 
 let crashes: number[] = [];
@@ -129,19 +129,6 @@ async function recover(reason: string) {
   else notify("内核已自动重启", `刚才异常退出：${reason}`);
 }
 
-/** Whether the kernel is stopped and started on purpose, outside this module. */
-let isHeld = false;
-
-/** Lets `action` stop and start the kernel, which would look like one that ended by itself. */
-export async function hold(action: () => Promise<unknown>) {
-  isHeld = true;
-  try {
-    await action();
-  } finally {
-    isHeld = false;
-  }
-}
-
 /** Puts settings the kernel reads as it starts to use, if it runs. */
 export async function restart() {
   // One that is starting read them before they changed.
@@ -151,7 +138,12 @@ export async function restart() {
   await toggle();
 }
 
-export async function refreshGroups() {
+/** The groups but for the delays, which change with each test. */
+const choicesIn = (all: Group[]) => all.map((g) => [g.name, g.now, g.members.map((m) => m.name)]);
+
+/** With no window `isSeen` is false, and new delays alone are not taken over: that makes the items of the
+ * tray's menu again, which closes a submenu the user has open. */
+export async function refreshGroups(isSeen = true) {
   if (!isRunning()) return;
   // While it reloads its config the kernel does not answer; the next refresh does.
   const next = await Kernel.groups().catch(() => null);
@@ -159,8 +151,9 @@ export async function refreshGroups() {
   const nextWay = nextMode && (await Kernel.mainWay(nextMode).catch(() => null));
   if (!isRunning()) return;
   batch(() => {
-    // An equal value would still rebuild the tray's menu, which may be open.
-    if (next && JSON.stringify(next) !== JSON.stringify(groups())) setGroups(next);
+    const shown = (all: Group[]) => JSON.stringify(isSeen ? all : choicesIn(all));
+    // An equal value would still rebuild the menu.
+    if (next && shown(next) !== shown(groups())) setGroups(next);
     if (nextMode) setShownMode(nextMode);
     if (nextWay) setMainWay(nextWay);
   });
@@ -223,9 +216,9 @@ export function keepFresh(shown: () => Page | null, listed: () => boolean) {
       // The user may have stopped it meanwhile.
       if (next && isRunning()) setSnapshot(next);
       // The sidebar names the node in use on every page.
-      if (shown() || ++unseen % UNSEEN_LOOKS === 0) await refreshGroups();
+      if (shown() || ++unseen % UNSEEN_LOOKS === 0) await refreshGroups(shown() !== null);
     } catch (e) {
-      if (isRunning() && !isHeld) await recover(message(e));
+      if (isRunning()) await recover(message(e));
     } finally {
       busy = false;
     }

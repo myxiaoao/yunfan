@@ -3,6 +3,7 @@ import { View } from "nsh";
 import type { Quality } from "app-native";
 import { linesOf } from "./groups";
 import { mode } from "./kernel";
+import { NOWHERE } from "./names";
 import { addSubscription, openPage } from "./navigation";
 import { checkNetwork, checking, checkProblem, checkShown, closeCheck, found } from "./network";
 import { setSystemProxy } from "./settings";
@@ -33,7 +34,12 @@ const VERDICTS: Record<string, { title: string; tone: LabelLook["tone"]; advice:
   untaken: {
     title: "没有接管流量",
     tone: "warning",
-    advice: "本地网络和节点都正常，但系统代理和 TUN 模式都没有生效，多数软件不会经过云帆。",
+    advice: "本地网络正常，但系统代理和 TUN 模式都没有生效，多数软件不会经过云帆。",
+  },
+  refused: {
+    title: "没有可用的节点",
+    tone: "warning",
+    advice: "本地网络正常，但正在用的策略组里没有节点，连接会被拒绝。换一条线路，或检查这个策略组怎样挑选节点。",
   },
   rules: {
     title: "本地网络正常",
@@ -47,8 +53,10 @@ function verdictOf(now: NonNullable<ReturnType<typeof found>>): string {
   if (now.verdict !== "good") return now.verdict;
   if (mode() === "direct") return "direct";
   if (!subscriptions().length) return "empty";
-  if (!now.node) return isByRulesOnly() ? "rules" : "unused";
-  return takesTraffic() ? "good" : "untaken";
+  if (now.name === NOWHERE) return "refused";
+  if (!now.node && !isByRulesOnly()) return "unused";
+  if (!takesTraffic()) return "untaken";
+  return now.node ? "good" : "rules";
 }
 
 export function NetworkCheck() {
@@ -89,7 +97,7 @@ export function NetworkCheck() {
         )}
       </If>
       <View class="flex-row justify-end gap-2">
-        <If when={kind() === "node" || kind() === "unused"}>
+        <If when={["node", "unused", "refused"].includes(kind())}>
           <Button testID="choose-node" label="选择节点" onPress={chooseNode} />
         </If>
         <If when={kind() === "empty"}>

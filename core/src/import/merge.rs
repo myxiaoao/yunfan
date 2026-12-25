@@ -4,7 +4,7 @@ use super::{Draft, Group, REST_STAYS, Rule, Skipped};
 use crate::groups::{self, Choice, Nodes};
 use crate::rule_groups;
 use crate::rule_sets;
-use crate::rules::{self, GROUP, REJECT, bare, rules_mut, target, write};
+use crate::rules::{self, FROM, GROUP, REJECT, bare, rules_mut, target, write};
 use crate::subscription::{Store, unused};
 use anyhow::{Context, Result};
 use serde_json::{Map, Value, json};
@@ -41,14 +41,19 @@ pub struct Report {
     pub known: usize,
     /// Whether rules of an earlier import made room.
     pub replaces: bool,
+    /// Whether a group looks for its nodes by the names they have now.
+    pub picks_by_name: bool,
     pub skipped: Vec<Skipped>,
 }
 
 /// What the user wants of it, besides what is there to add.
 #[derive(Debug, Default)]
 pub struct Wish<'a> {
-    /// The address it is from, when a subscription can follow that.
-    pub source: Option<&'a str>,
+    /// What tells it from others: its address, its place, or the name it gives itself. What came from
+    /// there before makes room, and nothing else does.
+    pub from: &'a str,
+    /// Whether that is an address a subscription can follow.
+    pub follows: bool,
     /// Whether what no rule takes goes where the file sends it.
     pub takes_rest: bool,
 }
@@ -57,25 +62,18 @@ pub struct Wish<'a> {
 pub fn merge(mut draft: Draft, name: &str, wish: &Wish, template: &mut Value, store: &mut Store) -> Result<Report> {
     let name = clean(draft.name.as_deref().filter(|n| !n.is_empty()).unwrap_or(name));
     let mut report = Report { skipped: std::mem::take(&mut draft.skipped), ..Report::default() };
-    // The rules that came from this address before.
-    let before = wish.source.and_then(|url| store.at(url)?.rules_in.clone());
-    let owner = add_nodes(&mut draft, &name, wish.source, store, &mut report)?;
-    let name = owner.clone().filter(|_| report.follows).unwrap_or(name);
-    // A group that the user made has another name than what comes in.
+    let source = rules::source(wish.from);
+    let owner = add_nodes(&mut draft, &name, wish, &source, store, &mut report)?;
+    let name = owner.clone().unwrap_or(name);
+    let before = rules::rules(template).iter().find(|r| r[FROM] == source.as_str());
+    let before = before.and_then(|r| r[GROUP].as_str().map(str::to_owned));
     let is_free = |name: &str| rule_groups::list(template).iter().all(|g| g.name != name);
-    let rule_group = match before {
-        Some(before) => before,
-        None if report.follows => unused(&name, is_free),
-        None => name.clone(),
-    };
-    if let Some(followed) = wish.source.and_then(|url| store.at(url)) {
-        followed.rules_in = Some(rule_group.clone());
-    }
+    let rule_group = before.unwrap_or_else(|| unused(&name, is_free));
     let providers = add_subscriptions(&draft, store, &mut report)?;
     let names = Names { nodes: draft.nodes.iter().map(|n| n.name.clone()).collect(), owner, providers };
     add_groups(&mut draft, &names, template, &mut report);
     let sets = add_sets(&draft, template, &mut report)?;
-    add_rules(&draft, &rule_group, &sets, template, &mut report)?;
+    add_rules(&draft, &rule_group, &source, &sets, template, &mut report)?;
     report.rest = rest(&draft, template);
     if let Some(rest) = report.rest.as_ref().filter(|_| wish.takes_rest) {
         template["route"]["final"] = json!(rest);
@@ -106,7 +104,8 @@ fn clean(name: &str) -> String {
 fn add_nodes(
     draft: &mut Draft,
     name: &str,
-    source: Option<&str>,
+    wish: &Wish,
+    source: &str,
     store: &mut Store,
     report: &mut Report,
 ) -> Result<Option<String>> {
@@ -119,13 +118,13 @@ fn add_nodes(
     if draft.nodes.is_empty() {
         return Ok(None);
     }
-    report.follows = source.is_some();
+    report.follows = wish.follows;
     // A subscription that is there already has them.
-    let is_known = source.is_some_and(|url| store.at(url).is_some());
+    let is_known = wish.follows && store.at(wish.from).is_some();
     report.nodes = if is_known { 0 } else { draft.nodes.len() };
-    match source {
-        Some(url) => store.follow(name, url, draft.nodes.clone()).map(|s| s.name.clone()),
-        None => store.put_manual(name, draft.nodes.clone()),
+    match wish.follows {
+        true => store.follow(name, wish.from, draft.nodes.clone()).map(|s| s.name.clone()),
+        false => store.put_manual(name, source, draft.nodes.clone()),
     }
     .map(Some)
 }
@@ -171,11 +170,10 @@ fn add_groups(draft: &mut Draft, names: &Names, template: &mut Value, report: &m
         for group in ready {
             let name = clean(&group.name);
             let mut new = group_of(&group, &name, draft, names, template);
-            let by_name =
-                |g: &groups::Group| report.follows && g.nodes.as_ref().is_some_and(|nodes| is_by_name(nodes, names));
+            let by_name = |g: &groups::Group| g.nodes.as_ref().is_some_and(|nodes| is_by_name(nodes, names));
             let known = groups::list(template).into_iter().find(|g| g.name == name);
             // One that came from here before looks for its nodes by the names they had then.
-            let old = known.filter(|old| by_name(old) && by_name(&new));
+            let old = known.filter(|old| by_name(old) && new.nodes.is_some());
             if let Some(old) = &old {
                 new = groups::Group { nodes: new.nodes, ..old.clone() };
             } else if groups::choices(template).contains(&name) {
@@ -186,6 +184,7 @@ fn add_groups(draft: &mut Draft, names: &Names, template: &mut Value, report: &m
                 }
                 continue;
             }
+            report.picks_by_name |= by_name(&new);
             match groups::save(template, old.as_ref().map(|g| g.name.as_str()), &new) {
                 Ok(()) if old.is_some() => {}
                 Ok(()) => report.groups.push(name),
@@ -275,12 +274,13 @@ fn add_sets(draft: &Draft, template: &mut Value, report: &mut Report) -> Result<
 fn add_rules(
     draft: &Draft,
     name: &str,
+    source: &str,
     sets: &HashMap<String, String>,
     template: &mut Value,
     report: &mut Report,
 ) -> Result<()> {
     let before = rules_mut(template)?.len();
-    rules_mut(template)?.retain(|r| r[GROUP] != name);
+    rules_mut(template)?.retain(|r| r[FROM] != source);
     report.replaces = rules_mut(template)?.len() < before;
     // What comes in anew counts, also where the one before was paused.
     rule_groups::set_on(template, name, true)?;
@@ -320,6 +320,7 @@ fn add_rules(
     let end = rules.iter().rposition(|r| target(r).is_some()).map_or(rules.len(), |i| i + 1);
     let new = new.into_iter().map(|(mut rule, to)| {
         write(&mut rule, GROUP, name);
+        write(&mut rule, FROM, source);
         rules::set(&mut rule, &to);
         rule
     });

@@ -1,6 +1,7 @@
 use core_lib::config::build;
 use core_lib::groups::{self, Choice};
 use core_lib::import::{Report, Wish, drop_sets, merge, read};
+use core_lib::rule_groups;
 use core_lib::rules::{self, list};
 use core_lib::subscription::Store;
 use serde_json::{Value, json};
@@ -132,7 +133,7 @@ fn adds_a_clash_config() {
 fn follows_an_address_and_takes_the_rest_when_wanted() {
     let (mut t, mut store) = (template(), Store::default());
     let mut take = |takes_rest: bool| {
-        let wish = Wish { source: Some("https://sub.example/me"), takes_rest };
+        let wish = Wish { from: "https://sub.example/me", follows: true, takes_rest };
         let report = merge(read(CLASH).unwrap(), "sub.example", &wish, &mut t, &mut store).unwrap();
         let stays = report.skipped.iter().any(|s| s.what.contains("MATCH"));
         (report.rest, report.follows, stays, t["route"]["final"].as_str().unwrap().to_owned())
@@ -144,8 +145,7 @@ fn follows_an_address_and_takes_the_rest_when_wanted() {
     // Its nodes are those of one subscription, which can be downloaded again.
     let own = &store.subscriptions[0];
     assert_eq!((store.subscriptions.len(), own.name.as_str(), own.is_manual()), (2, "sub.example", false));
-    assert!(own.interval.is_some() && !own.is_due());
-    assert_eq!(own.rules_in.as_deref(), Some("sub.example"));
+    assert!(own.interval.is_some() && !own.is_due() && own.has_extras_in);
 }
 
 /// A config as a provider serves it: its nodes, some of them in a group, and one rule.
@@ -164,7 +164,7 @@ fn keeps_what_came_from_each_address_apart() {
     let (mut t, mut store) = (template(), Store::default());
     rules::add(&mut t, "domain", "mine.example", "DIRECT", "", "sub.example").unwrap();
     let bring = |t: &mut Value, store: &mut Store, url: &str, text: &str| {
-        let wish = Wish { source: Some(url), takes_rest: false };
+        let wish = Wish { from: url, follows: true, takes_rest: false };
         merge(read(text).unwrap(), "sub.example", &wish, t, store).unwrap()
     };
     let group_of = |t: &Value, value: &str| list(t).into_iter().find(|r| r.value == value).map(|r| r.group);
@@ -184,7 +184,53 @@ fn keeps_what_came_from_each_address_apart() {
     assert_eq!((group_of(&t, "a.example"), group_of(&t, "c.example")), (None, Some("sub.example 2".into())));
     assert_eq!(group_of(&t, "b.example").as_deref(), Some("sub.example 2 2"));
     assert!(store.subscriptions[0].enabled && store.subscriptions[0].nodes[0].name == "HK2");
-    assert_eq!(groups::list(&t).pop().unwrap().nodes.unwrap().filter, "^(?:HK2)$");
+    let filter = |t: &Value| groups::list(t).pop().unwrap().nodes.unwrap().filter;
+    assert!(again.picks_by_name && filter(&t) == "^(?:HK2)$");
+
+    // Also under another name, from a new address of the provider, and when the subscription was removed.
+    rule_groups::edit(&mut t, "sub.example 2", "Air", "").unwrap();
+    assert!(rules::follow_address(&mut t, a, "https://sub.example/new").unwrap());
+    let id = store.subscriptions[0].id.clone();
+    store.edit(&id, "sub.example", Some("https://sub.example/new")).unwrap();
+    let moved = bring(&mut t, &mut store, "https://sub.example/new", &served(["HK2", "JP1"], "d.example"));
+    assert_eq!((moved.rule_group.as_str(), moved.replaces, moved.nodes), ("Air", true, 0));
+    store.subscriptions.remove(0);
+    let back = bring(&mut t, &mut store, "https://sub.example/new", &served(["HK3", "JP1"], "e.example"));
+    assert_eq!((back.rule_group.as_str(), back.replaces, back.nodes), ("Air", true, 2));
+    assert_eq!((group_of(&t, "c.example"), group_of(&t, "d.example")), (None, None));
+
+    // What the user put elsewhere is theirs.
+    let key = list(&t).into_iter().find(|r| r.value == "e.example").unwrap().key;
+    rule_groups::assign(&mut t, &key, "sub.example").unwrap();
+    bring(&mut t, &mut store, "https://sub.example/new", &served(["HK3", "JP1"], "f.example"));
+    assert_eq!(group_of(&t, "e.example").as_deref(), Some("sub.example"));
+
+    // A group that comes to hold all of the nodes follows them too.
+    let all = served(["HK4", "JP4"], "f.example").replace("proxies: [HK4]", "proxies: [HK4, JP4]");
+    assert!(!bring(&mut t, &mut store, "https://sub.example/new", &all).picks_by_name);
+    assert_eq!(filter(&t), "");
+}
+
+#[test]
+fn a_file_takes_the_place_of_itself_and_of_nothing_else() {
+    let (mut t, mut store) = (template(), Store::default());
+    store.add_manual("Ads", "trojan://p@a.example:443#mine").unwrap();
+    rules::add(&mut t, "domain", "mine.example", "DIRECT", "", "Ads").unwrap();
+    let text = |host: &str| format!("[Proxy]\nHK = trojan, a.example, 443, password=p\n[Rule]\nDOMAIN,{host},DIRECT\n");
+    let mut bring = |from: &str, text: &str| {
+        let wish = Wish { from, follows: false, takes_rest: false };
+        let report = merge(read(text).unwrap(), "Ads", &wish, &mut t, &mut store).unwrap();
+        (report.name, report.rule_group, report.replaces)
+    };
+    let as_said = |name: &str, group: &str, replaces: bool| (name.to_owned(), group.to_owned(), replaces);
+    assert_eq!(bring("/a/Ads.conf", &text("a.example")), as_said("Ads 2", "Ads 2", false));
+    assert_eq!(bring("/b/Ads.conf", &text("b.example")), as_said("Ads 3", "Ads 3", false));
+    assert_eq!(bring("/a/Ads.conf", &text("c.example")), as_said("Ads 2", "Ads 2", true));
+    let values: Vec<String> = list(&t).into_iter().map(|r| r.value).collect();
+    assert!(["mine.example", "b.example", "c.example"].iter().all(|v| values.iter().any(|have| have == v)));
+    assert!(!values.contains(&"a.example".to_owned()) && store.subscriptions.len() == 3);
+    // The kernel would not start with what only the app reads.
+    assert!(!build(&t, &store.subscriptions, &[]).unwrap().config.to_string().contains("\"from\""));
 }
 
 const SURGE: &str = r#"

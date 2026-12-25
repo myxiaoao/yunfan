@@ -18,6 +18,7 @@ use std::collections::{HashMap, VecDeque};
 use std::io::ErrorKind;
 use std::net::{IpAddr, Ipv4Addr, TcpListener};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -61,6 +62,8 @@ impl Running {
 }
 
 static KERNEL: Mutex<Option<Running>> = Mutex::new(None);
+/// Whether an update puts another one in its place.
+static REPLACING: AtomicBool = AtomicBool::new(false);
 /// Held while the config is written and put to use, which happens one at a time.
 static CONFIG: Mutex<()> = Mutex::new(());
 /// The nodes the kernel refused in the last config.
@@ -191,10 +194,22 @@ fn follow_network(dir: &Path) {
     std::thread::spawn(move || journal::failed("更换局域网地址失败", apply(&dir)));
 }
 
+/// Lets `f` stop the kernel and start another one, which is no crash.
+pub fn replacing<T>(f: impl FnOnce() -> T) -> T {
+    REPLACING.store(true, Ordering::Relaxed);
+    let result = f();
+    REPLACING.store(false, Ordering::Relaxed);
+    result
+}
+
 /// `Err` when no kernel runs any more. `None` when it cannot be read now.
 pub fn poll(dir: &Path) -> Result<Option<Snapshot>, String> {
     let _ = core_lib::log::trim(dir);
     let mut guard = kernel();
+    // Asked with the lock held: the kernel cannot go or come back meanwhile.
+    if REPLACING.load(Ordering::Relaxed) {
+        return Ok(None);
+    }
     let Some(running) = guard.as_mut() else { return Err("内核已停止".into()) };
     if let Some(reason) = running.process.exited() {
         *guard = None;
@@ -649,6 +664,13 @@ mod tests {
         assert!(poll(dir.path()).is_err());
         start(dir.path()).unwrap();
         assert_eq!(poll(dir.path()).unwrap().unwrap().connections.len(), 3);
+        // An update that stops it is not taken for a crash.
+        replacing(|| {
+            stop();
+            assert!(poll(dir.path()).unwrap().is_none());
+            start(dir.path()).unwrap();
+        });
+        assert!(poll(dir.path()).unwrap().is_some());
 
         // A long sleep closes all connections, once, and a short one none.
         let resets = || std::fs::read_to_string(dir.path().join("resets")).unwrap_or_default().len();
@@ -883,6 +905,27 @@ mod tests {
         crate::subscriptions::change(dir, clear).unwrap();
         apply(dir).unwrap();
         assert_eq!(now("PROXY"), "DIRECT");
+        // A network has its mode at once, and its way as soon as that has a node.
+        let office = core_lib::networks::Network {
+            router: "office".into(),
+            name: "office".into(),
+            mode: "global".into(),
+            outbound: "自动选择".into(),
+        };
+        crate::rules::change(dir, |t| core_lib::networks::save(t, &office)).unwrap();
+        let mode = || api().unwrap().mode().unwrap();
+        crate::networks::enter(dir, "office");
+        assert_eq!((mode().as_str(), now("PROXY").as_str()), ("global", "DIRECT"));
+        crate::subscriptions::change(dir, |store| store.add_manual("A", links)).unwrap();
+        apply(dir).unwrap();
+        api().unwrap().select("PROXY", "A / dead").unwrap();
+        crate::networks::enter(dir, "office");
+        assert_eq!(now("PROXY"), "自动选择");
+        crate::networks::enter(dir, "elsewhere");
+        assert_eq!((mode().as_str(), now("PROXY").as_str()), ("rule", "A / dead"));
+        crate::rules::change(dir, |t| core_lib::networks::remove(t, "office")).unwrap();
+        crate::subscriptions::change(dir, clear).unwrap();
+        apply(dir).unwrap();
         // The rules of an import wait for their sets, which nothing reaches before its nodes are there.
         let (template, config) = (load_template(dir).unwrap(), dir.join("clash.yaml"));
         let text = "proxies:\n  - { name: n, type: trojan, server: 127.0.0.1, port: 1, password: p }\n\

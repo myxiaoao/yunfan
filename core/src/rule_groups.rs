@@ -1,7 +1,7 @@
 //! The groups the rules are shown in. A group is the rules in a row that name it, so the order the
 //! kernel goes by stays the one on the screen.
 
-use crate::rules::{self, GROUP, find, rules, rules_mut, target, write};
+use crate::rules::{self, FROM, GROUP, find, rules, rules_mut, target, write};
 use anyhow::{Context, Result, bail};
 use serde_json::{Map, Value, json};
 
@@ -81,6 +81,8 @@ pub fn assign(template: &mut Value, key: &str, group: &str) -> Result<()> {
     };
     let mut rule = all.remove(index);
     write(&mut rule, GROUP, group);
+    // Put elsewhere by hand it is the user's own, which the next import leaves alone.
+    write(&mut rule, FROM, "");
     all.insert(if index < to { to - 1 } else { to }, rule);
     if is_new {
         // An earlier group of this name may have been paused.

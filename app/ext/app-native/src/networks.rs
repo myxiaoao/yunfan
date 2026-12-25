@@ -70,6 +70,15 @@ fn now(api: &Api) -> anyhow::Result<Choice> {
     Ok(Choice { mode: api.mode()?, member: main.map(|g| g.now).unwrap_or_default() })
 }
 
+/// Whether the main group has this member now: without a node it does without some.
+fn has(api: &Api, member: &str) -> anyhow::Result<bool> {
+    Ok(api.groups()?.iter().any(|g| g.name == MAIN && g.members.iter().any(|m| m == member)))
+}
+
+fn note(dir: &Path, change: &Change) -> anyhow::Result<()> {
+    write_private(&dir.join(FILE), &serde_json::to_vec(change)?)
+}
+
 /// Undoes what was changed for another network, and changes what the user wants on this one. What they
 /// chose by hand meanwhile stays.
 fn turn(dir: &Path, api: &Api, router: &str) -> anyhow::Result<()> {
@@ -77,7 +86,7 @@ fn turn(dir: &Path, api: &Api, router: &str) -> anyhow::Result<()> {
     let wanted = networks::list(&kernel::load_template(dir)?).into_iter().find(|n| n.router == router);
     let made = load(dir);
     if made.as_ref().map(|c| &c.network) == wanted.as_ref() {
-        return Ok(());
+        return made.map_or(Ok(()), |change| catch_up(dir, api, change));
     }
     if let Some(Change { network, before, after }) = made {
         let current = now(api)?;
@@ -91,19 +100,43 @@ fn turn(dir: &Path, api: &Api, router: &str) -> anyhow::Result<()> {
     let Some(network) = wanted else { return Ok(()) };
     let before = now(api)?;
     let pick = |wanted: &str| Some(wanted.to_owned()).filter(|w| !w.is_empty());
-    let (mode, member) = (pick(&network.mode), pick(&network.outbound));
+    let (mode, mut member) = (pick(&network.mode), pick(&network.outbound));
+    if let Some(wanted) = &member
+        && !has(api, wanted)?
+    {
+        member = None;
+    }
     // Noted first: one that is made and not noted could not be undone.
     let after = Choice {
         mode: mode.clone().unwrap_or_else(|| before.mode.clone()),
         member: member.clone().unwrap_or_else(|| before.member.clone()),
     };
-    let what = format!("进入网络「{}」，已按设置切换", network.name);
+    let waits = member.is_none() && !network.outbound.is_empty();
+    let done = if waits {
+        format!("，线路「{}」可用后再切换", network.outbound)
+    } else {
+        "，已按设置切换".into()
+    };
+    let what = format!("进入网络「{}」{done}", network.name);
     let change = Change { network, before: before.clone(), after };
-    write_private(&dir.join(FILE), &serde_json::to_vec(&change)?)?;
+    note(dir, &change)?;
     let changed = |new: Option<String>, old: &str| new.filter(|n| n != old);
     put(api, changed(mode, &before.mode).as_deref(), changed(member, &before.member).as_deref())?;
     journal::info(&what);
     Ok(())
+}
+
+/// Chooses the member that the main group did not have as this Mac came to the network, once it does.
+fn catch_up(dir: &Path, api: &Api, mut change: Change) -> anyhow::Result<()> {
+    let member = change.network.outbound.clone();
+    if member.is_empty() || member == change.after.member || !has(api, &member)? {
+        return Ok(());
+    }
+    // What there was meanwhile was none of the user's choice.
+    change.before.member = now(api)?.member;
+    change.after.member = member.clone();
+    note(dir, &change)?;
+    put(api, None, Some(&member))
 }
 
 fn put(api: &Api, mode: Option<&str>, member: Option<&str>) -> anyhow::Result<()> {

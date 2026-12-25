@@ -2,7 +2,7 @@
 import { appInfo, cleanup, Storage } from "nsh";
 import { Updates, type AppRelease } from "app-native";
 import { bytes } from "./format";
-import { hold, message, refreshGroups } from "./kernel";
+import { message, refreshGroups } from "./kernel";
 import { notify } from "./notify";
 import { state } from "./state";
 
@@ -56,8 +56,7 @@ export async function install() {
     if (now) setUpdateNote(progressText(now.done, now.total));
   }, PROGRESS_MS);
   try {
-    // The kernel in use is stopped for the new one.
-    await hold(() => Updates.install());
+    await Updates.install();
     setAvailable("");
     setUpdateNote(done);
   } catch (e) {

@@ -57,13 +57,18 @@ fn replace(dir: &Path, folder: &Path, release: &Release) -> anyhow::Result<()> {
         authorize_file(&new)?;
     }
 
+    kernel::replacing(|| put(dir, folder, &new, &current))
+}
+
+/// Uses the new kernel, or the one before when that does not start.
+fn put(dir: &Path, folder: &Path, new: &Path, current: &Path) -> anyhow::Result<()> {
     let runs = kernel::api().is_ok();
     kernel::stop();
     let old = folder.join("sing-box.old");
-    fs::rename(&current, &old).context("无法替换内核")?;
-    let result = fs::rename(&new, &current).map_err(Into::into).and_then(|()| start_if(runs, dir));
+    fs::rename(current, &old).context("无法替换内核")?;
+    let result = fs::rename(new, current).map_err(Into::into).and_then(|()| start_if(runs, dir));
     if let Err(error) = result {
-        fs::rename(&old, &current)?;
+        fs::rename(&old, current)?;
         start_if(runs, dir)?;
         bail!("新内核无法启动，已换回原来的版本：{error:#}");
     }

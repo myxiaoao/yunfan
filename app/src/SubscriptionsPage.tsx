@@ -293,18 +293,19 @@ function Extras(props: { of: Subscription }) {
     [props.of.rules ? `${props.of.rules} 条规则` : "", props.of.groups ? `${props.of.groups} 个策略组` : ""]
       .filter((p) => p !== "")
       .join("、");
+  const isLooking = () => importing() === "look" && importOwner() === props.of.id;
   return (
     <>
-      <If when={props.of.rules >= FEW_RULES && !(isShown() && report())}>
+      <If when={(props.of.rules >= FEW_RULES || isLooking()) && !(isShown() && report())}>
         <View class="flex-row items-center gap-2">
           <Label kind="detail" class="flex-1">
-            {`它自带的 ${what()}没有使用，云帆只取节点。`}
+            {props.of.broughtIn ? "正在重新读取它的规则和策略组。" : `它自带的 ${what()}没有使用，云帆只取节点。`}
           </Label>
           <Button
             testID={`extras-${props.of.name}`}
             size="sm"
             label="查看并导入…"
-            busy={importing() === "look" && importOwner() === props.of.id}
+            busy={isLooking()}
             disabled={importing() !== null}
             onPress={() => see(props.of.id)}
           />

@@ -314,6 +314,6 @@ fn file(dir: &Path, url: &str) -> PathBuf {
 }
 
 /// A name for the file of an address: names of sets may hold any character.
-fn id(url: &str) -> String {
+pub(crate) fn id(url: &str) -> String {
     Sha256::digest(url).iter().take(8).map(|b| format!("{b:02x}")).collect()
 }

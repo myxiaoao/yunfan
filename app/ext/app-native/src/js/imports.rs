@@ -39,6 +39,8 @@ pub struct ImportReport {
     pub known: u32,
     /// Whether its rules take the place of those of an earlier import.
     pub replaces: bool,
+    /// Whether a group picks its nodes by the names they have now.
+    pub picks_by_name: bool,
     /// What is left out.
     pub skipped: Vec<LeftOut>,
 }
@@ -56,6 +58,7 @@ fn report(r: Report) -> ImportReport {
         rules: r.rules as u32,
         known: r.known as u32,
         replaces: r.replaces,
+        picks_by_name: r.picks_by_name,
         skipped: r.skipped.into_iter().map(|s| LeftOut { what: s.what, why: s.why }).collect(),
     }
 }
