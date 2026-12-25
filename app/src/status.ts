@@ -42,7 +42,7 @@ export function statusNote(): string {
       return "启动完成前，软件直接上网";
     case "running":
       if (!takesTraffic()) return "没有接管流量，仅代理端口可用";
-      if (isRefused()) return "策略组里没有节点，连接会被拒绝";
+      if (isRefused()) return "策略组没有节点，连接会被拒绝";
       if (isByRulesOnly()) return "只有规则指定的流量走节点";
       return usesNoNode() ? "没有使用节点，流量直接出去" : "";
     default:

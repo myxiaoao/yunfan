@@ -237,7 +237,7 @@ function CurrentNode() {
             </If>
           </View>
           <If when={statusNote() ? "" : origin(found().name)}>
-            {(place) => <Clipped kind="note" text={place()} detail={exitDetail(found().name)} />}
+            {(place) => <Clipped kind="note" text={place()} detail={exitDetail(found().name) || place()} />}
           </If>
         </View>
       )}

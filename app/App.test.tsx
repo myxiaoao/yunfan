@@ -2478,7 +2478,7 @@ test("names the node of the way that most traffic takes", async () => {
   state.groups = state.groups.map((g) =>
     g.name === "Main" ? { ...g, now: "NO-NODE", members: [{ name: "NO-NODE" }] } : g,
   );
-  await app.waitFor("text:策略组里没有节点，连接会被拒绝");
+  await app.waitFor("text:策略组没有节点，连接会被拒绝");
   expect(app.texts()).not.toContain("NO-NODE");
   const line = { asked: 6, lost: 0, average: 18, jitter: 3 };
   state.check = { verdict: "good", local: line, node: null };
