@@ -113,8 +113,8 @@ export function Tabs<T>(props: {
 
 /** The pages of the window, down its side. `compact` has the names under the icons. */
 export function NavTabs<T>(props: {
-  /** `attention` is what needs the user there, or empty. `apart` is one that begins another kind. */
-  of: (Choice<T> & { icon: IconName; attention?: string; apart?: boolean })[];
+  /** `attention` is what needs the user there, or empty. */
+  of: (Choice<T> & { icon: IconName; attention?: string })[];
   value: T;
   compact: boolean;
   accessibilityLabel: string;
@@ -135,7 +135,7 @@ export function NavTabs<T>(props: {
             accessibilityDescription={tab().attention || undefined}
             tooltip={<Hint text={tab().attention ?? ""} />}
             onPress={() => props.onChange({ value: tab().value })}
-            class={`group items-center rounded-md px-2 hover:bg-foreground/5 active:bg-foreground/15 ${props.compact ? "gap-0.5 py-1.5" : `min-h-8 flex-row gap-2 ${tab().apart ? "mt-2.5" : ""}`} ${TINT} ${FOCUS_RING}`}
+            class={`group items-center rounded-md px-2 hover:bg-foreground/5 active:bg-foreground/15 ${props.compact ? "gap-0.5 py-1.5" : "min-h-8 flex-row gap-2"} ${TINT} ${FOCUS_RING}`}
           >
             <Icon name={tab().icon} class="tint-muted-foreground group-selected:tint-foreground" />
             <Text class={`text-foreground ${props.compact ? "text-xs" : "text-sm"} group-selected:font-medium`}>

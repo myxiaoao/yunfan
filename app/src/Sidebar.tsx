@@ -36,7 +36,7 @@ import { SideBar } from "./ui/title-bar";
 import { isMissing } from "./updates";
 
 /** The window's size that holds the names beside the icons, and all of the state below them. */
-const ROOM = { width: 900, height: 610 };
+const ROOM = { width: 900, height: 590 };
 
 export const isCompact = () => windowSize().width < ROOM.width || windowSize().height < ROOM.height;
 

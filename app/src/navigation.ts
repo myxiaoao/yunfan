@@ -6,15 +6,14 @@ import type { IconName } from "./ui/icon";
 
 export type Page = "nodes" | "connections" | "rules" | "subscriptions" | "logs" | "settings";
 
-/** In their order: where the traffic goes, what became of it, and the settings. `apart` is one that begins
- * another of these kinds. */
-export const PAGES: { value: Page; label: string; icon: IconName; apart?: boolean }[] = [
+/** In their order: what says where the traffic goes, what became of it, and the settings. */
+export const PAGES: { value: Page; label: string; icon: IconName }[] = [
   { value: "nodes", label: "节点", icon: "server" },
   { value: "subscriptions", label: "订阅", icon: "rss" },
   { value: "rules", label: "规则", icon: "route" },
-  { value: "connections", label: "连接", icon: "arrowLeftRight", apart: true },
+  { value: "connections", label: "连接", icon: "arrowLeftRight" },
   { value: "logs", label: "日志", icon: "scrollText" },
-  { value: "settings", label: "设置", icon: "settings", apart: true },
+  { value: "settings", label: "设置", icon: "settings" },
 ];
 
 const [page, setPage] = state<Page>("nodes");
