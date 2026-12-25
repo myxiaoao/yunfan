@@ -256,6 +256,11 @@ impl Monitor {
         Self { api, previous: vec![], previous_total: None, at: Instant::now() }
     }
 
+    /// Those of the last snapshot.
+    pub fn connections(&self) -> &[Connection] {
+        &self.previous
+    }
+
     pub fn poll(&mut self) -> Result<Snapshot> {
         let raw = serde_json::from_str(&self.api.get("/connections", REQUEST_TIMEOUT)?)?;
         let elapsed = self.at.elapsed();

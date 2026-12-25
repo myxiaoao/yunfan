@@ -81,8 +81,7 @@
       "nodes": {},
       "url": "https://www.gstatic.com/generate_204",
       "interval": "300s",
-      "tolerance": 50,
-      "interrupt_exist_connections": true
+      "tolerance": 50
     }
   ],
   "route": {

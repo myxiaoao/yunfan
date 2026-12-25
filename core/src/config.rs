@@ -18,6 +18,7 @@ use crate::networks;
 use crate::ports;
 use crate::rule_groups;
 use crate::rule_sets;
+use crate::rules;
 use crate::subscription::Subscription;
 use anyhow::{Context, Result};
 use fancy_regex::Regex;
@@ -188,7 +189,7 @@ fn download_way(config: &Value) -> Option<String> {
     let client = &config["route"]["default_http_client"];
     let clients = config["http_clients"].as_array().into_iter().flatten();
     let detour = clients.filter(|c| client.is_string() && c["tag"] == *client).find_map(|c| c["detour"].as_str());
-    detour.or(config["route"]["final"].as_str()).map(str::to_owned)
+    detour.map(str::to_owned).or_else(|| rules::main_way(config))
 }
 
 /// The names of the nodes a group with this `nodes` key would hold.

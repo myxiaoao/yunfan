@@ -46,7 +46,7 @@ fn goes_directly_until_there_is_a_node() {
     let template = json!({ "outbounds": [
         { "type": "direct", "tag": "DIRECT" },
         { "type": "selector", "tag": "PROXY", "outbounds": ["AUTO", "BOTH", "DIRECT"], "nodes": {}, "default": "AUTO" },
-        { "type": "urltest", "tag": "AUTO", "outbounds": [], "nodes": {} },
+        { "type": "urltest", "tag": "AUTO", "outbounds": [], "nodes": {}, "interrupt_exist_connections": true },
         { "type": "selector", "tag": "HK", "nodes": { "filter": "HK" } },
         { "type": "selector", "tag": "BOTH", "outbounds": ["AUTO", "HK"] },
     ] });
@@ -61,6 +61,7 @@ fn goes_directly_until_there_is_a_node() {
     let config = build(&template, &subscriptions(&[("A", "trojan://p@a.example:443#JP")]), &[]).unwrap().config;
     assert_eq!(group(&config, "PROXY"), &json!(["AUTO", "BOTH", "DIRECT", "A / JP"]));
     assert_eq!((group(&config, "AUTO"), group(&config, "HK")), (&json!(["A / JP"]), &json!(["NO-NODE"])));
+    assert!(!config.to_string().contains("interrupt_exist_connections"));
 }
 
 #[test]
@@ -107,6 +108,8 @@ fn delay_tests_reach_each_node_first() {
         way(json!({ "final": "ALL" })),
         json!({ "inbound": ["delay-test"], "auth_user": ["download"], "action": "route", "outbound": "ALL" })
     );
+    // Who sends only some of the traffic through nodes still needs one for what is blocked.
+    assert_eq!(way(json!({ "final": "DIRECT" }))["outbound"], "ALL");
 }
 
 /// Needs the kernel: `SING_BOX=/path/to/sing-box cargo test -- --ignored`.

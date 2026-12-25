@@ -158,6 +158,11 @@ pub fn remove(template: &mut Value, name: &str) -> Result<()> {
 pub(crate) fn strip(outbound: &mut Value) {
     if let Some(fields) = outbound.as_object_mut() {
         fields.shift_remove(PICK);
+        // The kernel changes the fastest node often. That is no reason to break a download on the one before,
+        // which still works as a rule; the app closes what is left on a dead one.
+        if fields.get("type").is_some_and(|t| t == "urltest") {
+            fields.shift_remove("interrupt_exist_connections");
+        }
     }
 }
 
@@ -338,7 +343,7 @@ fn find(template: &Value, name: &str) -> Result<usize> {
     found.with_context(|| format!("没有策略组「{name}」"))
 }
 
-fn is_group(outbound: &Value) -> bool {
+pub(crate) fn is_group(outbound: &Value) -> bool {
     outbound["type"] == "selector" || outbound["type"] == "urltest"
 }
 

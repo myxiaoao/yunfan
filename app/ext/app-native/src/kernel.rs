@@ -441,12 +441,17 @@ pub fn test_delays(dir: &Path, group: Option<&str>) -> anyhow::Result<()> {
 }
 
 /// Tests the nodes the rules lead to by the user's choice. Gives those that do not answer, or
-/// `None` when that says nothing because the network itself is down.
+/// `None` when that says nothing because the network itself is down. Closes what is left on a dead node
+/// that an automatic group used before.
 pub fn failing_nodes(dir: &Path) -> anyhow::Result<Option<Vec<String>>> {
     let (entry, nodes) = test_entry()?;
     let (groups, targets) = (api()?.groups()?, targets(dir)?);
     let used = health::in_use(&groups, &targets);
-    let wanted: Vec<usize> = (0..nodes.len()).filter(|i| used.contains(&nodes[*i].as_str())).collect();
+    let connections = kernel().as_ref().and_then(|r| Some(r.monitor.as_ref()?.connections().to_vec()));
+    let connections = connections.unwrap_or_default();
+    let left = health::left_behind(&groups, &connections);
+    let is_wanted = |node: &str| used.contains(&node) || left.iter().any(|(_, n)| *n == node);
+    let wanted: Vec<usize> = (0..nodes.len()).filter(|i| is_wanted(&nodes[*i])).collect();
     let failing = Mutex::new(vec![]);
     let url = options::read_test(&load_template(dir)?).url;
     delay::measure_all(&entry, &url, &wanted, |i, delay| {
@@ -455,9 +460,20 @@ pub fn failing_nodes(dir: &Path) -> anyhow::Result<Option<Vec<String>>> {
             lock(&failing).push(nodes[i].clone());
         }
     });
-    let failing = std::mem::take(&mut *lock(&failing));
+    let mut failing = std::mem::take(&mut *lock(&failing));
     // The direct way comes after the nodes in the config.
-    Ok((failing.is_empty() || delay::is_online(&entry, nodes.len())).then_some(failing))
+    if !failing.is_empty() && !delay::is_online(&entry, nodes.len()) {
+        return Ok(None);
+    }
+    let dead: Vec<_> = left.iter().filter(|(_, node)| failing.iter().any(|f| f == node)).collect();
+    if !dead.is_empty() {
+        journal::info(&format!("断开了留在失效节点上的 {} 个连接", dead.len()));
+        let api = api()?;
+        // One may have ended by itself meanwhile.
+        dead.iter().for_each(|(id, _)| drop(api.close(Some(id))));
+    }
+    failing.retain(|node| used.contains(&node.as_str()));
+    Ok(Some(failing))
 }
 
 /// The automatic groups that can take over from a node.
@@ -714,8 +730,8 @@ mod tests {
         let target = || rules::list(&load_template(dir.path()).unwrap()).pop().unwrap().target;
         crate::rules::change(dir.path(), |t| rules::set_target(t, "final", "DIRECT")).unwrap();
         assert_eq!((target().as_str(), reloads()), ("DIRECT", 2));
-        // The way most traffic takes follows, and not a group by its name.
-        assert_eq!((main_way("rule").as_str(), main_way("global").as_str()), ("DIRECT", "DIRECT"));
+        // The way most traffic takes follows. Global mode still means the nodes.
+        assert_eq!((main_way("rule").as_str(), main_way("global").as_str()), ("DIRECT", "PROXY"));
         let entry = &core_lib::backup::list(dir.path())[0];
         assert_eq!(entry.subscriptions, 1);
         let mut backup = core_lib::backup::load(dir.path(), entry.time).unwrap();

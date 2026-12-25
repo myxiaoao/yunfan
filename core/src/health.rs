@@ -1,6 +1,6 @@
 //! Whether the nodes in use answer, and what to use instead.
 
-use crate::api::{Group, path};
+use crate::api::{Connection, Group, node_behind, path};
 use crate::delay::Quality;
 
 /// Where a slow or broken connection comes from.
@@ -66,6 +66,16 @@ pub fn in_use<'a>(groups: &'a [Group], targets: &'a [String]) -> Vec<&'a str> {
     nodes
 }
 
+/// The connections that stay on a node which the kernel has left since for another, with that node.
+pub fn left_behind<'a>(groups: &[Group], connections: &'a [Connection]) -> Vec<(&'a str, &'a str)> {
+    let is_left = |c: &&Connection| {
+        let Some((node, way)) = c.chain.split_first() else { return false };
+        let automatic = way.iter().filter_map(|name| find(groups, name)).find(|g| !g.selectable);
+        automatic.is_some_and(|g| node_behind(groups, &g.name) != node)
+    };
+    connections.iter().filter(is_left).map(|c| (c.id.as_str(), c.chain[0].as_str())).collect()
+}
+
 /// Which groups to give over to which automatic one, so nothing in `targets` uses `node` any more.
 /// Groups that follow one of these need no change.
 pub fn rescue(groups: &[Group], targets: &[String], node: &str) -> Vec<(String, String)> {
@@ -122,6 +132,24 @@ mod tests {
         let auto = |g: &str| (g.to_owned(), "AUTO".to_owned());
         assert_eq!(rescue(&groups, &targets, "a"), [auto("PROXY"), auto("AI")]);
         assert_eq!(rescue(&groups, &targets, "b"), []);
+    }
+
+    #[test]
+    fn finds_what_the_kernel_left_behind() {
+        let groups = [group("PROXY", true, &["AUTO", "a"]), group("AUTO", false, &["b", "a"])];
+        let connection = |id: &str, chain: &[&str]| Connection {
+            id: id.into(),
+            chain: chain.iter().map(|c| c.to_string()).collect(),
+            ..Connection::default()
+        };
+        let all = [
+            connection("old", &["a", "AUTO", "PROXY"]),
+            connection("new", &["b", "AUTO", "PROXY"]),
+            // The user's own choice is none of this.
+            connection("chosen", &["a", "PROXY"]),
+            connection("direct", &["DIRECT"]),
+        ];
+        assert_eq!(left_behind(&groups, &all), [("old", "a")]);
     }
 
     #[test]

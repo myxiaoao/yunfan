@@ -5,7 +5,7 @@
 //! `from`, what tells the config it was brought in from. `rule_groups` of the template says more about
 //! the groups by their names.
 
-use crate::{ports, rule_groups, rule_sets};
+use crate::{groups, ports, rule_groups, rule_sets};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 
@@ -292,11 +292,21 @@ fn first(rules: &[Value]) -> usize {
     rules.iter().position(|r| target(r).is_some()).unwrap_or(rules.len())
 }
 
-/// Where global mode sends everything: the group of that name, or where the rules send the rest.
+/// Where global mode sends everything: the group of that name, or the way through the nodes.
 pub fn global(template: &Value) -> Option<String> {
     let mut outbounds = template["outbounds"].as_array().into_iter().flatten();
     let has_own = outbounds.any(|o| o["tag"] == GLOBAL);
-    if has_own { Some(GLOBAL.into()) } else { template["route"]["final"].as_str().map(str::to_owned) }
+    if has_own { Some(GLOBAL.into()) } else { main_way(template) }
+}
+
+/// Where the rules send the rest, or when that is the direct way, the first group: people who only let
+/// some of the traffic through the nodes still mean those when they ask for a way through them.
+pub(crate) fn main_way(config: &Value) -> Option<String> {
+    let outbounds = || config["outbounds"].as_array().into_iter().flatten();
+    let rest = &config["route"]["final"];
+    let is_direct = outbounds().any(|o| o["tag"] == *rest && o["type"] == "direct");
+    let group = outbounds().find(|o| is_direct && groups::is_group(o)).map(|o| &o["tag"]);
+    group.unwrap_or(rest).as_str().map(str::to_owned)
 }
 
 /// Lets the kernel's mode decide before the rules: `direct` and `global` leave them out.
