@@ -57,14 +57,25 @@ export function exitCountries(): { country: string; count: number }[] {
   return [...counts].sort((a, b) => b[1] - a[1]).map(([country, count]) => ({ country, count }));
 }
 
-/** `🇭🇰 香港 · 不支持 ChatGPT`: the place, and what is missing there, or what is sure to work when not all
- * gave an answer. Empty before a check. */
-export function exitLine(node: string): string {
-  const exit = exits().get(node);
-  if (!exit?.ip) return "";
+/** The place, and what is missing there, or what is sure to work when not all gave an answer. */
+function lineOf(place: string, exit: Exit): string {
   const works = exit.unknown.length ? `支持 ${exit.works.join("、")}` : "服务都支持";
   const missing = exit.refused.length ? `不支持 ${exit.refused.join("、")}` : "";
-  return [flaggedPlace(exit), missing || (exit.works.length ? works : "")].filter((p) => p !== "").join(" · ");
+  return [place, missing || (exit.works.length ? works : "")].filter((p) => p !== "").join(" · ");
+}
+
+/** `🇭🇰 香港 · 不支持 ChatGPT`, or empty before a check. */
+export function exitLine(node: string): string {
+  const exit = exits().get(node);
+  return exit?.ip ? lineOf(flaggedPlace(exit), exit) : "";
+}
+
+/** The same for nodes it is the same for, whatever their names have; empty when they differ. */
+export function sharedExit(nodes: string[]): string {
+  const found = nodes.map((n) => exits().get(n));
+  const lines = new Set(found.map((exit) => (exit?.ip ? lineOf(placeOf(exit), exit) : "")));
+  const [line] = lines;
+  return line && lines.size === 1 ? `${flagOf(found[0]!.country)} ${line}`.trim() : "";
 }
 
 /** What a search can find a node by: its place, and what takes visitors from there. */

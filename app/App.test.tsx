@@ -1877,7 +1877,7 @@ test("makes, changes and removes policy groups", async () => {
   await app.press("id:save-policy");
   await app.waitFor("text:A / HK（下载最快）");
   await app.press("id:group-Fast");
-  await app.waitFor("text:2.0 MB/s");
+  await app.waitFor("text:下载 2.0 MB/s");
 
   // What was saved comes back as it was put in.
   const choose = async (group: string, label: string) => {
@@ -2659,10 +2659,29 @@ test("puts nodes under their subscriptions, and says once what those have in com
   expect(inside("A / a2")).toBe("a2200 ms");
   expect(inside("B / b1")).toBe("b1100 ms🇯🇵 日本");
   expect(inside("B / b2")).toBe("b2300 ms🇭🇰 香港");
+  // The keys go from card to card, past the titles, so for the screen reader each says it too.
+  expect(app.accessibility("id:member-A / a2")!.description).toBe("A，🇯🇵 日本");
+  expect(app.accessibility("id:member-B / b1")!.description).toBe("B");
   // What a filter leaves can have more in common.
   await app.press("id:place-JP");
   await app.waitUntil(() => app.layout("id:member-B / b2") === null);
   expect(inside("B / b1")).toBe("b1100 ms");
+});
+
+test("keeps the subscriptions in their places when a node far down is in use", async () => {
+  const { state, options } = backend();
+  const members = ["A", "B"].flatMap((s) => Array.from({ length: 40 }, (_, i) => ({ name: `${s} / ${s}${i}` })));
+  state.groups = state.groups.map((g) => (g.name === "NODE" ? { ...g, now: "B / B39", members } : g));
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:toggle");
+  await app.waitFor("id:member-B / B39");
+  const titles = () => app.texts().filter((t) => /^[AB]$/.test(t));
+  expect(titles().slice(-2)).toEqual(["A", "B"]);
+  const place = app.layout("id:member-A / A3")!.y;
+  await app.press("id:member-A / A3");
+  await app.waitUntil(() => state.groups[1]!.now === "A / A3");
+  await app.clock!.runFor(1000);
+  expect(app.layout("id:member-A / A3")!.y).toBe(place);
 });
 
 test("shows a flag once, and a city without a Chinese name as it is", async () => {

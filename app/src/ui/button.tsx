@@ -145,7 +145,7 @@ export function Options(props: {
     <ToggleGroup
       accessibilityLabel={props.accessibilityLabel}
       disabled={props.disabled}
-      class={props.cards ? "grid grid-cols-[repeat(auto-fill,minmax(210px,1fr))] gap-2" : "flex-row flex-wrap gap-2"}
+      class={props.cards ? "grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-2" : "flex-row flex-wrap gap-2"}
     >
       {props.children}
     </ToggleGroup>
@@ -163,6 +163,8 @@ export function Option(props: {
   selected: boolean;
   disabled?: boolean;
   card?: boolean;
+  /** For the screen reader, what the title above it says. */
+  accessibilityDescription?: string;
   testID?: string;
   children?: JSX.Element;
   onPress: () => void;
@@ -170,6 +172,7 @@ export function Option(props: {
   return (
     <Toggle
       testID={props.testID}
+      accessibilityDescription={props.accessibilityDescription}
       pressed={props.selected}
       disabled={props.disabled}
       onChange={props.onPress}

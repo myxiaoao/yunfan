@@ -12,6 +12,7 @@ import {
   exitLine,
   exitsProblem,
   exitWords,
+  sharedExit,
 } from "./exits";
 import { delayText, rate } from "./format";
 import { ALL, groups, mainWay, mode, modeLabel, select, setMode, status, test, tested, testing } from "./kernel";
@@ -308,7 +309,8 @@ function GroupCard(props: { group: Group }) {
     if (showAll() || members().length <= FEW) return members();
     const few = members().slice(0, FEW);
     const now = members().find((m) => m.name === props.group.now);
-    return now && !few.includes(now) ? [now, ...few.slice(0, -1)] : few;
+    // At its place after them, so the choice of another moves no more than this one.
+    return now && !few.includes(now) ? [...few.slice(0, -1), now] : few;
   };
   /** Other groups and the direct way. */
   const others = () => shown().filter((m) => !isNode(m));
@@ -317,17 +319,18 @@ function GroupCard(props: { group: Group }) {
   const about = computed(
     () =>
       new Map(
-        bySource(members()).map(({ name, nodes }) => {
-          const lines = new Set(nodes.map((n) => exitLine(n.name)));
-          return [name, { count: nodes.length, exit: lines.size === 1 ? [...lines][0]! : "" }];
-        }),
+        bySource(members()).map(({ name, nodes }) => [
+          name,
+          { count: nodes.length, exit: sharedExit(nodes.map((n) => n.name)) },
+        ]),
       ),
   );
-  const card = (member: () => Member, note: () => string) => (
+  const card = (member: () => Member, note: () => string, under?: () => string) => (
     <MemberCard
       member={member()}
       note={note()}
-      speed={props.group.bySpeed ? member().speed : null}
+      under={under?.()}
+      speed={props.group.bySpeed ? (member().speed ?? 0) : null}
       chosen={member().name === props.group.now}
       onPress={() => select(name(), member().name)}
     />
@@ -382,7 +385,13 @@ function GroupCard(props: { group: Group }) {
                       <If when={shared()}>{(exit) => <Clipped kind="note" class="flex-1" text={exit()} />}</If>
                     </CardsTitle>
                     <Each of={source().nodes} key={(m: Member) => m.name}>
-                      {(member) => card(member, () => (shared() ? "" : exitLine(member().name)))}
+                      {(member) =>
+                        card(
+                          member,
+                          () => (shared() ? "" : exitLine(member().name)),
+                          () => [source().name, shared()].filter((l) => l !== "").join("，"),
+                        )
+                      }
                     </Each>
                   </>
                 );
@@ -422,22 +431,34 @@ function GroupCard(props: { group: Group }) {
   );
 }
 
-/** `note` is what tells it from the others besides its name, or empty. */
+/** `note` is what tells it from the others besides its name, or empty, and `under` what its title says.
+ * `speed` is that of a group that goes by it, 0 before it is known. */
 function MemberCard(props: {
   member: Member;
   note: string;
-  speed?: number | null;
+  under?: string;
+  speed: number | null;
   chosen: boolean;
   onPress: () => void;
 }) {
-  const title = () => linesOf(props.member.name).title;
-  /** What was found of its exit, or where a group leads. */
-  const more = () => exitDetail(props.member.name) || props.note;
-  const detail = () => [title(), more()].filter((l) => l !== "").join("\n");
+  /** Its name with that of its subscription, and what was found of its exit or where a group leads. */
+  const detail = () =>
+    [targetName(props.member.name), exitDetail(props.member.name) || props.note].filter((l) => l !== "").join("\n");
   return (
-    <Option card testID={`member-${props.member.name}`} selected={props.chosen} onPress={props.onPress}>
+    <Option
+      card
+      testID={`member-${props.member.name}`}
+      accessibilityDescription={props.under}
+      selected={props.chosen}
+      onPress={props.onPress}
+    >
       <View class="flex-row items-center gap-2">
-        <Clipped kind={props.member.delay === 0 ? "detail" : "body"} class="flex-1" text={title()} detail={detail()} />
+        <Clipped
+          kind={props.member.delay === 0 ? "detail" : "body"}
+          class="flex-1"
+          text={linesOf(props.member.name).title}
+          detail={detail()}
+        />
         <If when={props.chosen}>
           <ChosenMark />
         </If>
@@ -447,17 +468,12 @@ function MemberCard(props: {
           </Label>
         </If>
       </View>
-      <If when={props.note || props.speed}>
-        <View class="flex-row items-center gap-2">
-          <Clipped kind="note" class="flex-1" text={props.note} detail={detail()} />
-          <If when={props.speed}>
-            {(speed) => (
-              <Label kind="note" class="tabular-nums">
-                {rate(speed())}
-              </Label>
-            )}
-          </If>
-        </View>
+      <If when={props.note}>{(note) => <Clipped kind="note" text={note()} detail={detail()} />}</If>
+      {/* There before it is known too, or the cards would grow under the pointer. */}
+      <If when={props.speed != null}>
+        <Label kind="note" class="tabular-nums">
+          {`下载 ${rate(props.speed ?? 0)}`}
+        </Label>
       </If>
     </Option>
   );
