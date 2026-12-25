@@ -14,7 +14,14 @@ const [installed, setInstalled] = state("");
 const [available, setAvailable] = state("");
 const [updating, setUpdating] = state<"" | "check" | "install">("");
 const [updateNote, setUpdateNote] = state("");
-export { available, installed, updateNote, updating };
+/** Whether there is no kernel yet, as after the app was installed. */
+const [isMissing, setMissing] = state(false);
+export { available, installed, isMissing, updateNote, updating };
+
+function setVersion(version: string) {
+  setInstalled(version);
+  setMissing(version === "");
+}
 
 export async function check() {
   if (updating()) return;
@@ -22,7 +29,7 @@ export async function check() {
   setUpdateNote("");
   try {
     const state = await Updates.check();
-    setInstalled(state.installed);
+    setVersion(state.installed);
     setAvailable(state.newer ? state.latest : "");
     if (!state.newer) setUpdateNote("已是最新版本");
   } catch (e) {
@@ -34,16 +41,17 @@ export async function check() {
 
 export async function install() {
   if (updating()) return;
+  const done = isMissing() ? "安装完成" : "更新完成";
   setUpdating("install");
   setUpdateNote("");
   try {
     await Updates.install();
     setAvailable("");
-    setUpdateNote("更新完成");
+    setUpdateNote(done);
   } catch (e) {
     setUpdateNote(message(e));
   } finally {
-    setInstalled(await Updates.installed().catch(() => installed()));
+    await Updates.installed().then(setVersion, () => {});
     setUpdating("");
     await refreshGroups();
   }
@@ -51,11 +59,11 @@ export async function install() {
 
 /** Looks for a new version once a day, while the caller lives, and tells of each once. */
 export function keepChecking() {
-  void Updates.installed().then(setInstalled, () => {});
+  void Updates.installed().then(setVersion, () => {});
   let told = "";
   const look = async () => {
     await check();
-    if (available() && available() !== told) {
+    if (!isMissing() && available() && available() !== told) {
       told = available();
       notify("sing-box 有新版本", `${available()} 可以在设置中安装`);
     }

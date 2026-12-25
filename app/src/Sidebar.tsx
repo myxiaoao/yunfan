@@ -8,13 +8,14 @@ import { mode, modeLabel, MODES, setMode, snapshot, status, statusText, toggle }
 import { openPage, page, PAGES } from "./navigation";
 import { checkNetwork } from "./network";
 import { attentionOn } from "./reminders";
-import { IconButton } from "./ui/button";
+import { Button, IconButton } from "./ui/button";
 import { NavTabs, Switch } from "./ui/choice";
 import { Clipped } from "./ui/clipped";
 import { Icon, type IconName } from "./ui/icon";
 import { Label } from "./ui/label";
 import { Select } from "./ui/select";
 import { SideBar } from "./ui/title-bar";
+import { install, isMissing, updateNote, updating } from "./updates";
 
 /** The window's width that holds the names beside the icons. */
 const ROOM_FOR_NAMES = 900;
@@ -52,7 +53,7 @@ function Power() {
       testID="toggle"
       accessibilityLabel="代理"
       checked={isRunning() || status().kind === "starting"}
-      disabled={status().kind === "starting"}
+      disabled={status().kind === "starting" || isMissing()}
       onChange={toggle}
     />
   );
@@ -95,9 +96,19 @@ function State() {
 
 function Stopped() {
   return (
-    <Label kind="note" class="px-2">
-      {status().kind === "starting" ? "正在连接节点" : "软件直接上网，不经过节点"}
-    </Label>
+    <If
+      when={isMissing()}
+      else={
+        <Label kind="note" class="px-2">
+          {status().kind === "starting" ? "正在连接节点" : "软件直接上网，不经过节点"}
+        </Label>
+      }
+    >
+      <View class="items-start gap-2 px-2">
+        <Label kind="note">{updateNote() || "第一次使用，需要先下载代理内核 sing-box。"}</Label>
+        <Button testID="install-kernel" label="下载并安装" busy={updating() !== ""} onPress={install} />
+      </View>
+    </If>
   );
 }
 

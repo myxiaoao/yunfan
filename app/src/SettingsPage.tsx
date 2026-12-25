@@ -32,7 +32,7 @@ import { Label } from "./ui/label";
 import { Page } from "./ui/layout";
 import { Combobox } from "./ui/select";
 import { Group, Item, Row } from "./ui/surface";
-import { available, check, install, installed, updateNote, updating } from "./updates";
+import { available, check, install, installed, isMissing, updateNote, updating } from "./updates";
 
 type Section = "network" | "nodes" | "general" | "kernel";
 const SECTIONS: { value: Section; label: string; testID: string }[] = [
@@ -156,22 +156,23 @@ function General() {
 }
 
 function KernelSettings() {
+  const state = () => {
+    if (isMissing()) return "代理由它完成，从它的 GitHub 发布页下载并校验。";
+    return available() ? `可以更新到 ${available()}。` : "每天自动检查更新。";
+  };
   return (
     <Group>
       <Item>
-        <Row
-          title={`sing-box ${installed()}`}
-          detail={updateNote() || (available() ? `可以更新到 ${available()}。` : "每天自动检查更新。")}
-        >
-          <If when={available() !== ""}>
+        <Row title={isMissing() ? "sing-box 未安装" : `sing-box ${installed()}`} detail={updateNote() || state()}>
+          <If when={isMissing() || available() !== ""}>
             <Button
               testID="install-update"
-              label={`更新到 ${available()}`}
+              label={isMissing() ? "下载并安装" : `更新到 ${available()}`}
               busy={updating() !== ""}
               onPress={install}
             />
           </If>
-          <If when={available() === ""}>
+          <If when={!isMissing() && available() === ""}>
             <Button testID="check-update" label="检查更新" busy={updating() !== ""} onPress={check} />
           </If>
         </Row>
@@ -189,7 +190,7 @@ function KernelSettings() {
           <Label kind="detail">已授权</Label>
         </If>
         <If when={!settings().authorized}>
-          <Button testID="authorize" label="授权…" disabled={changing()} onPress={authorize} />
+          <Button testID="authorize" label="授权…" disabled={changing() || isMissing()} onPress={authorize} />
         </If>
       </Setting>
     </Group>

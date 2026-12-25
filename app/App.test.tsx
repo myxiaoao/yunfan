@@ -706,6 +706,18 @@ test("finds and installs a new kernel", async () => {
   expect(app.texts()).toContain("sing-box 1.0.1");
 });
 
+test("installs the first kernel before anything starts", async () => {
+  const { state, options } = backend();
+  state.update = { installed: "", latest: "1.2.0", newer: true };
+  const app = await open("./App.tsx", options);
+  await app.reopen();
+  await app.press("id:install-kernel");
+  await app.waitUntil(() => app.layout("id:install-kernel") === null);
+  expect(state.update.installed).toBe("1.2.0");
+  await app.press("id:toggle");
+  await app.waitFor("text:运行中");
+});
+
 test("lists, searches and adds rules", async () => {
   const { state, options } = backend();
   const app = await open("./src/Preview.tsx", options);

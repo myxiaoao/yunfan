@@ -1,4 +1,4 @@
-//! Replaces the kernel with a new release.
+//! Installs the kernel, and replaces it with a new release.
 
 use crate::journal;
 use crate::kernel::{self, CONFIG_FILE, binary};
@@ -16,12 +16,15 @@ pub fn install(dir: &Path) -> anyhow::Result<()> {
     fs::create_dir_all(&folder)?;
     let result = replace(dir, &folder, &update::latest()?);
     let _ = fs::remove_dir_all(&folder);
-    journal::failed("更新内核失败", result).inspect(|()| journal::info("内核已更新"))
+    journal::failed("安装内核失败", result).inspect(|()| journal::info("已安装新的内核"))
 }
 
 fn replace(dir: &Path, folder: &Path, release: &Release) -> anyhow::Result<()> {
     let current = binary(dir);
     let new = update::download(release, folder)?;
+    if !current.exists() {
+        return fs::rename(&new, &current).context("无法安装内核");
+    }
     let config = dir.join(CONFIG_FILE);
     if config.exists()
         && let Some(error) = core_lib::kernel::check(&new, &config)?
@@ -47,4 +50,20 @@ fn replace(dir: &Path, folder: &Path, release: &Release) -> anyhow::Result<()> {
 
 fn start_if(runs: bool, dir: &Path) -> anyhow::Result<()> {
     if runs { kernel::start(dir) } else { Ok(()) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Downloads the real release, for a Mac that has no kernel yet.
+    #[test]
+    #[ignore]
+    fn installs_the_first() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(update::installed(&binary(dir.path())).unwrap(), "");
+        install(dir.path()).unwrap();
+        assert!(!update::installed(&binary(dir.path())).unwrap().is_empty());
+        assert!(!dir.path().join("update").exists());
+    }
 }

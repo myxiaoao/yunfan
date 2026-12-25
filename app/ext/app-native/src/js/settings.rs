@@ -40,7 +40,7 @@ pub struct KernelOptions {
 /// The kernel's version and the latest one.
 #[derive(Debug, Clone, PartialEq, JsObject)]
 pub struct UpdateState {
-    /// The version in use.
+    /// The version in use, or empty without a kernel.
     pub installed: String,
     /// The latest stable release.
     pub latest: String,
@@ -54,7 +54,7 @@ pub struct Updates;
 
 #[module]
 impl Updates {
-    /// The version in use.
+    /// The version in use, or empty before the first one is installed.
     pub async fn installed() -> Result<String, String> {
         in_dir(|dir| core_lib::update::installed(&kernel::binary(dir))).await
     }

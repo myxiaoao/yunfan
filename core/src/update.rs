@@ -48,7 +48,11 @@ fn parse(release: RawRelease) -> Result<Release> {
     Ok(Release { version, sha256: sha256.to_owned(), url: asset.browser_download_url })
 }
 
+/// Empty before the first one is installed.
 pub fn installed(binary: &Path) -> Result<String> {
+    if !binary.exists() {
+        return Ok(String::new());
+    }
     let output = Command::new(binary).arg("version").output().context("无法运行 sing-box")?;
     let text = String::from_utf8_lossy(&output.stdout).into_owned();
     let version = text.lines().next().and_then(|l| l.strip_prefix("sing-box version "));
@@ -112,6 +116,8 @@ mod tests {
     fn compares_versions() {
         assert!(is_newer("1.14.12", "1.14.9"));
         assert!(is_newer("1.15.0", "1.15.0-beta.5"));
+        // Any is newer than none.
+        assert!(is_newer("1.14.11", &installed(Path::new("/nowhere/sing-box")).unwrap()));
         assert!(!is_newer("1.14.11", "1.14.11"));
         assert!(!is_newer("1.14.11", "1.15.0-beta.5"));
     }
