@@ -1,6 +1,6 @@
 //! The kernel's process.
 
-use crate::api::Api;
+use crate::api::{Api, app_of, process_name};
 use crate::delay::TestEntry;
 use crate::log;
 use anyhow::{Context, Result, bail};
@@ -87,6 +87,18 @@ pub fn memory_of(ids: &[u32]) -> Result<Vec<Option<u64>>> {
     Ok(ids.iter().map(found).collect())
 }
 
+/// The program that listens at a port, as an app or a file. `None` also when it is another user's, of
+/// which the system does not tell.
+pub fn holder_of(port: u16) -> Option<String> {
+    let output =
+        Command::new("/usr/sbin/lsof").args(["-nP", "-sTCP:LISTEN", "-Fp", &format!("-iTCP:{port}")]).output().ok()?;
+    let text = String::from_utf8_lossy(&output.stdout).into_owned();
+    let pid = text.lines().find_map(|l| l.strip_prefix('p'))?;
+    let output = Command::new("/bin/ps").args(["-o", "comm=", "-p", pid]).output().ok()?;
+    let path = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    Some(app_of(&path).unwrap_or(process_name(&path)).to_owned()).filter(|name| !name.is_empty())
+}
+
 /// Ends the kernel of an earlier run that was killed before it could stop it.
 pub fn stop_leftover(binary: &Path, dir: &Path) -> Result<()> {
     let file = dir.join(PID_FILE);
@@ -153,6 +165,16 @@ fn secret() -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finds_who_holds_a_port() {
+        let own = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = own.local_addr().unwrap().port();
+        let name = std::env::current_exe().unwrap().file_name().unwrap().to_string_lossy().into_owned();
+        assert_eq!(holder_of(port), Some(name));
+        drop(own);
+        assert_eq!(holder_of(port), None);
+    }
 
     #[test]
     fn reads_the_memory_of_processes() {

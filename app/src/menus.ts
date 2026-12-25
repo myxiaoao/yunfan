@@ -1,6 +1,6 @@
 // Menus the tray, the menu bar and the window share.
 import { appInfo, Clipboard, openUrl } from "nsh";
-import type { MenuItem } from "nsh/desktop";
+import { Application, focusedWindow, type MenuItem } from "nsh/desktop";
 import type { Group } from "app-native";
 import { delayText } from "./format";
 import { alikeGroups, shortList } from "./groups";
@@ -22,6 +22,7 @@ import { checkNetwork } from "./network";
 import { openPage, page, PAGES, setShortcutsShown } from "./navigation";
 import { restartApp } from "./relaunch";
 import { APPEARANCES, changing, setAppearance, setSystemProxy, setTun, settings } from "./settings";
+import { confirm } from "./ui/dialog";
 import { finder } from "./ui/keys";
 import { installed, isMissing } from "./updates";
 
@@ -66,7 +67,8 @@ function groupMenus(): MenuItem[] {
 export function terminalCommand(port: number, user = "") {
   // The window does not know the password, so the user puts it in.
   const at = `${user ? `${user}:密码@` : ""}127.0.0.1:${port}`;
-  return `export https_proxy=http://${at} http_proxy=http://${at} all_proxy=socks5://${at}`;
+  const own = "localhost,127.0.0.1,::1,.local,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16";
+  return `export https_proxy=http://${at} http_proxy=http://${at} all_proxy=socks5://${at} no_proxy=${own}`;
 }
 
 /** All that is done with the proxy without a page. `show` opens the window. */
@@ -111,6 +113,19 @@ export function proxyMenu(show: () => void): MenuItem[] {
 }
 
 export const RESTART_APP: MenuItem = { label: "重启云帆", onSelect: () => void restartApp() };
+
+/** Asks before ⌘Q, which is next to ⌘W, stops the proxy with the app. */
+export async function askToQuit() {
+  // From elsewhere, as the tray, nobody hits it by accident, and there is no window to ask in.
+  if (status().kind === "stopped" || !focusedWindow()) return Application.quit();
+  const goOn = await confirm({
+    title: "退出云帆？",
+    description: "代理会停止，软件将直接上网。只想关掉窗口，请按 ⌘W，代理会继续运行。",
+    action: "退出",
+  });
+  if (goOn) Application.quit();
+  else Application.cancelQuitRequest();
+}
 
 const PROJECT = "https://github.com/myxiaoao/yunfan";
 

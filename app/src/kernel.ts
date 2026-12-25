@@ -32,7 +32,7 @@ const [mode, setShownMode] = state("rule");
 const [mainWay, setMainWay] = state("");
 /** Stands for all nodes among the groups whose delay test runs. */
 export const ALL = "";
-/** The groups whose delay test runs. */
+/** The groups, and the single nodes, whose delay test runs. */
 const [testing, setTesting] = state<string[]>([]);
 /** How many tests the user saw end, after which nodes are put in order again. */
 const [tested, setTested] = state(0);
@@ -76,7 +76,13 @@ export function takenPort(reason: string): number | null {
 /** What the user can do about a reason the kernel gives in its own words. */
 export function advice(reason: string): string {
   const port = takenPort(reason);
-  if (port !== null) return `端口${port ? ` ${port} ` : ""}被其他软件占用。退出那个软件后重试，或换一个端口。`;
+  if (port !== null) {
+    const holder = /（占用端口的是 (.+)）$/.exec(reason)?.[1];
+    const at = `端口${port ? ` ${port} ` : ""}`;
+    return holder
+      ? `${at}被 ${holder} 占用。退出它后重试，或换一个端口。`
+      : `${at}被其他软件占用。退出那个软件后重试，或换一个端口。`;
+  }
   if (reason.includes("configure tun interface"))
     return "TUN 没有建立，可能是其他代理或 VPN 软件正在使用。退出它们后重试。";
   return "可以在日志中查看经过，或直接重试。";
@@ -264,6 +270,15 @@ export async function test(group: string) {
     setTested(tested() + 1);
     setTesting(testing().filter((g) => g !== group));
   });
+}
+
+/** Tests one node. The nodes stay in their order: the user has the pointer on one. */
+export async function testNode(node: string) {
+  if (testing().includes(node)) return;
+  setTesting([...testing(), node]);
+  await attempt("测速没有完成", () => Kernel.answers(node));
+  await refreshGroups();
+  setTesting(testing().filter((n) => n !== node));
 }
 
 /** Without a window only the menu of the tray tells of the node and the mode, which also change by

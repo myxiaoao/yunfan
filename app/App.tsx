@@ -5,7 +5,7 @@ import { Kernel, MenuBar } from "app-native";
 import { shortRate } from "./src/format";
 import { isRunning, snapshot } from "./src/kernel";
 import { Main } from "./src/Main";
-import { applicationMenu, proxyMenu, RESTART_APP } from "./src/menus";
+import { applicationMenu, askToQuit, proxyMenu, RESTART_APP } from "./src/menus";
 import { openNews, page } from "./src/navigation";
 import { kept } from "./src/relaunch";
 import { settings } from "./src/settings";
@@ -39,6 +39,7 @@ function App() {
   );
   void kept().then((before) => before?.window && show());
   Application.on("quit", () => Kernel.terminate());
+  Application.on("quitRequest", askToQuit);
   effect(() => {
     Tray.set({
       // Always this one: with another NSH would take away what is drawn in its place below.
@@ -50,7 +51,7 @@ function App() {
         ...proxyMenu(show),
         { type: "separator" },
         RESTART_APP,
-        { role: "quit", label: "退出云帆" },
+        { label: "退出云帆", onSelect: () => Application.quit() },
       ],
     });
   });

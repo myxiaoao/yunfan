@@ -15,7 +15,20 @@ import {
   sharedExit,
 } from "./exits";
 import { delayText, rate } from "./format";
-import { ALL, groups, mainWay, mode, modeLabel, select, setMode, status, test, tested, testing } from "./kernel";
+import {
+  ALL,
+  groups,
+  mainWay,
+  mode,
+  modeLabel,
+  select,
+  setMode,
+  status,
+  test,
+  tested,
+  testing,
+  testNode,
+} from "./kernel";
 import { alikeGroups, bySource, isNode, lacksNodes, linesOf, rank, type Source } from "./groups";
 import { NextStep } from "./NextStep";
 import { addNodes, draft, editPolicy, policyProblem, removePolicy, savingPolicy } from "./policies";
@@ -444,11 +457,13 @@ function MemberCard(props: {
   /** Its name with that of its subscription, and what was found of its exit or where a group leads. */
   const detail = () =>
     [targetName(props.member.name), exitDetail(props.member.name) || props.note].filter((l) => l !== "").join("\n");
+  const actions = (): MenuItem[] => [{ label: "测速", onSelect: () => void testNode(props.member.name) }];
   return (
     <Option
       card
       testID={`member-${props.member.name}`}
       accessibilityDescription={props.under}
+      onContextMenu={isNode(props.member) ? popup(actions) : undefined}
       selected={props.chosen}
       onPress={props.onPress}
     >
@@ -462,7 +477,10 @@ function MemberCard(props: {
         <If when={props.chosen}>
           <ChosenMark />
         </If>
-        <If when={props.member.delay != null}>
+        <If when={testing().includes(props.member.name)}>
+          <Label kind="note">测速中</Label>
+        </If>
+        <If when={props.member.delay != null && !testing().includes(props.member.name)}>
           <Label kind="note" tone={delayTone(props.member.delay ?? 0)} class="tabular-nums">
             {delayText(props.member.delay ?? 0)}
           </Label>

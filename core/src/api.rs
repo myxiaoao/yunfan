@@ -335,13 +335,13 @@ impl Monitor {
 }
 
 /// The kernel writes `/path/to/name (user)`.
-fn process_name(path: &str) -> &str {
+pub(crate) fn process_name(path: &str) -> &str {
     let path = path.rsplit_once(" (").map_or(path, |(path, _)| path);
     path.rsplit('/').next().unwrap_or_default()
 }
 
 /// The outermost app that a program is in: its helpers are often apps themselves.
-fn app_of(path: &str) -> Option<&str> {
+pub(crate) fn app_of(path: &str) -> Option<&str> {
     path.split('/').find(|part| part.ends_with(".app"))
 }
 

@@ -1,5 +1,5 @@
 // What people press.
-import { createMotion, effect, Text, View, type JSX } from "nsh";
+import { createMotion, effect, Text, View, type ContextMenuEvent, type JSX } from "nsh";
 import { Button as BaseButton, Toggle, ToggleGroup } from "nsh/base";
 import { Hint } from "./clipped";
 import { Icon, type IconName } from "./icon";
@@ -165,6 +165,7 @@ export function Option(props: {
   card?: boolean;
   /** For the screen reader, what the title above it says. */
   accessibilityDescription?: string;
+  onContextMenu?: (e: ContextMenuEvent) => void;
   testID?: string;
   children?: JSX.Element;
   onPress: () => void;
@@ -172,6 +173,7 @@ export function Option(props: {
   return (
     <Toggle
       testID={props.testID}
+      onContextMenu={props.onContextMenu}
       accessibilityDescription={props.accessibilityDescription}
       pressed={props.selected}
       disabled={props.disabled}

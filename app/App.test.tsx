@@ -266,7 +266,10 @@ function backend() {
       state.failing = [];
       return [{ group: "PROXY", from: "NODE", to: "AUTO" }];
     },
-    "Kernel.answers": () => state.answers,
+    "Kernel.answers": (node: string) => {
+      state.calls.push(`ask ${node}`);
+      return state.answers;
+    },
     "Kernel.takeLost": () => state.lost.splice(0),
     "Kernel.comeBack": (switches: Switch[]) => void state.calls.push(`back ${switches.map((s) => s.from)}`),
     "Rules.hitsSince": () => Date.parse("2026-01-01T08:00:00"),
@@ -2191,6 +2194,33 @@ test("tells of a change without moving the rules", async () => {
   await app.waitFor("text:已添加「WeChat」走 直连，对新连接生效");
   await app.clock!.runFor(6000);
   expect(app.texts()).not.toContain("已添加「WeChat」走 直连，对新连接生效");
+});
+
+test("tests one node alone", async () => {
+  const { state, options } = backend();
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:toggle");
+  await app.waitFor("id:member-A / JP");
+  await app.rightClick("id:member-A / JP");
+  await app.chooseMenuItem("测速");
+  await app.waitUntil(() => state.calls.includes("ask A / JP"));
+});
+
+test("asks before the app quits with a kernel that runs", async () => {
+  const { state, options } = backend();
+  const app = await open("./App.tsx", options);
+  await app.keyboard.press("mod+1");
+  await app.waitUntil(() => app.window("main").state()?.focused === true);
+  await app.press("id:toggle");
+  await app.waitFor("text:运行中");
+  const asked: string[] = [];
+  app.onDialog((d) => (asked.push(d.title ?? ""), "取消"));
+  await app.quitRequest();
+  expect(asked).toEqual(["退出云帆？"]);
+  expect(app.quit()).toBe(false);
+  app.onDialog(() => "退出");
+  await app.quitRequest();
+  expect(app.quit()).toBe(true);
 });
 
 test("says when a node could not be chosen", async () => {

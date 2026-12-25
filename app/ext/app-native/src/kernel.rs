@@ -9,7 +9,7 @@ use core_lib::destination::Destination;
 use core_lib::groups::{self, Choice};
 use core_lib::hits::Follower;
 use core_lib::lan::Share;
-use core_lib::process::{Process, memory_of, new_addresses, stop_leftover};
+use core_lib::process::{Process, holder_of, memory_of, new_addresses, stop_leftover};
 use core_lib::slots::{self, Slots};
 use core_lib::subscription::{Store, now};
 use core_lib::{health, lan, lookup, options, ports, rule_groups, rule_sets, rules, sleep, system_dns};
@@ -289,13 +289,24 @@ pub fn start(dir: &Path) -> anyhow::Result<()> {
     let process = Process::spawn(&binary(dir), &dir.join(CONFIG_FILE), dir)?;
     // Kept before it is ready, so quitting meanwhile stops it.
     *kernel() = Some(Running { process, api: api.clone(), test, monitor: None, slept: sleep::total() });
-    wait_until_ready(api.clone())?;
+    wait_until_ready(api.clone()).map_err(name_holder)?;
     journal::info("内核已启动");
     let dir = dir.to_owned();
     let (own_dir, own_api) = (dir.clone(), api.clone());
     std::thread::spawn(move || speed::keep(&own_dir, &own_api));
     std::thread::spawn(move || count_hits(&dir, &api));
     Ok(())
+}
+
+/// Adds to the kernel's words about a port in use which program has it.
+fn name_holder(error: anyhow::Error) -> anyhow::Error {
+    let text = error.to_string();
+    let place = text.split_once(": bind: address already in use").map(|(before, _)| before);
+    let port = place.and_then(|p| p.rsplit(':').next()?.parse().ok());
+    match port.and_then(holder_of) {
+        Some(name) => anyhow::anyhow!("{text}（占用端口的是 {name}）"),
+        None => error,
+    }
 }
 
 /// Takes over what a kernel that ran as root remembers. The file is root's, and one that runs as the user
@@ -657,7 +668,7 @@ pub fn check_port(dir: &Path, wanted: u16) -> anyhow::Result<()> {
     let template = load_template(dir)?;
     let is_own = options::port(&template) == Some(wanted) || ports::list(&template).iter().any(|p| p.port == wanted);
     if !is_own && TcpListener::bind(("127.0.0.1", wanted)).is_err() {
-        bail!("端口 {wanted} 已被其他软件占用");
+        bail!("端口 {wanted} 已被 {} 占用", holder_of(wanted).as_deref().unwrap_or("其他软件"));
     }
     Ok(())
 }
@@ -942,6 +953,19 @@ mod tests {
         start(dir.path()).unwrap();
         stop();
         assert!(poll(dir.path()).is_err());
+    }
+
+    #[test]
+    fn names_the_program_at_a_port() {
+        let own = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = own.local_addr().unwrap().port();
+        let named = |port: u16| {
+            name_holder(anyhow::anyhow!("listen tcp 127.0.0.1:{port}: bind: address already in use")).to_string()
+        };
+        assert!(named(port).contains("占用端口的是 app_native"), "{}", named(port));
+        drop(own);
+        assert!(named(port).ends_with("in use"));
+        assert_eq!(name_holder(anyhow::anyhow!("other")).to_string(), "other");
     }
 
     /// Needs the kernel and a network: `SING_BOX=/path/to/sing-box cargo test -- --ignored`.
