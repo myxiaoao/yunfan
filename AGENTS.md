@@ -1,0 +1,43 @@
+# 云帆：给 AI 编程工具的说明
+
+macOS 上的 sing-box 代理客户端。界面是 NSH（TSX），其余是 Rust。
+
+先看这些，不要凭猜测改：
+
+- 代码结构、配置怎样生成：[docs/architecture.md](docs/architecture.md)
+- 构建、检查和提交约定：[CONTRIBUTING.md](CONTRIBUTING.md)
+- 改界面前必读：[app/DESIGN.md](app/DESIGN.md)
+- NSH 版本较新，接口以 `app/.nsh/types/` 中的类型（在 `app/` 运行一次 `nsh check` 后生成）和 [官方文档](https://nsh.dev/zh-CN/docs/) 为准。`.mcp.json` 里的 `nsh-preview` 可以查文档。
+
+## 不要影响正在使用的代理
+
+开发者的电脑很可能正通过已安装的云帆上网，内核以 root 身份运行。
+
+- 不要用正在运行的内核、它的端口或 `~/Library/Application Support/io.github.myxiaoao.yunfan` 做试验。需要真实内核时，用 CONTRIBUTING.md 中的 `--ignored` 测试，它们在临时目录里运行。
+- 不要对 `App.tsx` 或 `src/Preview.tsx` 运行 `nsh test --target macos`，那会调用真实的原生模块。要看界面效果，用 `scripts/screenshots.py`，或照它的做法另写截图。
+- `nsh run` 和 `scripts/install.sh` 会影响已安装的云帆，运行前先得到同意。
+- 不要读取或输出数据目录中的订阅链接、密码和访问记录。
+
+## 容易出错的地方
+
+- 给 `template.json` 增加云帆自己的键时，必须在 `core/src/config.rs` 的 `build` 中去掉，否则内核拒绝启动。
+- `sing-box check` 查不出规则引用了不存在的规则集，内核会在重新加载时退出。
+- 普通规则在 `rules/own-*.json` 中，修改它们不应重新加载内核。改动 `core/src/slots.rs` 后，要运行 `core/tests/slots.rs` 和 `takes_each`。
+- 内核不是 root 时查不到连接所属的软件，按软件的规则不生效，测试里也一样。
+- 官方 sing-box 没有限速，限速在 `core/src/relay.rs` 中实现。
+- `takes_each` 和 `leaves_a` 两个测试共用全局状态，要分开运行。
+- 不要同时运行两个 `scripts/package.sh`。
+
+## 写法
+
+- 简单直接，只改和任务有关的地方，先复用已有的代码。
+- 注释用英文，写原因，不复述代码。界面和文档用简体中文，用词以 `app/DESIGN.md` 为准。
+- 颜色、圆角、字号和动效只写在 `app/src/ui/`，页面只写布局。
+- 不依赖界面的逻辑放在 `core/`，并写测试；`app-native` 只管进程、文件和接口。
+- 测试数据用 `example.com`、`203.0.113.0/24` 这类保留的名称和地址，不要写入真实的订阅、节点、域名和 IP。
+
+## 完成之前
+
+运行 CONTRIBUTING.md 中的[检查](CONTRIBUTING.md#检查)，如实说明没有通过或没有运行的项目。功能有变化时，同时更新 `docs/` 和 `CHANGELOG.md`。
+
+没有得到明确要求时，不要推送、打 tag、发布或修改仓库设置。

@@ -2,7 +2,7 @@
 
 欢迎提交 issue 和 pull request。较大的改动请先开 issue 说明想解决的问题，免得白做。安全问题按 [SECURITY.md](SECURITY.md) 私下报告。
 
-代码结构和主要设计见[架构](docs/architecture.md)，界面规范见 [app/DESIGN.md](app/DESIGN.md)。
+代码结构和主要设计见[架构](docs/architecture.md)，界面规范见 [app/DESIGN.md](app/DESIGN.md)。使用 AI 编程工具时，它应遵守 [AGENTS.md](AGENTS.md)，提交前请自己看过并测试全部改动。
 
 ## 构建
 
