@@ -9,30 +9,17 @@ pub(super) static MOVED: Mutex<Option<(Vec<Ipv4Addr>, Instant)>> = Mutex::new(No
 /// Whether a thread puts those to use.
 pub(super) static MOVING: AtomicBool = AtomicBool::new(false);
 
-/// Puts a renamed subscription to use. Its nodes get new tags, by which the kernel remembers what
-/// each group uses, so the choices are made again.
-pub fn apply_renamed(dir: &Path, old: &str, new: &str) -> anyhow::Result<()> {
-    let (old, new) = (config::tag_prefix(old), config::tag_prefix(new));
-    let groups = api().and_then(|a| a.groups()).unwrap_or_default();
-    reload(dir)?;
-    for group in groups.iter().filter(|g| g.selectable) {
-        if let Some(node) = group.now.strip_prefix(&old) {
-            api()?.select(&group.name, &format!("{new}{node}"))?;
-        }
-    }
-    Ok(())
-}
-
-/// Checks and uses a changed template. The caller restores the old one after an error.
-pub fn apply_template(dir: &Path) -> anyhow::Result<()> {
+/// Checks and uses a changed template. The caller restores the old one after an error. `again` is that of
+/// [`apply_choosing`].
+pub fn apply_template(dir: &Path, again: impl Fn(&Group) -> Option<Choosing>) -> anyhow::Result<()> {
     if api().is_ok() {
-        return apply(dir);
+        return apply_choosing(dir, again);
     }
     let config = lock(&CONFIG);
     // One that was starting has read the template before.
     if kernel().is_some() {
         drop(config);
-        return apply(dir);
+        return apply_choosing(dir, again);
     }
     let (api, test) = new_addresses()?;
     write_config(dir, &api, &test).map(put_in)
@@ -75,10 +62,44 @@ pub fn follow_router(dir: &Path) -> anyhow::Result<()> {
 /// Puts what changed to use. A config that comes out the same leaves the kernel, and with it the
 /// open connections, alone: the kernel reads changed rules by itself.
 pub fn apply(dir: &Path) -> anyhow::Result<()> {
-    let chosen = chosen_nodes();
+    apply_choosing(dir, |_| None)
+}
+
+/// A group and the member it is to use.
+pub type Choosing = (String, String);
+
+/// The same for a change that has the kernel forget what some groups use: it remembers that by the names of
+/// both, and goes back to what a group used before it was without a member. For a group as it was before,
+/// `again` says what is to be chosen again. The others stay as the kernel has them, so a node that went is
+/// used again once it is back.
+pub fn apply_choosing(dir: &Path, again: impl Fn(&Group) -> Option<Choosing>) -> anyhow::Result<()> {
+    let before = api().and_then(|a| a.groups()).unwrap_or_default();
+    let (mut wanted, mut chosen) = (vec![], vec![]);
+    for group in before.into_iter().filter(|g| g.selectable) {
+        match again(&group) {
+            Some(choosing) => wanted.push(choosing),
+            None => chosen.push(group),
+        }
+    }
+    let chosen = chosen_nodes(chosen);
     reload(dir)?;
     note_lost(chosen);
+    if !wanted.is_empty() {
+        // The change is in use by now, and no reason to take it back.
+        let result = choose_again(wanted);
+        let _ = journal::failed(&tr!("没有选回原来的线路", "Could not choose the earlier routes again"), result);
+    }
     Ok(())
+}
+
+fn choose_again(wanted: Vec<Choosing>) -> anyhow::Result<()> {
+    let api = api()?;
+    let groups = api.groups()?;
+    // One that is no longer a member, or no longer the user's to choose, stays as the kernel has it.
+    let can = |(name, member): &&Choosing| {
+        groups.iter().any(|g| g.selectable && g.name == *name && g.members.contains(member))
+    };
+    wanted.iter().filter(can).try_for_each(|(name, member)| api.select(name, member))
 }
 
 /// Puts the config to use, or leaves all as it was when the kernel does not take it.

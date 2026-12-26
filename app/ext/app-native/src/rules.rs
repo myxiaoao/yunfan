@@ -1,12 +1,13 @@
 //! Changes of the user's rules, and of all that a backup holds.
 
-use crate::kernel::{TEMPLATE_FILE, apply_template, load_template, lock};
+use crate::kernel::{Choosing, TEMPLATE_FILE, apply_template, load_template, lock};
 use crate::{backups, journal, settings, subscriptions};
 use anyhow::bail;
+use core_lib::api::Group;
 use core_lib::backup::Backup;
+use core_lib::rules;
 use core_lib::subscription::{now, write_private};
 use core_lib::tr;
-use core_lib::{groups, rules};
 use serde_json::Value;
 use std::path::Path;
 use std::sync::Mutex;
@@ -17,7 +18,16 @@ static TEMPLATE: Mutex<()> = Mutex::new(());
 
 /// Changes the template and puts it to use, with a backup. One the kernel refuses is undone.
 pub fn change(dir: &Path, f: impl FnOnce(&mut Value) -> anyhow::Result<()>) -> anyhow::Result<()> {
-    change_with(dir, f, || backups::keep(dir))
+    change_choosing(dir, f, |_| None)
+}
+
+/// The same for a change after which groups are to use what `again` says, as [`crate::kernel::apply_choosing`] has it.
+pub fn change_choosing(
+    dir: &Path,
+    f: impl FnOnce(&mut Value) -> anyhow::Result<()>,
+    again: impl Fn(&Group) -> Option<Choosing>,
+) -> anyhow::Result<()> {
+    change_with(dir, f, || backups::keep(dir), || apply_template(dir, again))
 }
 
 /// Takes out the rules that have ended. No backup: it would only push out those of what the user did.
@@ -26,7 +36,8 @@ pub fn expire(dir: &Path) -> anyhow::Result<()> {
         return Ok(());
     }
     let mut ended = vec![];
-    change_with(dir, |t| rules::expire(t, now()).map(|all| ended = all), || Ok(()))?;
+    let expire = |t: &mut Value| rules::expire(t, now()).map(|all| ended = all);
+    change_with(dir, expire, || Ok(()), || apply_template(dir, |_| None))?;
     ended.iter().for_each(|rule| journal::info(&tr!("临时规则已到期：{rule}", "Temporary rule ended: {rule}")));
     Ok(())
 }
@@ -39,10 +50,12 @@ pub fn end_after(minutes: u64) -> anyhow::Result<u64> {
     Ok(now() + minutes * 60)
 }
 
-fn change_with(
+/// Changes the template, and puts it to use with `apply`. When that fails it is as it was.
+pub fn change_with(
     dir: &Path,
     f: impl FnOnce(&mut Value) -> anyhow::Result<()>,
     keep: impl FnOnce() -> anyhow::Result<()>,
+    apply: impl FnOnce() -> anyhow::Result<()>,
 ) -> anyhow::Result<()> {
     let _template = lock(&TEMPLATE);
     std::fs::create_dir_all(dir)?;
@@ -50,9 +63,11 @@ fn change_with(
     let mut after = before.clone();
     f(&mut after)?;
     keep()?;
-    save(dir, &after)?;
-    let result = apply_template(dir).inspect_err(|_| {
-        let _ = journal::failed(&tr!("规则没有改回去", "The rules could not be changed back"), save(dir, &before));
+    // The template that comes with the app stays that until something in it is changed.
+    let put = |template: &Value| if after == before { Ok(()) } else { save(dir, template) };
+    put(&after)?;
+    let result = apply().inspect_err(|_| {
+        let _ = journal::failed(&tr!("规则没有改回去", "The rules could not be changed back"), put(&before));
     });
     journal::failed(&tr!("修改没有生效，已撤销", "The change did not work and was undone"), result)
 }
@@ -82,25 +97,10 @@ pub fn replace<R>(dir: &Path, f: impl FnOnce(Backup) -> anyhow::Result<(Backup, 
         })?;
         backup.settings.as_ref().map_or(Ok(()), |s| settings::restore(dir, s))
     };
-    put(&wanted).and_then(|()| apply_template(dir)).inspect_err(|_| {
+    put(&wanted).and_then(|()| apply_template(dir, |_| None)).inspect_err(|_| {
         let _ = journal::failed(&tr!("没有回到恢复之前", "Could not go back to before the restore"), put(&before));
     })?;
     Ok(result)
-}
-
-/// Lets the groups follow a subscription's new name. The caller puts it to use.
-pub fn follow_subscription(dir: &Path, old: &str, new: &str) -> anyhow::Result<()> {
-    let _template = lock(&TEMPLATE);
-    let mut template = load_template(dir)?;
-    if groups::rename_subscription(&mut template, old, new) { save(dir, &template) } else { Ok(()) }
-}
-
-/// Lets the rules that were brought in with a subscription follow it to its new address. The kernel sees
-/// nothing of that.
-pub fn follow_address(dir: &Path, old: &str, new: &str) -> anyhow::Result<()> {
-    let _template = lock(&TEMPLATE);
-    let mut template = load_template(dir)?;
-    if core_lib::rules::follow_address(&mut template, old, new)? { save(dir, &template) } else { Ok(()) }
 }
 
 fn save(dir: &Path, template: &Value) -> anyhow::Result<()> {

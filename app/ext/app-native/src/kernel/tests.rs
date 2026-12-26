@@ -7,6 +7,10 @@ fn from_start_to_stop() {
     // SAFETY: the only test of this binary that runs without being asked for.
     unsafe { std::env::set_var("SING_BOX", concat!(env!("CARGO_MANIFEST_DIR"), "/tests/mock-kernel.py")) };
     assert!(poll(dir.path(), false).is_err());
+    // Read once, before the first start.
+    let found = json!({ "ip": "203.0.113.1", "country": "JP", "services": {}, "at": 1 });
+    let found = HashMap::from([("A / n".to_owned(), serde_json::from_value(found).unwrap())]);
+    core_lib::services::save(dir.path(), &found).unwrap();
     start(dir.path()).unwrap();
     assert_eq!(poll(dir.path(), false).unwrap().unwrap().connections.len(), 3);
     assert!(poll(dir.path(), true).unwrap().is_none());
@@ -270,14 +274,7 @@ fn from_start_to_stop() {
     let settings = settings::load(dir.path()).unwrap();
     assert_eq!((settings.font.as_str(), settings.tun), ("Menlo", false));
 
-    let id = store.subscriptions[0].id.clone();
-    store.edit(&id, "B", None).unwrap();
-    store.save(&dir.path().join(STORE_FILE)).unwrap();
-    apply_renamed(dir.path(), "A", "B").unwrap();
-    assert_eq!(api().unwrap().groups().unwrap()[0].now, "B / n");
-    store.edit(&id, "A", None).unwrap();
-    store.save(&dir.path().join(STORE_FILE)).unwrap();
-    apply_renamed(dir.path(), "B", "A").unwrap();
+    follows_a_renamed_subscription(dir.path(), &store.subscriptions[0].id);
 
     // The mock has no inbounds: the node does not answer, and DIRECT is no node.
     test(dir.path(), Some("PROXY")).unwrap();
@@ -296,6 +293,56 @@ fn from_start_to_stop() {
     stop();
     assert!(poll(dir.path(), false).is_err());
     goes_back_to_a_backup_over_broken_files();
+}
+
+/// A part of the test above. All that knows a subscription by its name follows it, or nothing does.
+fn follows_a_renamed_subscription(dir: &Path, id: &str) {
+    crate::rules::change(dir, |t| {
+        let pool = json!({ "type": "selector", "tag": "Pool", "nodes": { "subscriptions": ["A"] } });
+        t["outbounds"].as_array_mut().unwrap().push(pool);
+        Ok(())
+    })
+    .unwrap();
+    // What was learned of the address, which another one takes away.
+    crate::subscriptions::change(dir, |store| {
+        store.add_manual("C", "trojan://p@c.example:443#m")?;
+        store.add_chain("both", "A / n", "C / m")?;
+        store.subscriptions[0].used_before = vec![(1, 2)];
+        Ok(())
+    })
+    .unwrap();
+    apply(dir).unwrap();
+    let known = || {
+        let store = json!(crate::subscriptions::load(dir).unwrap());
+        let exits: Vec<String> = crate::services::found(dir).into_keys().collect();
+        let now = api().unwrap().groups().unwrap()[0].now.clone();
+        (store, load_template(dir).unwrap(), exits, now)
+    };
+    let before = known();
+    assert_eq!(before.3, "A / n");
+    for wish in ["refuse", "end"] {
+        let mut template = load_template(dir).unwrap();
+        template["mock"] = json!(wish);
+        std::fs::write(dir.join(TEMPLATE_FILE), template.to_string()).unwrap();
+        assert!(
+            crate::subscriptions::edit(dir, id, "B", Some("https://b.example"))
+                .unwrap_err()
+                .to_string()
+                .contains("mock")
+        );
+        template.as_object_mut().unwrap().remove("mock");
+        std::fs::write(dir.join(TEMPLATE_FILE), template.to_string()).unwrap();
+        let after = known();
+        assert_eq!((&after.0, &after.1, &after.2), (&before.0, &before.1, &before.2), "{wish}");
+    }
+    api().unwrap().select("PROXY", "A / n").unwrap();
+    crate::subscriptions::edit(dir, id, "B", None).unwrap();
+    let (store, template, exits, now) = known();
+    assert!(!store.to_string().contains("A / n") && template["outbounds"].to_string().contains(r#"["B"]"#));
+    assert_eq!((exits, now.as_str()), (vec!["B / n".to_owned()], "B / n"));
+    crate::subscriptions::edit(dir, id, "A", None).unwrap();
+    let after = known();
+    assert_eq!((after.0, after.1, after.3), (before.0, before.1, before.3));
 }
 
 /// A part of the test above: a kernel that runs would take these for its own.
@@ -927,6 +974,11 @@ fn takes_each_change() {
     crate::groups::save(dir, Some("电视"), &without).unwrap();
     assert_eq!(tv().now, "HK");
     crate::groups::add_nodes(dir, &["电视".into()]).unwrap();
+    assert_eq!((tv().now.as_str(), tv().members.len()), ("HK", 4));
+    // Nor when they come in by the group's editor.
+    api().unwrap().select("电视", "Own / JP").unwrap();
+    crate::groups::save(dir, Some("电视"), &without).unwrap();
+    crate::groups::save(dir, Some("电视"), &Group { nodes: Some(Nodes::default()), ..without }).unwrap();
     assert_eq!((tv().now.as_str(), tv().members.len()), ("HK", 4));
     assert!(crate::rules::change(dir, |t| core_lib::groups::remove(t, "HK")).is_err());
     for name in ["电视", "HK"] {

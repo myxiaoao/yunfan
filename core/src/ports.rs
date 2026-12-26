@@ -122,7 +122,7 @@ pub fn remove(template: &mut Value, port: u16) -> Result<()> {
 pub(crate) fn rename_subscription(template: &mut Value, old: &str, new: &str) -> bool {
     let (old, new) = (tag_prefix(old), tag_prefix(new));
     let mut any = false;
-    for port in template[KEY].as_array_mut().into_iter().flatten() {
+    for port in template.get_mut(KEY).and_then(Value::as_array_mut).into_iter().flatten() {
         any |= rename_node(port, &old, &new);
         for rule in port.get_mut("rules").and_then(Value::as_array_mut).into_iter().flatten() {
             any |= rename_node(rule, &old, &new);

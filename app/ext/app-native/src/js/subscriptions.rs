@@ -1,8 +1,8 @@
 //! The subscriptions with their nodes.
 
 use super::in_dir;
-use crate::{backups, journal, kernel, rules, services, subscriptions};
-use core_lib::tr;
+use crate::{kernel, subscriptions};
+use core_lib::subscription::Store;
 use nsh_core::prelude::*;
 
 /// A subscription and its nodes.
@@ -98,122 +98,59 @@ impl Subscriptions {
 
     /// Adds one and downloads it.
     pub async fn add(name: String, url: String) -> Result<(), String> {
-        in_dir(move |dir| {
-            backups::keep(dir)?;
-            subscriptions::put_to_use(dir, || {
-                let id = subscriptions::change(dir, |store| Ok(store.add(&name, url.trim())?.id.clone()))?;
-                subscriptions::update(dir, |s| s.id == id)
-            })
-        })
-        .await
+        in_dir(move |dir| subscriptions::add(dir, &name, url.trim())).await
     }
 
     /// Adds nodes from share links, one to a line, that no address gives.
     pub async fn add_manual(name: String, links: String) -> Result<(), String> {
-        change_nodes(move |store| store.add_manual(&name, &links)).await
+        in_dir(move |dir| subscriptions::change_nodes(dir, |store| store.add_manual(&name, &links))).await
     }
 
     /// Adds more nodes to those put in by hand.
     pub async fn add_nodes(id: String, links: String) -> Result<(), String> {
-        change_nodes(move |store| store.add_nodes(&id, &links)).await
+        in_dir(move |dir| subscriptions::change_nodes(dir, |store| store.add_nodes(&id, &links))).await
     }
 
     /// Adds a node that goes in by one node and comes out of another, given by their names among the members of
     /// the groups. Without a `name` it is called after both.
     pub async fn add_chain(name: String, entry: String, landing: String) -> Result<(), String> {
-        change_nodes(move |store| store.add_chain(&name, &entry, &landing)).await
+        in_dir(move |dir| subscriptions::change_nodes(dir, |store| store.add_chain(&name, &entry, &landing))).await
     }
 
     /// Takes the nodes with these `keys` out of use, or brings them back. Updates leave that as it is.
     pub async fn hide_nodes(id: String, keys: Vec<String>, hidden: bool) -> Result<(), String> {
-        change_nodes(move |store| keys.iter().try_for_each(|key| store.hide(&id, key, hidden))).await
+        let hide = move |store: &mut Store| keys.iter().try_for_each(|key| store.hide(&id, key, hidden));
+        in_dir(move |dir| subscriptions::change_nodes(dir, hide)).await
     }
 
     /// Removes the node at `index` of those put in by hand, whose name is `name`.
     pub async fn remove_node(id: String, index: u32, name: String) -> Result<(), String> {
-        change_nodes(move |store| store.remove_node(&id, index as usize, &name)).await
+        let remove = move |store: &mut Store| store.remove_node(&id, index as usize, &name);
+        in_dir(move |dir| subscriptions::change_nodes(dir, remove)).await
     }
 
     /// Changes the name, and with `url` the address, which is then downloaded.
     pub async fn edit(id: String, name: String, url: Option<String>) -> Result<(), String> {
         in_dir(move |dir| {
             let url = url.as_deref().map(str::trim).filter(|u| !u.is_empty());
-            backups::keep(dir)?;
-            let ((old, old_url), (new, new_url)) = subscriptions::change(dir, |store| {
-                let now = |store: &core_lib::subscription::Store| {
-                    let own = store.subscriptions.iter().find(|s| s.id == id);
-                    own.map(|s| (s.name.clone(), s.url.clone())).unwrap_or_default()
-                };
-                let old = now(store);
-                store.edit(&id, &name, url)?;
-                Ok((old, now(store)))
-            })?;
-            let follow = |(old, old_url): (&str, &str), (new, new_url): (&str, &str)| {
-                if old_url != new_url {
-                    rules::follow_address(dir, old_url, new_url)?;
-                }
-                if old != new {
-                    rules::follow_subscription(dir, old, new)?;
-                    services::rename(dir, old, new)?;
-                }
-                anyhow::Ok(())
-            };
-            follow((&old, &old_url), (&new, &new_url))?;
-            if old != new {
-                kernel::apply_renamed(dir, &old, &new).inspect_err(|_| {
-                    // The kernel goes on with the name it had.
-                    let back = subscriptions::edit(dir, &id, |s| (s.name, s.url) = (old.clone(), old_url.clone()))
-                        .and_then(|()| {
-                            subscriptions::change(dir, |store| {
-                                store.follow_name(&new, &old);
-                                Ok(())
-                            })
-                        });
-                    let back = back.and_then(|()| follow((&new, &new_url), (&old, &old_url)));
-                    let _ =
-                        journal::failed(&tr!("订阅没有改回去", "The subscriptions could not be changed back"), back);
-                })?;
-            }
-            if url.is_some() {
-                subscriptions::put_to_use(dir, || subscriptions::update(dir, |s| s.id == id))?;
-            }
-            Ok(())
+            subscriptions::edit(dir, &id, &name, url)
         })
         .await
     }
 
     /// Removes one with its nodes.
     pub async fn remove(id: String) -> Result<(), String> {
-        in_dir(move |dir| {
-            backups::keep(dir)?;
-            let remove = |store: &mut core_lib::subscription::Store| {
-                store.subscriptions.retain(|s| s.id != id);
-                Ok(())
-            };
-            subscriptions::put_to_use(dir, || subscriptions::change_some(dir, remove))
-        })
-        .await
+        in_dir(move |dir| subscriptions::remove(dir, &id)).await
     }
 
     /// Puts its nodes in the groups, or takes them out.
     pub async fn set_enabled(id: String, enabled: bool) -> Result<(), String> {
-        in_dir(move |dir| {
-            backups::keep(dir)?;
-            subscriptions::put_to_use(dir, || {
-                subscriptions::edit(dir, &id, |s| s.enabled = enabled)?;
-                Ok(vec![id])
-            })
-        })
-        .await
+        in_dir(move |dir| subscriptions::set_enabled(dir, &id, enabled)).await
     }
 
     /// Sets the minutes between updates; `null` for by hand only.
     pub async fn set_interval(id: String, minutes: Option<u32>) -> Result<(), String> {
-        in_dir(move |dir| {
-            backups::keep(dir)?;
-            subscriptions::edit(dir, &id, |s| s.interval = minutes.map(u64::from))
-        })
-        .await
+        in_dir(move |dir| subscriptions::set_interval(dir, &id, minutes.map(u64::from))).await
     }
 
     /// Downloads one now. A failed download is in its `error`.
@@ -237,17 +174,6 @@ impl Subscriptions {
         })
         .await
     }
-}
-
-/// Changes nodes put in by hand, and puts them to use.
-async fn change_nodes(
-    f: impl FnOnce(&mut core_lib::subscription::Store) -> anyhow::Result<()> + Send + 'static,
-) -> Result<(), String> {
-    in_dir(move |dir| {
-        backups::keep(dir)?;
-        subscriptions::put_to_use(dir, || subscriptions::change_some(dir, f))
-    })
-    .await
 }
 
 fn describe(s: core_lib::subscription::Subscription, skipped: &[core_lib::config::Skipped]) -> Subscription {

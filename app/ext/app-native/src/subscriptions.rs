@@ -1,12 +1,15 @@
-//! The stored subscriptions, changed one at a time.
+//! The stored subscriptions, changed one at a time. What the user does to them keeps a backup, reaches a
+//! running kernel, and is undone when that does not go on with it.
 
 use crate::kernel::{self, STORE_FILE, lock};
-use crate::{journal, updates};
+use crate::{backups, journal, rules, services, updates};
 use anyhow::bail;
+use core_lib::api::Group;
+use core_lib::config::tag_prefix;
 use core_lib::parse::Node;
 use core_lib::subscription::{self, News, Store, Subscription};
-use core_lib::tr;
-use serde_json::json;
+use core_lib::{groups, tr};
+use serde_json::{Value, json};
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -27,8 +30,101 @@ pub fn change<R>(dir: &Path, f: impl FnOnce(&mut Store) -> anyhow::Result<R>) ->
     Ok(result)
 }
 
+/// Adds one and downloads it.
+pub fn add(dir: &Path, name: &str, url: &str) -> anyhow::Result<()> {
+    backups::keep(dir)?;
+    put_to_use(dir, || {
+        let id = change(dir, |store| Ok(store.add(name, url)?.id.clone()))?;
+        update(dir, |s| s.id == id)
+    })
+}
+
+/// Changes them as the user wants, but for names and addresses, which others know them by: those are for
+/// [`edit`].
+pub fn change_nodes(dir: &Path, f: impl FnOnce(&mut Store) -> anyhow::Result<()>) -> anyhow::Result<()> {
+    backups::keep(dir)?;
+    put_to_use(dir, || change_some(dir, f))
+}
+
+/// Gives one another name, and with `url` another address, which is then downloaded.
+pub fn edit(dir: &Path, id: &str, name: &str, url: Option<&str>) -> anyhow::Result<()> {
+    backups::keep(dir)?;
+    let before = load(dir)?;
+    let (old, new) = change(dir, |store| {
+        let now = |store: &Store| {
+            let own = store.subscriptions.iter().find(|s| s.id == id);
+            own.map(|s| (s.name.clone(), s.url.clone())).unwrap_or_default()
+        };
+        let old = now(store);
+        store.edit(id, name, url)?;
+        Ok((old, now(store)))
+    })?;
+    if old != new {
+        follow(dir, &old, &new).inspect_err(|error| {
+            let back = change(dir, |store| {
+                store.follow_name(&new.0, &old.0);
+                bring_back(&mut store.subscriptions, &before, id, error);
+                Ok(())
+            });
+            let _ = journal::failed(&not_back(), back);
+        })?;
+    }
+    if url.is_some() { put_to_use(dir, || update(dir, |s| s.id == id)) } else { Ok(()) }
+}
+
+/// Lets all that knows a subscription by its name and address go on with the new ones, or by the old ones
+/// after an error.
+fn follow(dir: &Path, old: &(String, String), new: &(String, String)) -> anyhow::Result<()> {
+    let ((old, old_url), (new, new_url)) = (old, new);
+    let mention = |t: &mut Value| {
+        if old_url != new_url {
+            core_lib::rules::follow_address(t, old_url, new_url)?;
+        }
+        groups::rename_subscription(t, old, new);
+        Ok(())
+    };
+    // The kernel sees nothing of an address.
+    if old == new {
+        return rules::change_with(dir, mention, || Ok(()), || Ok(()));
+    }
+    let (from, to) = (tag_prefix(old), tag_prefix(new));
+    let again = |g: &Group| g.now.strip_prefix(&from).map(|node| (g.name.clone(), format!("{to}{node}")));
+    services::rename(dir, old, new)?;
+    rules::change_with(dir, mention, || Ok(()), || kernel::apply_choosing(dir, again)).inspect_err(|_| {
+        let what = tr!("节点的出口没有改回去", "The exits of nodes could not be changed back");
+        let _ = journal::failed(&what, services::rename(dir, new, old));
+    })
+}
+
+/// Removes one with its nodes.
+pub fn remove(dir: &Path, id: &str) -> anyhow::Result<()> {
+    change_nodes(dir, |store| {
+        store.subscriptions.retain(|s| s.id != id);
+        Ok(())
+    })
+}
+
+/// Puts its nodes in the groups, or takes them out.
+pub fn set_enabled(dir: &Path, id: &str, enabled: bool) -> anyhow::Result<()> {
+    backups::keep(dir)?;
+    put_to_use(dir, || {
+        change_one(dir, id, |s| s.enabled = enabled)?;
+        Ok(vec![id.to_owned()])
+    })
+}
+
+/// Sets the minutes between updates; `None` for by hand only.
+pub fn set_interval(dir: &Path, id: &str, minutes: Option<u64>) -> anyhow::Result<()> {
+    backups::keep(dir)?;
+    change_one(dir, id, |s| s.interval = minutes)
+}
+
+fn not_back() -> String {
+    tr!("订阅没有改回去", "The subscriptions could not be changed back")
+}
+
 /// Changes one subscription; one that is gone meanwhile is left alone.
-pub fn edit(dir: &Path, id: &str, f: impl FnOnce(&mut Subscription)) -> anyhow::Result<()> {
+fn change_one(dir: &Path, id: &str, f: impl FnOnce(&mut Subscription)) -> anyhow::Result<()> {
     change(dir, |store| {
         store.subscriptions.iter_mut().find(|s| s.id == id).map(f);
         Ok(())
@@ -62,7 +158,7 @@ pub fn put_to_use(dir: &Path, make: impl FnOnce() -> anyhow::Result<Vec<String>>
             }
             Ok(())
         });
-        let _ = journal::failed(&tr!("订阅没有改回去", "The subscriptions could not be changed back"), back);
+        let _ = journal::failed(&not_back(), back);
     })
 }
 
@@ -137,7 +233,7 @@ pub fn update(dir: &Path, wanted: impl Fn(&Subscription) -> bool) -> anyhow::Res
                 )),
             }
             // The user may have given it another address meanwhile.
-            edit(dir, &subscription.id, |s| {
+            change_one(dir, &subscription.id, |s| {
                 if s.url == subscription.url {
                     s.apply(result);
                 }

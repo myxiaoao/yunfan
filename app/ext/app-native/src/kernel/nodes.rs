@@ -160,11 +160,11 @@ pub fn take_lost() -> Vec<Lost> {
     std::mem::take(&mut *lock(&LOST))
 }
 
-/// The nodes that groups use by the user's choice, with those groups.
-pub(super) fn chosen_nodes() -> Vec<(String, String)> {
+/// The nodes that these groups use by the user's choice, with the groups.
+pub(super) fn chosen_nodes(groups: Vec<Group>) -> Vec<(String, String)> {
     let active = active();
-    let groups = groups().unwrap_or_default().into_iter();
-    groups.filter(|g| g.selectable && active.nodes.contains(&g.now)).map(|g| (g.name, g.now)).collect()
+    let is_chosen = |g: &Group| !is_by_speed(&g.name) && active.nodes.contains(&g.now);
+    groups.into_iter().filter(is_chosen).map(|g| (g.name, g.now)).collect()
 }
 
 /// Notes which of these are gone. The kernel then uses the first member of the group without a word, and
