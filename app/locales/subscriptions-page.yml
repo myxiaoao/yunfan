@@ -235,3 +235,7 @@ subscriptionsPage.hideNode:
 subscriptionsPage.showNode:
   en: "Show %{name}"
   zh: "恢复 %{name}"
+
+subscriptionsPage.notices:
+  en: "From the provider: %{notices}"
+  zh: "服务商的公告：%{notices}"

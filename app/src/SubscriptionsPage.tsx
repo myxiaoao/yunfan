@@ -306,6 +306,11 @@ function Card(props: { of: Subscription }) {
           )}
         </If>
         <Label kind="note">{details(props.of)}</Label>
+        <If when={props.of.notices.length}>
+          <Label testID={`notices-${props.of.name}`} kind="note" class="select-text">
+            {t("subscriptionsPage.notices", { notices: props.of.notices.join(" · ") })}
+          </Label>
+        </If>
         <If when={newsOf(props.of)}>
           {(text) => (
             <Label testID={`news-${props.of.name}`} kind="note" class="select-text">

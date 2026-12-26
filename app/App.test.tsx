@@ -109,6 +109,7 @@ function backend() {
         rules: 0,
         groups: 0,
         broughtIn: false,
+        notices: [],
         nodes: [node("HK", "vless"), { ...node("旧节点", "ssr"), key: null, issue: "不支持 ssr 协议" }],
       },
     ] as Subscription[],
@@ -642,13 +643,13 @@ function backend() {
     "Subscriptions.add": (name: string, url: string) => {
       if (!url.startsWith("https://")) throw new Error("订阅链接应以 http:// 或 https:// 开头");
       const added = { id: "2", name, host: "b.example", manual: false, enabled: true, nodes: [], rules: 0, groups: 0 };
-      state.subscriptions.push({ ...added, broughtIn: false, error: "连接超时", failures: 1 });
+      state.subscriptions.push({ ...added, broughtIn: false, notices: [], error: "连接超时", failures: 1 });
     },
     "Subscriptions.addManual": (name: string, links: string) => {
       if (!links.includes("://")) throw new Error("没有识别到节点");
       const nodes = links.split("\n").map((l) => node(l.split("#")[1]!, "trojan"));
       const own = { id: "3", name, host: "", manual: true, enabled: true, failures: 0, rules: 0, groups: 0 };
-      state.subscriptions.push({ ...own, broughtIn: false, nodes });
+      state.subscriptions.push({ ...own, broughtIn: false, notices: [], nodes });
     },
     "Subscriptions.addNodes": (id: string, links: string) => {
       find(id).nodes.push(node(links.split("#")[1]!, "trojan"));
@@ -2278,10 +2279,11 @@ test("tells when the traffic of a subscription runs out", async () => {
   const { state, options } = backend();
   const at = new Date(Date.now() + 5 * 24 * 60 * 60_000);
   const day = [at.getFullYear(), at.getMonth() + 1, at.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
-  Object.assign(state.subscriptions[0]!, { runsOut: at.getTime() });
+  Object.assign(state.subscriptions[0]!, { runsOut: at.getTime(), notices: ["剩余流量：60 GB", "官网 a.example"] });
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:page-subscriptions");
   await app.waitFor(`text:已用 1.0 KB / 2.0 KB，还剩 1.0 KB，照最近的用量，流量约 ${day} 用完`);
+  await app.waitFor("text:服务商的公告：剩余流量：60 GB · 官网 a.example");
 });
 
 test("takes nodes put in by hand, and tells what a subscription needs", async () => {

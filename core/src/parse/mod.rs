@@ -2,6 +2,7 @@
 
 mod clash;
 mod link;
+pub mod notice;
 mod singbox;
 
 use crate::subscription::Extras;

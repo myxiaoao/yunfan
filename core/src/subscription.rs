@@ -1,7 +1,7 @@
 //! The user's subscriptions: every one stays visible with its nodes, any number can be enabled.
 
 use crate::import::is_surge;
-use crate::parse::{self, Node};
+use crate::parse::{self, Node, notice};
 use crate::tr;
 use crate::update::Ways;
 use crate::{chain, config};
@@ -41,6 +41,9 @@ pub struct Subscription {
     pub interval: Option<u64>,
     #[serde(default)]
     pub nodes: Vec<Node>,
+    /// What the provider wrote in the place of nodes.
+    #[serde(default)]
+    pub notices: Vec<String>,
     #[serde(default)]
     pub usage: Option<Usage>,
     /// What was used at some of the downloads of the last days, with when, oldest first.
@@ -129,6 +132,7 @@ impl Usage {
 
 pub struct Fetched {
     pub nodes: Vec<Node>,
+    pub notices: Vec<String>,
     pub usage: Option<Usage>,
     pub extras: Extras,
 }
@@ -138,7 +142,8 @@ pub fn fetch(url: &str, ways: &Ways) -> Result<Fetched> {
     let mut response = ask(url, ways)?;
     let usage = response.headers().get("subscription-userinfo").and_then(|h| h.to_str().ok()).map(parse_usage);
     let body = response.body_mut().read_to_string().context(tr!("读取失败", "Could not read it"))?;
-    Ok(Fetched { nodes: parse::parse(&body)?, usage, extras: parse::extras(&body) })
+    let (nodes, notices) = notice::split(parse::parse(&body)?);
+    Ok(Fetched { nodes, notices, usage, extras: parse::extras(&body) })
 }
 
 /// Whether a subscription can hold this, so its address can be asked again. Any line with an address
@@ -209,8 +214,10 @@ impl Subscription {
         });
         match result {
             Ok(fetched) => {
-                self.news = News::of(&self.nodes, &fetched.nodes).or(self.news.take());
-                self.nodes = fetched.nodes;
+                // Those kept by an earlier version of the app are no nodes that went away.
+                let (before, _) = notice::split(std::mem::take(&mut self.nodes));
+                self.news = News::of(&before, &fetched.nodes).or(self.news.take());
+                (self.nodes, self.notices) = (fetched.nodes, fetched.notices);
                 self.note_usage(fetched.usage, now());
                 self.extras = fetched.extras;
                 self.updated = Some(now());
@@ -323,7 +330,8 @@ impl Store {
             self.add(&self.unused_name(name), url)?;
         }
         let subscription = self.at(url).context(tr!("没有这个订阅", "No such subscription"))?;
-        (subscription.nodes, subscription.enabled, subscription.has_extras_in) = (nodes, true, true);
+        (subscription.nodes, subscription.notices) = notice::split(nodes);
+        (subscription.enabled, subscription.has_extras_in) = (true, true);
         (subscription.updated, subscription.tried) = (Some(now()), Some(now()));
         (subscription.error, subscription.failures) = (None, 0);
         Ok(subscription)
@@ -395,6 +403,7 @@ impl Store {
             enabled: true,
             interval: Some(24 * 60),
             nodes: vec![],
+            notices: vec![],
             usage: None,
             used_before: vec![],
             updated: None,
@@ -538,7 +547,7 @@ mod tests {
         let mut store = Store::default();
         let sub = store.add("A", "https://example.com").unwrap();
         let nodes = parse::parse("trojan://p@h.example:443#n").unwrap();
-        sub.apply(Ok(Fetched { nodes, usage: None, extras: Extras::default() }));
+        sub.apply(Ok(Fetched { nodes, notices: vec![], usage: None, extras: Extras::default() }));
         sub.apply(Err(anyhow::anyhow!("下载失败")));
         assert_eq!(sub.nodes.len(), 1);
         assert_eq!(sub.error.as_deref(), Some("下载失败"));
@@ -551,7 +560,7 @@ mod tests {
         let sub = store.add("A", "https://a.example").unwrap();
         let mut update = |links: &str| {
             let nodes = parse::parse(links).unwrap();
-            sub.apply(Ok(Fetched { nodes, usage: None, extras: Extras::default() }));
+            sub.apply(Ok(Fetched { nodes, notices: vec![], usage: None, extras: Extras::default() }));
             sub.news.clone()
         };
         assert_eq!(update("trojan://p@a.example:443#a\ntrojan://p@b.example:443#b\ntrojan://p@c.example:443#c"), None);
@@ -564,13 +573,48 @@ mod tests {
     }
 
     #[test]
+    fn keeps_notices_apart_from_the_nodes() {
+        let node = |name: &str| format!("trojan://p@h.example:443#{name}");
+        let links =
+            |names: &[&str]| parse::parse(&names.iter().map(|n| node(n)).collect::<Vec<_>>().join("\n")).unwrap();
+        let notices = [
+            "剩余流量：60 GB",
+            "套餐到期：2027-01-26",
+            "距离下次重置剩余：9 天",
+            "建议：感到卡顿请切换到专线节点",
+            "找不到官网:https://a.example",
+            "Expire: 2027-01-26",
+            "Traffic: 1 GB / 60 GB",
+        ];
+        let real = ["香港01丨直连", "日本 建议看视频", "US Traffic Optimized", "三网优化 2x", "Telegram 专用"];
+        let mut store = Store::default();
+        let sub = store.add("A", "https://a.example").unwrap();
+        // As an earlier version kept them.
+        sub.nodes = links(&[&notices[..], &real[..]].concat());
+        let mut update = |names: &[&str]| {
+            let (nodes, notices) = notice::split(links(names));
+            sub.apply(Ok(Fetched { nodes, notices, usage: None, extras: Extras::default() }));
+            (sub.nodes.iter().map(|n| n.name.clone()).collect::<Vec<_>>(), sub.notices.clone(), sub.news.clone())
+        };
+        assert_eq!(
+            update(&[&notices[..], &real[..]].concat()),
+            (real.map(str::to_owned).to_vec(), notices.map(str::to_owned).to_vec(), None)
+        );
+        // Their words change each time, which is no news.
+        assert_eq!(update(&[&["剩余流量：59 GB"], &real[..]].concat()).2, None);
+        // With the address of the provider in each name, they are the nodes.
+        assert_eq!(update(&["HK https://a.example", "JP https://a.example"]).0.len(), 2);
+    }
+
+    #[test]
     fn a_notice_with_an_address_is_no_update() {
         let notice = "Your plan has ended, see https://shop.example";
         assert!(!can_follow(notice) && !can_follow("[Proxy]\nHK = ss, a.example, 1\ntrojan://p@h.example:443#n"));
         assert!(can_follow("trojan://p@h.example:443#n"));
         let mut store = Store::default();
         let sub = store.follow("A", "https://a.example", parse::parse("trojan://p@h.example:443#n").unwrap()).unwrap();
-        let fetched = Fetched { nodes: parse::parse(notice).unwrap(), usage: None, extras: Extras::default() };
+        let fetched =
+            Fetched { nodes: parse::parse(notice).unwrap(), notices: vec![], usage: None, extras: Extras::default() };
         sub.apply(Ok(fetched));
         assert_eq!((sub.nodes[0].name.as_str(), sub.failures), ("n", 1));
         // What came along from one address says nothing of the next.

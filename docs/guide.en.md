@@ -43,6 +43,7 @@ On the Subscriptions page, choose “Add Subscription…” and enter a link, or
 - Nodes the kernel does not support show the reason, and do not affect the others.
 - Updates are downloaded directly first. If that fails, links that start with `https` are tried through the system proxy, then through the running kernel. `http` links are not encrypted and never go through a node.
 - Only the nodes of a subscription are used; Yunfan manages the rules. If a subscription comes with rules, its card says how many. Choose “Review and Import…” to add them.
+- Some providers write notices as nodes, such as the traffic that is left, the end of the plan or their website. Yunfan knows them by their names, shows them on the card, and keeps them out of policy groups. When the names of all nodes look like notices, they stay nodes. Nodes added by hand are not judged.
 - Each subscription can be disabled, and has its own update interval.
 - When an update adds, removes or renames nodes, the card names them for 7 days.
 - **Chains**: choose “Chain” under “Add Subscription…”, and pick an entry node and an exit node. Traffic goes to the entry first and reaches websites from the exit, whose IP they see. A chain can be tested and chosen like any node, and follows both nodes when subscriptions update. When one of them is gone, it is not used and says why. Chains have two hops, whose ends cannot be policy groups or other chains. UDP needs an entry that supports it.

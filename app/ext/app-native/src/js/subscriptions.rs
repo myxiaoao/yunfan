@@ -36,6 +36,8 @@ pub struct Subscription {
     pub runs_out: Option<f64>,
     /// What the last update that changed its nodes changed.
     pub news: Option<News>,
+    /// What the provider wrote in the place of nodes, such as the traffic that is left.
+    pub notices: Vec<String>,
     /// All its nodes, the unusable ones too.
     pub nodes: Vec<Node>,
     /// Rules that came along and are not used.
@@ -267,6 +269,7 @@ fn describe(s: core_lib::subscription::Subscription, skipped: &[core_lib::config
     });
     let nodes = nodes.collect();
     Subscription {
+        notices: s.notices.clone(),
         runs_out: s.runs_out().map(millis),
         nodes,
         rules: extras.rules as u32,
