@@ -203,7 +203,7 @@ export function Option(props: {
       pressed={props.selected}
       disabled={props.disabled}
       onChange={props.onPress}
-      class={`group rounded-md border border-border px-3 hover:bg-secondary-hover active:bg-secondary-active aria-pressed:border-primary aria-pressed:bg-secondary disabled:border-transparent ${props.card ? "min-w-0 gap-1 py-2" : "min-h-8 flex-row items-center gap-3"} ${TINT} ${FOCUS_RING}`}
+      class={`group rounded-md border border-border bg-background/60 px-3 hover:bg-secondary-hover active:bg-secondary-active aria-pressed:border-primary aria-pressed:bg-secondary disabled:border-transparent ${props.card ? "min-w-0 gap-1 py-2" : "min-h-8 flex-row items-center gap-3"} ${TINT} ${FOCUS_RING}`}
     >
       {props.children}
     </Toggle>

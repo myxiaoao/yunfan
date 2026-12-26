@@ -171,10 +171,10 @@ function Gallery() {
             <Problem text="为什么没有改成" />
           </Item>
         </Group>
-        <Card solid class="p-3">
+        <Card class="p-3">
           <Label>侧栏上的面板</Label>
         </Card>
-        <Card editor class="gap-4 p-3">
+        <Card class="gap-4 p-3">
           <Field title="编辑中的卡片" detail="填写说明。">
             <TextField multiline accessibilityLabel="多行" value={text()} onChange={(e) => text.set(e.value)} />
           </Field>
@@ -219,7 +219,7 @@ function Gallery() {
         </Empty>
         <Switch accessibilityLabel="扬帆" checked={on()} onChange={({ checked }) => on.set(checked)} />
         <Scene size="large" sailing={on()} />
-        <Card solid class="w-50">
+        <Card class="w-50">
           <Scene size="band" sailing={on()} />
           <Tile accessibilityLabel="能点的一块" onPress={() => {}}>
             <Label>能点的一块</Label>

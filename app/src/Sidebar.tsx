@@ -107,7 +107,7 @@ function State() {
   const note = () => (isMissing() ? t("sidebar.needsKernel") : statusNote());
   return (
     <View class="mt-auto gap-1">
-      <Card solid class="gap-3 px-2.5 py-3">
+      <Card class="gap-3 px-2.5 py-3">
         <If when={windowSize().height >= PICTURE_HEIGHT && !isWelcoming()}>
           <View class="-mx-2.5 -mt-3">
             <Scene size="band" sailing={statusTone() === "success"} />

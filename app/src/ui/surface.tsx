@@ -3,21 +3,15 @@ import { View, type JSX, type ViewProps, type ViewRef } from "nsh";
 import { Progress } from "nsh/base";
 import { Label } from "./label";
 
-/** A frame around what belongs together. `editor` is one that changes something in its place, `solid` one
- * over the window's material, which would show through it. */
+/** A frame around what belongs together, which lies on the water. */
 export function Card(props: {
-  editor?: boolean;
-  solid?: boolean;
   /** How what it holds is laid out. */
   class?: string;
   ref?: (view: ViewRef) => void;
   children?: JSX.Element;
 }) {
   return (
-    <View
-      ref={props.ref}
-      class={`rounded-lg border border-border ${props.editor ? "bg-muted/40" : ""} ${props.solid ? "bg-background" : ""} ${props.class ?? ""}`}
-    >
+    <View ref={props.ref} class={`rounded-lg border border-border bg-background ${props.class ?? ""}`}>
       {props.children}
     </View>
   );
@@ -25,11 +19,7 @@ export function Card(props: {
 
 /** What opens under the first row of a page, to put something in. */
 export function OpenForm(props: { children?: JSX.Element }) {
-  return (
-    <Card editor class="p-3">
-      {props.children}
-    </Card>
-  );
+  return <Card class="p-3">{props.children}</Card>;
 }
 
 /** Settings in one frame, each an `Item`, under what they have in common. */

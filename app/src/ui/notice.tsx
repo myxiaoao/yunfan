@@ -4,7 +4,7 @@ import { Toast as BaseToast } from "nsh/base";
 import { Label } from "./label";
 import { ARRIVE } from "./motion";
 
-const SURFACE = { neutral: "bg-muted/40", danger: "bg-destructive/10" };
+const SURFACE = { neutral: "bg-background/60", danger: "bg-alert" };
 
 export function Notice(props: { text: string; detail?: string; tone?: keyof typeof SURFACE; children?: JSX.Element }) {
   const tone = () => props.tone ?? "neutral";

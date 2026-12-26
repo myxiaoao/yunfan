@@ -6,10 +6,17 @@ import { FADE } from "./layout";
 import { POPUP } from "./menu";
 import { TINT } from "./motion";
 
-/** `titled` is for one with titles that stay at its top: their line marks the edge. */
+/** `titled` is for one with titles that stay at its top: their line marks the edge. Rows go below them, so
+ * both have a surface of their own. */
 export function List<T>(props: Omit<ListProps<T>, "class"> & { titled?: boolean }) {
   const [own, rest] = split(props, ["titled"]);
-  return <BaseList class="flex-1" fadingEdgeLength={own.titled ? undefined : FADE} {...(rest as ListProps<T>)} />;
+  return (
+    <BaseList
+      class={`flex-1 ${own.titled ? "bg-background" : ""}`}
+      fadingEdgeLength={own.titled ? undefined : FADE}
+      {...(rest as ListProps<T>)}
+    />
+  );
 }
 
 /** Opens these at the pointer. */

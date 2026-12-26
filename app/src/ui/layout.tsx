@@ -7,6 +7,18 @@ import { Label } from "./label";
 /** How far what scrolls fades out where no line marks its edge. */
 export const FADE = { start: 12 };
 
+/** What pages stand on: open water, with the light over it at the top. It lies still, as pages scroll over
+ * it. */
+export function Stage(props: { children?: JSX.Element }) {
+  return (
+    <View class="min-w-0 flex-1 overflow-hidden bg-canvas">
+      {/* Its middle is above the window, so only the lower half shows. */}
+      <View class="absolute top-[-80%] left-[10%] h-[150%] w-[130%] bg-radial from-glow to-transparent to-70%" />
+      {props.children}
+    </View>
+  );
+}
+
 /** A page that scrolls as a whole. `narrow` keeps what belongs together in reach of the eye in a wide
  * window. */
 export function Page(props: { narrow?: boolean; children?: JSX.Element }) {

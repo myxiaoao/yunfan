@@ -10,6 +10,7 @@ import { Label } from "./ui/label";
 import { Empty } from "./ui/layout";
 import { Scene } from "./ui/scene";
 import { Notice } from "./ui/notice";
+import { Card } from "./ui/surface";
 import { install, updateNote, updating } from "./updates";
 
 export function NextStep() {
@@ -76,8 +77,11 @@ export function NextStep() {
 function Welcome(props: { text: string; children?: JSX.Element }) {
   return (
     <View class="items-center pt-4">
-      <Scene size="large" sailing={isRunning()} />
-      <Empty text={props.text}>{props.children}</Empty>
+      {/* The clouds go over into it. */}
+      <Card class="w-full max-w-md">
+        <Scene size="large" sailing={isRunning()} />
+        <Empty text={props.text}>{props.children}</Empty>
+      </Card>
     </View>
   );
 }

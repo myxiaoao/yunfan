@@ -12,7 +12,7 @@ const SIZE = {
   /** Over the panel of the sidebar. */
   band: { frame: "h-20 rounded-t-lg", boat: "mb-1 h-16", back: "h-8", front: "h-4.5", scale: 1 },
   /** By itself on a page. */
-  large: { frame: "h-44 w-full max-w-md rounded-t-xl", boat: "mb-3 h-36", back: "h-16", front: "h-9", scale: 1.6 },
+  large: { frame: "h-44 w-full rounded-t-lg", boat: "mb-3 h-36", back: "h-16", front: "h-9", scale: 1.6 },
 };
 const CLOUD = "absolute start-0 bottom-0 object-cover object-top tint-background";
 /** The clouds repeat after this, and their pictures hold them twice. */

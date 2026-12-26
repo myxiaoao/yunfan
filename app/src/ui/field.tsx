@@ -7,7 +7,7 @@ import { Label } from "./label";
 import { TINT } from "./motion";
 
 /** The frame of what takes text. It shows where the text goes, also to those who came by pointer. */
-export const INPUT = `border border-input focus:border-ring focus:ring-2 focus:ring-ring/40 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/40 ${SIZE.md} ${TINT}`;
+export const INPUT = `border border-input bg-background/60 focus:border-ring focus:ring-2 focus:ring-ring/40 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/40 ${SIZE.md} ${TINT}`;
 
 /** What to put in is often said nowhere else, so it reads as well as any other text. */
 export const PLACEHOLDER = "placeholder:text-muted-foreground";
