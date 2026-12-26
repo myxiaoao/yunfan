@@ -20,6 +20,7 @@ use core_lib::api::{Api, Connection, Group, Monitor, Snapshot, is_new_connection
 use core_lib::config::{self, Skipped};
 use core_lib::delay::{self, Quality, TestEntry};
 use core_lib::destination::Destination;
+use core_lib::draft::{self, CACHE_FILE, Facts, Tun};
 use core_lib::groups::{self, Choice};
 use core_lib::hits::Follower;
 use core_lib::lan::Share;
@@ -29,8 +30,8 @@ use core_lib::slots::{self, Slots};
 use core_lib::subscription::{Store, now, write_private};
 use core_lib::tr;
 use core_lib::visit::{self, Problem};
-use core_lib::{health, lan, lookup, options, ports, rule_groups, rule_sets, rules, sleep, system_dns};
-use serde_json::{Value, json};
+use core_lib::{health, lan, lookup, options, ports, rule_groups, rules, sleep, system_dns};
+use serde_json::Value;
 use std::collections::{HashMap, VecDeque};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::ErrorKind;
@@ -48,8 +49,6 @@ const EXPIRE_AGAIN: u64 = 60;
 pub const CONFIG_FILE: &str = "config.json";
 pub const TEMPLATE_FILE: &str = "template.json";
 pub const STORE_FILE: &str = "subscriptions.json";
-/// What the kernel remembers: the members the user chose, and its answers for names.
-const CACHE_FILE: &str = "cache.db";
 /// A shorter sleep leaves the connections alone: they may well outlive it.
 const LONG_SLEEP: Duration = Duration::from_secs(60);
 

@@ -10,6 +10,7 @@ pub mod covered;
 pub mod delay;
 pub mod destination;
 pub mod devices;
+pub mod draft;
 pub mod groups;
 pub mod health;
 pub mod hits;

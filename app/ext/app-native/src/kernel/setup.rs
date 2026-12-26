@@ -172,8 +172,9 @@ pub(super) fn bring_back(dir: &Path, api: Api, test: TestEntry) -> anyhow::Resul
 pub fn closes_connections(dir: &Path, wanted: &Value) -> anyhow::Result<bool> {
     let Some((api, test)) = addresses() else { return Ok(false) };
     let store = Store::load(&dir.join(STORE_FILE))?;
-    let draft = draft(dir, wanted.clone(), &api)?;
-    let (_, config) = core_lib::kernel::render(&draft.template, &store.subscriptions, &active().skipped, Some(&test))?;
+    let (_, config) = with_facts(dir, &api, &test, |facts, _| {
+        draft::draft(wanted.clone(), facts, relays::inner)?.render(&store.subscriptions, &active().skipped)
+    })?;
     Ok(config != std::fs::read(dir.join(CONFIG_FILE))?)
 }
 
@@ -183,52 +184,55 @@ pub fn check_rules(dir: &Path, template: &Value) -> anyhow::Result<()> {
     slots::arrange(&mut template.clone(), dir, None)?.check(dir, &binary(dir))
 }
 
-/// A template that is ready to become a config, and what it says of that.
-pub(super) struct Draft {
-    template: Value,
-    slots: Slots,
-    /// All but what comes with the nodes.
-    active: Active,
-    next_end: Option<u64>,
-}
-
-pub(super) fn draft(dir: &Path, mut template: Value, api: &Api) -> anyhow::Result<Draft> {
-    let next_end = rules::next_end(&template);
-    // They stay in the template until they are taken out there, and count no more.
-    rules::expire(&mut template, now())?;
-    let mut active = Active { policies: groups::list(&template), ..Active::default() };
-    fill(dir, &mut template, api, &mut active)?;
-    relays::step_back(&mut template)?;
-    active.ports = ports::list(&template);
-    active.main.1 = rules::global(&template).unwrap_or_default();
-    let config = dir.join(CONFIG_FILE);
-    let in_use = kernel().is_some().then(|| std::fs::read(&config).ok()).flatten();
-    let in_use: Option<Value> = in_use.and_then(|bytes| serde_json::from_slice(&bytes).ok());
-    let slots = slots::arrange(&mut template, dir, in_use.as_ref())?;
-    Ok(Draft { template, slots, active, next_end })
+/// Calls `f` with what a config takes from the settings and this Mac now, and with the router that it is to
+/// ask, as [`Active`] has it.
+fn with_facts<R>(
+    dir: &Path,
+    api: &Api,
+    test: &TestEntry,
+    f: impl FnOnce(&Facts, Option<Option<IpAddr>>) -> anyhow::Result<R>,
+) -> anyhow::Result<R> {
+    let settings = settings::load(dir)?;
+    let router = (settings.tun && settings.public_dns).then(system_dns::of_network);
+    let running = kernel().is_some().then(|| std::fs::read(dir.join(CONFIG_FILE)).ok()).flatten();
+    let running: Option<Value> = running.and_then(|bytes| serde_json::from_slice(&bytes).ok());
+    let facts = Facts {
+        dir,
+        now: now(),
+        tun: settings.tun.then(|| Tun { block_ipv6: settings.block_ipv6, router: router.flatten() }),
+        share: settings.share,
+        login: settings.login.as_ref(),
+        addresses: &lan::addresses(),
+        places: &services::places(dir),
+        api,
+        test,
+        running: running.as_ref(),
+    };
+    f(&facts, router)
 }
 
 /// Writes the config and all its files. `put_in` then takes over what there is to know of it.
 pub(super) fn write_config(dir: &Path, api: &Api, test: &TestEntry) -> anyhow::Result<(Active, Option<u64>)> {
     gateway::note_settings(dir);
     let store = Store::load(&dir.join(STORE_FILE))?;
-    let Draft { template, slots, mut active, next_end } = draft(dir, load_template(dir)?, api)?;
-    slots.check(dir, &binary(dir))?;
-    slots.prepare(dir)?;
-    let (built, skipped) = core_lib::kernel::write_config(
-        &binary(dir),
-        &template,
-        &store.subscriptions,
-        Some(test),
-        &dir.join(CONFIG_FILE),
-    )?;
-    slots.publish(dir)?;
-    let rest = built.config["route"]["final"].as_str().unwrap_or(networks::MAIN).to_owned();
-    let all = Some(active.main.1).filter(|all| !all.is_empty());
-    active.main = (rest.clone(), all.unwrap_or(rest));
-    active.rules = built.config["route"]["rules"].as_array().cloned().unwrap_or_default();
-    (active.nodes, active.skipped, active.slots) = (Nodes::of(built), skipped, slots);
-    Ok((active, next_end))
+    with_facts(dir, api, test, |facts, router| {
+        let draft = draft::draft(load_template(dir)?, facts, relays::inner)?;
+        let (built, skipped) = draft.write(&binary(dir), &store.subscriptions, &dir.join(CONFIG_FILE))?;
+        let rest = built.config["route"]["final"].as_str().unwrap_or(networks::MAIN).to_owned();
+        let all = draft.global.filter(|all| !all.is_empty()).unwrap_or_else(|| rest.clone());
+        let active = Active {
+            rules: built.config["route"]["rules"].as_array().cloned().unwrap_or_default(),
+            nodes: Nodes::of(built),
+            skipped,
+            slots: draft.slots,
+            main: (rest, all),
+            policies: draft.policies,
+            ports: draft.ports,
+            router,
+            shared: (facts.share != Share::Off).then(|| facts.addresses.to_vec()),
+        };
+        Ok((active, draft.next_end))
+    })
 }
 
 pub(super) fn put_in((active, next_end): (Active, Option<u64>)) {
@@ -257,37 +261,4 @@ pub fn has_shipped_main_way(template: &Value) -> bool {
         t["outbounds"].as_array().into_iter().flatten().find(|o| o["tag"] == last).cloned()
     };
     main(template).is_some() && main(template) == main(&shipped)
-}
-
-/// Puts what the settings and this Mac add into a template, and notes it in `active`.
-pub(super) fn fill(dir: &Path, template: &mut Value, api: &Api, active: &mut Active) -> anyhow::Result<()> {
-    // The log page needs the times, and what each connection matched.
-    template["log"] = json!({ "level": "info", "timestamp": true });
-    rule_groups::leave_out_paused(template)?;
-    rules::add_modes(template)?;
-    rule_sets::use_files(template, dir);
-    groups::place(template, &services::places(dir));
-    let settings = settings::load(dir)?;
-    if !settings.tun {
-        config::remove_tun(template);
-    } else {
-        if settings.block_ipv6 {
-            config::block_ipv6(template);
-        }
-        if settings.public_dns {
-            let router = system_dns::of_network();
-            if let Some(router) = router {
-                config::ask_router(template, router);
-            }
-            active.router = Some(router);
-        }
-    }
-    let addresses = lan::addresses();
-    lan::share(template, settings.share, &addresses, settings.login.as_ref());
-    active.shared = (settings.share != Share::Off).then_some(addresses);
-    template["experimental"] = json!({
-        "clash_api": { "external_controller": format!("127.0.0.1:{}", api.port), "secret": api.secret },
-        "cache_file": { "enabled": true, "path": CACHE_FILE, "store_fakeip": true },
-    });
-    Ok(())
 }

@@ -2,10 +2,9 @@
 
 use crate::journal;
 use crate::kernel::lock;
-use core_lib::ports::{self, Port};
+use core_lib::ports::Port;
 use core_lib::relay::Relay;
 use core_lib::tr;
-use serde_json::Value;
 use std::collections::HashMap;
 use std::net::TcpListener;
 use std::sync::{LazyLock, Mutex};
@@ -24,16 +23,14 @@ const AGAIN: Duration = Duration::from_secs(10);
 const TRIES: usize = 20;
 const PAUSE: Duration = Duration::from_millis(100);
 
-/// Has the kernel listen elsewhere for the ports with a limit.
-pub fn step_back(template: &mut Value) -> anyhow::Result<()> {
-    ports::step_back(template, |port| {
-        if let Some(inner) = lock(&INNER).get(&port) {
-            return Ok(*inner);
-        }
-        let inner = TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
-        lock(&INNER).insert(port, inner);
-        Ok(inner)
-    })
+/// Where the kernel listens instead for a port with a limit.
+pub fn inner(port: u16) -> anyhow::Result<u16> {
+    if let Some(inner) = lock(&INNER).get(&port) {
+        return Ok(*inner);
+    }
+    let inner = TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
+    lock(&INNER).insert(port, inner);
+    Ok(inner)
 }
 
 /// Gives the ports back that the kernel is about to take: those without a limit any more.
