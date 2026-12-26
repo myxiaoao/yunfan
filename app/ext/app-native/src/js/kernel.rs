@@ -222,6 +222,11 @@ impl Kernel {
         in_dir(move |dir| kernel::failing_nodes(dir, is_seen)).await
     }
 
+    /// Notes in the log that a node has failed. That it answers again is noted by the test that finds it.
+    pub async fn note_failure(node: String) -> Result<(), String> {
+        run(move || kernel::note_failure(&node)).await
+    }
+
     /// The automatic group that can take over from a node, when there is one.
     pub async fn substitute(node: String) -> Result<Option<String>, String> {
         in_dir(move |dir| Ok(kernel::substitutes(dir, &node)?.into_iter().next().map(|(_, automatic)| automatic))).await

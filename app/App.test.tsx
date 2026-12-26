@@ -277,6 +277,7 @@ function backend() {
     "Kernel.setMode": (mode: string) => {
       state.mode = mode;
     },
+    "Kernel.noteFailure": (node: string) => void state.calls.push(`failed ${node}`),
     "Kernel.substitute": () => "AUTO",
     "Kernel.leave": (node: string) => {
       state.calls.push(`leave ${node}`);
@@ -1066,6 +1067,7 @@ test("tells of a node that does not answer, and leaves it", async () => {
   state.failing = ["A / HK"];
   await app.clock!.runFor(100_000);
   await app.waitFor("text:节点 A / HK 没有响应。");
+  expect(state.calls.filter((c) => c === "failed A / HK").length).toBe(1);
   await app.press("id:leave-node");
   await app.waitUntil(() => !app.texts().includes("节点 A / HK 没有响应。"));
   expect(state.calls).toContain("leave A / HK");

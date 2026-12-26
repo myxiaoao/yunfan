@@ -149,6 +149,8 @@ static HEARD: LazyLock<Mutex<HashMap<String, Instant>>> = LazyLock::new(Mutex::d
 static BUSY: AtomicBool = AtomicBool::new(true);
 /// The nodes that did not answer in that look.
 static SILENT: Mutex<Vec<String>> = Mutex::new(vec![]);
+/// Those the log says have failed, with since when, until a test has an answer again.
+static DOWN: LazyLock<Mutex<HashMap<String, SystemTime>>> = LazyLock::new(Mutex::default);
 
 /// Connections that ended, newest first, with when they did.
 static CLOSED: Mutex<VecDeque<(Connection, SystemTime)>> = Mutex::new(VecDeque::new());
@@ -689,6 +691,26 @@ pub fn test_delays(dir: &Path, group: Option<&str>) -> anyhow::Result<()> {
 fn note_delay(nodes: &Nodes, index: usize, delay: Option<u32>) {
     if is_current(nodes) {
         lock(&DELAYS).insert(nodes[index].clone(), delay);
+        if delay.is_some() {
+            note_answer(&nodes[index]);
+        }
+    }
+}
+
+/// Notes that a node missed several tests in a row.
+pub fn note_failure(node: &str) {
+    let mut down = lock(&DOWN);
+    if !down.contains_key(node) {
+        down.insert(node.to_owned(), SystemTime::now());
+        journal::warn(&format!("节点 {node} 连续几次没有响应"));
+    }
+}
+
+/// A node that was left is not tested until something asks for it, so it may have been back for a while.
+fn note_answer(node: &str) {
+    if let Some(since) = lock(&DOWN).remove(node) {
+        let minutes = since.elapsed().unwrap_or_default().as_secs().div_ceil(60);
+        journal::info(&format!("节点 {node} 又有响应了，距发现故障约 {minutes} 分钟"));
     }
 }
 
@@ -1402,6 +1424,18 @@ mod tests {
         assert_eq!(node_behind(&groups, "PROXY"), "DIRECT");
         assert_eq!(failing_nodes(dir.path(), true).unwrap(), Some(vec![]));
         stop();
+    }
+
+    #[test]
+    fn knows_a_failure_until_the_node_answers() {
+        let since = || lock(&DOWN).get("A / down").copied();
+        note_answer("A / down");
+        note_failure("A / down");
+        let first = since();
+        note_failure("A / down");
+        assert!(first.is_some() && since() == first);
+        note_answer("A / down");
+        assert_eq!(since(), None);
     }
 
     /// The config a new user starts with. Runs the real sing-box too.

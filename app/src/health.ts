@@ -86,6 +86,7 @@ async function check(isSeen: boolean) {
   const node = failing.find((n) => (misses.get(n) ?? 0) >= MAX_MISSES);
   if (!node) return setFailure(null);
   if (node === failure()?.node) return;
+  void Kernel.noteFailure(node).catch(() => {});
   const substitute = await Kernel.substitute(node).catch(() => null);
   if (substitute && settings().autoSwitch && (await switchFrom(node, substitute))) return;
   setFailureProblem("");
