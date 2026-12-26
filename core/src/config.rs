@@ -8,7 +8,7 @@
 //! ```
 //!
 //! Both fields are optional: `{}` takes every node. `countries` takes those that were found to come out
-//! in one of them.
+//! in one of them, and `services` those from where all of these take visitors.
 
 use crate::delay::{self, TestEntry};
 use crate::devices;

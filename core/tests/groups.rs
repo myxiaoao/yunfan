@@ -1,5 +1,5 @@
 use core_lib::groups::{
-    Choice, Group, Nodes, Places, add_nodes, choices, list, place, preview, remove, rename_subscription, save,
+    Choice, Group, Nodes, Place, Places, add_nodes, choices, list, place, preview, remove, rename_subscription, save,
 };
 use core_lib::subscription::Store;
 use serde_json::{Value, json};
@@ -150,7 +150,14 @@ fn takes_nodes_by_where_they_come_out() {
     let mut store = Store::default();
     let nodes = "trojan://p@a.example:443#one\ntrojan://p@b.example:443#two\ntrojan://p@c.example:443#new";
     store.add("A", "https://a.example").unwrap().nodes = core_lib::parse::parse(nodes).unwrap();
-    let places = Places::from([("A / one".into(), "JP".into()), ("A / two".into(), "US".into())]);
+    let place_of = |country: &str, services: &[&str]| Place {
+        country: country.into(),
+        services: services.iter().map(|s| s.to_string()).collect(),
+    };
+    let places = Places::from([
+        ("A / one".into(), place_of("JP", &["Netflix"])),
+        ("A / two".into(), place_of("US", &["Netflix", "Claude"])),
+    ]);
     let wanted =
         |countries: &[&str]| Nodes { countries: countries.iter().map(|c| c.to_string()).collect(), ..Nodes::default() };
     let pick = |countries: &[&str]| preview(&store.subscriptions, &wanted(countries), &places).unwrap();
@@ -158,6 +165,14 @@ fn takes_nodes_by_where_they_come_out() {
     assert_eq!(pick(&["US", "JP"]), ["A / one", "A / two"]);
     assert_eq!(pick(&["HK"]), [""; 0]);
     assert_eq!(pick(&[]).len(), 3);
+    let by = |countries: &[&str], services: &[&str]| {
+        let services = services.iter().map(|s| s.to_string()).collect();
+        preview(&store.subscriptions, &Nodes { services, ..wanted(countries) }, &places).unwrap()
+    };
+    // One that was not looked at is in none.
+    assert_eq!(by(&[], &["Netflix"]), ["A / one", "A / two"]);
+    assert_eq!(by(&[], &["Claude", "Netflix"]), ["A / two"]);
+    assert_eq!(by(&["JP"], &["Claude"]), [""; 0]);
 
     let mut t = template();
     save(&mut t, None, &group("日本", &[], Some(wanted(&["JP"])))).unwrap();

@@ -52,6 +52,8 @@ export function exitPlace(node: string): string {
   const exit = exits().get(node);
   return exit?.country ? flaggedPlace(exit) : "";
 }
+/** The address it comes out from, or empty before a check. */
+export const exitIp = (node: string) => exits().get(node)?.ip ?? "";
 export const exitCountry = (node: string) => exits().get(node)?.country ?? "";
 
 /** The countries nodes come out in, as two letters each: that of the most nodes first. */
@@ -60,6 +62,11 @@ export function exitCountries(): { country: string; count: number }[] {
   for (const { country } of exits().values()) if (country) counts.set(country, (counts.get(country) ?? 0) + 1);
   return [...counts].sort((a, b) => b[1] - a[1]).map(([country, count]) => ({ country, count }));
 }
+
+/** The services the nodes were tried with. */
+export const exitServices = () => [
+  ...new Set([...exits().values()].flatMap((e) => [...e.works, ...e.refused, ...e.unknown])),
+];
 
 /** The place, and what is missing there, or what is sure to work when not all gave an answer. */
 function lineOf(place: string, exit: Exit): string {

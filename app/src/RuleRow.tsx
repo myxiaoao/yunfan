@@ -3,10 +3,12 @@ import { View } from "nsh";
 import type { MenuItem } from "nsh/desktop";
 import type { Rule } from "app-native";
 import { count, dateTime, duration } from "./format";
-import { language, t } from "./i18n";
+import { language, listed, t } from "./i18n";
 import { startEditingRule, startNewGroup } from "./RuleEditors";
+import { only } from "./RulePanels";
 import {
   assignRule,
+  covered,
   isPaused,
   keepRule,
   moveRule,
@@ -43,7 +45,14 @@ export function RuleRow(props: { of: Rule; still?: boolean }) {
         tone={isOff() ? "muted" : undefined}
         text={props.of.value || (rules().length > 1 ? t("ruleRow.rest") : t("ruleRow.all"))}
       />
-      <If when={props.of.note}>{(note) => <Clipped kind="note" class="flex-1" text={note()} />}</If>
+      <If
+        when={only() === "covered" ? covered()?.get(props.of.key) : undefined}
+        else={<If when={props.of.note}>{(note) => <Clipped kind="note" class="flex-1" text={note()} />}</If>}
+      >
+        {(by) => (
+          <Clipped kind="note" tone="warning" class="flex-1" text={t("ruleRow.coveredBy", { rules: listed(by()) })} />
+        )}
+      </If>
       <If when={props.of.until}>
         {(until) => (
           <Clipped

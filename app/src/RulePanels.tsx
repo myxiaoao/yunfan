@@ -5,7 +5,7 @@ import { SERVICES } from "./common";
 import { t } from "./i18n";
 import { ruleSets } from "./rule-sets";
 import { RightsNotice } from "./RulesTabs";
-import { setRulesView } from "./navigation";
+import { openPage, setRulesView } from "./navigation";
 import { mainWay } from "./kernel";
 import {
   addRule,
@@ -136,8 +136,10 @@ export type Panel = "add" | "lookup" | null;
 
 /** Kept while other pages show, so a look at the log does not cost what was typed. */
 export const panel = signal<Panel>(null);
-/** What alone the list of rules shows: those never met, or those of one group. */
-export const only = signal<"idle" | { group: string } | null>(null);
+/** What the list of rules is searched for. */
+export const search = signal("");
+/** What alone it shows: those never met, those that cannot be, or those of one group. */
+export const only = signal<"idle" | "covered" | { group: string } | null>(null);
 const draft = signal({
   condition: { kind: "domain_suffix", value: "" } as Condition,
   target: "DIRECT",
@@ -181,11 +183,19 @@ export function seeGroup(group: string) {
   setRulesView("rules");
 }
 
+/** Shows the rule of a connection, by its words. */
+export function showRule(words: string) {
+  only.set(null);
+  search.set(words);
+  setRulesView("rules");
+  openPage("rules");
+}
+
 /** Goes on with a group under its new name. */
 export function followGroup(old: string, name: string) {
   if (draft().group === old) draft.set({ ...draft(), group: name });
   const now = only();
-  if (now && now !== "idle" && now.group === old) only.set({ group: name });
+  if (now && typeof now === "object" && now.group === old) only.set({ group: name });
 }
 
 /** What a rule matches: the kind, and the value. */

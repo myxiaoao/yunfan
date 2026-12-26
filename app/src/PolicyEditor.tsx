@@ -2,7 +2,7 @@
 import { resource, View } from "nsh";
 import { Policies } from "app-native";
 import { countryName, flaggedName } from "./countries";
-import { exitCountries } from "./exits";
+import { exitCountries, exitServices } from "./exits";
 import { counted, listed, t } from "./i18n";
 import { message } from "./kernel";
 import {
@@ -128,7 +128,12 @@ function NodeFields(props: { of: Draft }) {
   const names = () => [...new Set([...subscriptions().map((s) => s.name), ...props.of.subscriptions])];
   const countries = () => [...new Set([...exitCountries().map((c) => c.country), ...props.of.countries])];
   const found = resource(
-    () => ({ pattern: patternOf(props.of), subscriptions: props.of.subscriptions, countries: props.of.countries }),
+    () => ({
+      pattern: patternOf(props.of),
+      subscriptions: props.of.subscriptions,
+      countries: props.of.countries,
+      services: props.of.services,
+    }),
     (filter) =>
       Policies.preview(filter).then(
         (nodes) => ({ nodes, problem: "" }),
@@ -165,6 +170,14 @@ function NodeFields(props: { of: Draft }) {
           nameOf={flaggedName}
           chosen={props.of.countries}
           onChange={(chosen) => changeDraft({ countries: chosen })}
+        />
+        <Chips
+          id="service"
+          title={t("policyEditor.services")}
+          detail={t("policyEditor.servicesDetail")}
+          of={[...new Set([...exitServices(), ...props.of.services])]}
+          chosen={props.of.services}
+          onChange={(chosen) => changeDraft({ services: chosen })}
         />
       </If>
       <Field title={t("policyEditor.pattern")} detail={t("policyEditor.patternDetail")}>

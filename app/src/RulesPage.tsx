@@ -1,6 +1,6 @@
 // The routing rules in their groups: find, add, change, move and remove them, and see which one an
 // address meets.
-import { signal, View, windowSize } from "nsh";
+import { computed, effect, View, windowSize } from "nsh";
 import type { MenuItem } from "nsh/desktop";
 import type { Rule } from "app-native";
 import { DoneNotice } from "./DoneNotice";
@@ -11,7 +11,7 @@ import { rulesView } from "./navigation";
 import { PageBar } from "./PageBar";
 import { ProgramsPage } from "./ProgramsPage";
 import { EditGroupRow, EditRuleRow, isEdited, NewGroupRow } from "./RuleEditors";
-import { AddForm, Lookup, only, panel, type Panel } from "./RulePanels";
+import { AddForm, Lookup, only, panel, search, type Panel } from "./RulePanels";
 import { RuleRow } from "./RuleRow";
 import { RuleSetsPage } from "./RuleSetsPage";
 import { areRulesOff, ModeNotice, ViewTabs } from "./RulesTabs";
@@ -19,10 +19,12 @@ import {
   clearHits,
   collapse,
   collapsed,
+  covered,
   done,
   hitsSince,
   isPaused,
   isRest,
+  loadCovered,
   ruleGroups,
   rules,
   rulesProblem,
@@ -48,13 +50,12 @@ import { OpenForm } from "./ui/surface";
 
 type Item = { run: Run; rule?: undefined } | { rule: Rule; run?: undefined };
 
-/** Kept while other pages show. */
-const search = signal("");
 const onlyIdle = () => only() === "idle";
+const onlyCovered = () => only() === "covered";
 /** The group whose rules alone show. */
 const onlyGroup = () => {
   const now = only();
-  return now && now !== "idle" ? now.group : null;
+  return now && typeof now === "object" ? now.group : null;
 };
 
 /** The last rule only stands with the group before it. */
@@ -86,7 +87,15 @@ export function RulesPage() {
 function RuleList() {
   const wanted = () => search().trim();
   // The last rule is not counted: no line of the kernel's log names it.
-  const isMeant = (r: Rule) => (onlyIdle() ? r.hits === 0 : onlyGroup() === null || r.group === onlyGroup());
+  const isMeant = (r: Rule) => {
+    if (onlyIdle()) return r.hits === 0;
+    return onlyCovered() ? !!covered()?.has(r.key) : r.group === onlyGroup();
+  };
+  // Any change of the rules can cover one, or lay it open; more hits do not.
+  const order = computed(() => JSON.stringify(rules().map((r) => [r.key, isPaused(r.group)])));
+  effect(() => {
+    if (onlyCovered() && order()) void loadCovered();
+  });
   const isShown = (r: Rule) => matches(text(r), search()) && (!only() || (isMeant(r) && !isRest(r)));
   const runs = () => runsOf(rules().filter((r) => !isRest(r) && isShown(r)));
   /** It takes what all groups leave, so it is in none of them. */
@@ -105,6 +114,7 @@ function RuleList() {
   const nothing = () => {
     if (wanted()) return t("rulesPage.noMatch", { text: search().trim() });
     if (onlyGroup() !== null) return t("rulesPage.noneInGroup", { name: onlyGroup()! });
+    if (onlyCovered()) return covered() ? t("rulesPage.noneCovered") : t("rulesPage.checkingCovered");
     return onlyIdle() ? t("rulesPage.allHit") : t("rulesPage.none");
   };
   const flip = (next: Panel) => {
@@ -119,6 +129,12 @@ function RuleList() {
     },
     { type: "separator" },
     { label: t("rulesPage.onlyUnused"), checked: onlyIdle(), onSelect: () => only.set(onlyIdle() ? null : "idle") },
+    {
+      label: t("rulesPage.onlyCovered"),
+      checked: onlyCovered(),
+      onSelect: () => only.set(onlyCovered() ? null : "covered"),
+    },
+    { type: "separator" },
     { label: t("rulesPage.restartCount"), onSelect: () => void askToClearHits() },
   ];
   return (
@@ -168,6 +184,11 @@ function RuleList() {
             <Button testID="show-all-rules" label={t("rulesPage.showAll")} onPress={() => only.set(null)} />
           </Notice>
         </If>
+        <If when={onlyCovered()}>
+          <Notice text={t("rulesPage.covered")} detail={t("rulesPage.coveredDetail")}>
+            <Button testID="show-all-rules" label={t("rulesPage.showAll")} onPress={() => only.set(null)} />
+          </Notice>
+        </If>
         <If when={onlyGroup() !== null}>
           <Notice text={t("rulesPage.onlyGroup", { name: onlyGroup()! })}>
             <Button testID="show-all-rules" label={t("rulesPage.showAll")} onPress={() => only.set(null)} />
@@ -189,7 +210,9 @@ function RuleList() {
           <If
             when={item().run}
             else={
-              <If when={item().rule}>{(rule) => <RuleItem of={rule()} still={wanted() !== "" || onlyIdle()} />}</If>
+              <If when={item().rule}>
+                {(rule) => <RuleItem of={rule()} still={wanted() !== "" || onlyIdle() || onlyCovered()} />}
+              </If>
             }
           >
             {(run) => <GroupTitle of={run()} open={isOpen(run())} />}

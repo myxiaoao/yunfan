@@ -59,3 +59,7 @@ ruleRow.moveTo:
 ruleRow.newGroup:
   en: "New Group…"
   zh: "新分组…"
+
+ruleRow.coveredBy:
+  en: "Taken first by %{rules}"
+  zh: "先命中：%{rules}"

@@ -14,6 +14,8 @@ pub struct NodeFilter {
     pub subscriptions: Vec<String>,
     /// The countries they were found to come out in, as two letters each, or empty for all.
     pub countries: Vec<String>,
+    /// The services that all have to take visitors from there, or empty for any.
+    pub services: Vec<String>,
 }
 
 /// What a policy group is made of.
@@ -34,6 +36,7 @@ fn nodes(filter: NodeFilter) -> core_lib::groups::Nodes {
         filter: filter.pattern.trim().to_owned(),
         subscriptions: filter.subscriptions,
         countries: filter.countries,
+        services: filter.services,
     }
 }
 
@@ -58,6 +61,7 @@ impl Policies {
                 pattern: n.filter,
                 subscriptions: n.subscriptions,
                 countries: n.countries,
+                services: n.services,
             }),
         };
         let groups = in_dir(|dir| Ok(core_lib::groups::list(&kernel::load_template(dir)?))).await?;

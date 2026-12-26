@@ -69,6 +69,15 @@ pub struct Connection {
     pub download: f64,
 }
 
+/// Why a connection ended.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct Failure {
+    /// `dns`, `timeout`, `refused`, `tls` or `other`.
+    pub problem: String,
+    /// In the words of the kernel.
+    pub reason: String,
+}
+
 /// The kernel's traffic at one moment.
 #[derive(Debug, Clone, PartialEq, JsObject)]
 pub struct Snapshot {
@@ -317,6 +326,12 @@ impl Kernel {
     /// The number the log knows a connection by, which came from this address and port.
     pub async fn log_number(source: String) -> Result<Option<String>, String> {
         in_dir(move |dir| core_lib::log::number_of(dir, &source)).await
+    }
+
+    /// What a connection from this address and port ended over, or `null` when nothing went wrong.
+    pub async fn failure_of(source: String) -> Result<Option<Failure>, String> {
+        let failure = in_dir(move |dir| kernel::failure_of(dir, &source)).await?;
+        Ok(failure.map(|(problem, reason)| Failure { problem: problem.as_str().into(), reason }))
     }
 
     /// The policy groups, in the order of the config.

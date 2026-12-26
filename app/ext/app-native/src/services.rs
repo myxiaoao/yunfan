@@ -4,8 +4,8 @@ use crate::journal;
 use crate::kernel::{self, lock};
 use anyhow::bail;
 use core_lib::config::tag_prefix;
-use core_lib::groups::{self, Places};
-use core_lib::services::{self, Found};
+use core_lib::groups::{self, Place, Places};
+use core_lib::services::{self, Answer, Found};
 use core_lib::tr;
 use std::collections::HashMap;
 use std::path::Path;
@@ -21,9 +21,14 @@ pub fn found(dir: &Path) -> HashMap<String, Found> {
     lock(&FOUND).get_or_insert_with(|| services::load(dir)).clone()
 }
 
-/// The country of each node that has one.
+/// Where each node comes out that has a place.
 pub fn places(dir: &Path) -> Places {
-    found(dir).into_iter().filter(|(_, f)| !f.country.is_empty()).map(|(name, f)| (name, f.country)).collect()
+    found(dir).into_iter().filter(|(_, f)| !f.country.is_empty()).map(|(name, f)| (name, place(f))).collect()
+}
+
+fn place(found: Found) -> Place {
+    let works = found.services.into_iter().filter(|(_, answer)| *answer == Answer::Works);
+    Place { country: found.country, services: works.map(|(name, _)| name).collect() }
 }
 
 /// Follows a subscription's new name, which its nodes have in theirs.
@@ -59,5 +64,5 @@ pub fn check(dir: &Path) -> anyhow::Result<()> {
     services::save(dir, &found(dir))?;
     journal::info(&tr!("检测了 {} 个节点的出口和服务", "Checked exits and services of {} nodes", nodes.len()));
     // One that comes out elsewhere now changes the group. The same config leaves the kernel alone.
-    if groups::uses_countries(&kernel::load_template(dir)?) { kernel::apply(dir) } else { Ok(()) }
+    if groups::uses_places(&kernel::load_template(dir)?) { kernel::apply(dir) } else { Ok(()) }
 }

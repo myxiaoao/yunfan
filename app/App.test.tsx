@@ -28,6 +28,8 @@ import type {
   TrafficSummary,
   UpdateState,
   Visit,
+  Covered,
+  Failure,
 } from "app-native";
 import { expect, open as openApp, test } from "nsh/test";
 import { siteOf } from "./src/domains";
@@ -141,7 +143,12 @@ function backend() {
     delayTest: { url: "https://t.example", interval: 300, tolerance: 20 } as DelayTest,
     policies: [
       { name: "PROXY", choice: "user", members: ["NODE", "DIRECT"], nodes: null },
-      { name: "NODE", choice: "user", members: [], nodes: { pattern: "", subscriptions: [], countries: [] } },
+      {
+        name: "NODE",
+        choice: "user",
+        members: [],
+        nodes: { pattern: "", subscriptions: [], countries: [], services: [] },
+      },
     ] as Policy[],
     ruleSets: [
       { name: "cn", url: "https://a.example/cn.srs", updated: Date.parse("2026-01-02T03:04:00"), failures: 0 },
@@ -178,6 +185,10 @@ function backend() {
     /** What an AI tool wants to change. */
     proposal: null as Proposal | null,
     names: "",
+    /** What a connection ended over. */
+    failure: null as Failure | null,
+    /** The rules that never match. */
+    covered: [] as Covered[],
     /** What comes of opening a site, when it is not that it opens. */
     visits: {} as Record<string, Visit>,
     /** What was changed for other programs. */
@@ -280,6 +291,8 @@ function backend() {
     },
     "Settings.report": () => "Yunfan 0.1.0, <host>",
     "Kernel.logNumber": () => "12345",
+    "Kernel.failureOf": () => state.failure,
+    "Rules.covered": () => state.covered,
     "Kernel.problems": () => state.problems,
     "Kernel.journal": () => [
       { date: "2026-01-02", time: "10:00:02", level: "INFO", id: "", after: "", message: "内核已启动" },
@@ -771,7 +784,8 @@ test("sorts connections, shows one and keeps those that ended", async () => {
   await app.press("id:toggle");
   await app.waitFor("text:b.example:443");
   await app.press("text:a.example:443");
-  await app.waitFor("text:PROXY → HK");
+  await app.waitFor("id:connection-rule");
+  expect(app.texts()).toContain("PROXY");
   expect(app.texts()).toContain("/usr/bin/curl (me)");
   expect(app.texts()).toContain("这个网站改走");
   await app.press("id:end-connection");
@@ -2497,6 +2511,78 @@ test("changes the language at once, and finds settings by their names in both", 
   await app.waitFor("text:Match system");
 });
 
+test("finds connections by a field, and holds the order under the pointer", async () => {
+  const { state, options } = backend();
+  const other = {
+    ...connection,
+    id: "c2",
+    host: "curl.example:443",
+    process: "Safari Web",
+    network: "udp",
+    download: 1,
+  };
+  let list = [connection, other];
+  state.poll = () => ({ upload: 0, download: 0, uploadRate: 0, downloadRate: 0, connections: list });
+  const app = await open("./src/Preview.tsx", { ...options, width: 1500 });
+  await app.press("id:page-connections");
+  await app.press("id:toggle");
+  await app.waitFor("text:curl.example:443");
+  const hosts = () => app.texts().filter((t) => t.endsWith(".example:443"));
+  // At this width there is room for the protocol and the group too.
+  expect(app.texts()).toContain("UDP");
+  expect(app.texts()).toContain("PROXY · HK");
+  await app.type("id:search", "app:curl");
+  await app.waitUntil(() => hosts().join() === "a.example:443");
+  await app.clear("id:search");
+  await app.type("id:search", '软件:"safari web" -net:tcp');
+  await app.waitUntil(() => hosts().join() === "curl.example:443");
+  await app.clear("id:search");
+  await app.press("id:sort-download");
+  await app.press("id:sort-download");
+  await app.waitUntil(() => hosts().join() === "a.example:443,curl.example:443");
+  await app.hover("text:a.example:443");
+  list = [connection, { ...other, download: 9_000_000 }];
+  await app.waitUntil(() => app.texts().some((t) => t.includes("8.6 MB/s")));
+  expect(hosts()[0]).toBe("a.example:443");
+  expect(app.texts().some((t) => t.includes("顺序暂不更新"))).toBe(true);
+  await app.press("label:断开 curl.example:443");
+  expect(state.calls).toContain("close c2");
+  await app.press("id:sort-download");
+});
+
+test("says what a connection ended over, and leads to its rule", async () => {
+  const { state, options } = backend();
+  state.closed = [{ ...connection, end: Date.now(), rule: "域名 a.example" }];
+  state.failure = { problem: "timeout", reason: "dial tcp: i/o timeout" };
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-connections");
+  await app.press("id:toggle");
+  await app.press("id:show-closed");
+  await app.press("text:a.example:443");
+  await app.waitFor("text:超时：dial tcp: i/o timeout");
+  await app.press("id:connection-rule");
+  await app.waitFor("id:open-lookup");
+  expect(app.texts()).not.toContain("超时：dial tcp: i/o timeout");
+  await app.clear("id:search");
+  await app.press("id:page-connections");
+  await app.press("id:show-open");
+});
+
+test("names the rules that others take all from", async () => {
+  const { state, options } = backend();
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-rules");
+  await app.press("id:rules-more");
+  await app.press("role:menuitemcheckbox[只看被挡住的规则]");
+  await app.waitFor("text:没有被挡住的规则");
+  await app.press("id:show-all-rules");
+  state.covered = [{ key: state.rules[0]!.key, by: ["域名 wide.example", "规则集 cn"] }];
+  await app.press("id:rules-more");
+  await app.press("role:menuitemcheckbox[只看被挡住的规则]");
+  await app.waitFor("text:先命中：域名 wide.example、规则集 cn");
+  await app.press("id:show-all-rules");
+});
+
 test("opens the usual sites, and says what those that fail have in common", async () => {
   const { state, options } = backend();
   const fail = {
@@ -3173,6 +3259,7 @@ test("finds where nodes come out and what works there", async () => {
   await app.press("id:save-policy");
   await app.waitUntil(() => state.policies.at(-1)!.name === "日本");
   expect(state.policies.at(-1)!.nodes!.countries).toEqual(["JP"]);
+  expect(state.policies.at(-1)!.nodes!.services).toEqual([]);
 });
 
 test("shows the nodes of one place", async () => {

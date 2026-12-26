@@ -229,7 +229,8 @@ fn group_of(group: &Group, name: &str, draft: &Draft, names: &Names, template: &
     }
     subscriptions.sort();
     subscriptions.dedup();
-    let nodes = (!subscriptions.is_empty()).then(|| Nodes { filter, subscriptions, countries: vec![] });
+    let nodes =
+        (!subscriptions.is_empty()).then(|| Nodes { filter, subscriptions, countries: vec![], services: vec![] });
     let mut members: Vec<String> = members.collect();
     let mut seen = HashSet::new();
     members.retain(|m| seen.insert(m.clone()));

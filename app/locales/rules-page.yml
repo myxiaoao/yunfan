@@ -87,3 +87,23 @@ rulesPage.reset:
 rulesPage.moreFor:
   en: "More actions for %{name}"
   zh: "%{name} 的更多操作"
+
+rulesPage.onlyCovered:
+  en: "Show Only Rules That Are Blocked"
+  zh: "只看被挡住的规则"
+
+rulesPage.covered:
+  en: "These rules never match, as rules before them take all their traffic."
+  zh: "这些规则不会命中：前面的规则已经接走了它们的全部流量。"
+
+rulesPage.coveredDetail:
+  en: "Move them up to make them count, or delete them. Only those that are certain are listed."
+  zh: "想让它们生效就往前移，不需要就删除。只列出能确定的。"
+
+rulesPage.checkingCovered:
+  en: "Checking the rules"
+  zh: "正在检查规则"
+
+rulesPage.noneCovered:
+  en: "No rule is blocked by those before it"
+  zh: "没有被挡住的规则"

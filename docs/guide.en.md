@@ -54,7 +54,7 @@ The Nodes page lists nodes by policy group. Click one to switch to it. Within a 
 - **When an automatic group changes nodes**: only new connections are affected. Existing ones stay on the old node and are closed only if it does not respond.
 - **Delay tests** go through the kernel and the node, just like real traffic. Right-click a node to test only that one.
 - **Check Exits and Services** (in “…”) finds out where each node really comes out, and whether some common services work there. “Available in this region” does not mean that your account can use a service.
-- **New Policy Group** (in “…”): choose manually, by lowest delay or by fastest download. Pick nodes by name, subscription or measured exit country; matching new nodes are added when subscriptions update.
+- **New Policy Group** (in “…”): choose manually, by lowest delay or by fastest download. Pick nodes by name, subscription, measured exit country or the services that work there, such as Claude; matching new nodes are added when subscriptions update.
 
 There are three modes: **By rules**, **Global** and **All direct**. Normally, use “By rules”. Global uses the policy group named `GLOBAL`. Without one, it uses the route of “Other traffic”, or the first policy group if that route is direct.
 
@@ -70,6 +70,7 @@ Rules are matched from top to bottom, and the first match counts. What matches n
 - **Order**: the “…” menu of a rule moves it up, down, or to the top or bottom of its group.
 - **Look Up**: enter a URL to see which rule it matches and which node it uses.
 - **Match counts**: shown beside each rule. “Show Only Rules That Never Matched” helps you tidy up.
+- **Blocked rules**: “Show Only Rules That Are Blocked” in the “…” menu lists the rules that can never match, and the rules that take their traffic first. The contents of rule sets count too. Only what is certain is listed: rules with several conditions, temporary rules and disabled rules are left out.
 - **Apps**: give one app its own route. A name that ends in `.app`, such as `WeChat.app`, includes all helpers in the app; a process name only matches that process. Safari’s pages are loaded by the system’s `com.apple.WebKit.Networking`, so a rule for `Safari.app` does not affect them. Rules by app need an authorized kernel and have no effect without it.
 - **Rule sets**: a set of conditions that rules use by name. Sets added by URL are downloaded and updated regularly, and can also be Clash or Surge rule lists. “Change URL…” in the “…” menu keeps the rules as they are. Your own sets come first; “Edit…” changes their entries, one per line: `example.com` only matches that domain, `+.example.com` includes its subdomains, `10.0.0.0/8` matches IPs, and `DOMAIN-KEYWORD,ads`, `DST-PORT,443` and `PROCESS-NAME,curl` work too. Lines that start with `#` are comments. If a line is wrong, its number is shown and nothing is saved.
 
@@ -77,7 +78,7 @@ Changes to ordinary rules and to your own rule sets only affect new connections.
 
 ## Connections and traffic
 
-The Connections page shows the app, destination, rule, node and speed of each connection. Click one for details or to disconnect it. In windows wider than 1200 pt there is also the local port, which is the app’s end of the connection and can be compared with tools such as `lsof`; in narrower windows it is part of “Source” in the details. Searching for the full port number finds it too. Right-click a connection to add a rule for that site, its whole domain or the app. After a search, disconnecting from the “…” menu only affects the connections found. “Traffic” starts with the speed of the last 60 seconds, and counts by day, node and app and is kept for 90 days. The traffic of helpers counts for their app.
+The Connections page shows the app, destination, rule, node and speed of each connection. Click one to see each step it takes: the app, the rule and policy group, the exit and the destination. One that failed says why, and you can go on to its rule or its log. While the pointer is over the list, the order stays as it is. Wider windows show more: a button to disconnect from 1000 pt, the policy group and the local port from 1200 pt, and the protocol and the total traffic from 1400 pt. The local port is the app’s end of the connection and can be compared with tools such as `lsof`; it is among the details too. Searching for the full port number finds it. You can also search one field, as in `app:Safari`, `node:"Tokyo 01"` or `-net:udp`; the fields are app, node, rule, host and net. “Show Only” in the right-click menu fills this in. Right-click a connection to add a rule for that site, its whole domain or the app. After a search, disconnecting from the “…” menu only affects the connections found. “Traffic” starts with the speed of the last 60 seconds, and counts by day, node and app and is kept for 90 days. The traffic of helpers counts for their app.
 
 ## Ports with a fixed route
 

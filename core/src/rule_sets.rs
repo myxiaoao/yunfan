@@ -94,6 +94,26 @@ pub fn with_host(template: &Value, dir: &Path, binary: &Path, host: &str) -> Vec
     sets.filter(|s| holds(s)).filter_map(|s| s["tag"].as_str().map(str::to_owned)).collect()
 }
 
+/// The rules in a set; `None` while it is not downloaded.
+pub(crate) fn content(set: &Value, dir: &Path, binary: &Path) -> Option<Vec<Value>> {
+    if let Some(rules) = own_rules(set) {
+        return Some(rules.clone());
+    }
+    let file = remote_url(set).map(|url| file(dir, &url)).filter(|f| f.exists())?;
+    let text = if starts_binary(&file) {
+        // The kernel only writes it to a file.
+        let opened = file.with_extension("open.json");
+        let output = Command::new(binary).args(["rule-set", "decompile", "-o"]).arg(&opened).arg(&file).output();
+        let text = fs::read(&opened);
+        let _ = fs::remove_file(&opened);
+        output.is_ok_and(|o| o.status.success()).then_some(text.ok()?)?
+    } else {
+        fs::read(&file).ok()?
+    };
+    let mut source: Value = serde_json::from_slice(&text).ok()?;
+    serde_json::from_value(source["rules"].take()).ok()
+}
+
 /// In the order of the template.
 pub fn list(template: &Value, dir: &Path) -> Vec<RuleSet> {
     let states = load(dir);

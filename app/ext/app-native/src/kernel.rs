@@ -989,6 +989,13 @@ pub struct Visited {
     pub answer: Result<u32, (Problem, String)>,
 }
 
+/// What ended a connection from this address and port, when it ended over something.
+pub fn failure_of(dir: &Path, source: &str) -> anyhow::Result<Option<(Problem, String)>> {
+    let Some(number) = core_lib::log::number_of(dir, source)? else { return Ok(None) };
+    let line = core_lib::log::search(dir, &Search::new(&format!("error [{number}")), 1)?.pop();
+    Ok(line.map(|l| (Problem::of(&l.message), l.message)))
+}
+
 /// Opens a site as programs do that use the proxy's port.
 pub fn visit(dir: &Path, address: &str) -> anyhow::Result<Visited> {
     let host = rules::domain(address.trim());
@@ -1903,7 +1910,12 @@ mod tests {
         assert_eq!(config(), before);
 
         // Groups of both kinds, one with a new name that is in use.
-        let nodes = Some(Nodes { filter: "(?i)hk".into(), subscriptions: vec!["Own".into()], countries: vec![] });
+        let nodes = Some(Nodes {
+            filter: "(?i)hk".into(),
+            subscriptions: vec!["Own".into()],
+            countries: vec![],
+            services: vec![],
+        });
         let hk = Group { name: "香港".into(), choice: Choice::Delay, members: vec![], nodes };
         crate::groups::save(dir, None, &hk).unwrap();
         let user = Group {
@@ -2137,6 +2149,9 @@ mod tests {
         crate::rule_sets::add(dir, "more", &url).unwrap();
         crate::rules::change(dir, |t| rules::add(t, "rule_set", "more", "PROXY", "", "")).unwrap();
         assert_eq!(way("two.example"), "规则集 more");
+        // Both sets have the same in them now, so the later one never matches.
+        let covered = core_lib::covered::list(&load_template(dir).unwrap(), dir, &binary(dir));
+        assert!(covered.iter().any(|c| c.key.contains(r#"["set"]"#) && c.by == ["规则集 more"]), "{covered:?}");
         stop();
     }
 }

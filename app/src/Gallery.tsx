@@ -8,6 +8,7 @@ import { Clipped } from "./ui/clipped";
 import { Dialog } from "./ui/dialog";
 import { Field, TextField } from "./ui/field";
 import { Icon, ICONS, type IconName } from "./ui/icon";
+import { Journey } from "./ui/journey";
 import { Label } from "./ui/label";
 import { Empty, Page, Problem } from "./ui/layout";
 import { ListRow, ListTitle } from "./ui/list";
@@ -235,6 +236,12 @@ function Gallery() {
             <Label>能点的一块</Label>
           </Tile>
         </Card>
+        <Journey
+          of={[
+            { icon: "activity", kind: "软件", name: "curl", facts: ["/usr/bin/curl"] },
+            { icon: "arrowLeftRight", kind: "目标", name: "a.example:443", facts: ["超时"], isBroken: true },
+          ]}
+        />
         <Section title="Dialog">
           <Button label="打开对话框…" onPress={() => shown.set(true)} />
         </Section>

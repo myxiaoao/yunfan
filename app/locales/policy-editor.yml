@@ -87,3 +87,11 @@ policyEditor.patternPlaceholder:
 policyEditor.subscriptions:
   en: "From subscriptions"
   zh: "来自订阅"
+
+policyEditor.services:
+  en: "Works with"
+  zh: "支持的服务"
+
+policyEditor.servicesDetail:
+  en: "Only nodes from where all of these work, as last checked."
+  zh: "只要全部能用的节点，以最近一次检测为准。"

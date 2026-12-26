@@ -67,6 +67,15 @@ pub struct Way {
     pub path: Vec<String>,
 }
 
+/// A rule that never takes anything.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct Covered {
+    /// That of the rule.
+    pub key: String,
+    /// The rules before it that take its traffic, in words.
+    pub by: Vec<String>,
+}
+
 /// The rules, first match first. A change is checked, and undone when the kernel refuses it.
 #[module]
 pub struct Rules;
@@ -110,6 +119,15 @@ impl Rules {
             Ok(())
         })
         .await
+    }
+
+    /// Those that never match, as others before them take all they would.
+    pub async fn covered() -> Result<Vec<Covered>, String> {
+        let list = |dir: &std::path::Path| {
+            Ok(core_lib::covered::list(&kernel::load_template(dir)?, dir, &kernel::binary(dir)))
+        };
+        let covered = in_dir(list).await?;
+        Ok(covered.into_iter().map(|c| Covered { key: c.key, by: c.by }).collect())
     }
 
     /// What a rule can send traffic to.

@@ -127,6 +127,19 @@ function followEnds(all: Rule[]) {
 }
 
 /** For a change that was made elsewhere. */
+/** The rules that never match, by their keys, with those that take their traffic; `null` before a look. */
+const [covered, setCovered] = state<Map<string, string[]> | null>(null);
+export { covered };
+
+export async function loadCovered() {
+  try {
+    setCovered(new Map((await Rules.covered()).map((c) => [c.key, c.by])));
+  } catch (e) {
+    setCovered(new Map());
+    setRulesProblem(message(e));
+  }
+}
+
 export const reloadRules = () => loadRules(true).catch(() => {});
 
 /** Counts the connections of each rule anew. */

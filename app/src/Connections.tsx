@@ -1,22 +1,32 @@
 // The live table of connections, and those that ended.
-import { cleanup, resource, signal, View, windowSize, type Resource } from "nsh";
+import { cleanup, Clipboard, resource, signal, View, windowSize, type Resource } from "nsh";
 import { Menu, type MenuItem } from "nsh/desktop";
 import { Kernel, type Connection } from "app-native";
-import { deviceAt, devices, loadDevices } from "./devices";
+import {
+  age,
+  ConnectionDetails,
+  hostOf,
+  maker,
+  node,
+  openLog,
+  port,
+  sendTo,
+  subjects,
+  wayOf,
+} from "./ConnectionDetails";
+import { devices, loadDevices } from "./devices";
 import { DevicesView } from "./DevicesView";
-import { bytes, dateTime, duration, rate } from "./format";
+import { bytes, duration, rate } from "./format";
 import { linesOf } from "./groups";
 import { DoneNotice } from "./DoneNotice";
-import { siteOf } from "./domains";
 import { clauses, counted, t } from "./i18n";
 import { disconnect, disconnectAll, snapshot, status } from "./kernel";
-import { showLog } from "./Logs";
 import { PageBar } from "./PageBar";
-import { addRule, rulesProblem, targetName, targets } from "./rules";
-import { matches } from "./search";
+import { rulesProblem } from "./rules";
+import { inField, matchesFields } from "./search";
 import { settings } from "./settings";
 import { TrafficView } from "./TrafficView";
-import { Button } from "./ui/button";
+import { IconButton } from "./ui/button";
 import { Tabs } from "./ui/choice";
 import { confirm, Dialog } from "./ui/dialog";
 import { SearchField } from "./ui/field";
@@ -101,11 +111,51 @@ const PORT: DataTableColumn = {
   width: 96,
   sortable: true,
 };
-/** The window's width that leaves the other columns what they need to be read. */
-const ROOM_FOR_PORT = 1200;
-const columns = () => (windowSize().width < ROOM_FOR_PORT ? COLUMNS : COLUMNS.toSpliced(2, 0, PORT));
+const NETWORK: DataTableColumn = {
+  key: "network",
+  get title() {
+    return t("connections.protocol");
+  },
+  width: 72,
+  sortable: true,
+};
+/** What an open one moved in all; for those that ended the other two say it. */
+const MOVED: DataTableColumn = {
+  key: "moved",
+  get title() {
+    return t("connections.movedInAll");
+  },
+  width: 104,
+  align: "end",
+  sortable: true,
+};
+const END: DataTableColumn = { key: "end", title: "", width: 48, sortable: false, resizable: false };
+/** The widths of the window that leave the other columns what they need to be read. */
+const ROOM_FOR = { end: 1000, port: 1200, all: 1400 };
+function columns(): DataTableColumn[] {
+  const { width } = windowSize();
+  const [host, process, node, rule, download, upload, start] = COLUMNS as [DataTableColumn, ...DataTableColumn[]];
+  const hasAll = width >= ROOM_FOR.all;
+  return [
+    host,
+    ...(hasAll ? [NETWORK] : []),
+    process,
+    ...(width >= ROOM_FOR.port ? [PORT] : []),
+    // Before the node its group, which has to have room.
+    width >= ROOM_FOR.port ? { ...node!, title: t("connections.groupAndNode"), width: 160 } : node,
+    rule,
+    download,
+    upload,
+    ...(hasAll && !showClosed() ? [MOVED] : []),
+    start,
+    ...(width >= ROOM_FOR.end && !showClosed() ? [END] : []),
+  ].filter((c) => c !== undefined);
+}
 
 const REFRESH_MS = 1000;
+/** What a cell says by the way. */
+const PORT_PART = /:\d+$/;
+const GROUP_PART = /^.* · /;
 
 const search = signal("");
 const sort = signal<DataTableSort | null>(null);
@@ -144,14 +194,6 @@ const VIEWS: { value: Shown; label: string; testID: string }[] = [
   },
 ];
 
-const node = (c: Connection) => targetName(c.chain[0] ?? "");
-/** The program, or for what comes from elsewhere the device. */
-const maker = (c: Connection) => c.process || deviceAt(c.source);
-/** The port at the program's end, by which other tools name the connection. */
-const port = (c: Connection) => c.source.slice(c.source.lastIndexOf(":") + 1);
-const opened = (c: Connection) => Date.parse(c.start);
-const age = (c: Connection) => (c.end ?? Date.now()) - opened(c);
-
 /** What a column sorts by: text, or a number that text would put in the wrong order. */
 function sortValue(c: Connection, key: string): string | number {
   switch (key) {
@@ -160,7 +202,11 @@ function sortValue(c: Connection, key: string): string | number {
     case "port":
       return Number(port(c));
     case "node":
-      return node(c);
+      return wayOf(c);
+    case "network":
+      return c.network;
+    case "moved":
+      return c.downloadTotal + c.uploadTotal;
     case "rule":
       return c.rule;
     case "download":
@@ -232,15 +278,27 @@ function ConnectionTable() {
     const all = showClosed() ? (closed() ?? []) : snapshot().connections;
     // A port only as a whole: a part of one, as 22, is in many of them.
     const isWanted = (c: Connection) =>
-      port(c) === search().trim() || matches(`${c.host} ${maker(c)} ${node(c)} ${c.rule}`, search());
-    return sorted(all.filter(isWanted));
+      port(c) === search().trim() ||
+      matchesFields({ host: c.host, app: maker(c), node: wayOf(c), rule: c.rule, net: c.network }, search());
+    return kept(sorted(all.filter(isWanted)));
   };
+  /** The order while the pointer is over the rows: they would move away under it. */
+  const order = signal<Map<string, number> | null>(null);
+  const kept = (rows: Connection[]) => {
+    const places = order();
+    // New ones go to the end.
+    const placeOf = (c: Connection) => places?.get(c.id) ?? Infinity;
+    return places ? [...rows].sort((a, b) => (placeOf(a) < placeOf(b) ? -1 : placeOf(a) > placeOf(b) ? 1 : 0)) : rows;
+  };
+  const hold = () => order() ?? order.set(new Map(shown().map((c, i) => [c.id, i])));
   const row = (c: Connection) => ({
     host: c.host,
     process: maker(c),
     port: port(c),
-    // The subscription in front of it would take the room, and is among the details.
-    node: linesOf(node(c)).title,
+    node: windowSize().width < ROOM_FOR.port ? linesOf(node(c)).title : wayOf(c),
+    network: c.network.toUpperCase(),
+    moved: bytes(c.downloadTotal + c.uploadTotal),
+    end: "",
     rule: c.rule,
     // An ended connection has no speed: what it moved in all says more.
     download: showClosed() ? bytes(c.downloadTotal) : rate(c.download),
@@ -279,102 +337,55 @@ function ConnectionTable() {
           onChange={({ value }) => search.set(value)}
         />
         <Label kind="detail" class="px-1 tabular-nums">
-          {counted("connection", shown().length)}
+          {clauses([counted("connection", shown().length), order() && sort() ? t("connections.held") : ""])}
         </Label>
         <Dropdown testID="connections-more" accessibilityLabel={t("connections.more")} items={more()} />
       </PageBar>
       <Above when={rulesProblem() !== ""}>
         <Problem text={rulesProblem()} />
       </Above>
-      <Table
-        accessibilityLabel={showClosed() ? t("connections.closedTable") : t("connections.openTable")}
-        empty={nothing()}
-        onClear={search().trim() ? () => search.set("") : undefined}
-        columns={columns()}
-        data={shown().map(row)}
-        sort={sort()}
-        onSortChange={(next) => sort.set(next)}
-        onRowPress={(e) => selected.set(shown()[e.row] ?? null)}
-        onRowActivate={(e) => selected.set(shown()[e.row] ?? null)}
-        onContextMenu={openMenu}
-      />
+      <View class="flex-1" onMouseEnter={hold} onMouseLeave={() => order.set(null)}>
+        <Table
+          accessibilityLabel={showClosed() ? t("connections.closedTable") : t("connections.openTable")}
+          empty={nothing()}
+          onClear={search().trim() ? () => search.set("") : undefined}
+          columns={columns()}
+          data={shown().map(row)}
+          sort={sort()}
+          onSortChange={(next) => {
+            order.set(null);
+            sort.set(next);
+          }}
+          onRowPress={(e) => selected.set(shown()[e.row] ?? null)}
+          onRowActivate={(e) => selected.set(shown()[e.row] ?? null)}
+          onContextMenu={openMenu}
+          faint={{ host: PORT_PART, node: GROUP_PART }}
+          cells={{
+            end: (row) => (
+              <IconButton
+                quiet
+                small
+                icon="x"
+                label={t("connections.endOf", { host: shown()[row]?.host ?? "" })}
+                onPress={() => {
+                  const c = shown()[row];
+                  if (c) void disconnect(c.id);
+                }}
+              />
+            ),
+          }}
+        />
+      </View>
       <DoneNotice />
       <Dialog
         open={selected() !== null}
         accessibilityLabel={t("connections.details")}
         onClose={() => selected.set(null)}
       >
-        <If when={selected()}>{(c) => <Details of={c()} onClose={() => selected.set(null)} />}</If>
+        <If when={selected()}>{(c) => <ConnectionDetails of={c()} onClose={() => selected.set(null)} />}</If>
       </Dialog>
     </View>
   );
-}
-
-function Details(props: { of: Connection; onClose: () => void }) {
-  // The connection as it was when it was pressed: the table goes on without it.
-  const c = props.of;
-  const facts: [string, string][] = [
-    [t("connections.target"), c.host],
-    ...(c.address ? [[t("connections.address"), c.address] as [string, string]] : []),
-    [t("connections.source"), clauses([deviceAt(c.source), c.source])],
-    [t("connections.protocol"), c.network.toUpperCase()],
-    [t("connections.app"), c.processPath || t("connections.unknown")],
-    [t("connections.rule"), c.rule],
-    // The kernel lists the node first; people read the way the traffic goes.
-    [t("connections.way"), [...c.chain].reverse().map(targetName).join(" → ")],
-    [t("connections.started"), dateTime(opened(c))],
-    [t("connections.age"), duration(age(c))],
-    [t("connections.traffic"), t("connections.moved", { down: bytes(c.downloadTotal), up: bytes(c.uploadTotal) })],
-  ];
-  return (
-    <>
-      <View class="gap-2">
-        <Each of={facts}>
-          {(fact) => (
-            <View class="flex-row gap-3">
-              <Label kind="detail" class="w-20">
-                {fact()[0]}
-              </Label>
-              <Label class="flex-1 select-text">{fact()[1]}</Label>
-            </View>
-          )}
-        </Each>
-      </View>
-      <View class="flex-row items-center gap-2">
-        <Each of={subjects(c)} key="index">
-          {(subject) => (
-            <Dropdown label={subject().label} disabled={!targets().length} items={sendTo(subject(), props.onClose)} />
-          )}
-        </Each>
-        <If when={c.end == null}>
-          <Button
-            testID="end-connection"
-            variant="danger"
-            label={t("connections.end")}
-            onPress={() => {
-              void disconnect(c.id);
-              props.onClose();
-            }}
-          />
-        </If>
-        <View class="flex-1" />
-        <Button
-          testID="connection-log"
-          label={t("connections.log")}
-          onPress={() => {
-            props.onClose();
-            void openLog(c);
-          }}
-        />
-        <Button testID="close-details" label={t("common.close")} onPress={props.onClose} />
-      </View>
-    </>
-  );
-}
-
-/** Shows all the kernel says about it. The address says at least why there is nothing. */
-async function openLog(c: Connection) {
-  showLog((await Kernel.logNumber(c.source).catch(() => null)) ?? c.source);
 }
 
 /** Closes these, or all without any. */
@@ -389,52 +400,24 @@ async function close(ids: string[] | null) {
   if (goOn) await (ids ? disconnectAll(ids) : disconnect());
 }
 
-interface Subject {
-  label: string;
-  kind: string;
-  value: string;
-  /** The whole site, when the host is only a part of one. */
-  site?: string;
-}
-
-/** What a rule can send elsewhere: where the connection goes, and the program that made it. */
-function subjects(c: Connection): Subject[] {
-  const host = c.host.slice(0, c.host.lastIndexOf(":"));
-  const isAddress = host.includes(":") || /^[\d.]+$/.test(host);
-  return [
-    isAddress
-      ? { label: t("connections.sendAddress"), kind: "ip_cidr", value: host }
-      : { label: t("connections.sendSite"), kind: "domain_suffix", value: host, site: siteOf(host) },
-    // With the helpers of the app, which often are what connects.
-    ...(c.process ? [{ label: t("connections.sendApp"), kind: "process_name", value: c.app || c.process }] : []),
-  ];
-}
-
-/** The time of a rule that is only to try something. */
-const HOUR = 60;
-
-function sendTo(subject: Subject, onDone?: () => void): MenuItem[] {
-  const ways = (value: string, minutes?: number) =>
-    targets().map((t) => ({
-      label: targetName(t),
-      onSelect: () => {
-        void addRule({ condition: { kind: subject.kind, value }, target: t, minutes });
-        onDone?.();
-      },
-    }));
-  return [
-    ...ways(subject.value),
-    { type: "separator" },
-    { label: t("connections.oneHour"), submenu: ways(subject.value, HOUR) },
-    ...(subject.site
-      ? [{ label: t("connections.sendWholeSite", { site: subject.site }), submenu: ways(subject.site) }]
-      : []),
-  ];
-}
-
 function menu(c: Connection): MenuItem[] {
+  const only = (label: string, field: string, value: string) => ({
+    label,
+    disabled: !value,
+    onSelect: () => search.set(inField(field, value)),
+  });
   return [
     ...subjects(c).map((s) => ({ label: s.label, submenu: sendTo(s) })),
+    { type: "separator" },
+    {
+      label: t("connections.only"),
+      submenu: [
+        only(maker(c), "app", maker(c)),
+        only(linesOf(node(c)).title, "node", linesOf(node(c)).title),
+        only(c.rule, "rule", c.rule),
+      ].filter((item) => !item.disabled),
+    },
+    { label: t("connections.copyHost"), onSelect: () => void Clipboard.writeText(hostOf(c)) },
     { type: "separator" },
     { label: t("connections.log"), onSelect: () => void openLog(c) },
     { label: t("connections.endOne"), disabled: c.end != null, onSelect: () => void disconnect(c.id) },

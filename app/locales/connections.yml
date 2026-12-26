@@ -81,8 +81,8 @@ connections.closeAll:
   zh: "断开全部连接…"
 
 connections.search:
-  en: "Search destinations, apps, nodes, rules or a local port"
-  zh: "搜索目标、软件、节点、规则或本地端口"
+  en: "Search, or app:Safari"
+  zh: "搜索目标、软件、节点、规则或端口，也可以写 软件:Safari"
 
 connections.more:
   en: "More actions for connections"
@@ -179,3 +179,47 @@ connections.sendWholeSite:
 connections.endOne:
   en: "Disconnect"
   zh: "断开连接"
+
+connections.movedInAll:
+  en: "Total"
+  zh: "累计"
+
+connections.held:
+  en: "order held"
+  zh: "顺序暂不更新"
+
+connections.endOf:
+  en: "Disconnect %{host}"
+  zh: "断开 %{host}"
+
+connections.only:
+  en: "Show Only"
+  zh: "只看"
+
+connections.copyHost:
+  en: "Copy Destination"
+  zh: "复制目标"
+
+connections.exit:
+  en: "Exit"
+  zh: "出口"
+
+connections.speed:
+  en: "Speed"
+  zh: "网速"
+
+connections.since:
+  en: "%{time}, %{age}"
+  zh: "%{time}，已持续 %{age}"
+
+connections.seeRule:
+  en: "View Rule"
+  zh: "查看规则"
+
+connections.failed:
+  en: "%{problem}: %{reason}"
+  zh: "%{problem}：%{reason}"
+
+connections.groupAndNode:
+  en: "Group · Node"
+  zh: "策略组 · 节点"

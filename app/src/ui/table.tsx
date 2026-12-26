@@ -1,6 +1,13 @@
 // Rows to compare, with columns to sort by.
-import { split } from "nsh";
-import { Button, DataTable, type DataTableColumn, type DataTableProps, type DataTableSort } from "nsh/base";
+import { split, Text, type JSX } from "nsh";
+import {
+  Button,
+  DataTable,
+  type DataTableCell,
+  type DataTableColumn,
+  type DataTableProps,
+  type DataTableSort,
+} from "nsh/base";
 import { t } from "../i18n";
 import { FOCUS_RING } from "./button";
 import { Icon } from "./icon";
@@ -17,13 +24,25 @@ export function Table(
     /** For a search that found nothing. */
     onClear?: () => void;
     columns: DataTableColumn[];
+    /** By column, the part of its text that is said by the way. */
+    faint?: Record<string, RegExp>;
+    /** By column, what its cells have in the place of text, for a row. */
+    cells?: Record<string, (row: number) => JSX.Element>;
     sort: DataTableSort | null;
     onSortChange: (sort: DataTableSort | null) => void;
   },
 ) {
-  const [own, rest] = split(props, ["empty", "onClear", "columns", "sort", "onSortChange"]);
+  const [own, rest] = split(props, ["empty", "onClear", "columns", "faint", "cells", "sort", "onSortChange"]);
   // The table's own sort button has no name for screen readers, and is a small target.
-  const columns = () => own.columns.map((column) => ({ ...column, sortable: false }));
+  const columns = () =>
+    own.columns.map((column) => {
+      const cell = own.cells?.[column.key];
+      const part = own.faint?.[column.key];
+      const renderCell = cell
+        ? (value: DataTableCell) => cell(value.row)
+        : part && ((value: DataTableCell) => <Partly text={value.text} faint={part} />);
+      return { ...column, sortable: false, ...(renderCell ? { renderCell } : {}) };
+    });
   return (
     <DataTable
       class="flex-1 border-t border-border bg-background"
@@ -35,10 +54,27 @@ export function Table(
       empty={<Empty text={own.empty} onClear={own.onClear} />}
       columns={columns()}
       renderHeaderCell={(title) => (
-        <SortTitle column={own.columns[title.column]!} sort={own.sort} onChange={own.onSortChange} />
+        // A title is still there for a moment after its column went.
+        <If when={own.columns[title.column]}>
+          {(column) => <SortTitle column={column()} sort={own.sort} onChange={own.onSortChange} />}
+        </If>
       )}
       {...rest}
     />
+  );
+}
+
+/** A text on one line, a part of which is fainter. */
+function Partly(props: { text: string; faint: RegExp }) {
+  const at = () => props.faint.exec(props.text);
+  const from = () => at()?.index ?? props.text.length;
+  const to = () => from() + (at()?.[0].length ?? 0);
+  return (
+    <Text class="truncate text-sm text-foreground tabular-nums">
+      {props.text.slice(0, from())}
+      <Text class="text-muted-foreground">{props.text.slice(from(), to())}</Text>
+      {props.text.slice(to())}
+    </Text>
   );
 }
 
