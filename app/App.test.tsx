@@ -1,38 +1,7 @@
 // The UI over stand-ins for the Rust side, which has tests of its own.
-import type {
-  AppRelease,
-  BackupEntry,
-  Condition,
-  Connection,
-  DelayTest,
-  Device,
-  Exit,
-  Group,
-  ImportReport,
-  KernelOptions,
-  LogLine,
-  Lost,
-  Network,
-  NetworkCheck,
-  NodeFilter,
-  Policy,
-  Port,
-  Proposal,
-  Rule,
-  RuleGroup,
-  RuleSet,
-  SetSource,
-  SettingsState,
-  Subscription,
-  Switch,
-  TrafficSummary,
-  UpdateState,
-  Visit,
-  Covered,
-  Failure,
-  History,
-} from "app-native";
+import type { Group, Port, Switch } from "app-native";
 import { expect, open as openApp, test } from "nsh/test";
+import { type Native, backend, connection, node } from "./stand-in";
 import { siteOf } from "./src/domains";
 import { matches } from "./src/search";
 import { t } from "./src/i18n";
@@ -41,665 +10,6 @@ import theme from "./theme.json";
 
 /** In Chinese, but for the tests of the other language. */
 const open: typeof openApp = (entry, options) => openApp(entry, { locale: "zh-CN", ...options });
-
-const connection: Connection = {
-  id: "c1",
-  host: "a.example:443",
-  process: "curl",
-  processPath: "/usr/bin/curl (me)",
-  app: "",
-  chain: ["HK", "PROXY"],
-  rule: "final",
-  start: "2026-01-02T03:04:05Z",
-  end: null,
-  source: "198.18.0.1:50000",
-  address: "",
-  network: "tcp",
-  upload: 0,
-  download: 2048,
-  uploadTotal: 10,
-  downloadTotal: 4096,
-};
-
-const node = (name: string, protocol: string) => ({ name, protocol, key: name, hidden: false, chain: [] as string[] });
-
-/** What the Rust side holds in a test, and a stand-in for it. */
-function backend() {
-  const state = {
-    groups: [
-      {
-        name: "PROXY",
-        selectable: true,
-        bySpeed: false,
-        locked: false,
-        takesNodes: false,
-        now: "NODE",
-        members: [{ name: "NODE" }, { name: "DIRECT" }],
-      },
-      {
-        name: "NODE",
-        selectable: true,
-        bySpeed: false,
-        locked: false,
-        takesNodes: true,
-        now: "A / HK",
-        members: [{ name: "A / HK" }, { name: "A / JP" }],
-      },
-      {
-        name: "AUTO",
-        selectable: false,
-        bySpeed: false,
-        locked: false,
-        takesNodes: true,
-        now: "A / HK",
-        members: [{ name: "A / HK" }],
-      },
-    ] as Group[],
-    subscriptions: [
-      {
-        id: "1",
-        name: "A",
-        host: "a.example",
-        manual: false,
-        failures: 0,
-        enabled: true,
-        interval: 1440,
-        used: 1024,
-        total: 2048,
-        rules: 0,
-        groups: 0,
-        broughtIn: false,
-        notices: [],
-        nodes: [node("HK", "vless"), { ...node("旧节点", "ssr"), key: null, issue: "不支持 ssr 协议" }],
-      },
-    ] as Subscription[],
-    settings: {
-      tun: false,
-      blockIpv6: true,
-      publicDns: false,
-      autoStart: false,
-      traySpeed: false,
-      systemProxy: false,
-      bypass: ["localhost"],
-      font: "",
-      appearance: "system",
-      language: "system",
-      port: 7890,
-      ruleSetMinutes: 1440,
-      autoSwitch: false,
-      agent: "off",
-      agentUsage: false,
-      share: "off",
-      shareUser: "",
-      addresses: ["192.168.1.5"],
-      forwarding: false,
-      keepAwake: true,
-      authorized: false,
-    } as SettingsState,
-    options: {
-      directDns: "https://223.5.5.5/dns-query",
-      proxyDns: null,
-      realIp: ["+.lan"],
-      sniff: true,
-      tunStack: "mixed",
-      tunMtu: 1500,
-      tunExclude: [],
-    } as KernelOptions,
-    delayTest: { url: "https://t.example", interval: 300, tolerance: 20 } as DelayTest,
-    policies: [
-      { name: "PROXY", choice: "user", members: ["NODE", "DIRECT"], nodes: null, locked: false },
-      {
-        name: "NODE",
-        choice: "user",
-        members: [],
-        nodes: { pattern: "", subscriptions: [], countries: [], services: [] },
-      },
-    ] as Policy[],
-    ruleSets: [
-      { name: "cn", url: "https://a.example/cn.srs", updated: Date.parse("2026-01-02T03:04:00"), failures: 0 },
-      { name: "ads", url: "https://a.example/ads.srs", error: "下载失败", failures: 1 },
-      { name: "own", url: null, text: "# mine\n+.a.example\nb.example", failures: 0 },
-    ] as RuleSet[],
-    update: { installed: "1.0.0", latest: "1.0.0", newer: false } as UpdateState,
-    release: null as AppRelease | null,
-    /** Whether the menu bar says that the kernel runs, and what stands beside that. */
-    menuBar: "",
-    mode: "rule",
-    /** Where the last rule leads, and global mode. */
-    mainWay: "PROXY",
-    ports: [] as Port[],
-    devices: [] as Device[],
-    gateway: {
-      address: "192.168.1.5",
-      mask: "255.255.255.0",
-      router: "192.168.1.1",
-      leased: true,
-      wifi: false,
-      forwards: true,
-      answers: true,
-      awake: true,
-      plugged: true,
-    },
-    networks: [] as Network[],
-    router: "00:1b:0c:0d:0e:01" as string | null,
-    exits: [] as Exit[],
-    found: {
-      name: "other",
-      ruleGroup: "other",
-      picksByName: false,
-      nodes: 2,
-      follows: false,
-      rest: null,
-      subscriptions: [],
-      groups: [{ name: "Mine", choice: "user", members: ["HK", "JP"] }],
-      sets: [],
-      rules: 45,
-      ruleList: Array.from({ length: 45 }, (_, i) => ({ what: `域名 r${i}.example`, target: i ? "Mine" : "REJECT" })),
-      known: 1,
-      replaces: false,
-      skipped: Array.from({ length: 7 }, (_, i) => ({ what: `SCRIPT,${i}`, why: "不支持 SCRIPT 规则" })),
-    } as ImportReport,
-    /** What an AI tool wants to change. */
-    proposal: null as Proposal | null,
-    names: "",
-    /** What a connection ended over. */
-    failure: null as Failure | null,
-    /** The last tests of the nodes. */
-    history: [] as History[],
-    /** The rules that never match. */
-    covered: [] as Covered[],
-    /** What comes of opening a site, when it is not that it opens. */
-    visits: {} as Record<string, Visit>,
-    /** What was changed for other programs. */
-    done: [] as string[],
-    /** What each look at the kernel asked for. */
-    polls: [] as string[],
-    /** The kernel's starts and stops. */
-    calls: [] as string[],
-    logs: [
-      { date: "2026-01-02", time: "10:00:00", level: "INFO", id: "", after: "", message: "sing-box started" },
-      { date: "2026-01-02", time: "10:00:01", level: "ERROR", id: "12345", after: "5.0s", message: "dial timeout" },
-    ] as LogLine[],
-    problems: [
-      { date: "2026-01-01", time: "09:00:00", level: "ERROR", id: "", after: "", message: "last week" },
-    ] as LogLine[],
-    closed: [] as Connection[],
-    check: {
-      verdict: "node",
-      local: { asked: 6, lost: 0, average: 18, jitter: 3 },
-      node: { asked: 6, lost: 3, average: 900, jitter: 240 },
-    } as NetworkCheck,
-    /** The nodes that do not answer; `null` without a network. */
-    failing: [] as string[] | null,
-    /** The chosen nodes that are gone. */
-    lost: [] as Lost[],
-    /** Whether the nodes that were left answer again. */
-    answers: false,
-    traffic: (days: number): TrafficSummary => ({
-      upload: 1024,
-      download: 4096 * days,
-      nodes: [{ name: "A / HK", upload: 1024, download: 4096 }],
-      programs: Array.from({ length: 14 }, (_, i) => ({ name: `app${i}`, upload: 0, download: 2048 - i })),
-      days: [{ name: "2026-01-02", upload: 1024, download: 4096 }],
-    }),
-    backups: [{ time: Date.parse("2026-01-02T03:04:00"), rules: 2, subscriptions: 1 }] as BackupEntry[],
-    rules: [
-      {
-        key: "0",
-        label: "域名",
-        value: "a.example",
-        target: "DIRECT",
-        note: "the office",
-        group: "Own",
-        hits: 12_345,
-        lastHit: Date.parse("2026-01-02T03:04:00"),
-        simple: { kind: "domain_suffix", value: "a.example" },
-      },
-      { key: "1", label: "规则集", value: "cn", target: "DIRECT", note: "", group: "Own", hits: 0, simple: null },
-      { key: "final", label: "其他流量", value: "", target: "PROXY", note: "", group: "Rest", hits: 0, simple: null },
-    ] as Rule[],
-    ruleGroups: [
-      { name: "Own", detail: "my machines", on: true },
-      { name: "Rest", detail: "", on: true },
-    ] as RuleGroup[],
-    openAtLogin: false,
-    /** Whether something else set the system's proxy. */
-    proxyTaken: false,
-    /** Whether the system's DNS server is the router. */
-    asksRouter: false,
-    denied: false,
-    poll: (): unknown => ({ upload: 10, download: 4096, uploadRate: 0, downloadRate: 0, connections: [connection] }),
-  };
-  const find = (id: string) => state.subscriptions.find((s) => s.id === id)!;
-  const native = {
-    "Kernel.start": () => void state.calls.push(state.settings.tun ? "start tun" : "start"),
-    "Kernel.stop": () => void state.calls.push("stop"),
-    "Kernel.cleanUp": () => void state.calls.push("clean up"),
-    "Kernel.poll": (_listed: boolean, onlyAlive: boolean) => {
-      state.polls.push(onlyAlive ? "alive" : "all");
-      const next = state.poll();
-      return onlyAlive ? null : next;
-    },
-    "Kernel.memory": () => ({
-      app: 82 * 2 ** 20,
-      kernel: state.calls.some((c) => c.startsWith("start")) ? 41 * 2 ** 20 : null,
-      kernelWithShared: state.settings.tun,
-    }),
-    "Kernel.mode": () => state.mode,
-    "Kernel.mainWay": (mode: string) => (mode === "direct" ? "DIRECT" : state.mainWay),
-    "Kernel.groups": () => state.groups,
-    "Kernel.select": (group: string, now: string) => {
-      state.groups = state.groups.map((g) => (g.name === group ? { ...g, now } : g));
-    },
-    "Kernel.test": (group: string | null) => {
-      // The one at start finds the nodes silent, a later one finds the second.
-      const delay = (i: number) => (group === null ? 0 : 100 * i);
-      state.groups = state.groups.map((g) =>
-        g.name === (group ?? "NODE") ? { ...g, members: g.members.map((m, i) => ({ ...m, delay: delay(i) })) } : g,
-      );
-    },
-    "Kernel.logs": (search: string) => state.logs.filter((l) => `${l.id} ${l.message}`.includes(search)),
-    "Kernel.visit": (host: string) => {
-      state.calls.push(`visit ${host}`);
-      return state.visits[host] ?? { condition: "cn", way: ["DIRECT"], delay: 42, problem: "", reason: "" };
-    },
-    "Settings.names": () => state.names,
-    "Settings.setNames": (text: string) => {
-      if (text.includes("wrong")) throw new Error("第 1 行：缺少 IP");
-      state.names = text;
-    },
-    "Settings.report": () => "Yunfan 0.1.0, <host>",
-    "Kernel.logNumber": () => "12345",
-    "Kernel.history": () => state.history,
-    "Kernel.failureOf": () => state.failure,
-    "Rules.covered": () => state.covered,
-    "Kernel.problems": () => state.problems,
-    "Kernel.journal": () => [
-      { date: "2026-01-02", time: "10:00:02", level: "INFO", id: "", after: "", message: "内核已启动" },
-    ],
-    "Kernel.closed": () => state.closed,
-    "Kernel.clearClosed": () => {
-      state.closed = [];
-    },
-    "Kernel.failingNodes": () => state.failing,
-    "Kernel.checkNetwork": (node: string) => {
-      state.calls.push(`check ${node}`);
-      return state.check;
-    },
-    "Kernel.setMode": (mode: string) => {
-      state.mode = mode;
-    },
-    "Kernel.noteFailure": (node: string) => void state.calls.push(`failed ${node}`),
-    "Kernel.substitute": () => "AUTO",
-    "Kernel.leave": (node: string) => {
-      state.calls.push(`leave ${node}`);
-      state.failing = [];
-      return [{ group: "PROXY", from: "NODE", to: "AUTO" }];
-    },
-    "Kernel.answers": (node: string) => {
-      state.calls.push(`ask ${node}`);
-      return state.answers;
-    },
-    "Kernel.takeLost": () => state.lost.splice(0),
-    "Kernel.comeBack": (switches: Switch[]) => void state.calls.push(`back ${switches.map((s) => s.from)}`),
-    "Rules.hitsSince": () => Date.parse("2026-01-01T08:00:00"),
-    "Rules.clearHits": () => {
-      state.rules = state.rules.map((r) => ({ ...r, hits: 0 }));
-    },
-    "RuleSets.add": (name: string, url: string) => {
-      if (!name) throw new Error("请填写规则集名称，不能有空格");
-      state.ruleSets = [...state.ruleSets, { name, url: url || "https://common.example", updated: 1, failures: 0 }];
-    },
-    "MenuBar.show": (running: boolean, up: string, down: string) =>
-      void (state.menuBar = `${running ? "on" : "off"} ${up} ${down}`.trim()),
-    "RuleSets.addOwn": (name: string, text: string) => {
-      if (!text) throw new Error("请至少填写一行");
-      state.ruleSets = [...state.ruleSets, { name, url: null, text, failures: 0 }];
-    },
-    "RuleSets.edit": (name: string, text: string) => {
-      if (text.includes("?")) throw new Error("第 2 行：无法识别「?」");
-      state.ruleSets = state.ruleSets.map((s) => (s.name === name ? { ...s, text } : s));
-    },
-    "RuleSets.remove": (name: string) => {
-      if (name === "cn") throw new Error("还有 1 条规则在使用「cn」");
-      state.ruleSets = state.ruleSets.filter((s) => s.name !== name);
-    },
-    "Traffic.summary": (days: number) => state.traffic(days),
-    "Traffic.clear": () => {
-      state.traffic = () => ({ upload: 0, download: 0, nodes: [], programs: [], days: [] });
-    },
-    "Settings.setAutoSwitch": (on: boolean) => {
-      state.settings.autoSwitch = on;
-    },
-    "Backups.list": () => state.backups,
-    "Backups.restore": (time: number) => void state.calls.push(`restore ${time}`),
-    "Backups.importFrom": () => {
-      throw new Error("这不是云帆的备份文件");
-    },
-    "Backups.exportTo": (path: string) => void state.calls.push(`export ${path}`),
-    "Kernel.close": (id: string | null) => void state.calls.push(`close ${id ?? "all"}`),
-    "Rules.list": () => state.rules,
-    "Rules.targets": () => ["DIRECT", "PROXY", "REJECT"],
-    "Rules.groups": () => state.ruleGroups,
-    "Rules.add": (condition: Condition, target: string, note: string, group: string) => {
-      const { value } = condition;
-      if (value.includes(" ")) throw new Error("配置无效");
-      state.rules = [
-        { key: "new", label: "进程", value, target, note, group, hits: 0, simple: condition },
-        ...state.rules,
-      ];
-    },
-    "Rules.addMany": (kind: string, values: string[], set: string, target: string, note: string, group: string) => {
-      state.calls.push(`many ${kind} ${values} ${set}`.trim());
-      const rule = (value: string) => ({ key: value, label: "域名", value, target, note, group, hits: 0 });
-      state.rules = [...(set ? [set] : values).map(rule), ...state.rules];
-    },
-    "RuleSets.setUrl": (name: string, url: string) => {
-      if (!url.startsWith("https://")) throw new Error("网址应以 http:// 或 https:// 开头");
-      state.ruleSets = state.ruleSets.map((s) => (s.name === name ? { ...s, url } : s));
-    },
-    "Rules.addForSets": (sets: SetSource[], target: string, note: string, group: string) => {
-      state.calls.push(`sets ${sets.map((s) => s.name)}`);
-      const rules = sets.map((s) => ({ key: s.name, label: "规则集", value: s.name, target, note, group, hits: 0 }));
-      state.rules = [...rules, ...state.rules];
-    },
-    "Rules.addFor": (condition: Condition, target: string, note: string, minutes: number) => {
-      const until = Date.now() + minutes * 60_000;
-      state.rules = [
-        { key: "passing", label: "域名", value: condition.value, target, note, group: "临时规则", hits: 0, until },
-        ...state.rules,
-      ];
-    },
-    "Rules.keep": (key: string) => {
-      state.rules = state.rules.map((r) => (r.key === key ? { ...r, until: null, group: "" } : r));
-    },
-    "Rules.edit": (key: string, condition: Condition | null, note: string) => {
-      state.rules = state.rules.map((r) => (r.key === key ? { ...r, value: condition?.value ?? r.value, note } : r));
-    },
-    "Rules.assign": (key: string, group: string) => void state.calls.push(`assign ${key} ${group}`),
-    "Rules.editGroup": (name: string, newName: string, detail: string) => {
-      state.rules = state.rules.map((r) => (r.group === name ? { ...r, group: newName } : r));
-      state.ruleGroups = state.ruleGroups.map((g) => (g.name === name ? { ...g, name: newName, detail } : g));
-    },
-    "Rules.setGroupOn": (name: string, on: boolean) => {
-      state.ruleGroups = state.ruleGroups.map((g) => (g.name === name ? { ...g, on } : g));
-    },
-    "Rules.moveGroup": (key: string, to: number) => {
-      state.calls.push(`group of ${key} to ${to}`);
-      // Rules in a row in one group, or in none, go together, as in the core.
-      const runs: Rule[][] = [];
-      for (const rule of state.rules.filter((r) => r.key !== "final")) {
-        if (runs.at(-1)?.[0]?.group === rule.group) runs.at(-1)!.push(rule);
-        else runs.push([rule]);
-      }
-      const at = runs.findIndex((run) => run.some((r) => r.key === key));
-      runs.splice(to, 0, ...runs.splice(at, 1));
-      state.rules = [...runs.flat(), ...state.rules.filter((r) => r.key === "final")];
-      const names = [...new Set(runs.map((run) => run[0]!.group))];
-      state.ruleGroups = names.flatMap((n) => state.ruleGroups.filter((g) => g.name === n));
-    },
-    "Rules.moveBefore": (key: string, before: string | null) => void state.calls.push(`move ${key} ${before}`),
-    "Rules.remove": (key: string) => {
-      state.rules = state.rules.filter((r) => r.key !== key);
-    },
-    "Rules.setTarget": (key: string, target: string) => {
-      state.rules = state.rules.map((r) => (r.key === key ? { ...r, target } : r));
-    },
-    "Rules.putBack": (key: string) => void state.calls.push(`put back ${key}`),
-    "Rules.lookup": (text: string) => {
-      if (!text) throw new Error("请填写网址、域名或 IP");
-      return { condition: "规则集 cn", path: ["DIRECT"] };
-    },
-    "Settings.get": () => ({ ...state.settings }),
-    "Settings.setTun": (on: boolean) => {
-      state.settings.tun = on;
-    },
-    "Settings.setSystemProxy": (on: boolean) => {
-      state.settings.systemProxy = on;
-    },
-    "Settings.setBypass": (hosts: string[]) => {
-      state.settings.bypass = hosts;
-    },
-    "Settings.fonts": () => ["Menlo", "Songti SC"],
-    "Settings.setFont": (family: string) => {
-      state.settings.font = family;
-    },
-    "Settings.setLanguage": (language: string) => {
-      state.settings.language = language;
-    },
-    "Settings.setAppearance": (appearance: string) => {
-      state.settings.appearance = appearance;
-    },
-    "Settings.setPort": (port: number) => {
-      if (port < 1024) throw new Error("端口应在 1024 到 65535 之间");
-      state.settings.port = port;
-    },
-    "Settings.setRuleSetMinutes": (minutes: number | null) => {
-      state.settings.ruleSetMinutes = minutes;
-    },
-    "Settings.delayTest": () => state.delayTest,
-    "Settings.setDelayTest": (test: DelayTest) => {
-      state.delayTest = test;
-    },
-    "RuleSets.list": () => state.ruleSets,
-    "RuleSets.updateDue": () => {
-      state.calls.push("sets due");
-      return false;
-    },
-    "RuleSets.update": (name: string | null) => {
-      const done = (s: RuleSet) => ({ ...s, updated: Date.parse("2026-02-03T04:05:00"), error: null, failures: 0 });
-      state.ruleSets = state.ruleSets.map((s) => (s.url && (!name || s.name === name) ? done(s) : s));
-    },
-    "Policies.list": () => state.policies,
-    "Policies.save": (old: string | null, policy: Policy) => {
-      if (!policy.name) throw new Error("请填写策略组名称");
-      const rest = state.policies.filter((p) => p.name !== old);
-      state.policies = [...rest, policy];
-      const members = [{ name: "A / HK", speed: 2 << 20 }];
-      state.groups = [
-        ...state.groups.filter((g) => g.name !== old),
-        {
-          name: policy.name,
-          selectable: policy.choice === "user",
-          bySpeed: policy.choice === "speed",
-          locked: false,
-          takesNodes: policy.nodes != null,
-          now: "A / HK",
-          members,
-        },
-      ];
-    },
-    "Policies.addNodes": (names: string[]) => {
-      state.calls.push(`nodes for ${names}`);
-      const nodes = [{ name: "A / HK" }, { name: "A / JP" }];
-      state.groups = state.groups.map((g) =>
-        names.includes(g.name) ? { ...g, takesNodes: true, members: [...g.members, ...nodes] } : g,
-      );
-    },
-    "Policies.remove": (name: string) => {
-      if (name === "NODE") throw new Error("还有策略组「PROXY」在使用「NODE」");
-      state.groups = state.groups.filter((g) => g.name !== name);
-    },
-    "Policies.preview": (filter: NodeFilter) => {
-      if (filter.pattern.includes("(?i)(") || filter.countries.includes("JP")) return ["A / HK"];
-      return ["A / HK", "A / JP"];
-    },
-    "Imports.look": (from: string) => {
-      if (from.includes("bad")) throw new Error("这不是 Clash 或 Surge 的配置");
-      state.calls.push(`look ${from}`);
-      return state.found;
-    },
-    "Imports.lookInto": (id: string) => {
-      state.calls.push(`look into ${id}`);
-      return state.found;
-    },
-    "Imports.add": (takesRest: boolean) => {
-      state.calls.push(takesRest ? "import with the rest" : "import");
-      return { ...state.found, rules: state.found.rules - 1 };
-    },
-    "Rules.removeGroup": (name: string) => {
-      state.rules = state.rules.filter((r) => r.group !== name);
-    },
-    "Ports.list": () => state.ports,
-    "Ports.targets": () => ["DIRECT", "PROXY", "NODE", "A / HK", "A / JP"],
-    "Ports.save": (old: number | null, port: Port, password: string) => {
-      if (port.user && !password && !state.ports.some((p) => p.port === old && p.user)) throw new Error("请填写密码");
-      if (!port.target) throw new Error("请选择线路");
-      state.ports = [...state.ports.filter((p) => p.port !== old), port];
-    },
-    "Ports.showExtension": () => void state.calls.push("extension"),
-    "Ports.remove": (port: number) => {
-      state.ports = state.ports.filter((p) => p.port !== port);
-    },
-    "Settings.setShareLogin": (user: string, password: string) => {
-      if (user && !password && !state.settings.shareUser) throw new Error("请填写密码");
-      state.settings.shareUser = user;
-    },
-    "Networks.list": () => ({ current: state.router, networks: state.networks, group: "PROXY" }),
-    "Networks.save": (network: Network) => {
-      if (!network.mode && !network.target) throw new Error("请选择模式或线路");
-      state.networks = [...state.networks.filter((n) => n.router !== network.router), network];
-    },
-    "Networks.remove": (router: string) => {
-      state.networks = state.networks.filter((n) => n.router !== router);
-    },
-    "Devices.list": () => state.devices,
-    "Gateway.state": () => ({ ...state.gateway, forwards: state.settings.forwarding }),
-    "Gateway.setKeepAwake": (on: boolean) => {
-      state.settings.keepAwake = on;
-    },
-    "Devices.save": (key: string, name: string, target: string) => {
-      state.devices = state.devices.map((d) => (d.key === key ? { ...d, name, target } : d));
-    },
-    "Settings.setShare": (share: string) => {
-      if (share === "gateway" && !state.settings.tun) throw new Error("作为网关需要先开启 TUN 模式");
-      Object.assign(state.settings, { share, forwarding: share === "gateway" });
-    },
-    "Settings.setAgent": (access: string) => {
-      state.settings.agent = access;
-    },
-    "Agent.listen": () => {},
-    "Agent.done": () => state.done.splice(0),
-    "Agent.proposal": () => state.proposal,
-    "Agent.decide": (id: number, agrees: boolean) => {
-      if (state.denied) throw new Error("规则已经变化，请重新读取规则");
-      state.calls.push(`${agrees ? "apply" : "decline"} ${id}`);
-      state.proposal = null;
-    },
-    "Agent.undo": () => void state.calls.push("undo changes"),
-    "Settings.setAgentUsage": (on: boolean) => {
-      state.settings.agentUsage = on;
-    },
-    "Agent.install": () => "/home/me/.local/bin/yunfan",
-    "Exits.list": () => state.exits,
-    "Exits.check": () => {
-      const known = {
-        country: "JP",
-        city: "Tokyo",
-        refused: ["Claude"],
-        unknown: [],
-        at: Date.parse("2026-01-02T03:04:00"),
-      };
-      state.exits = [
-        { node: "A / HK", ip: "203.0.113.7", works: ["ChatGPT", "Netflix"], ...known },
-        { node: "A / JP", ip: "", works: [], ...known },
-      ];
-    },
-    "Settings.syncDns": () => {},
-    "Settings.asksRouter": () => state.asksRouter && state.settings.tun && !state.settings.publicDns,
-    "Settings.setPublicDns": (on: boolean) => {
-      state.settings.publicDns = on;
-    },
-    "Settings.setBlockIpv6": (on: boolean) => {
-      state.settings.blockIpv6 = on;
-    },
-    "Settings.proxyTaken": () => state.proxyTaken,
-    "Settings.syncProxy": () => void state.calls.push(state.settings.systemProxy ? "proxy" : "no proxy"),
-    "Settings.options": () => state.options,
-    "Settings.setOptions": (options: KernelOptions) => {
-      if (!options.directDns) throw new Error("DNS 地址格式错误");
-      state.options = options;
-    },
-    "Updates.installed": () => state.update.installed,
-    "Updates.progress": () => null,
-    "Updates.app": () => state.release,
-    "Settings.revoke": () => {
-      state.settings.authorized = false;
-    },
-    "Updates.check": () => state.update,
-    "Updates.install": () => {
-      state.update = { ...state.update, installed: state.update.latest, newer: false };
-    },
-    "Settings.setTraySpeed": (on: boolean) => {
-      state.settings.traySpeed = on;
-    },
-    "Settings.setAutoStart": (on: boolean) => {
-      state.settings.autoStart = on;
-    },
-    "Settings.authorize": () => {
-      if (state.denied) throw new Error("已取消授权");
-      state.settings.authorized = true;
-    },
-    "Subscriptions.list": () => state.subscriptions.map((s) => ({ ...s })),
-    "Subscriptions.add": (name: string, url: string) => {
-      if (!url.startsWith("https://")) throw new Error("订阅链接应以 http:// 或 https:// 开头");
-      const added = { id: "2", name, host: "b.example", manual: false, enabled: true, nodes: [], rules: 0, groups: 0 };
-      state.subscriptions.push({ ...added, broughtIn: false, notices: [], error: "连接超时", failures: 1 });
-    },
-    "Subscriptions.addManual": (name: string, links: string) => {
-      if (!links.includes("://")) throw new Error("没有识别到节点");
-      const nodes = links.split("\n").map((l) => node(l.split("#")[1]!, "trojan"));
-      const own = { id: "3", name, host: "", manual: true, enabled: true, failures: 0, rules: 0, groups: 0 };
-      state.subscriptions.push({ ...own, broughtIn: false, notices: [], nodes });
-    },
-    "Subscriptions.addNodes": (id: string, links: string) => {
-      find(id).nodes.push(node(links.split("#")[1]!, "trojan"));
-    },
-    "Subscriptions.addChain": (name: string, entry: string, landing: string) => {
-      state.calls.push(`chain ${name}: ${entry} > ${landing}`);
-    },
-    "Subscriptions.updateAll": () => {
-      state.calls.push("update all");
-    },
-    "Subscriptions.hideNodes": (id: string, keys: string[], hidden: boolean) => {
-      state.calls.push(`${hidden ? "hide" : "show"} ${keys.join()}`);
-      for (const n of find(id).nodes) if (keys.includes(n.key!)) n.hidden = hidden;
-    },
-    "Subscriptions.removeNode": (id: string, index: number, name: string) => {
-      expect(find(id).nodes[index]!.name).toBe(name);
-      find(id).nodes.splice(index, 1);
-    },
-    "Subscriptions.edit": (id: string, name: string, url: string | null) => {
-      if (!name) throw new Error("请填写订阅名称");
-      Object.assign(find(id), { name }, url ? { host: new URL(url).host } : {});
-    },
-    "Subscriptions.remove": (id: string) => {
-      state.subscriptions = state.subscriptions.filter((s) => s.id !== id);
-    },
-    "Subscriptions.setEnabled": (id: string, enabled: boolean) => {
-      find(id).enabled = enabled;
-    },
-  };
-  const desktop = {
-    "Application.launchAtLogin": () => state.openAtLogin,
-    "Application.setLaunchAtLogin": (on: boolean) => {
-      state.openAtLogin = on;
-    },
-    "FileDialog.openFile": () => "/tmp/other.json",
-    "FileDialog.saveFile": () => "/tmp/backup.json",
-  };
-  return {
-    state,
-    options: {
-      platform: "macos",
-      // Time moves as the tests move it, so none waits for a timer.
-      clock: {},
-      width: 960,
-      height: 640,
-      modules: { "app-native": native, "nsh/desktop": desktop },
-    } as const,
-  };
-}
 
 /** What the app puts in the menu bar. */
 interface Menu {
@@ -748,6 +58,8 @@ test("searches and closes connections", async () => {
   state.poll = () => ({
     upload: 0,
     download: 0,
+    uploadRate: 0,
+    downloadRate: 0,
     connections: [connection, { ...connection, id: "c2", host: "b.example:443" }],
   });
   const app = await open("./src/Preview.tsx", options);
@@ -785,7 +97,7 @@ test("searches and closes connections", async () => {
 test("shows the port at the program's end where there is room, and finds a connection by it", async () => {
   const { state, options } = backend();
   const other = { ...connection, id: "c2", host: "b.example:443", source: "127.0.0.1:9000" };
-  state.poll = () => ({ upload: 0, download: 0, connections: [connection, other] });
+  state.poll = () => ({ upload: 0, download: 0, uploadRate: 0, downloadRate: 0, connections: [connection, other] });
   const narrow = await open("./src/Preview.tsx", { ...options, width: 1080 });
   await narrow.press("id:page-connections");
   await narrow.press("id:toggle");
@@ -863,7 +175,7 @@ test("does not take a system proxy that could not be set for one", async () => {
   const { state, options } = backend();
   let isRefused = true;
   const told: string[] = [];
-  const native = {
+  const native: Native = {
     ...options.modules["app-native"],
     "Settings.syncProxy": () => {
       if (isRefused && state.settings.systemProxy) throw new Error("设置系统代理失败：requires admin privileges");
@@ -948,7 +260,7 @@ test("puts a setting to use that was changed while the kernel started", async ()
   const { state, options } = backend();
   state.settings.authorized = true;
   let goOn = () => {};
-  const native = {
+  const native: Native = {
     ...options.modules["app-native"],
     "Kernel.start": async () => {
       state.calls.push(state.settings.tun ? "start tun" : "start");
@@ -971,7 +283,7 @@ test("shows the memory of the kernel and the app, and starts the kernel anew", a
   const told: string[] = [];
   const nsh = { "Notifications.show": (n: { title: string }) => void told.push(n.title) };
   let goOn: (() => void) | undefined;
-  const native = {
+  const native: Native = {
     ...options.modules["app-native"],
     "Kernel.stop": async () => {
       state.calls.push("stop");
@@ -1228,7 +540,7 @@ test("tells outside the window that the kernel did not start, and shows it in th
   let tray: { menu: Menu[] } = { menu: [] };
   let isTaken = true;
   const desktop = { ...options.modules["nsh/desktop"], "Tray.set": (t: typeof tray) => void (tray = t) };
-  const native = {
+  const native: Native = {
     ...options.modules["app-native"],
     "Kernel.start": () => {
       if (isTaken)
@@ -1278,7 +590,7 @@ test("follows the kernel while an update downloads", async () => {
   const told: string[] = [];
   let isGone = false;
   let finish = () => {};
-  const native = {
+  const native: Native = {
     ...options.modules["app-native"],
     "Kernel.poll": () => {
       if (isGone) throw new Error("fatal error: out of memory");
@@ -1811,7 +1123,7 @@ test("leaves a node that does not answer by itself, and comes back", async () =>
   const { state, options } = backend();
   state.settings.autoSwitch = true;
   let isDown = false;
-  const native = {
+  const native: Native = {
     ...options.modules["app-native"],
     "Kernel.comeBack": (switches: Switch[]) => {
       if (isDown) throw new Error("内核没有回应");
@@ -1920,7 +1232,7 @@ test("brings in the rules that came along with a subscription", async () => {
   Object.assign(state.found, { rest: "Main", follows: true, picksByName: true, sets: [] });
   let isSlow = false;
   let goOn = () => {};
-  const native = {
+  const native: Native = {
     ...options.modules["app-native"],
     "Imports.lookInto": async (id: string) => {
       state.calls.push(`look into ${id}`);
@@ -2468,7 +1780,7 @@ test("says when a node could not be chosen", async () => {
   const refuse = () => {
     throw new Error("内核没有回应");
   };
-  const native = { ...options.modules["app-native"], "Kernel.select": refuse };
+  const native: Native = { ...options.modules["app-native"], "Kernel.select": refuse };
   const app = await open("./src/Preview.tsx", { ...options, modules: { ...options.modules, "app-native": native } });
   await app.press("id:toggle");
   await app.waitFor("id:member-A / JP");
@@ -2532,7 +1844,7 @@ test("knows what the kernel says in either language", async () => {
     ["en-US", "template.json is damaged", "Restore an earlier backup in Settings → Data & Tools → Backups."],
   ] as const) {
     const { options } = backend();
-    const native = {
+    const native: Native = {
       ...options.modules["app-native"],
       "Kernel.start": () => {
         throw new Error(reason);
@@ -2889,7 +2201,7 @@ test("chooses a node and tests delays", async () => {
 test("leaves out nodes that do not answer until they do", async () => {
   const { state, options } = backend();
   let delays: Record<string, number> = { "A / HK": 0, "A / JP": 0, "A / US": 80 };
-  const native = {
+  const native: Native = {
     ...options.modules["app-native"],
     "Kernel.test": () => {
       const members = Object.entries(delays).map(([name, delay]) => ({ name, delay }));
@@ -3345,7 +2657,7 @@ test("shows the speed in the menu bar in few letters, while the kernel runs", as
   const { state, options } = backend();
   const speed = { uploadRate: 0, downloadRate: 0 };
   const { poll } = state;
-  state.poll = () => ({ ...(poll() as object), ...speed });
+  state.poll = () => ({ ...poll()!, ...speed });
   let sets = 0;
   const desktop = { ...options.modules["nsh/desktop"], "Tray.set": () => void sets++ };
   state.settings.traySpeed = true;

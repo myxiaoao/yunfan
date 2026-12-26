@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parent.parent
 APP, OUT = ROOT / "app", ROOT / "docs/images"
 
 DATA = """
+import { backend, connection } from "./stand-in";
 const { state, options } = backend() as any;
 const native = options.modules["app-native"];
 const pick = (m: string) =>
@@ -24,7 +25,7 @@ const NODES = [
 const tag = (i: number) => `${i % 3 === 2 ? "备用" : "主力"} / ${NODES[i]![0]}`;
 const all = NODES.map((n, i) => ({ name: tag(i), delay: n[3] }));
 const group = (name: string, now: string, members: any[], selectable = true) =>
-  ({ name, now, members, selectable, bySpeed: false, takesNodes: members.some((m) => m.name.includes(" / ")) });
+  ({ name, now, members, selectable, bySpeed: false, locked: false, takesNodes: members.some((m) => m.name.includes(" / ")) });
 state.groups = [
   group("PROXY", "节点选择", [{ name: "节点选择" }, { name: "自动选择" }, { name: "DIRECT" }]),
   group("节点选择", tag(3), all),
@@ -127,16 +128,9 @@ def in_english(text):
 
 
 def stub():
-    """The stand-ins of the tests for the Rust side, as a module."""
-    text = (APP / "App.test.tsx").read_text()
-    body = text[text.index("const connection: Connection") : text.index("/** What the app puts in the menu bar")]
-    body = re.sub(r"expect\([^;]*;", "", body.replace("clock: {},", "").replace(": Connection", "", 1))
-    imported = re.search(r'import type \{(.*?)\} from "app-native"', text, re.S).group(1)
-    names = {n.strip() for n in imported.split(",") if n.strip()} | {"Way", "Member", "Node", "Quality", "LeftOut"}
-    types = "\n".join(f"export type {n} = any;" for n in sorted(names))
-    modules = sorted(set(re.findall(r'"([A-Z]\w+)\.\w+":', body)))
-    exports = "\n".join(f'export const {m} = pick("{m}");' for m in modules)
-    return "\n".join([types, body, DATA, exports])
+    """The stand-in of the tests for the Rust side, with the data of the pictures, as a module."""
+    modules = sorted(set(re.findall(r'"([A-Z]\w+)\.\w+":', (APP / "stand-in.ts").read_text())))
+    return DATA + "\n".join(f'export const {m} = pick("{m}");' for m in modules)
 
 
 def draw(language, out, translate):
@@ -146,6 +140,7 @@ def draw(language, out, translate):
             shutil.copytree(APP / name, mock / name)
         for name in ("theme.json", "icon.svg"):
             shutil.copy(APP / name, mock)
+        (mock / "src/stand-in.ts").write_text(translate((APP / "stand-in.ts").read_text()))
         # An app of its own: the installed one and its data stay out of it.
         meta = json.loads((APP / "nsh.json").read_text())
         for key in ("dependencies", "localizedNames", "macos", "application"):
