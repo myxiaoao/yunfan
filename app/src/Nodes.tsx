@@ -32,14 +32,15 @@ import {
 } from "./kernel";
 import {
   alikeGroups,
+  arrange,
   bySource,
   decidingGroup,
   isNode,
   lacksNodes,
   linesOf,
   nodeBehind,
-  rank,
-  silentNodes,
+  orderOf,
+  type Order,
   type Source,
 } from "./groups";
 import { loadHistory, testsInWords, testsOf } from "./history";
@@ -71,8 +72,6 @@ const SLOW_MS = 500;
 /** The width of the window that holds the last tests beside a name. */
 const ROOM_FOR_TESTS = 960;
 const HISTORY_MS = 5000;
-/** The members a group shows until all are asked for. */
-const FEW = 60;
 
 const ORDERS = [
   {
@@ -352,43 +351,26 @@ function GroupCard(props: { group: Group }) {
     glide();
     open.set(isOpen() ? open().filter((n) => n !== name()) : [...open(), name()]);
   };
-  /** The names in the order shown. It holds still under the pointer: delays also change by themselves,
-   * and only a test the user sees, another order or other members sort again. */
-  const order = computed((before: { basis: string; names: string[]; silent: string[] } | undefined) => {
-    const members = props.group.members;
-    const basis = JSON.stringify([byDelay(), tested(), members.map((m) => m.name)]);
-    if (before?.basis === basis) return before;
-    const sorted = byDelay() ? [...members].sort((a, b) => rank(a) - rank(b)) : members;
-    return { basis, names: sorted.map((m) => m.name), silent: silentNodes(props.group) };
-  });
+  const order = computed((before: Order | undefined) => orderOf(props.group, byDelay(), tested(), before));
   const showSilent = signal(false);
-  /** Those left out, which come back as soon as they answer. A search finds them too. */
-  const silent = computed(() => {
-    if (search().trim()) return [];
-    const now = silentNodes(props.group);
-    return props.group.members.filter((m) => now.includes(m.name) && order().silent.includes(m.name) && isWanted(m));
-  });
-  const members = computed(() => {
-    const out = showSilent() ? [] : silent();
-    const byName = new Map(props.group.members.map((m) => [m.name, m]));
-    return order()
-      .names.flatMap((n) => byName.get(n) ?? [])
-      .filter((m) => isWanted(m) && !out.includes(m));
-  });
+  const showAll = signal(false);
+  const arranged = computed(() =>
+    arrange(props.group, order(), {
+      fits: isWanted,
+      isSearch: search().trim() !== "",
+      showSilent: showSilent(),
+      showAll: showAll(),
+    }),
+  );
+  const members = () => arranged().all;
+  const shown = () => arranged().shown;
+  /** Those folded away, which come back as soon as they answer. */
+  const silent = () => arranged().silent;
   const isAdding = signal(false);
   const add = async () => {
     isAdding.set(true);
     await addNodes([name()]);
     isAdding.set(false);
-  };
-  const showAll = signal(false);
-  /** The one in use is always among them. */
-  const shown = () => {
-    if (showAll() || members().length <= FEW) return members();
-    const few = members().slice(0, FEW);
-    const now = members().find((m) => m.name === props.group.now);
-    // At its place after them, so the choice of another moves no more than this one.
-    return now && !few.includes(now) ? [...few.slice(0, -1), now] : few;
   };
   /** Other groups and the direct way. */
   const others = () => shown().filter((m) => !isNode(m));

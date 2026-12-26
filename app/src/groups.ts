@@ -34,7 +34,7 @@ export const isNode = (member: Member) => member.name.includes(NODE_MARK);
 
 /** Other groups and the direct way first, as they are. Then the fastest, then those that do not answer,
  * then those that are not tested. */
-export function rank(member: Member): number {
+function rank(member: Member): number {
   if (!isNode(member)) return -1;
   if (member.delay == null) return Infinity;
   return member.delay || Number.MAX_SAFE_INTEGER;
@@ -42,10 +42,60 @@ export function rank(member: Member): number {
 
 /** The nodes of a group that did not answer the last test, but for the one in use. None when no node
  * answers: that is the network, and says nothing of them. */
-export function silentNodes(group: Group): string[] {
+function silentNodes(group: Group): string[] {
   const nodes = group.members.filter(isNode);
   if (nodes.every((n) => n.delay === 0)) return [];
   return nodes.filter((n) => n.delay === 0 && n.name !== group.now).map((n) => n.name);
+}
+
+/** The members a group shows until all are asked for. */
+const FEW = 60;
+
+/** The order the members of a group are shown in. */
+export interface Order {
+  /** What it was made by. */
+  basis: string;
+  names: string[];
+  /** The nodes that did not answer by then. */
+  silent: string[];
+}
+
+/** The order is still the one `before` under the pointer: delays also change by themselves, and only a test the
+ * user sees, which `tested` counts, another order or other members sort again. */
+export function orderOf(group: Group, byDelay: boolean, tested: number, before?: Order): Order {
+  const { members } = group;
+  const basis = JSON.stringify([byDelay, tested, members.map((m) => m.name)]);
+  if (before?.basis === basis) return before;
+  const sorted = byDelay ? [...members].sort((a, b) => rank(a) - rank(b)) : members;
+  return { basis, names: sorted.map((m) => m.name), silent: silentNodes(group) };
+}
+
+/** What the user wants to see of a group. */
+export interface Wish {
+  /** Whether a member fits what they look for. */
+  fits: (member: Member) => boolean;
+  /** Whether they search, which finds the silent nodes too. */
+  isSearch: boolean;
+  /** Whether those are unfolded. */
+  showSilent: boolean;
+  /** Whether they asked for more than a few. */
+  showAll: boolean;
+}
+
+/** The members of a group that are shown, of all that fit but for the silent ones that are folded away. */
+export function arrange(group: Group, order: Order, wish: Wish): { shown: Member[]; all: Member[]; silent: Member[] } {
+  const found = group.members.filter(wish.fits);
+  // One that falls silent later stays in its place until the next order. One that answers comes back at once.
+  const folded = silentNodes(group).filter((name) => order.silent.includes(name));
+  const silent = wish.isSearch ? [] : found.filter((m) => folded.includes(m.name));
+  const byName = new Map(found.filter((m) => wish.showSilent || !silent.includes(m)).map((m) => [m.name, m]));
+  const all = order.names.flatMap((name) => byName.get(name) ?? []);
+  if (wish.showAll || all.length <= FEW) return { shown: all, all, silent };
+  const few = all.slice(0, FEW);
+  const inUse = byName.get(group.now);
+  // At its place after them, so the choice of another moves no more than this one.
+  const shown = inUse && !few.includes(inUse) ? [...few.slice(0, -1), inUse] : few;
+  return { shown, all, silent };
 }
 
 /** At most `limit` members of a group that can be used: those that are no nodes, the one in use, and the fastest nodes. */

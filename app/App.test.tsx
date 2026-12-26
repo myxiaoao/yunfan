@@ -1,8 +1,9 @@
 // The UI over stand-ins for the Rust side, which has tests of its own.
-import type { Group, Port, Switch } from "app-native";
+import type { Group, Member, Port, Switch } from "app-native";
 import { expect, open as openApp, test } from "nsh/test";
 import { type Native, backend, connection, node } from "./stand-in";
 import { siteOf } from "./src/domains";
+import { arrange, orderOf } from "./src/groups";
 import { matches } from "./src/search";
 import { t } from "./src/i18n";
 import { PLACES } from "./src/setting-places";
@@ -2866,6 +2867,49 @@ test("shows all that a backup or another program changed", async () => {
   state.done = ["换了规则集的地址"];
   await app.clock!.runFor(1500);
   await app.waitUntil(() => attention() === "");
+});
+
+test("arranges the members of a group", () => {
+  /** `A / 1` and so on with these delays, after a group and the direct way. */
+  const group = (delays: (number | undefined)[], now: string): Group => ({
+    name: "G",
+    selectable: true,
+    bySpeed: false,
+    locked: false,
+    takesNodes: true,
+    now,
+    members: [{ name: "AUTO" }, { name: "DIRECT" }, ...delays.map((delay, i) => ({ name: `A / ${i + 1}`, delay }))],
+  });
+  const wish = { fits: () => true, isSearch: false, showSilent: false, showAll: false };
+  const names = (members: Member[]) => members.map((m) => m.name.replace("A / ", "")).join(" ");
+  const look = (g: Group, order = orderOf(g, true, 0), more = {}) => {
+    const { shown, all, silent } = arrange(g, order, { ...wish, ...more });
+    return [names(shown), all.length, names(silent)];
+  };
+  // What is no node comes first, then the fastest. Those without an answer fold away, but for the one in use.
+  const first = group([90, 0, undefined, 30, 0], "A / 5");
+  expect(look(first)).toEqual(["AUTO DIRECT 4 1 5 3", 6, "2"]);
+  expect(look(first, orderOf(first, false, 0))[0]).toBe("AUTO DIRECT 1 3 4 5");
+  expect(look(first, undefined, { showSilent: true })).toEqual(["AUTO DIRECT 4 1 2 5 3", 7, "2"]);
+  // A search finds them too, and tells of none.
+  const fits = (m: Member) => /[24]$/.test(m.name);
+  expect(look(first, undefined, { fits, isSearch: true })).toEqual(["4 2", 2, ""]);
+  // Delays that change by themselves move nothing: one that falls silent stays, one that answers comes back.
+  const order = orderOf(first, true, 0);
+  const later = group([0, 20, undefined, 30, 0], "A / 5");
+  expect(look(later, orderOf(later, true, 0, order))).toEqual(["AUTO DIRECT 4 1 2 5 3", 7, ""]);
+  // A test the user sees sorts again.
+  expect(look(later, orderOf(later, true, 1, order))).toEqual(["AUTO DIRECT 2 4 5 3", 6, "1"]);
+  // When none answers it is the network, which says nothing of them.
+  expect(look(group([0, 0], "AUTO"))).toEqual(["AUTO DIRECT 1 2", 4, ""]);
+  // Of many only a few show, the one in use always among them.
+  const many = group(
+    Array.from({ length: 100 }, (_, i) => i + 1),
+    "A / 90",
+  );
+  const { shown, all } = arrange(many, orderOf(many, true, 0), wish);
+  expect([shown.length, shown.at(-1)!.name, all.length]).toEqual([60, "A / 90", 102]);
+  expect(arrange(many, orderOf(many, true, 0), { ...wish, showAll: true }).shown.length).toBe(102);
 });
 
 test("finds what has all words and none of those with a minus", () => {
