@@ -12,7 +12,7 @@ mod merge;
 mod rule;
 mod surge;
 
-pub use merge::{Report, Wish, drop_sets, merge};
+pub use merge::{NewGroup, NewRule, Report, Wish, drop_sets, merge};
 pub(crate) use rule::readable;
 pub use rule::rest_stays;
 pub(crate) use surge::is_surge;

@@ -36,6 +36,12 @@ export function dateTime(ms: number): string {
   return `${date(ms)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+/** The same in short for today: `今天 19:18`. */
+export function recent(ms: number): string {
+  const time = dateTime(ms);
+  return date(ms) === date(Date.now()) ? t("format.today", { time: time.slice(-5) }) : time;
+}
+
 /** `1.2 万`, or `12.0K` where people count by thousands. */
 const many = (n: number) => (language() === "zh" ? `${(n / 10_000).toFixed(1)} 万` : `${(n / 1000).toFixed(1)}K`);
 

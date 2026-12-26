@@ -116,10 +116,6 @@ subscriptionsPage.failed:
   en: "Download failed"
   zh: "下载失败"
 
-subscriptionsPage.intervalOf:
-  en: "Update interval of %{name}"
-  zh: "%{name} 的更新间隔"
-
 subscriptionsPage.everyMinutes:
   en: "Update every %{minutes} minutes"
   zh: "每 %{minutes} 分钟更新"
@@ -139,14 +135,6 @@ subscriptionsPage.showNodes:
 subscriptionsPage.reading:
   en: "Reading its rules and policy groups again."
   zh: "正在重新读取它的规则和策略组。"
-
-subscriptionsPage.unusedParts:
-  en: "It comes with %{what}, which are not used: Yunfan only takes the nodes."
-  zh: "它自带的 %{what}没有使用，云帆只取节点。"
-
-subscriptionsPage.review:
-  en: "Review and Import…"
-  zh: "查看并导入…"
 
 subscriptionsPage.newLink:
   en: "New subscription link; leave empty to keep the current one"
@@ -239,3 +227,35 @@ subscriptionsPage.showNode:
 subscriptionsPage.notices:
   en: "From the provider: %{notices}"
   zh: "服务商的公告：%{notices}"
+
+subscriptionsPage.updateAll:
+  en: "Update All"
+  zh: "全部更新"
+
+subscriptionsPage.nameOptional:
+  en: "Name (optional)"
+  zh: "名称（可不填）"
+
+subscriptionsPage.interval:
+  en: "Update Interval"
+  zh: "更新间隔"
+
+subscriptionsPage.comesWith:
+  en: "Has %{rules}…"
+  zh: "自带 %{rules}…"
+
+subscriptionsPage.searchNodes:
+  en: "Search nodes"
+  zh: "搜索节点"
+
+subscriptionsPage.hideFound:
+  en: "Hide %{nodes}"
+  zh: "隐藏这 %{nodes}"
+
+subscriptionsPage.showFound:
+  en: "Show %{nodes}"
+  zh: "恢复这 %{nodes}"
+
+subscriptionsPage.noNodes:
+  en: "No nodes found"
+  zh: "没有找到节点"

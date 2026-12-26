@@ -18,6 +18,22 @@ const MAIN: &str = "PROXY";
 /// What a pattern for nodes by their names begins with.
 const BY_NAME: &str = "^(?:";
 
+/// A policy group that comes in, for the user to look at.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NewGroup {
+    pub name: String,
+    pub choice: Choice,
+    /// What it holds, in the words of the file.
+    pub members: Vec<String>,
+}
+
+/// A rule that comes in, for the user to look at.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NewRule {
+    pub what: String,
+    pub target: String,
+}
+
 /// What came of it.
 #[derive(Debug, Default)]
 pub struct Report {
@@ -33,11 +49,12 @@ pub struct Report {
     pub rest: Option<String>,
     /// The names of new subscriptions.
     pub subscriptions: Vec<String>,
-    /// The names of new groups.
-    pub groups: Vec<String>,
+    pub groups: Vec<NewGroup>,
     /// The names of new sets, which are still to be downloaded.
     pub sets: Vec<String>,
     pub rules: usize,
+    /// Those rules one by one, though many may come as one.
+    pub rule_list: Vec<NewRule>,
     /// Rules that were there already.
     pub known: usize,
     /// Whether rules of an earlier import made room.
@@ -195,7 +212,7 @@ fn add_groups(draft: &mut Draft, names: &Names, template: &mut Value, report: &m
             report.picks_by_name |= by_name(&new);
             match groups::save(template, old.as_ref().map(|g| g.name.as_str()), &new) {
                 Ok(()) if old.is_some() => {}
-                Ok(()) => report.groups.push(name),
+                Ok(()) => report.groups.push(NewGroup { name, choice: new.choice, members: words(&group) }),
                 Err(e) => report
                     .skipped
                     .push(Skipped { what: tr!("策略组 {name}", "Policy group {name}"), why: format!("{e:#}") }),
@@ -207,6 +224,12 @@ fn add_groups(draft: &mut Draft, names: &Names, template: &mut Value, report: &m
         why: tr!("互相包含", "they contain each other"),
     });
     report.skipped.extend(circular);
+}
+
+fn words(group: &Group) -> Vec<String> {
+    let all = group.all.then(|| tr!("全部节点", "all nodes"));
+    let filter = Some(&group.filter).filter(|f| !f.is_empty()).map(|f| tr!("名称匹配 {f}", "names like {f}"));
+    group.members.iter().chain(&group.providers).cloned().chain(all).chain(filter).collect()
 }
 
 fn group_of(group: &Group, name: &str, draft: &Draft, names: &Names, template: &Value) -> groups::Group {
@@ -329,6 +352,8 @@ fn add_rules(
         }
     }
     report.rules = new.len();
+    report.rule_list =
+        new.iter().map(|(rule, to)| NewRule { what: rules::describe(rule), target: to.clone() }).collect();
     if new.len() > MANY {
         new = joined(new);
     }

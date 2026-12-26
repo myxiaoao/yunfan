@@ -291,15 +291,16 @@ impl Store {
     }
 
     /// Names are unique because they tell the nodes of different subscriptions apart.
+    /// One without a name is called after its host.
     pub fn add(&mut self, name: &str, url: &str) -> Result<&mut Subscription> {
         check_url(url)?;
-        self.push(name, url)
+        self.push(&self.named(name, host_of(url)), url)
     }
 
     /// Adds nodes from share links, or a config's text, that no address gives.
     pub fn add_manual(&mut self, name: &str, text: &str) -> Result<()> {
         let nodes = parse_manual(text)?;
-        let subscription = self.push(name, "")?;
+        let subscription = self.push(&self.named(name, &tr!("手动", "Manual")), "")?;
         subscription.interval = None;
         subscription.nodes = nodes;
         Ok(())
@@ -335,6 +336,10 @@ impl Store {
         (subscription.updated, subscription.tried) = (Some(now()), Some(now()));
         (subscription.error, subscription.failures) = (None, 0);
         Ok(subscription)
+    }
+
+    fn named(&self, name: &str, other: &str) -> String {
+        if name.trim().is_empty() { self.unused_name(other) } else { name.into() }
     }
 
     pub(crate) fn unused_name(&self, name: &str) -> String {
@@ -458,6 +463,11 @@ impl Store {
         }
         Ok(name.into())
     }
+}
+
+/// The host of an address, without what may be a password.
+pub fn host_of(url: &str) -> &str {
+    url.split('/').nth(2).unwrap_or_default().rsplit('@').next().unwrap_or_default()
 }
 
 /// This name, with a number when it is taken.
@@ -655,6 +665,17 @@ mod tests {
         assert_eq!(names, ["m", "ssr"]);
         let other = store.add("B", "https://b.example").unwrap().id.clone();
         assert!(store.add_nodes(&other, "trojan://p@h.example:443#n").is_err());
+    }
+
+    #[test]
+    fn names_what_has_no_name() {
+        let mut store = Store::default();
+        for name in ["", " "] {
+            store.add(name, "https://user:secret@a.example/token").unwrap();
+            store.add_manual(name, "trojan://p@h.example:443#n").unwrap();
+        }
+        let names: Vec<_> = store.subscriptions.iter().map(|s| s.name.as_str()).collect();
+        assert_eq!(names, ["a.example", "手动", "a.example 2", "手动 2"]);
     }
 
     #[test]

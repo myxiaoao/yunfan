@@ -15,3 +15,7 @@ format.minutes:
 format.hours:
   en: "%{n} h"
   zh: "%{n} 小时"
+
+format.today:
+  en: "today %{time}"
+  zh: "今天 %{time}"

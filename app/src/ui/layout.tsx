@@ -59,6 +59,11 @@ export function Tall(props: { children?: JSX.Element }) {
   );
 }
 
+/** Short things beside each other, in as many columns as there is room for. */
+export function Columns(props: { children?: JSX.Element }) {
+  return <View class="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-x-6 gap-y-1">{props.children}</View>;
+}
+
 /** What went wrong; nothing while `text` is empty. */
 export function Problem(props: { text: string }) {
   return (

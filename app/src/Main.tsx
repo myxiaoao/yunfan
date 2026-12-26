@@ -4,6 +4,7 @@ import { Logs } from "./Logs";
 import { page } from "./navigation";
 import { NetworkCheck } from "./NetworkCheck";
 import { Nodes } from "./Nodes";
+import { ImportDialog } from "./ImportDialog";
 import { ProposalDialog } from "./ProposalDialog";
 import { ReportDialog } from "./ReportDialog";
 import { RulesPage } from "./RulesPage";
@@ -41,6 +42,7 @@ export function Main() {
         </If>
       </Stage>
       <NetworkCheck />
+      <ImportDialog />
       <ProposalDialog />
       <Shortcuts />
       <ReportDialog />

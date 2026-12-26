@@ -42,6 +42,14 @@ fn nodes(filter: NodeFilter) -> core_lib::groups::Nodes {
     }
 }
 
+pub fn choice_name(choice: Choice) -> &'static str {
+    match choice {
+        Choice::User => "user",
+        Choice::Delay => "delay",
+        Choice::Speed => "speed",
+    }
+}
+
 /// How the policy groups are made. A change is checked, and undone when the kernel refuses it.
 #[module]
 pub struct Policies;
@@ -52,12 +60,7 @@ impl Policies {
     pub async fn list() -> Result<Vec<Policy>, String> {
         let policy = |g: core_lib::groups::Group| Policy {
             name: g.name,
-            choice: match g.choice {
-                Choice::User => "user",
-                Choice::Delay => "delay",
-                Choice::Speed => "speed",
-            }
-            .into(),
+            choice: choice_name(g.choice).into(),
             members: g.members,
             nodes: g.nodes.map(|n| NodeFilter {
                 pattern: n.filter,

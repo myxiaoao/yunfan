@@ -17,6 +17,11 @@ export function List<T>(props: Omit<ListProps<T>, "class"> & { titled?: boolean 
   );
 }
 
+/** Holds a long list in a dialog, which scrolls by itself. */
+export function Framed(props: { children?: JSX.Element }) {
+  return <View class="h-72 min-h-0 shrink overflow-hidden rounded-lg border border-border">{props.children}</View>;
+}
+
 /** Opens these at the pointer. */
 export const popup = (items: () => MenuItem[]) => (e: ContextMenuEvent) => void Menu.popup(items(), e.pagePosition);
 

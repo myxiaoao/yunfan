@@ -191,9 +191,10 @@ function backend() {
       follows: false,
       rest: null,
       subscriptions: [],
-      groups: ["Mine"],
-      sets: 0,
+      groups: [{ name: "Mine", choice: "user", members: ["HK", "JP"] }],
+      sets: [],
       rules: 45,
+      ruleList: Array.from({ length: 45 }, (_, i) => ({ what: `域名 r${i}.example`, target: i ? "Mine" : "REJECT" })),
       known: 1,
       replaces: false,
       skipped: Array.from({ length: 7 }, (_, i) => ({ what: `SCRIPT,${i}`, why: "不支持 SCRIPT 规则" })),
@@ -657,8 +658,12 @@ function backend() {
     "Subscriptions.addChain": (name: string, entry: string, landing: string) => {
       state.calls.push(`chain ${name}: ${entry} > ${landing}`);
     },
-    "Subscriptions.hideNode": (id: string, key: string, hidden: boolean) => {
-      find(id).nodes.find((n) => n.key === key)!.hidden = hidden;
+    "Subscriptions.updateAll": () => {
+      state.calls.push("update all");
+    },
+    "Subscriptions.hideNodes": (id: string, keys: string[], hidden: boolean) => {
+      state.calls.push(`${hidden ? "hide" : "show"} ${keys.join()}`);
+      for (const n of find(id).nodes) if (keys.includes(n.key!)) n.hidden = hidden;
     },
     "Subscriptions.removeNode": (id: string, index: number, name: string) => {
       expect(find(id).nodes[index]!.name).toBe(name);
@@ -1883,10 +1888,21 @@ test("brings in the config of another program", async () => {
   await app.press("id:import-file");
   await app.waitFor("text:将从「other」添加 2 个节点、1 个策略组、45 条规则");
   expect(state.calls).toContain("look /tmp/other.json");
-  expect(app.texts()).toContain("7 项没有照搬");
-  expect(app.texts()).not.toContain("SCRIPT,6：不支持 SCRIPT 规则");
-  await app.press("id:import-all-skipped");
-  await app.waitFor("text:SCRIPT,6：不支持 SCRIPT 规则");
+  // Each rule and group is there to look at before anything changes.
+  await app.waitFor("text:域名 r0.example");
+  expect(app.texts()).toContain("拦截");
+  await app.type("id:import-search", "r44");
+  await app.waitFor("text:域名 r44.example");
+  expect(app.texts()).not.toContain("域名 r0.example");
+  await app.press("id:import-groups");
+  await app.waitFor("text:HK、JP");
+  await app.press("id:import-skipped");
+  await app.waitFor("text:SCRIPT,6");
+  await app.press("id:cancel-import");
+  await app.waitUntil(() => app.layout("id:add-import") === null);
+  expect(state.calls).not.toContain("import");
+  await app.press("id:import-file");
+  await app.waitFor("id:add-import");
   expect(state.calls).not.toContain("import");
   await app.press("id:add-import");
   await app.waitFor("text:已从「other」添加 2 个节点、1 个策略组、44 条规则");
@@ -1901,7 +1917,7 @@ test("brings in the config of another program", async () => {
 test("brings in the rules that came along with a subscription", async () => {
   const { state, options } = backend();
   Object.assign(state.subscriptions[0]!, { rules: 312, groups: 8 });
-  Object.assign(state.found, { rest: "Main", follows: true, picksByName: true, sets: 0 });
+  Object.assign(state.found, { rest: "Main", follows: true, picksByName: true, sets: [] });
   let isSlow = false;
   let goOn = () => {};
   const native = {
@@ -1914,16 +1930,11 @@ test("brings in the rules that came along with a subscription", async () => {
   };
   const app = await open("./src/Preview.tsx", { ...options, modules: { ...options.modules, "app-native": native } });
   await app.press("id:page-subscriptions");
-  await app.waitFor("text:它自带的 312 条规则、8 个策略组没有使用，云帆只取节点。");
+  await app.waitFor("text:自带 312 条规则…");
   await app.press("id:extras-A");
   await app.waitFor("text:其他流量改走「Main」");
   expect(state.calls).toContain("look into 1");
   expect(app.texts().some((t) => t.includes("节点会成为一个订阅，之后自动更新。有的策略组按现在的名称"))).toBe(true);
-  // It is shown here, and not in the settings too.
-  await app.press("id:page-settings");
-  await app.press("id:settings-general");
-  expect(app.layout("id:add-import")).toBeNull();
-  await app.press("id:page-subscriptions");
   await app.press("id:add-import");
   await app.waitUntil(() => state.calls.includes("import with the rest"));
   // The way back is in the settings, and not below.
@@ -1943,7 +1954,7 @@ test("brings in the rules that came along with a subscription", async () => {
 
 test("does not import rule sets without the kernel that downloads them", async () => {
   const { state, options } = backend();
-  Object.assign(state.found, { rest: "Main", sets: 3 });
+  Object.assign(state.found, { rest: "Main", sets: ["a", "b", "c"] });
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:page-settings");
   await app.press("id:settings-tools");
@@ -1958,7 +1969,7 @@ test("does not import rule sets without the kernel that downloads them", async (
 
 test("lets a new user import rule sets before there is a node to download them through", async () => {
   const { state, options } = backend();
-  Object.assign(state.found, { sets: 3 });
+  Object.assign(state.found, { sets: ["a", "b", "c"] });
   state.subscriptions = [];
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:page-settings");
@@ -2571,10 +2582,10 @@ test("hides a node, tells of its last tests, and makes a chain", async () => {
   await app.press("id:page-subscriptions");
   await app.press("id:nodes-A");
   await app.press("label:隐藏 JP");
-  await app.waitFor("text:已隐藏");
+  await app.waitFor("text:已隐藏 · vless");
   expect(state.subscriptions[0]!.nodes.at(-1)!.hidden).toBe(true);
   await app.press("label:恢复 JP");
-  await app.waitUntil(() => !app.texts().includes("已隐藏"));
+  await app.waitUntil(() => !app.texts().includes("已隐藏 · vless"));
   await app.press("id:open-add-subscription");
   await app.press("id:by-chain");
   await app.press("id:chain-entry-input");
@@ -2584,6 +2595,25 @@ test("hides a node, tells of its last tests, and makes a chain", async () => {
   await app.type("id:chain-name", "两跳");
   await app.press("id:add-chain");
   await app.waitUntil(() => state.calls.includes("chain 两跳: A / HK > A / JP"));
+});
+
+test("hides the nodes a search finds, and updates all subscriptions", async () => {
+  const { state, options } = backend();
+  const first = state.subscriptions[0]!;
+  for (let i = 1; i < 9; i++) first.nodes.push(node(`JP ${i}${i > 5 ? " V6" : ""}`, "vless"));
+  state.subscriptions.push({ ...first, id: "2", name: "B", nodes: [], interval: null });
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-subscriptions");
+  await app.press("id:nodes-A");
+  await app.type("id:search-nodes-A", "V6");
+  await app.waitFor("text:隐藏这 3 个节点");
+  await app.press("id:hide-found-A");
+  await app.waitUntil(() => state.calls.includes("hide JP 6 V6,JP 7 V6,JP 8 V6"));
+  await app.waitFor("text:恢复这 3 个节点");
+  await app.press("id:hide-found-A");
+  await app.waitUntil(() => state.calls.includes("show JP 6 V6,JP 7 V6,JP 8 V6"));
+  await app.press("id:update-all");
+  await app.waitUntil(() => state.calls.includes("update all"));
 });
 
 test("locks a policy group", async () => {
@@ -3018,7 +3048,7 @@ test("shows, adds, disables and removes subscriptions", async () => {
   const { state, options } = backend();
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:page-subscriptions");
-  await app.waitFor("text:2 个节点（1 个不可用） · 从未更新成功");
+  await app.waitFor("text:2 个节点（1 个不可用） · 从未更新成功 · 每天更新");
   expect(app.texts()).toContain("已用 1.0 KB / 2.0 KB，还剩 1.0 KB");
   await app.press("id:nodes-A");
   await app.waitFor("text:不支持 ssr 协议");

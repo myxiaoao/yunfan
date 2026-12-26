@@ -12,8 +12,8 @@ const [report, setReport] = state<ImportReport | null>(null);
 const [isImported, setImported] = state(false);
 const [importing, setImporting] = state<"look" | "add" | null>(null);
 const [importProblem, setImportProblem] = state("");
-/** The id of the subscription it came along with, or `null` for a file or an address. The import shows
- * where it was asked for. */
+/** The id of the subscription it came along with, or `null` for a file or an address. What keeps it from
+ * being shown is told where it was asked for. */
 const [importOwner, setImportOwner] = state<string | null>(null);
 /** Whether what no rule takes is to go where the file sends it. */
 const [takesRest, setTakesRest] = state(true);
@@ -36,7 +36,7 @@ async function lookFor(owner: string | null, action: () => Promise<ImportReport>
 /** Whether the sets need the kernel to be downloaded. The first ones wait for the nodes that come along. */
 export const needsKernel = () =>
   !isImported() &&
-  !!report()?.sets &&
+  !!report()?.sets.length &&
   !isRunning() &&
   subscriptions().some((s) => s.enabled && s.nodes.some((n) => !n.issue));
 
@@ -49,6 +49,7 @@ export async function addImport() {
 }
 
 export function closeImport() {
+  if (importing()) return;
   setReport(null);
   setImportProblem("");
 }
@@ -77,7 +78,7 @@ export function summaryOf(r: ImportReport): string {
     ["node", r.nodes],
     ["subscription", r.subscriptions.length],
     ["policyGroup", r.groups.length],
-    ["ruleSet", r.sets],
+    ["ruleSet", r.sets.length],
     ["rule", r.rules],
   ] as const;
   const some = counts.filter(([, count]) => count > 0).map(([noun, count]) => counted(noun, count));

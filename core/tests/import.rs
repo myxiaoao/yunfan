@@ -77,7 +77,11 @@ fn adds_a_clash_config() {
     let report = import(CLASH, &mut t, &mut store);
     assert_eq!((report.name.as_str(), report.nodes, report.known, report.replaces), ("file", 2, 1, false));
     assert_eq!(report.subscriptions, ["air"]);
-    assert_eq!(report.groups, ["Auto", "Some", "Air", "Main"]);
+    let groups: Vec<&str> = report.groups.iter().map(|g| g.name.as_str()).collect();
+    assert_eq!(groups, ["Auto", "Some", "Air", "Main"]);
+    // What is shown before is what comes in.
+    let rules: Vec<String> = report.rule_list.iter().map(|r| format!("{} > {}", r.what, r.target)).collect();
+    assert_eq!((rules.len(), rules.iter().all(|r| shown(&t).contains(r))), (report.rules, true), "{rules:?}");
     assert_eq!(report.sets, ["ads", "apple", "geoip-cn"]);
     assert_eq!(
         shown(&t),

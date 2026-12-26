@@ -3,26 +3,26 @@ import { signal, View, type Signal } from "nsh";
 import { Subscriptions, type Node, type Subscription } from "app-native";
 import type { MenuItem } from "nsh/desktop";
 import { ChainForm } from "./ChainForm";
-import { bytes, date, dateTime } from "./format";
+import { bytes, date, recent } from "./format";
 import { clauses, counted, listed, t } from "./i18n";
-import { ImportSteps } from "./ImportRow";
-import { importing, importOwner, lookInto, report } from "./imports";
+import { importing, importOwner, importProblem, lookInto, report } from "./imports";
 import { isAdding, openSettings, setAdding } from "./navigation";
 import { PageBar } from "./PageBar";
 import { NextStep } from "./NextStep";
 import { isNearlyUsed, remindersOf } from "./reminders";
+import { matches } from "./search";
 import { isNew } from "./steps";
-import { act, busy, problem, subscriptions } from "./subscriptions";
+import { act, busy, hideNodes, problem, subscriptions } from "./subscriptions";
 import { Button } from "./ui/button";
+import { Clipped } from "./ui/clipped";
 import { Switch, Tabs } from "./ui/choice";
 import { confirm, confirmDiscard } from "./ui/dialog";
 import { TextField } from "./ui/field";
 import { onEscape } from "./ui/keys";
 import { Label } from "./ui/label";
-import { Empty, Page, Problem } from "./ui/layout";
+import { Columns, Empty, Page, Problem } from "./ui/layout";
 import { glide } from "./ui/motion";
 import { Dropdown } from "./ui/menu";
-import { Select } from "./ui/select";
 import { Card as Frame, Meter, OpenForm } from "./ui/surface";
 
 const INTERVALS: { value: number | null; label: string }[] = [
@@ -77,6 +77,9 @@ const SOURCES: { value: Way; label: string; testID: string }[] = [
   },
 ];
 
+/** What stands for all of them where a subscription has its id. */
+const ALL = "all";
+
 /** What was typed stays while other pages show. */
 const way = signal<Way>("url");
 const byHand = () => way() === "hand";
@@ -89,6 +92,7 @@ export function SubscriptionsPage() {
     glide();
     setAdding(!isAdding());
   };
+  const downloaded = () => subscriptions().filter((s) => s.enabled && !s.manual);
   return (
     <View class="flex-1">
       <PageBar narrow>
@@ -100,6 +104,14 @@ export function SubscriptionsPage() {
               })
             : ""}
         </Label>
+        <If when={downloaded().length > 1}>
+          <Button
+            testID="update-all"
+            label={t("subscriptionsPage.updateAll")}
+            busy={busy().includes(ALL)}
+            onPress={() => void act(ALL, () => Subscriptions.updateAll())}
+          />
+        </If>
         <Button
           testID="open-add-subscription"
           label={t("subscriptionsPage.create")}
@@ -169,7 +181,7 @@ function AddForm() {
               testID="add-name"
               class="w-40"
               accessibilityLabel={t("subscriptionsPage.name")}
-              placeholder={t("subscriptionsPage.name")}
+              placeholder={t("subscriptionsPage.nameOptional")}
               autoFocus
               value={name()}
               onChange={(e) => name.set(e.value)}
@@ -224,7 +236,10 @@ function Card(props: { of: Subscription }) {
   const open = signal(false);
   const editing = signal(false);
   const id = () => props.of.id;
-  const working = () => busy().includes(id());
+  const working = () => busy().includes(id()) || (busy().includes(ALL) && props.of.enabled && !props.of.manual);
+  /** Whether it has more rules than the few that only say where everything goes. */
+  const hasExtras = () => props.of.rules >= FEW_RULES;
+  const isLooking = () => importing() === "look" && importOwner() === id();
   /** Whether it ends soon. A failure has its own words below. */
   const isEnding = () => remindersOf(props.of).some((r) => !r.isFailure);
   /** Opens or closes a part of the card. */
@@ -249,10 +264,26 @@ function Card(props: { of: Subscription }) {
     });
     if (goOn) run(() => Subscriptions.removeNode(id(), index, name));
   };
+  const intervals = (): MenuItem[] => {
+    const now = props.of.interval ?? null;
+    const own = INTERVALS.some((i) => i.value === now) ? [] : [{ value: now, label: intervalOf(props.of) }];
+    return [...INTERVALS, ...own].map(({ value, label }) => ({
+      label,
+      checked: value === now,
+      onSelect: () => run(() => Subscriptions.setInterval(id(), value)),
+    }));
+  };
   const actions = (): MenuItem[] => [
     { label: t("subscriptionsPage.edit"), disabled: editing(), onSelect: () => flip(editing) },
+    ...(props.of.manual ? [] : [{ label: t("subscriptionsPage.interval"), submenu: intervals() }]),
     ...(props.of.broughtIn
-      ? [{ label: t("subscriptionsPage.importAgain"), disabled: importing() !== null, onSelect: () => see(id()) }]
+      ? [
+          {
+            label: t("subscriptionsPage.importAgain"),
+            disabled: importing() !== null,
+            onSelect: () => void lookInto(id()),
+          },
+        ]
       : []),
     { type: "separator" },
     { label: t("common.remove"), destructive: true, onSelect: () => void remove() },
@@ -292,33 +323,34 @@ function Card(props: { of: Subscription }) {
       <If when={editing()}>
         <EditForm of={props.of} onDone={() => flip(editing)} />
       </If>
-      <View class="gap-2">
-        <If when={allowance(props.of)}>
-          {(text) => <Label tone={isEnding() ? "warning" : undefined}>{text()}</Label>}
-        </If>
-        <If when={props.of.total}>
-          {(total) => (
-            <Meter
-              accessibilityLabel={t("subscriptionsPage.usageOf", { name: props.of.name })}
-              share={(props.of.used ?? 0) / total()}
-              short={isNearlyUsed(props.of)}
-            />
-          )}
-        </If>
-        <Label kind="note">{details(props.of)}</Label>
-        <If when={props.of.notices.length}>
-          <Label testID={`notices-${props.of.name}`} kind="note" class="select-text">
-            {t("subscriptionsPage.notices", { notices: props.of.notices.join(" · ") })}
-          </Label>
-        </If>
-        <If when={newsOf(props.of)}>
-          {(text) => (
-            <Label testID={`news-${props.of.name}`} kind="note" class="select-text">
-              {text()}
+      <If when={allowance(props.of) || props.of.notices.length || newsOf(props.of)}>
+        <View class="gap-2">
+          <If when={allowance(props.of)}>
+            {(text) => <Label tone={isEnding() ? "warning" : undefined}>{text()}</Label>}
+          </If>
+          <If when={props.of.total}>
+            {(total) => (
+              <Meter
+                accessibilityLabel={t("subscriptionsPage.usageOf", { name: props.of.name })}
+                share={(props.of.used ?? 0) / total()}
+                short={isNearlyUsed(props.of)}
+              />
+            )}
+          </If>
+          <If when={props.of.notices.length}>
+            <Label testID={`notices-${props.of.name}`} kind="note" class="select-text">
+              {t("subscriptionsPage.notices", { notices: props.of.notices.join(" · ") })}
             </Label>
-          )}
-        </If>
-      </View>
+          </If>
+          <If when={newsOf(props.of)}>
+            {(text) => (
+              <Label testID={`news-${props.of.name}`} kind="note" class="select-text">
+                {text()}
+              </Label>
+            )}
+          </If>
+        </View>
+      </If>
       <If when={props.of.error}>
         {(error) => (
           <Problem
@@ -329,24 +361,28 @@ function Card(props: { of: Subscription }) {
           />
         )}
       </If>
-      <Extras of={props.of} />
+      <If when={importOwner() === props.of.id && !report()}>
+        <Problem text={importProblem()} />
+      </If>
       <View class="flex-row items-center gap-1">
-        <If when={!props.of.manual}>
-          <Select
-            testID={`interval-${props.of.name}`}
-            align="start"
-            accessibilityLabel={t("subscriptionsPage.intervalOf", { name: props.of.name })}
-            disabled={working()}
-            of={INTERVALS}
-            value={props.of.interval ?? null}
-            other={t("subscriptionsPage.everyMinutes", { minutes: props.of.interval ?? "" })}
-            onChange={({ value }) => run(() => Subscriptions.setInterval(id(), value))}
+        <Label kind="note" class="flex-1">
+          {isLooking() && !hasExtras() ? t("subscriptionsPage.reading") : details(props.of)}
+        </Label>
+        <If when={hasExtras()}>
+          <Button
+            testID={`extras-${props.of.name}`}
+            variant="ghost"
+            size="sm"
+            label={t("subscriptionsPage.comesWith", { rules: counted("rule", props.of.rules) })}
+            busy={isLooking()}
+            disabled={importing() !== null}
+            onPress={() => void lookInto(id())}
           />
         </If>
-        <View class="flex-1" />
         <Button
           testID={`nodes-${props.of.name}`}
           variant="ghost"
+          size="sm"
           accessibilityLabel={t("subscriptionsPage.nodesOf", {
             what: open() ? t("subscriptionsPage.hideNodes") : t("subscriptionsPage.showNodes"),
             name: props.of.name,
@@ -357,20 +393,7 @@ function Card(props: { of: Subscription }) {
         />
       </View>
       <If when={open()}>
-        <Each of={props.of.nodes} key="index">
-          {(node, index) => (
-            <NodeRow
-              of={node()}
-              disabled={working()}
-              onRemove={props.of.manual ? () => void removeNode(index(), node().name) : undefined}
-              onHide={
-                node().key != null && !props.of.manual
-                  ? () => run(() => Subscriptions.hideNode(id(), node().key!, !node().hidden))
-                  : undefined
-              }
-            />
-          )}
-        </Each>
+        <NodeList of={props.of} disabled={working()} onRemove={removeNode} />
       </If>
     </Frame>
   );
@@ -379,44 +402,69 @@ function Card(props: { of: Subscription }) {
 /** Fewer rules than this only say where everything goes. */
 const FEW_RULES = 2;
 
-/** Shows what a subscription has besides its nodes, to bring that in. */
-function see(id: string) {
-  glide();
-  void lookInto(id);
-}
+/** More nodes than this are searched. */
+const MANY_NODES = 8;
 
-/** Says that only the nodes of a config are used, and brings the rest in when asked. */
-function Extras(props: { of: Subscription }) {
-  const isShown = () => importOwner() === props.of.id && (report() !== null || importing() !== null);
-  const what = () =>
-    listed(
-      [
-        props.of.rules ? counted("rule", props.of.rules) : "",
-        props.of.groups ? counted("policyGroup", props.of.groups) : "",
-      ].filter((p) => p !== ""),
-    );
-  const isLooking = () => importing() === "look" && importOwner() === props.of.id;
+/** Its nodes, those in use first. */
+function NodeList(props: { of: Subscription; disabled: boolean; onRemove: (index: number, name: string) => void }) {
+  const search = signal("");
+  const shown = () => {
+    const all = props.of.nodes.map((node, index) => ({ node, index }));
+    const found = all.filter(({ node }) => matches(`${node.name} ${node.protocol} ${node.issue ?? ""}`, search()));
+    const isOut = ({ node }: { node: Node }) => Number(node.hidden || node.issue != null);
+    return found.sort((a, b) => isOut(a) - isOut(b));
+  };
+  /** The keys of those found that can be hidden, or shown again when all are hidden. */
+  const those = () => {
+    if (!search().trim() || props.of.manual) return { keys: [], hidden: true };
+    const nodes = shown().flatMap(({ node }) => (node.key == null ? [] : [node]));
+    const inUse = nodes.filter((n) => !n.hidden);
+    return { keys: (inUse.length ? inUse : nodes).map((n) => n.key!), hidden: inUse.length > 0 };
+  };
   return (
-    <>
-      <If when={(props.of.rules >= FEW_RULES || isLooking()) && !(isShown() && report())}>
+    <View class="gap-2">
+      <If when={props.of.nodes.length > MANY_NODES}>
         <View class="flex-row items-center gap-2">
-          <Label kind="detail" class="flex-1">
-            {props.of.broughtIn ? t("subscriptionsPage.reading") : t("subscriptionsPage.unusedParts", { what: what() })}
-          </Label>
-          <Button
-            testID={`extras-${props.of.name}`}
-            size="sm"
-            label={t("subscriptionsPage.review")}
-            busy={isLooking()}
-            disabled={importing() !== null}
-            onPress={() => see(props.of.id)}
+          <TextField
+            testID={`search-nodes-${props.of.name}`}
+            class="flex-1"
+            accessibilityLabel={t("subscriptionsPage.searchNodes")}
+            placeholder={t("subscriptionsPage.searchNodes")}
+            value={search()}
+            onChange={({ value }) => search.set(value)}
           />
+          <If when={those().keys.length}>
+            <Button
+              testID={`hide-found-${props.of.name}`}
+              label={t(those().hidden ? "subscriptionsPage.hideFound" : "subscriptionsPage.showFound", {
+                nodes: counted("node", those().keys.length),
+              })}
+              disabled={props.disabled}
+              onPress={() => void hideNodes(props.of.id, those().keys, those().hidden)}
+            />
+          </If>
         </View>
       </If>
-      <If when={importOwner() === props.of.id}>
-        <ImportSteps />
+      <If when={!shown().length && search()}>
+        <Label kind="detail">{t("subscriptionsPage.noNodes")}</Label>
       </If>
-    </>
+      <Columns>
+        <Each of={shown()} key={(n: { node: Node; index: number }) => n.index}>
+          {(entry) => (
+            <NodeRow
+              of={entry().node}
+              disabled={props.disabled}
+              onRemove={props.of.manual ? () => props.onRemove(entry().index, entry().node.name) : undefined}
+              onHide={
+                entry().node.key != null && !props.of.manual
+                  ? () => void hideNodes(props.of.id, [entry().node.key!], !entry().node.hidden)
+                  : undefined
+              }
+            />
+          )}
+        </Each>
+      </Columns>
+    </View>
   );
 }
 
@@ -470,20 +518,20 @@ function EditForm(props: { of: Subscription; onDone: () => void }) {
 }
 
 function NodeRow(props: { of: Node; disabled: boolean; onRemove?: () => void; onHide?: () => void }) {
+  const about = () => {
+    const { issue, hidden, chain, protocol } = props.of;
+    return (
+      issue ?? [hidden ? t("subscriptionsPage.hidden") : "", chain.join(" → ") || protocol].filter((p) => p).join(" · ")
+    );
+  };
   return (
-    <View class="flex-row items-center gap-3">
-      <Label class="flex-1 truncate" tone={props.of.hidden ? "muted" : undefined}>
-        {props.of.name}
-      </Label>
-      <If when={props.of.chain.length}>
-        <Label kind="note">{props.of.chain.join(" → ")}</Label>
-      </If>
-      <Label kind="note" tone={props.of.issue ? "danger" : undefined}>
-        {props.of.issue ?? (props.of.hidden ? t("subscriptionsPage.hidden") : "")}
-      </Label>
-      <Label kind="note" class="w-20 text-end">
-        {props.of.chain.length ? t("chainForm.title") : props.of.protocol}
-      </Label>
+    <View class="flex-row items-center gap-2">
+      <View class="min-w-0 flex-1">
+        <Clipped text={props.of.name} tone={props.of.hidden || props.of.issue ? "muted" : undefined} />
+        <Label kind="note" tone={props.of.issue ? "danger" : undefined}>
+          {about()}
+        </Label>
+      </View>
       <If when={props.onHide}>
         {(hide) => (
           <Button
@@ -538,7 +586,7 @@ function newsOf(s: Subscription): string {
       renamed.map((r) => `${r.old} → ${r.new}`),
     ),
   ].filter((part) => part !== "");
-  return t("subscriptionsPage.news", { time: dateTime(s.news.at), what: what.join(t("common.semicolon")) });
+  return t("subscriptionsPage.news", { time: recent(s.news.at), what: what.join(t("common.semicolon")) });
 }
 
 /** What is left of it: the thing people come to look for. */
@@ -561,6 +609,10 @@ function allowance(s: Subscription): string {
   return clauses(parts);
 }
 
+const intervalOf = (s: Subscription) =>
+  INTERVALS.find((i) => i.value === (s.interval ?? null))?.label ??
+  t("subscriptionsPage.everyMinutes", { minutes: s.interval ?? "" });
+
 function details(s: Subscription): string {
   const unusable = s.nodes.filter((n) => n.issue != null).length;
   const hidden = s.nodes.filter((n) => n.hidden).length;
@@ -573,7 +625,8 @@ function details(s: Subscription): string {
   ];
   if (!s.manual)
     parts.push(
-      s.updated == null ? t("subscriptionsPage.never") : t("subscriptionsPage.updated", { time: dateTime(s.updated) }),
+      s.updated == null ? t("subscriptionsPage.never") : t("subscriptionsPage.updated", { time: recent(s.updated) }),
+      intervalOf(s),
     );
   return parts.join(" · ");
 }

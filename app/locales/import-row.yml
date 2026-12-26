@@ -80,14 +80,6 @@ importRow.needsKernelDetail:
   en: "Rule sets are downloaded through the kernel."
   zh: "规则集要通过内核下载。"
 
-importRow.skipped:
-  en: "%{items} not carried over"
-  zh: "%{items}没有照搬"
-
-importRow.showSkipped:
-  en: "Show all %{items}"
-  zh: "显示全部 %{items}"
-
 importRow.import:
   en: "Import"
   zh: "导入"
@@ -103,3 +95,39 @@ importRow.added:
 importRow.willAdd:
   en: "To add from “%{name}”: %{what}"
   zh: "将从「%{name}」添加 %{what}"
+
+importRow.preview:
+  en: "Import Preview"
+  zh: "导入预览"
+
+importRow.rules:
+  en: "Rules"
+  zh: "规则"
+
+importRow.groups:
+  en: "Groups"
+  zh: "策略组"
+
+importRow.sets:
+  en: "Rule sets"
+  zh: "规则集"
+
+importRow.leftOut:
+  en: "Skipped"
+  zh: "没有照搬"
+
+importRow.byUser:
+  en: "Chosen by hand"
+  zh: "手动选择"
+
+importRow.byDelay:
+  en: "Lowest delay"
+  zh: "延迟最低"
+
+importRow.search:
+  en: "Search"
+  zh: "搜索"
+
+importRow.nothingFound:
+  en: "Nothing found"
+  zh: "没有找到"

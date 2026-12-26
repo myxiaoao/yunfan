@@ -1,8 +1,9 @@
 //! The configs of other programs.
 
 use super::in_dir;
+use super::policies::choice_name;
 use crate::import;
-use core_lib::import::Report;
+use core_lib::import::{NewGroup, Report};
 use nsh_core::prelude::*;
 
 /// Something that was left out.
@@ -12,6 +13,25 @@ pub struct LeftOut {
     pub what: String,
     /// Why.
     pub why: String,
+}
+
+/// A policy group that comes in.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct ImportedGroup {
+    pub name: String,
+    /// How it chooses, as in `Policy`.
+    pub choice: String,
+    /// What it holds, in the words of the file.
+    pub members: Vec<String>,
+}
+
+/// A rule that comes in.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct ImportedRule {
+    /// What it matches, in words.
+    pub what: String,
+    /// Where that goes.
+    pub target: String,
 }
 
 /// What a config adds to what there is.
@@ -29,12 +49,14 @@ pub struct ImportReport {
     pub rest: Option<String>,
     /// The names of new subscriptions.
     pub subscriptions: Vec<String>,
-    /// The names of new policy groups.
-    pub groups: Vec<String>,
-    /// How many new rule sets there are to download.
-    pub sets: u32,
+    /// The new policy groups.
+    pub groups: Vec<ImportedGroup>,
+    /// The names of new rule sets, which are to be downloaded.
+    pub sets: Vec<String>,
     /// How many rules it adds.
     pub rules: u32,
+    /// Those rules, in their order.
+    pub rule_list: Vec<ImportedRule>,
     /// How many of its rules are there already.
     pub known: u32,
     /// Whether its rules take the place of those of an earlier import.
@@ -45,6 +67,10 @@ pub struct ImportReport {
     pub skipped: Vec<LeftOut>,
 }
 
+fn group(g: NewGroup) -> ImportedGroup {
+    ImportedGroup { name: g.name, choice: choice_name(g.choice).into(), members: g.members }
+}
+
 fn report(r: Report) -> ImportReport {
     ImportReport {
         name: r.name,
@@ -53,9 +79,10 @@ fn report(r: Report) -> ImportReport {
         follows: r.follows,
         rest: r.rest,
         subscriptions: r.subscriptions,
-        groups: r.groups,
-        sets: r.sets.len() as u32,
+        groups: r.groups.into_iter().map(group).collect(),
+        sets: r.sets,
         rules: r.rules as u32,
+        rule_list: r.rule_list.into_iter().map(|r| ImportedRule { what: r.what, target: r.target }).collect(),
         known: r.known as u32,
         replaces: r.replaces,
         picks_by_name: r.picks_by_name,

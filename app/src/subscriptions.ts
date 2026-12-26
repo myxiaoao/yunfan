@@ -52,9 +52,13 @@ export function keepUpdated() {
   cleanup(() => clearInterval(timer));
 }
 
+/** Takes nodes of a subscription out of use, or brings them back. */
+export const hideNodes = (id: string, keys: string[], hidden: boolean) =>
+  act(id, () => Subscriptions.hideNodes(id, keys, hidden));
+
 /** Takes a node out of use, by its name among the members of the groups. */
 export async function hideNode(member: string) {
   const { source, title } = linesOf(member);
   const subscription = subscriptions().find((s) => s.name === source);
-  if (subscription) await act(subscription.id, () => Subscriptions.hideNode(subscription.id, title, true));
+  if (subscription) await hideNodes(subscription.id, [title], true);
 }

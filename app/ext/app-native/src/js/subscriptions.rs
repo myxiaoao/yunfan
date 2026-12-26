@@ -124,9 +124,9 @@ impl Subscriptions {
         change_nodes(move |store| store.add_chain(&name, &entry, &landing)).await
     }
 
-    /// Takes the node with this `key` out of use, or brings it back. Updates leave that as it is.
-    pub async fn hide_node(id: String, key: String, hidden: bool) -> Result<(), String> {
-        change_nodes(move |store| store.hide(&id, &key, hidden)).await
+    /// Takes the nodes with these `keys` out of use, or brings them back. Updates leave that as it is.
+    pub async fn hide_nodes(id: String, keys: Vec<String>, hidden: bool) -> Result<(), String> {
+        change_nodes(move |store| keys.iter().try_for_each(|key| store.hide(&id, key, hidden))).await
     }
 
     /// Removes the node at `index` of those put in by hand, whose name is `name`.
@@ -221,6 +221,11 @@ impl Subscriptions {
         in_dir(move |dir| subscriptions::put_to_use(dir, || subscriptions::update(dir, |s| s.id == id))).await
     }
 
+    /// Downloads all that are in use. Failed downloads are in their `error`.
+    pub async fn update_all() -> Result<(), String> {
+        in_dir(|dir| subscriptions::put_to_use(dir, || subscriptions::update(dir, |s| s.enabled))).await
+    }
+
     /// Downloads those whose interval is over; whether there were any.
     pub async fn update_due() -> Result<bool, String> {
         in_dir(|dir| {
@@ -247,7 +252,7 @@ async fn change_nodes(
 
 fn describe(s: core_lib::subscription::Subscription, skipped: &[core_lib::config::Skipped]) -> Subscription {
     let millis = |seconds: u64| seconds as f64 * 1000.0;
-    let host = s.url.split('/').nth(2).unwrap_or_default().rsplit('@').next().unwrap_or_default();
+    let host = core_lib::subscription::host_of(&s.url);
     let manual = s.is_manual();
     let extras = if s.has_extras_in { Default::default() } else { s.extras };
     let tags = core_lib::config::tags(&s);
