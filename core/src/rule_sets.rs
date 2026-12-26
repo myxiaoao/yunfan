@@ -101,8 +101,8 @@ pub(crate) fn content(set: &Value, dir: &Path, binary: &Path) -> Option<Vec<Valu
     }
     let file = remote_url(set).map(|url| file(dir, &url)).filter(|f| f.exists())?;
     let text = if starts_binary(&file) {
-        // The kernel only writes it to a file.
-        let opened = file.with_extension("open.json");
+        // The kernel only writes it to a file. Sets of one address share theirs, and may be read at once.
+        let opened = file.with_extension(format!("{}.json", id(set["tag"].as_str()?)));
         let output = Command::new(binary).args(["rule-set", "decompile", "-o"]).arg(&opened).arg(&file).output();
         let text = fs::read(&opened);
         let _ = fs::remove_file(&opened);
