@@ -54,7 +54,7 @@
 | 文字 | `Label`，会截断的用 `Clipped` |
 | 容器 | `Card`；设置用 `Group`、`Item`、`Row`；从工具栏打开的表单用 `OpenForm` |
 | 经过的步骤 | `Journey`：从一端到另一端，每一步写名称、种类和细节，断在哪一步就标红 |
-| 数量 | 页面的主要数字用 `Label` 的 `figure`，比较用 `Bar`，用量用 `Meter`，网速的变化用 `RateChart`，下载用主色，上传用灰色 |
+| 数量 | 页面的主要数字用 `Label` 的 `figure`，比较用 `Bar`，用量用 `Meter`，网速的变化用 `RateChart`，下载用主色，上传用灰色；最近几次的结果用 `Marks` |
 | 列表 | `List`、`ListTitle`、`ListRow`、`ListEditor`；顺序由用户决定的用 `MovableRow` 拖动，菜单里同时要有移动的操作 |
 | 反馈 | 出错的位置旁用 `Problem`，全局状态用 `Notice`，做完的操作用 `Toast`，没有内容用 `Empty` |
 

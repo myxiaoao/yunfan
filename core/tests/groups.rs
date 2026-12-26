@@ -28,7 +28,8 @@ fn template() -> Value {
 }
 
 fn group(name: &str, members: &[&str], nodes: Option<Nodes>) -> Group {
-    Group { name: name.into(), choice: Choice::User, members: members.iter().map(|m| m.to_string()).collect(), nodes }
+    let members = members.iter().map(|m| m.to_string()).collect();
+    Group { name: name.into(), choice: Choice::User, members, nodes, locked: false }
 }
 
 #[test]
@@ -195,4 +196,57 @@ fn marks_a_group_for_the_fastest_download() {
     assert_eq!((&made["type"], made.get("pick")), (&json!("selector"), None));
     save(&mut t, Some("Fast"), &Group { choice: Choice::User, ..fast }).unwrap();
     assert_eq!(list(&t).pop().unwrap().choice, Choice::User);
+}
+
+#[test]
+fn a_locked_group_never_leads_out_directly() {
+    let mut t = template();
+    let build = |t: &Value| core_lib::config::build(t, &[], &[]).map(|b| b.config);
+    let members = |config: &Value, name: &str| {
+        let group = config["outbounds"].as_array().unwrap().iter().find(|o| o["tag"] == name).unwrap().clone();
+        assert_eq!(group.get("locked"), None);
+        group["outbounds"].clone()
+    };
+    // PROXY can go directly, and so can what goes there.
+    let locked = Group { locked: true, ..group("AI", &["DIRECT", "PROXY", "TV", "NODE"], None) };
+    save(&mut t, None, &locked).unwrap();
+    assert_eq!(list(&t).pop().unwrap(), locked);
+    assert_eq!(members(&build(&t).unwrap(), "AI"), json!(["NODE"]));
+    save(&mut t, Some("AI"), &Group { members: vec!["PROXY".into()], ..locked.clone() }).unwrap();
+    assert_eq!(members(&build(&t).unwrap(), "AI"), json!(["NO-NODE"]));
+    // The modes would mean nothing.
+    t["route"]["final"] = json!("AI");
+    assert!(build(&t).unwrap_err().to_string().contains("不能锁定"));
+    save(&mut t, Some("AI"), &Group { locked: false, ..locked }).unwrap();
+    // Without any node, only the group that holds none is left out.
+    assert_eq!(members(&build(&t).unwrap(), "AI"), json!(["DIRECT", "PROXY", "TV"]));
+}
+
+#[test]
+fn chains_follow_their_nodes() {
+    let mut store = Store::default();
+    let nodes = "trojan://p@a.example:443#in\ntrojan://p@b.example:443#out";
+    store.add("A", "https://a.example").unwrap().nodes = core_lib::parse::parse(nodes).unwrap();
+    assert!(store.add_chain("", "A / in", "A / in").is_err() && store.add_chain("", "A / in", "gone").is_err());
+    store.add_chain("", "A / in", "A / out").unwrap();
+    store.add_chain("both", "A / out", "A / in").unwrap();
+    // A chain is no end of another.
+    assert!(store.add_chain("", "A / in", "链式 / both").is_err());
+    let made = |store: &Store, name: &str| {
+        let built = core_lib::config::build(&template(), &store.subscriptions, &[]).unwrap();
+        built.config["outbounds"].as_array().unwrap().iter().find(|o| o["tag"] == name).cloned()
+    };
+    let chain = made(&store, "链式 / in → out").unwrap();
+    assert_eq!((&chain["server"], &chain["detour"]), (&json!("b.example"), &json!("A / in")));
+
+    let id = store.subscriptions[0].id.clone();
+    store.edit(&id, "B", None).unwrap();
+    assert_eq!(made(&store, "链式 / in → out").unwrap()["detour"], "B / in");
+    // Without an end there is no chain, and it says so.
+    store.hide(&id, "in", true).unwrap();
+    assert!(made(&store, "B / in").is_none() && made(&store, "链式 / in → out").is_none());
+    let broken = core_lib::config::broken_chains(&store.subscriptions, &[]);
+    assert!(broken.len() == 2 && broken[0].reason.contains("B / in"), "{broken:?}");
+    store.hide(&id, "in", false).unwrap();
+    assert!(made(&store, "链式 / both").is_some());
 }

@@ -1,5 +1,5 @@
 // The policy groups, and the choice of a member in each.
-import { cleanup, computed, signal, View, type ViewRef } from "nsh";
+import { cleanup, computed, signal, View, windowSize, type ViewRef } from "nsh";
 import type { Group, Member } from "app-native";
 import type { MenuItem } from "nsh/desktop";
 import { flaggedName } from "./countries";
@@ -41,7 +41,9 @@ import {
   rank,
   type Source,
 } from "./groups";
+import { loadHistory, testsInWords, testsOf } from "./history";
 import { openPage } from "./navigation";
+import { hideNode } from "./subscriptions";
 import { NextStep } from "./NextStep";
 import { addNodes, draft, editPolicy, policyProblem, removePolicy, savingPolicy } from "./policies";
 import { PageBar } from "./PageBar";
@@ -50,6 +52,7 @@ import { targetName } from "./rules";
 import { matches } from "./search";
 import { step } from "./steps";
 import { Button, CardsTitle, ChosenMark, Disclosure, Option, Options } from "./ui/button";
+import { Marks } from "./ui/chart";
 import { Choices } from "./ui/choice";
 import { Clipped } from "./ui/clipped";
 import { confirm } from "./ui/dialog";
@@ -64,6 +67,9 @@ import { Card } from "./ui/surface";
 
 const FAST_MS = 200;
 const SLOW_MS = 500;
+/** The width of the window that holds the last tests beside a name. */
+const ROOM_FOR_TESTS = 960;
+const HISTORY_MS = 5000;
 /** The members a group shows until all are asked for. */
 const FEW = 60;
 
@@ -123,6 +129,10 @@ const isTestingAll = () => testing().includes(ALL);
 const isTesting = (group: string) => isTestingAll() || testing().includes(group);
 
 export function Nodes() {
+  const look = () => void loadHistory().catch(() => {});
+  look();
+  const timer = setInterval(look, HISTORY_MS);
+  cleanup(() => clearInterval(timer));
   const found = computed(() => (wanted() ? groups().filter((g) => g.members.some(isWanted)) : groups()));
   /** Folded in a search too, as they mostly hold the same as the others, unless it finds nothing else to
    * choose in. */
@@ -323,6 +333,7 @@ function GroupCard(props: { group: Group }) {
     if (props.group.bySpeed) return t("nodes.fastest");
     return props.group.selectable ? "" : t("nodes.automatic");
   };
+  const locked = () => (props.group.locked ? t("nodes.locked") : "");
   /** What is chosen, and the node that comes to when it is another group. */
   const leadsTo = () => {
     const { now } = props.group;
@@ -399,7 +410,7 @@ function GroupCard(props: { group: Group }) {
         <Disclosure testID={`group-${name()}`} expanded={isOpen()} onPress={flip}>
           <Clipped kind="title" class="w-36" text={name()} />
           <Label kind="detail" class="flex-1 truncate">
-            {leadsTo() + automatic()}
+            {leadsTo() + automatic() + locked()}
           </Label>
           <Label kind="note" class="tabular-nums">
             {counted("item", props.group.members.length)}
@@ -502,7 +513,12 @@ function MemberCard(props: {
   /** Its name with that of its subscription, and what was found of its exit or where a group leads. */
   const detail = () =>
     [targetName(props.member.name), exitDetail(props.member.name) || props.note].filter((l) => l !== "").join("\n");
-  const actions = (): MenuItem[] => [{ label: t("nodes.test"), onSelect: () => void testNode(props.member.name) }];
+  const tests = () => testsOf(props.member.name);
+  const actions = (): MenuItem[] => [
+    { label: t("nodes.test"), onSelect: () => void testNode(props.member.name) },
+    { type: "separator" },
+    { label: t("nodes.hide"), onSelect: () => void hideNode(props.member.name) },
+  ];
   return (
     <Option
       card
@@ -521,6 +537,12 @@ function MemberCard(props: {
         />
         <If when={props.chosen}>
           <ChosenMark />
+        </If>
+        <If when={tests().length && windowSize().width >= ROOM_FOR_TESTS}>
+          <Marks
+            of={tests().map((ms) => ({ size: ms ? ms / SLOW_MS : 1, tone: toneOf(ms) }))}
+            hint={testsInWords(tests())}
+          />
         </If>
         <If when={testing().includes(props.member.name)}>
           <Label kind="note">{t("nodes.testing")}</Label>
@@ -543,7 +565,8 @@ function MemberCard(props: {
 }
 
 /** Red is for a node that does not answer: a slow one still works. */
-function delayTone(ms: number): LabelLook["tone"] {
+const delayTone = (ms: number): LabelLook["tone"] => toneOf(ms);
+function toneOf(ms: number) {
   if (ms === 0) return "danger";
   if (ms < FAST_MS) return "success";
   return ms < SLOW_MS ? "muted" : "warning";

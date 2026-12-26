@@ -20,6 +20,8 @@ const NODE_MARK: &str = " / ";
 const REFERENCES: [&str; 4] = ["outbound", "detour", "download_detour", "default"];
 /// The key of the app's own that marks a group for the fastest download, which the app chooses.
 const PICK: &str = "pick";
+/// The key of a group whose traffic never goes directly.
+const LOCKED: &str = "locked";
 /// What only a group that chooses by itself has.
 const AUTOMATIC: [&str; 4] = ["url", "interval", "tolerance", "idle_timeout"];
 
@@ -30,6 +32,8 @@ pub struct Group {
     /// Other groups and the direct way, which come before the nodes.
     pub members: Vec<String>,
     pub nodes: Option<Nodes>,
+    /// Whether its traffic only ever goes through a node, whatever the mode, or nowhere.
+    pub locked: bool,
 }
 
 /// Who chooses the member of a group.
@@ -84,6 +88,7 @@ pub fn list(template: &Value) -> Vec<Group> {
                 countries: strings(&n["countries"]),
                 services: strings(&n["services"]),
             }),
+            locked: is_locked(o),
         })
         .collect()
 }
@@ -122,6 +127,11 @@ pub fn save(template: &mut Value, old: Option<&str>, group: &Group) -> Result<()
     match &group.nodes {
         Some(nodes) => drop(fields.insert("nodes".into(), selection(nodes))),
         None => drop(fields.shift_remove("nodes")),
+    }
+    if group.locked {
+        fields.insert(LOCKED.into(), json!(true));
+    } else {
+        fields.shift_remove(LOCKED);
     }
     // The member it names may be gone.
     fields.shift_remove("default");
@@ -179,10 +189,54 @@ pub fn remove(template: &mut Value, name: &str) -> Result<()> {
     Ok(())
 }
 
+fn is_locked(outbound: &Value) -> bool {
+    outbound[LOCKED] == true
+}
+
+/// Whether a rule leads to a group that is locked.
+pub(crate) fn leads_to_locked(outbounds: &[Value], rule: &Value) -> bool {
+    target(rule).is_some_and(|name| outbounds.iter().any(|o| tag(o) == name && is_locked(o)))
+}
+
+/// Leaves the direct way out of the groups that are locked, and what may lead there.
+pub(crate) fn lock(config: &mut Value) -> Result<()> {
+    let rest = config["route"]["final"].clone();
+    let all = config["outbounds"].as_array_mut().context(tr!("模板缺少 outbounds", "The template has no outbounds"))?;
+    if let Some(group) = all.iter().find(|o| is_locked(o) && o["tag"] == rest) {
+        bail!(tr!(
+            "「其他流量」使用策略组「{}」，不能锁定它：锁定后切换模式就不起作用了",
+            "“Other traffic” uses the policy group “{}”, so it cannot be locked: the modes would have no effect",
+            tag(group)
+        ));
+    }
+    let mut open: Vec<Value> = all.iter().filter(|o| o["type"] == "direct").map(|o| o["tag"].clone()).collect();
+    loop {
+        let leads_there = |o: &&Value| {
+            let mut members = o["outbounds"].as_array().into_iter().flatten();
+            !is_locked(o) && !open.contains(&o["tag"]) && members.any(|m| open.contains(m))
+        };
+        let more: Vec<Value> = all.iter().filter(leads_there).map(|o| o["tag"].clone()).collect();
+        if more.is_empty() {
+            break;
+        }
+        open.extend(more);
+    }
+    for group in all.iter_mut().filter(|o| is_locked(o)) {
+        if let Some(members) = group.get_mut("outbounds").and_then(Value::as_array_mut) {
+            members.retain(|m| !open.contains(m));
+        }
+        if open.contains(&group["default"]) {
+            group.as_object_mut().map(|g| g.shift_remove("default"));
+        }
+    }
+    Ok(())
+}
+
 /// Takes out what only the app knows: the kernel refuses it.
 pub(crate) fn strip(outbound: &mut Value) {
     if let Some(fields) = outbound.as_object_mut() {
         fields.shift_remove(PICK);
+        fields.shift_remove(LOCKED);
         // The kernel changes the fastest node often. That is no reason to break a download on the one before,
         // which still works as a rule; the app closes what is left on a dead one.
         if fields.get("type").is_some_and(|t| t == "urltest") {

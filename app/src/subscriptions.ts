@@ -1,6 +1,7 @@
 // The subscriptions as the window shows them.
 import { cleanup } from "nsh";
 import { Subscriptions, type Subscription } from "app-native";
+import { linesOf } from "./groups";
 import { message, refreshGroups } from "./kernel";
 import { state } from "./state";
 
@@ -49,4 +50,11 @@ export function keepUpdated() {
   void check();
   const timer = setInterval(check, DUE_CHECK_MS);
   cleanup(() => clearInterval(timer));
+}
+
+/** Takes a node out of use, by its name among the members of the groups. */
+export async function hideNode(member: string) {
+  const { source, title } = linesOf(member);
+  const subscription = subscriptions().find((s) => s.name === source);
+  if (subscription) await act(subscription.id, () => Subscriptions.hideNode(subscription.id, title, true));
 }

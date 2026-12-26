@@ -43,6 +43,7 @@ On the Subscriptions page, choose “Add Subscription…” and enter a link, or
 - Only the nodes of a subscription are used; Yunfan manages the rules. If a subscription comes with rules, its card says how many. Choose “Review and Import…” to add them.
 - Each subscription can be disabled, and has its own update interval.
 - When an update adds, removes or renames nodes, the card names them for 7 days.
+- **Chains**: choose “Chain” under “Add Subscription…”, and pick an entry node and an exit node. Traffic goes to the entry first and reaches websites from the exit, whose IP they see. A chain can be tested and chosen like any node, and follows both nodes when subscriptions update. When one of them is gone, it is not used and says why. Chains have two hops, whose ends cannot be policy groups or other chains. UDP needs an entry that supports it.
 - Node names start with the name of the subscription, as in `Main / Tokyo 01`, so nodes of different subscriptions can have the same name.
 
 ## Nodes and policy groups
@@ -52,7 +53,9 @@ The Nodes page lists nodes by policy group. Click one to switch to it. Within a 
 - **When a group only offers other policy groups**: if YouTube only has NODE, AUTO and Direct, for example, “Choose Specific Nodes” lists all nodes. Once you choose one, the group no longer follows NODE; choose NODE again to go back. When several policy groups are on the default route, “Add All Nodes…” does it for all of them. Neither changes the current choice, but existing connections close once.
 - **When the chosen node is gone**: if the provider renames or removes it, the policy group uses its first member. Yunfan sends a notification and says at the top of the page what is used now. When a node of that name returns, it is used again.
 - **When an automatic group changes nodes**: only new connections are affected. Existing ones stay on the old node and are closed only if it does not respond.
-- **Delay tests** go through the kernel and the node, just like real traffic. Right-click a node to test only that one.
+- **Never Go Direct** (when editing a policy group): traffic that rules send there only uses its nodes, in the Global and All direct modes too, and is refused when none works. The direct route, and groups that may lead to it, are left out of its members. The group that “Other traffic” uses cannot be locked. This does not hold while the kernel is stopped or after Yunfan quits.
+- **Delay tests** go through the kernel and the node, just like real traffic. Right-click a node to test only that one. The small bars beside a delay are the last 12 tests since Yunfan was opened: taller is slower, and red is no answer. Windows narrower than 960 pt leave them out.
+- **Hiding a node**: right-click it and choose “Hide This Node”, or hide it in the list of nodes of its subscription. It is in no policy group any more, also after updates, until you show it again there.
 - **Check Exits and Services** (in “…”) finds out where each node really comes out, and whether some common services work there. “Available in this region” does not mean that your account can use a service.
 - **New Policy Group** (in “…”): choose manually, by lowest delay or by fastest download. Pick nodes by name, subscription, measured exit country or the services that work there, such as Claude; matching new nodes are added when subscriptions update.
 

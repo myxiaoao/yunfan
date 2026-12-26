@@ -1,0 +1,25 @@
+_version: 2
+
+chainForm.title:
+  en: "Chain"
+  zh: "链式代理"
+
+chainForm.entry:
+  en: "Entry node"
+  zh: "入口节点"
+
+chainForm.landing:
+  en: "Exit node"
+  zh: "落地节点"
+
+chainForm.name:
+  en: "Name (optional)"
+  zh: "名称（可选）"
+
+chainForm.none:
+  en: "No such node"
+  zh: "没有这个节点"
+
+chainForm.detail:
+  en: "Traffic goes to the entry first, and reaches websites from the exit, whose IP they see. It follows both when subscriptions update."
+  zh: "流量先到入口，再从落地节点访问网站，网站看到的是落地节点的 IP。订阅更新后跟着两个节点变化。"

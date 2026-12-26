@@ -1,6 +1,7 @@
 // Lines over time.
 import { signal, View } from "nsh";
 import { Area, Line, Plot } from "nsh/base/plot";
+import { Hint } from "./clipped";
 import { flow } from "./motion";
 
 /** Points drawn from one amount to the next, for a line without corners. */
@@ -65,3 +66,28 @@ export function RateChart(props: {
 export const ChartKey = (props: { of: "down" | "up" }) => (
   <View class={`h-0.5 w-3 rounded-full ${props.of === "down" ? "bg-primary" : "bg-muted-foreground"}`} />
 );
+
+/** How something did the last times, one beside the other: taller is slower, and red is no answer. */
+export function Marks(props: {
+  of: { size: number; tone: "success" | "muted" | "warning" | "danger" }[];
+  hint: string;
+}) {
+  return (
+    <View class="h-3 flex-row items-end gap-px" accessibilityLabel={props.hint} tooltip={<Hint text={props.hint} />}>
+      <Each of={props.of} key="index">
+        {(mark) => (
+          <View
+            class={`w-[3px] rounded-full ${MARK[mark().tone]}`}
+            style={{ height: 3 + 9 * Math.min(1, mark().size) }}
+          />
+        )}
+      </Each>
+    </View>
+  );
+}
+const MARK = {
+  success: "bg-success",
+  muted: "bg-muted-foreground",
+  warning: "bg-warning",
+  danger: "bg-destructive",
+};

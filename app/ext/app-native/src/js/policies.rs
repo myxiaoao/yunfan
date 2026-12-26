@@ -29,6 +29,8 @@ pub struct Policy {
     pub members: Vec<String>,
     /// The nodes it holds, or `null` for none.
     pub nodes: Option<NodeFilter>,
+    /// Whether its traffic only ever goes through a node, whatever the mode, or nowhere.
+    pub locked: bool,
 }
 
 fn nodes(filter: NodeFilter) -> core_lib::groups::Nodes {
@@ -63,6 +65,7 @@ impl Policies {
                 countries: n.countries,
                 services: n.services,
             }),
+            locked: g.locked,
         };
         let groups = in_dir(|dir| Ok(core_lib::groups::list(&kernel::load_template(dir)?))).await?;
         Ok(groups.into_iter().map(policy).collect())
@@ -80,6 +83,7 @@ impl Policies {
             },
             members: policy.members,
             nodes: policy.nodes.map(nodes),
+            locked: policy.locked,
         };
         in_dir(move |dir| groups::save(dir, old.as_deref(), &group)).await
     }

@@ -50,6 +50,7 @@ SING_BOX=/path/to/sing-box cargo test leaves_a -- --ignored
 SING_BOX=/path/to/sing-box cargo test takes_what -- --ignored
 SING_BOX=/path/to/sing-box cargo test keeps_going -- --ignored
 SING_BOX=/path/to/sing-box cargo test opens_sites -- --ignored
+SING_BOX=/path/to/sing-box cargo test keeps_to_the -- --ignored
 ```
 
 界面有明显变化时，用 `scripts/screenshots.py` 重新生成文档中的截图，中文和英文各一套。它使用虚构的数据，不读取本机的配置。

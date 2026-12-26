@@ -145,6 +145,10 @@ static NEXT_END: Mutex<Option<u64>> = Mutex::new(None);
 /// The last delay of each tested node; `None` for one that did not answer.
 static DELAYS: LazyLock<Mutex<HashMap<String, Option<u32>>>> = LazyLock::new(Mutex::default);
 
+/// What the last tests of each node gave, oldest first; 0 when it did not answer.
+static HISTORY: LazyLock<Mutex<HashMap<String, VecDeque<u32>>>> = LazyLock::new(Mutex::default);
+const MAX_HISTORY: usize = 12;
+
 /// When data last came from each node.
 static HEARD: LazyLock<Mutex<HashMap<String, Instant>>> = LazyLock::new(Mutex::default);
 /// Whether there was a new connection since the last look at the nodes in use.
@@ -197,6 +201,19 @@ pub fn has_by_speed() -> bool {
 
 pub fn is_by_speed(group: &str) -> bool {
     active().policies.iter().any(|g| g.name == group && g.choice == Choice::Speed)
+}
+
+/// Whether the traffic of a group never goes directly.
+pub fn is_locked(group: &str) -> bool {
+    active().policies.iter().any(|g| g.name == group && g.locked)
+}
+
+/// The last tests of the nodes that are in use now, by their tags.
+pub fn history() -> Vec<(String, Vec<u32>)> {
+    let nodes = active().nodes.clone();
+    let mut history = lock(&HISTORY);
+    history.retain(|node, _| nodes.iter().any(|n| n == node));
+    history.iter().map(|(node, all)| (node.clone(), all.iter().copied().collect())).collect()
 }
 
 /// Whether a group is made to hold nodes, though none may fit it now.
@@ -705,6 +722,12 @@ pub fn test_delays(dir: &Path, group: Option<&str>) -> anyhow::Result<()> {
 fn note_delay(nodes: &Nodes, index: usize, delay: Option<u32>) {
     if is_current(nodes) {
         lock(&DELAYS).insert(nodes[index].clone(), delay);
+        let mut history = lock(&HISTORY);
+        let history = history.entry(nodes[index].clone()).or_default();
+        history.push_back(delay.unwrap_or(0));
+        while history.len() > MAX_HISTORY {
+            history.pop_front();
+        }
         if delay.is_some() {
             note_answer(&nodes[index]);
         }
@@ -1742,6 +1765,94 @@ mod tests {
         halt();
     }
 
+    /// A proxy that notes who it is asked for, and says yes to all.
+    fn proxy() -> (u16, std::sync::mpsc::Receiver<String>) {
+        use std::io::{BufRead, BufReader, Write};
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let (seen, all) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let (stream, seen) = (stream.unwrap(), seen.clone());
+                std::thread::spawn(move || {
+                    let mut reader = BufReader::new(stream.try_clone().unwrap());
+                    let mut line = String::new();
+                    while reader.read_line(&mut line).is_ok_and(|n| n > 0) {
+                        if line.starts_with("CONNECT") {
+                            let _ = seen.send(line.split(' ').nth(1).unwrap_or_default().to_owned());
+                        }
+                        if line == "\r\n" {
+                            let _ = (&stream).write_all(b"HTTP/1.1 200 OK\r\n\r\n");
+                        }
+                        line.clear();
+                    }
+                });
+            }
+        });
+        (port, all)
+    }
+
+    /// Needs the kernel only, as `takes_each_change`.
+    #[test]
+    #[ignore]
+    fn keeps_to_the_way_in_and_out() {
+        use std::io::Write;
+        let dir = tempfile::tempdir().unwrap();
+        let dir = dir.path();
+        let ((entry, at_entry), (landing, _at_landing)) = (proxy(), proxy());
+        let node =
+            |name: &str, port: u16| json!({ "type": "http", "tag": name, "server": "127.0.0.1", "server_port": port });
+        let mut store = Store::default();
+        store.add_manual("A", &json!({ "outbounds": [node("in", entry), node("out", landing)] }).to_string()).unwrap();
+        store.add_chain("", "A / in", "A / out").unwrap();
+        store.save(&dir.join(STORE_FILE)).unwrap();
+        let mut template = load_template(dir).unwrap();
+        let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        options::set_port(&mut template, port).unwrap();
+        template["route"]["final"] = json!("DIRECT");
+        let group = |name: &str, filter: &str, locked: bool| groups::Group {
+            name: name.into(),
+            choice: Choice::User,
+            members: vec!["DIRECT".into()],
+            nodes: Some(groups::Nodes { filter: filter.into(), ..Default::default() }),
+            locked,
+        };
+        groups::save(&mut template, None, &group("LOCKED", "^in$", true)).unwrap();
+        groups::save(&mut template, None, &group("CHAIN", "→", true)).unwrap();
+        rules::add(&mut template, "domain", "chain.example", "CHAIN", "", "").unwrap();
+        rules::add(&mut template, "domain_suffix", "locked.example", "LOCKED", "", "").unwrap();
+        rules::add(&mut template, "domain", "not.locked.example", "REJECT", "", "").unwrap();
+        std::fs::write(dir.join(TEMPLATE_FILE), template.to_string()).unwrap();
+        start(dir).unwrap();
+
+        let ask = |host: &str| {
+            let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+            write!(stream, "CONNECT {host}:443 HTTP/1.1\r\nHost: {host}:443\r\n\r\n").unwrap();
+            stream
+        };
+        let next = |wanted: &str| {
+            let is_it = |_: &()| at_entry.recv_timeout(Duration::from_secs(5)).unwrap().starts_with(wanted);
+            assert!(std::iter::repeat_n((), 20).any(|()| is_it(&())), "{wanted}");
+        };
+        for mode in ["rule", "direct", "global"] {
+            set_mode(mode).unwrap();
+            let _stream = ask("a.locked.example");
+            next("a.locked.example:443");
+            // The order of the rules holds.
+            assert_eq!(lookup(dir, "not.locked.example").unwrap().0, "完整域名 not.locked.example");
+        }
+        set_mode("direct").unwrap();
+        assert_eq!(lookup(dir, "other.example").unwrap().0, "直连模式");
+        let members = api().unwrap().groups().unwrap().into_iter().find(|g| g.name == "LOCKED").unwrap().members;
+        assert_eq!(members, ["A / in"]);
+        assert!(crate::rules::change(dir, |t| rules::set_target(t, "final", "LOCKED")).is_err());
+        // In by the one, and asked there for the other.
+        let mut stream = ask("chain.example");
+        let _ = stream.write_all(b"x");
+        next(&format!("127.0.0.1:{landing}"));
+        halt();
+    }
+
     /// Everything the pages change, with the kernel that has to take it. Needs the kernel only:
     /// `SING_BOX=/path/to/sing-box cargo test -- --ignored`.
     #[test]
@@ -1916,13 +2027,14 @@ mod tests {
             countries: vec![],
             services: vec![],
         });
-        let hk = Group { name: "香港".into(), choice: Choice::Delay, members: vec![], nodes };
+        let hk = Group { name: "香港".into(), choice: Choice::Delay, members: vec![], nodes, locked: false };
         crate::groups::save(dir, None, &hk).unwrap();
         let user = Group {
             name: "TV".into(),
             choice: Choice::User,
             members: vec!["香港".into(), "DIRECT".into()],
             nodes: None,
+            locked: false,
         };
         crate::groups::save(dir, None, &user).unwrap();
         api().unwrap().select("TV", "DIRECT").unwrap();
@@ -1942,7 +2054,7 @@ mod tests {
         assert_eq!(tv().now, "Own / JP");
         // The kernel remembers that node, but it does not come back by itself with the others.
         let members = vec!["HK".into(), "DIRECT".into()];
-        let without = Group { name: "电视".into(), choice: Choice::User, members, nodes: None };
+        let without = Group { name: "电视".into(), choice: Choice::User, members, nodes: None, locked: false };
         crate::groups::save(dir, Some("电视"), &without).unwrap();
         assert_eq!(tv().now, "HK");
         crate::groups::add_nodes(dir, &["电视".into()]).unwrap();
@@ -1958,6 +2070,7 @@ mod tests {
             choice: Choice::Speed,
             members: vec!["DIRECT".into()],
             nodes: Some(Nodes::default()),
+            locked: false,
         };
         crate::groups::save(dir, None, &fast).unwrap();
         let is_selectable = super::groups().unwrap().iter().find(|g| g.name == "Fast").unwrap().selectable;

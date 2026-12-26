@@ -70,6 +70,12 @@ pub struct Node {
     pub protocol: String,
     /// Why it cannot be used.
     pub issue: Option<String>,
+    /// What tells it from the others of its subscription, or `null` when it cannot be used.
+    pub key: Option<String>,
+    /// Whether the user took it out of use.
+    pub hidden: bool,
+    /// The entry and the landing of a chain; empty for any other.
+    pub chain: Vec<String>,
 }
 
 /// The user's subscriptions. A change reaches a running kernel before the call resolves.
@@ -81,7 +87,8 @@ impl Subscriptions {
     /// All of them, in the order they were added.
     pub async fn list() -> Result<Vec<Subscription>, String> {
         let subscriptions = in_dir(subscriptions::load).await?;
-        let skipped = kernel::skipped();
+        let mut skipped = kernel::skipped();
+        skipped.extend(core_lib::config::broken_chains(&subscriptions, &skipped));
         Ok(subscriptions.into_iter().map(|s| describe(s, &skipped)).collect())
     }
 
@@ -105,6 +112,17 @@ impl Subscriptions {
     /// Adds more nodes to those put in by hand.
     pub async fn add_nodes(id: String, links: String) -> Result<(), String> {
         change_nodes(move |store| store.add_nodes(&id, &links)).await
+    }
+
+    /// Adds a node that goes in by one node and comes out of another, given by their names among the members of
+    /// the groups. Without a `name` it is called after both.
+    pub async fn add_chain(name: String, entry: String, landing: String) -> Result<(), String> {
+        change_nodes(move |store| store.add_chain(&name, &entry, &landing)).await
+    }
+
+    /// Takes the node with this `key` out of use, or brings it back. Updates leave that as it is.
+    pub async fn hide_node(id: String, key: String, hidden: bool) -> Result<(), String> {
+        change_nodes(move |store| store.hide(&id, &key, hidden)).await
     }
 
     /// Removes the node at `index` of those put in by hand, whose name is `name`.
@@ -140,7 +158,13 @@ impl Subscriptions {
             if old != new {
                 kernel::apply_renamed(dir, &old, &new).inspect_err(|_| {
                     // The kernel goes on with the name it had.
-                    let back = subscriptions::edit(dir, &id, |s| (s.name, s.url) = (old.clone(), old_url.clone()));
+                    let back = subscriptions::edit(dir, &id, |s| (s.name, s.url) = (old.clone(), old_url.clone()))
+                        .and_then(|()| {
+                            subscriptions::change(dir, |store| {
+                                store.follow_name(&new, &old);
+                                Ok(())
+                            })
+                        });
                     let back = back.and_then(|()| follow((&new, &new_url), (&old, &old_url)));
                     let _ =
                         journal::failed(&tr!("订阅没有改回去", "The subscriptions could not be changed back"), back);
@@ -223,9 +247,18 @@ fn describe(s: core_lib::subscription::Subscription, skipped: &[core_lib::config
     let manual = s.is_manual();
     let extras = if s.has_extras_in { Default::default() } else { s.extras };
     let tags = core_lib::config::tags(&s);
+    let prefix = core_lib::config::tag_prefix(&s.name);
     let nodes = s.nodes.into_iter().zip(tags).map(|(n, tag)| {
         let refused = skipped.iter().find(|k| Some(&k.tag) == tag.as_ref()).map(|k| k.reason.clone());
-        Node { name: n.name, protocol: n.protocol, issue: n.outbound.err().or(refused) }
+        let ends = n.outbound.as_ref().ok().and_then(core_lib::chain::ends);
+        Node {
+            hidden: tag.as_ref().is_some_and(|t| s.hidden.iter().any(|h| t.strip_prefix(&prefix) == Some(h))),
+            key: tag.and_then(|t| t.strip_prefix(&prefix).map(str::to_owned)),
+            chain: ends.map(|(entry, landing)| vec![entry, landing]).unwrap_or_default(),
+            name: n.name,
+            protocol: n.protocol,
+            issue: n.outbound.err().or(refused),
+        }
     });
     Subscription {
         nodes: nodes.collect(),

@@ -365,14 +365,28 @@ pub fn add_modes(config: &mut Value) -> Result<()> {
         config["outbounds"].as_array().context(tr!("模板缺少 outbounds", "The template has no outbounds"))?;
     let direct = outbounds.iter().find(|o| o["type"] == "direct").and_then(|o| o["tag"].as_str().map(str::to_owned));
     let global = global(config);
+    // What a locked group takes is left to the rules, which send it there or, before that, elsewhere.
+    let is_locked = |r: &&Value| groups::leads_to_locked(outbounds, r);
+    let locked: Vec<Value> = rules(config).iter().filter(is_locked).map(bare).collect();
     let rules = rules_mut(config)?;
     let at = first(rules);
     for (mode, target) in [("global", global), ("direct", direct)] {
         if let Some(target) = target {
-            rules.insert(at, json!({ "clash_mode": mode, "action": "route", "outbound": target }));
+            let mut rule = json!({ "clash_mode": mode });
+            if !locked.is_empty() {
+                let others = json!({ "type": "logical", "mode": "or", "rules": locked, "invert": true });
+                rule = json!({ "type": "logical", "mode": "and", "rules": [rule, others] });
+            }
+            set(&mut rule, &target);
+            rules.insert(at, rule);
         }
     }
     Ok(())
+}
+
+/// The mode a rule is for, when the app added it for one.
+pub(crate) fn mode_of(rule: &Value) -> Option<&str> {
+    rule["clash_mode"].as_str().or(rule["rules"][0]["clash_mode"].as_str())
 }
 
 /// What the rules say of where they came from: an address can be a password.
@@ -482,7 +496,7 @@ pub fn describe(rule: &Value) -> String {
 
 /// What a rule matches: the kind in a word, and the value.
 fn parts(rule: &Value) -> (String, String) {
-    match rule["clash_mode"].as_str() {
+    match mode_of(rule) {
         Some("global") => return (tr!("全局模式", "Global mode"), String::new()),
         Some("direct") => return (tr!("直连模式", "Direct mode"), String::new()),
         _ => {}
@@ -518,6 +532,12 @@ pub fn explain(rule: &str) -> String {
     let condition = rule.split(" => ").next().unwrap_or(rule);
     if condition == FINAL {
         return others();
+    }
+    for (mode, words) in [("global", tr!("全局模式", "Global mode")), ("direct", tr!("直连模式", "Direct mode"))]
+    {
+        if condition.to_lowercase().starts_with(&format!("(clash_mode={mode} &&")) {
+            return words;
+        }
     }
     if condition.contains("ip_is_private") && condition.contains("source_") {
         return tr!("设备的线路", "Route of the device");

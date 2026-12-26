@@ -171,3 +171,23 @@ nodes.testing:
 nodes.speed:
   en: "%{rate} download"
   zh: "下载 %{rate}"
+
+nodes.locked:
+  en: ", locked"
+  zh: "，已锁定"
+
+nodes.hide:
+  en: "Hide This Node"
+  zh: "隐藏这个节点"
+
+nodes.lastTests:
+  en: "Last %{count} tests"
+  zh: "最近 %{count} 次测速"
+
+nodes.average:
+  en: "%{delay} ms on average"
+  zh: "平均 %{delay} ms"
+
+nodes.missed:
+  en: "%{count} without an answer"
+  zh: "%{count} 次没有响应"

@@ -38,6 +38,8 @@ export interface Draft {
   countries: string[];
   /** The services that all have to work there. */
   services: string[];
+  /** Whether its traffic only ever goes through a node. */
+  locked: boolean;
 }
 
 const NEW: Draft = {
@@ -51,6 +53,7 @@ const NEW: Draft = {
   subscriptions: [],
   countries: [],
   services: [],
+  locked: false,
 };
 
 const [draft, setDraft] = state<Draft | null>(null);
@@ -112,6 +115,7 @@ const draftOf = (policy: Policy): Draft => ({
   subscriptions: policy.nodes?.subscriptions ?? [],
   countries: policy.nodes?.countries ?? [],
   services: policy.nodes?.services ?? [],
+  locked: policy.locked,
 });
 
 export const changeDraft = (part: Partial<Draft>) => {
@@ -133,9 +137,9 @@ export async function leaveDraft(): Promise<boolean> {
 export async function savePolicy() {
   const now = draft();
   if (!now) return;
-  const { old, name, choice, members, hasNodes, subscriptions, countries, services } = now;
+  const { old, name, choice, members, hasNodes, subscriptions, countries, services, locked } = now;
   const nodes = hasNodes ? { pattern: patternOf(now), subscriptions, countries, services } : null;
-  if (await act(true, () => Policies.save(old, { name, choice, members, nodes }))) closeDraft();
+  if (await act(true, () => Policies.save(old, { name, choice, members, nodes, locked }))) closeDraft();
 }
 
 /** Lets these groups choose from all nodes too; whether it could. */

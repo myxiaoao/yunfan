@@ -2,6 +2,7 @@
 import { signal, View, type Signal } from "nsh";
 import { Subscriptions, type Node, type Subscription } from "app-native";
 import type { MenuItem } from "nsh/desktop";
+import { ChainForm } from "./ChainForm";
 import { bytes, date, dateTime } from "./format";
 import { clauses, counted, listed, t } from "./i18n";
 import { ImportSteps } from "./ImportRow";
@@ -51,25 +52,34 @@ const INTERVALS: { value: number | null; label: string }[] = [
   },
 ];
 
-const SOURCES = [
+type Way = "url" | "hand" | "chain";
+const SOURCES: { value: Way; label: string; testID: string }[] = [
   {
-    value: false,
+    value: "url",
     get label() {
       return t("subscriptionsPage.link");
     },
     testID: "by-url",
   },
   {
-    value: true,
+    value: "hand",
     get label() {
       return t("subscriptionsPage.nodeLinks");
     },
     testID: "by-hand",
   },
+  {
+    value: "chain",
+    get label() {
+      return t("chainForm.title");
+    },
+    testID: "by-chain",
+  },
 ];
 
 /** What was typed stays while other pages show. */
-const byHand = signal(false);
+const way = signal<Way>("url");
+const byHand = () => way() === "hand";
 const url = signal("");
 const links = signal("");
 
@@ -148,37 +158,49 @@ function AddForm() {
       <Tabs
         accessibilityLabel={t("subscriptionsPage.how")}
         of={SOURCES}
-        value={byHand()}
-        onChange={({ value }) => byHand.set(value)}
+        value={way()}
+        onChange={({ value }) => way.set(value)}
       />
-      <View class="flex-row items-start gap-2">
-        <TextField
-          testID="add-name"
-          class="w-40"
-          accessibilityLabel={t("subscriptionsPage.name")}
-          placeholder={t("subscriptionsPage.name")}
-          autoFocus
-          value={name()}
-          onChange={(e) => name.set(e.value)}
-        />
-        <If
-          when={byHand()}
-          else={
+      <If
+        when={way() === "chain"}
+        else={
+          <View class="flex-row items-start gap-2">
             <TextField
-              testID="add-url"
-              class="flex-1"
-              accessibilityLabel={t("subscriptionsPage.link")}
-              placeholder={t("subscriptionsPage.linkPlaceholder")}
-              value={url()}
-              onChange={(e) => url.set(e.value)}
-              onSubmit={add}
+              testID="add-name"
+              class="w-40"
+              accessibilityLabel={t("subscriptionsPage.name")}
+              placeholder={t("subscriptionsPage.name")}
+              autoFocus
+              value={name()}
+              onChange={(e) => name.set(e.value)}
             />
-          }
-        >
-          <LinksField value={links()} onChange={(value) => links.set(value)} />
-        </If>
-        <Button testID="add" variant="primary" label={t("common.add")} busy={adding()} onPress={add} />
-      </View>
+            <If
+              when={byHand()}
+              else={
+                <TextField
+                  testID="add-url"
+                  class="flex-1"
+                  accessibilityLabel={t("subscriptionsPage.link")}
+                  placeholder={t("subscriptionsPage.linkPlaceholder")}
+                  value={url()}
+                  onChange={(e) => url.set(e.value)}
+                  onSubmit={add}
+                />
+              }
+            >
+              <LinksField value={links()} onChange={(value) => links.set(value)} />
+            </If>
+            <Button testID="add" variant="primary" label={t("common.add")} busy={adding()} onPress={add} />
+          </View>
+        }
+      >
+        <ChainForm
+          onDone={() => {
+            glide();
+            setAdding(false);
+          }}
+        />
+      </If>
     </View>
   );
 }
@@ -336,6 +358,11 @@ function Card(props: { of: Subscription }) {
               of={node()}
               disabled={working()}
               onRemove={props.of.manual ? () => void removeNode(index(), node().name) : undefined}
+              onHide={
+                node().key != null && !props.of.manual
+                  ? () => run(() => Subscriptions.hideNode(id(), node().key!, !node().hidden))
+                  : undefined
+              }
             />
           )}
         </Each>
@@ -437,16 +464,38 @@ function EditForm(props: { of: Subscription; onDone: () => void }) {
   );
 }
 
-function NodeRow(props: { of: Node; disabled: boolean; onRemove?: () => void }) {
+function NodeRow(props: { of: Node; disabled: boolean; onRemove?: () => void; onHide?: () => void }) {
   return (
     <View class="flex-row items-center gap-3">
-      <Label class="flex-1 truncate">{props.of.name}</Label>
-      <Label kind="note" tone="danger">
-        {props.of.issue ?? ""}
+      <Label class="flex-1 truncate" tone={props.of.hidden ? "muted" : undefined}>
+        {props.of.name}
+      </Label>
+      <If when={props.of.chain.length}>
+        <Label kind="note">{props.of.chain.join(" → ")}</Label>
+      </If>
+      <Label kind="note" tone={props.of.issue ? "danger" : undefined}>
+        {props.of.issue ?? (props.of.hidden ? t("subscriptionsPage.hidden") : "")}
       </Label>
       <Label kind="note" class="w-20 text-end">
-        {props.of.protocol}
+        {props.of.chain.length ? t("chainForm.title") : props.of.protocol}
       </Label>
+      <If when={props.onHide}>
+        {(hide) => (
+          <Button
+            testID={`hide-node-${props.of.name}`}
+            accessibilityLabel={
+              props.of.hidden
+                ? t("subscriptionsPage.showNode", { name: props.of.name })
+                : t("subscriptionsPage.hideNode", { name: props.of.name })
+            }
+            variant="ghost"
+            size="sm"
+            label={props.of.hidden ? t("subscriptionsPage.show") : t("subscriptionsPage.hide")}
+            disabled={props.disabled}
+            onPress={() => hide()()}
+          />
+        )}
+      </If>
       <If when={props.onRemove}>
         {(remove) => (
           <Button
@@ -508,11 +557,13 @@ function allowance(s: Subscription): string {
 
 function details(s: Subscription): string {
   const unusable = s.nodes.filter((n) => n.issue != null).length;
+  const hidden = s.nodes.filter((n) => n.hidden).length;
   const parts = [
     t("subscriptionsPage.nodes", {
       nodes: counted("node", s.nodes.length),
       unusable: unusable ? t("subscriptionsPage.unusable", { count: unusable }) : "",
     }),
+    ...(hidden ? [t("subscriptionsPage.hiddenCount", { count: hidden })] : []),
   ];
   if (!s.manual)
     parts.push(

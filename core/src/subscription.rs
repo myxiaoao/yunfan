@@ -4,6 +4,7 @@ use crate::import::is_surge;
 use crate::parse::{self, Node};
 use crate::tr;
 use crate::update::Ways;
+use crate::{chain, config};
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -56,6 +57,9 @@ pub struct Subscription {
     /// Whether the user brought that in, so there is nothing to tell of it any more.
     #[serde(default)]
     pub has_extras_in: bool,
+    /// The nodes the user does not want, by their tags without the name of the subscription.
+    #[serde(default)]
+    pub hidden: Vec<String>,
     /// What tells the file that nodes without an address came from.
     #[serde(default)]
     pub from: Option<String>,
@@ -170,6 +174,11 @@ fn parse_usage(header: &str) -> Usage {
 }
 
 impl Subscription {
+    /// Whether the user does not want the node with this tag.
+    pub fn hides(&self, tag: &str) -> bool {
+        tag.strip_prefix(&config::tag_prefix(&self.name)).is_some_and(|node| self.hidden.iter().any(|h| h == node))
+    }
+
     /// Records an update. A failure keeps the nodes in use.
     pub fn apply(&mut self, result: Result<Fetched>) {
         self.tried = Some(now());
@@ -301,6 +310,34 @@ impl Store {
         Ok(())
     }
 
+    /// Adds a node that goes in by one node and comes out of another, given by their tags.
+    pub fn add_chain(&mut self, name: &str, entry: &str, landing: &str) -> Result<()> {
+        chain::link(&config::nodes(&self.subscriptions), entry, landing).map_err(anyhow::Error::msg)?;
+        let short = |tag: &str| tag.split_once(" / ").map_or(tag, |(_, name)| name).to_owned();
+        let own = || format!("{} → {}", short(entry), short(landing));
+        let name = Some(name.trim()).filter(|n| !n.is_empty()).map_or_else(own, str::to_owned);
+        let node = chain::node(&name, entry, landing);
+        let is_chains = |s: &&mut Subscription| s.is_manual() && s.nodes.iter().any(|n| n.protocol == chain::PROTOCOL);
+        if let Some(chains) = self.subscriptions.iter_mut().find(is_chains) {
+            chains.nodes.push(node);
+            return Ok(());
+        }
+        let source = self.push(&self.unused_name(&tr!("链式", "Chain")), "")?;
+        (source.interval, source.nodes) = (None, vec![node]);
+        Ok(())
+    }
+
+    /// Takes a node out of use, or brings it back. `node` is its tag without the name of the subscription.
+    pub fn hide(&mut self, id: &str, node: &str, is_hidden: bool) -> Result<()> {
+        let subscription =
+            self.subscriptions.iter_mut().find(|s| s.id == id).context(tr!("没有这个订阅", "No such subscription"))?;
+        subscription.hidden.retain(|h| h != node);
+        if is_hidden {
+            subscription.hidden.push(node.into());
+        }
+        Ok(())
+    }
+
     fn manual(&mut self, id: &str) -> Result<&mut Subscription> {
         self.subscriptions
             .iter_mut()
@@ -326,6 +363,7 @@ impl Store {
             extras: Extras::default(),
             has_extras_in: false,
             news: None,
+            hidden: vec![],
             from: None,
         });
         Ok(self.subscriptions.last_mut().expect("just pushed"))
@@ -339,13 +377,24 @@ impl Store {
         }
         let subscription =
             self.subscriptions.iter_mut().find(|s| s.id == id).context(tr!("没有这个订阅", "No such subscription"))?;
-        subscription.name = name;
+        let old = std::mem::replace(&mut subscription.name, name.clone());
         if let Some(url) = url.filter(|url| *url != subscription.url) {
             subscription.url = url.into();
             // What another address has was not looked at yet.
             (subscription.extras, subscription.has_extras_in) = (Extras::default(), false);
         }
+        self.follow_name(&old, &name);
         Ok(())
+    }
+
+    /// Lets chains go on with the nodes of a subscription that has a new name.
+    pub fn follow_name(&mut self, old: &str, new: &str) {
+        let (old, new) = (config::tag_prefix(old), config::tag_prefix(new));
+        for node in self.subscriptions.iter_mut().flat_map(|s| &mut s.nodes) {
+            if let Ok(outbound) = &mut node.outbound {
+                chain::rename(outbound, &old, &new);
+            }
+        }
     }
 
     fn free_name(&self, name: &str, own_id: Option<&str>) -> Result<String> {

@@ -30,6 +30,7 @@ import type {
   Visit,
   Covered,
   Failure,
+  History,
 } from "app-native";
 import { expect, open as openApp, test } from "nsh/test";
 import { siteOf } from "./src/domains";
@@ -60,6 +61,8 @@ const connection: Connection = {
   downloadTotal: 4096,
 };
 
+const node = (name: string, protocol: string) => ({ name, protocol, key: name, hidden: false, chain: [] as string[] });
+
 /** What the Rust side holds in a test, and a stand-in for it. */
 function backend() {
   const state = {
@@ -68,6 +71,7 @@ function backend() {
         name: "PROXY",
         selectable: true,
         bySpeed: false,
+        locked: false,
         takesNodes: false,
         now: "NODE",
         members: [{ name: "NODE" }, { name: "DIRECT" }],
@@ -76,6 +80,7 @@ function backend() {
         name: "NODE",
         selectable: true,
         bySpeed: false,
+        locked: false,
         takesNodes: true,
         now: "A / HK",
         members: [{ name: "A / HK" }, { name: "A / JP" }],
@@ -84,6 +89,7 @@ function backend() {
         name: "AUTO",
         selectable: false,
         bySpeed: false,
+        locked: false,
         takesNodes: true,
         now: "A / HK",
         members: [{ name: "A / HK" }],
@@ -103,10 +109,7 @@ function backend() {
         rules: 0,
         groups: 0,
         broughtIn: false,
-        nodes: [
-          { name: "HK", protocol: "vless" },
-          { name: "旧节点", protocol: "ssr", issue: "不支持 ssr 协议" },
-        ],
+        nodes: [node("HK", "vless"), { ...node("旧节点", "ssr"), key: null, issue: "不支持 ssr 协议" }],
       },
     ] as Subscription[],
     settings: {
@@ -142,7 +145,7 @@ function backend() {
     } as KernelOptions,
     delayTest: { url: "https://t.example", interval: 300, tolerance: 20 } as DelayTest,
     policies: [
-      { name: "PROXY", choice: "user", members: ["NODE", "DIRECT"], nodes: null },
+      { name: "PROXY", choice: "user", members: ["NODE", "DIRECT"], nodes: null, locked: false },
       {
         name: "NODE",
         choice: "user",
@@ -187,6 +190,8 @@ function backend() {
     names: "",
     /** What a connection ended over. */
     failure: null as Failure | null,
+    /** The last tests of the nodes. */
+    history: [] as History[],
     /** The rules that never match. */
     covered: [] as Covered[],
     /** What comes of opening a site, when it is not that it opens. */
@@ -291,6 +296,7 @@ function backend() {
     },
     "Settings.report": () => "Yunfan 0.1.0, <host>",
     "Kernel.logNumber": () => "12345",
+    "Kernel.history": () => state.history,
     "Kernel.failureOf": () => state.failure,
     "Rules.covered": () => state.covered,
     "Kernel.problems": () => state.problems,
@@ -482,6 +488,7 @@ function backend() {
           name: policy.name,
           selectable: policy.choice === "user",
           bySpeed: policy.choice === "speed",
+          locked: false,
           takesNodes: policy.nodes != null,
           now: "A / HK",
           members,
@@ -623,12 +630,18 @@ function backend() {
     },
     "Subscriptions.addManual": (name: string, links: string) => {
       if (!links.includes("://")) throw new Error("没有识别到节点");
-      const nodes = links.split("\n").map((l) => ({ name: l.split("#")[1]!, protocol: "trojan" }));
+      const nodes = links.split("\n").map((l) => node(l.split("#")[1]!, "trojan"));
       const own = { id: "3", name, host: "", manual: true, enabled: true, failures: 0, rules: 0, groups: 0 };
       state.subscriptions.push({ ...own, broughtIn: false, nodes });
     },
     "Subscriptions.addNodes": (id: string, links: string) => {
-      find(id).nodes.push({ name: links.split("#")[1]!, protocol: "trojan" });
+      find(id).nodes.push(node(links.split("#")[1]!, "trojan"));
+    },
+    "Subscriptions.addChain": (name: string, entry: string, landing: string) => {
+      state.calls.push(`chain ${name}: ${entry} > ${landing}`);
+    },
+    "Subscriptions.hideNode": (id: string, key: string, hidden: boolean) => {
+      find(id).nodes.find((n) => n.key === key)!.hidden = hidden;
     },
     "Subscriptions.removeNode": (id: string, index: number, name: string) => {
       expect(find(id).nodes[index]!.name).toBe(name);
@@ -1811,6 +1824,7 @@ test("stays quick with hundreds of nodes", async () => {
     name,
     selectable: true,
     bySpeed: false,
+    locked: false,
     takesNodes: true,
     now,
     members: [...first.map((n) => ({ name: n })), ...nodes],
@@ -2511,6 +2525,45 @@ test("changes the language at once, and finds settings by their names in both", 
   await app.waitFor("text:Match system");
 });
 
+test("hides a node, tells of its last tests, and makes a chain", async () => {
+  const { state, options } = backend();
+  state.history = [{ node: "A / HK", delays: [40, 0, 60] }];
+  state.subscriptions[0]!.nodes.push(node("JP", "vless"));
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:toggle");
+  await app.waitFor("text:HK");
+  await app.press("id:page-subscriptions");
+  await app.press("id:nodes-A");
+  await app.press("label:隐藏 JP");
+  await app.waitFor("text:已隐藏");
+  expect(state.subscriptions[0]!.nodes.at(-1)!.hidden).toBe(true);
+  await app.press("label:恢复 JP");
+  await app.waitUntil(() => !app.texts().includes("已隐藏"));
+  await app.press("id:open-add-subscription");
+  await app.press("id:by-chain");
+  await app.press("id:chain-entry-input");
+  await app.press("role:option[A / HK]");
+  await app.press("id:chain-landing-input");
+  await app.press("role:option[A / JP]");
+  await app.type("id:chain-name", "两跳");
+  await app.press("id:add-chain");
+  await app.waitUntil(() => state.calls.includes("chain 两跳: A / HK > A / JP"));
+});
+
+test("locks a policy group", async () => {
+  const { state, options } = backend();
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:toggle");
+  await app.waitFor("text:HK");
+  await app.press("id:nodes-more");
+  await app.press("role:menuitem >> nth=0");
+  await app.type("id:policy-name", "AI");
+  await app.press("id:policy-locked");
+  await app.press("id:save-policy");
+  await app.waitUntil(() => state.policies.at(-1)!.name === "AI");
+  expect(state.policies.at(-1)!.locked).toBe(true);
+});
+
 test("finds connections by a field, and holds the order under the pointer", async () => {
   const { state, options } = backend();
   const other = {
@@ -2713,6 +2766,7 @@ test("puts fast nodes first and folds groups that are all alike", async () => {
     name,
     selectable: true,
     bySpeed: false,
+    locked: false,
     takesNodes: false,
     now: "NODE",
     members: [member("NODE"), member("DIRECT")],
@@ -2722,6 +2776,7 @@ test("puts fast nodes first and folds groups that are all alike", async () => {
       name: "NODE",
       selectable: true,
       bySpeed: false,
+      locked: false,
       takesNodes: true,
       now: "A / slow",
       members: [member("A / slow", 900), member("A / dead", 0), member("A / fast", 90)],
@@ -2841,7 +2896,7 @@ test("keeps the button for nodes from groups that are made to hold some", async 
   const follower = (name: string) => ({ ...state.groups[0]!, name });
   // No node fits what TV is made to hold.
   state.groups = [...state.groups, { ...follower("TV"), takesNodes: true }, ...["AI", "Mail"].map(follower)];
-  state.policies = [...state.policies, { name: "AI", choice: "user", members: ["NODE"], nodes: null }];
+  state.policies = [...state.policies, { name: "AI", choice: "user", members: ["NODE"], nodes: null, locked: false }];
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:toggle");
   await app.waitFor("id:add-nodes-to-all");
@@ -3045,6 +3100,7 @@ test("names the node of the way that most traffic takes", async () => {
     name: "Main",
     selectable: true,
     bySpeed: false,
+    locked: false,
     takesNodes: true,
     now: "A / JP",
     members: [{ name: "A / JP" }],

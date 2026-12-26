@@ -10,6 +10,7 @@
 //! Both fields are optional: `{}` takes every node. `countries` takes those that were found to come out
 //! in one of them, and `services` those from where all of these take visitors.
 
+use crate::chain;
 use crate::delay::{self, TestEntry};
 use crate::devices;
 use crate::groups;
@@ -27,7 +28,7 @@ use anyhow::{Context, Result, bail};
 use fancy_regex::Regex;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
 
 /// Where the kernel listens: for this computer only.
@@ -68,6 +69,7 @@ struct Entry<'a> {
 pub fn build(template: &Value, subscriptions: &[Subscription], skipped: &[Skipped]) -> Result<Built> {
     let entries = entries(subscriptions, skipped);
     let mut config = template.clone();
+    groups::lock(&mut config)?;
     rule_groups::strip(&mut config);
     networks::strip(&mut config);
     rule_sets::strip(&mut config);
@@ -82,11 +84,11 @@ pub fn build(template: &Value, subscriptions: &[Subscription], skipped: &[Skippe
             let tag = group["tag"].as_str().unwrap_or_default().to_owned();
             let mut members = group["outbounds"].as_array().cloned().unwrap_or_default();
             members.extend(select(&selection, &entries).with_context(|| tr!("策略组 {tag}", "Policy group {tag}"))?);
-            if members.is_empty() {
-                needs_block = true;
-                members.push(json!(EMPTY_GROUP));
-            }
             group["outbounds"] = Value::Array(members);
+        }
+        if let Some(members) = group.get_mut("outbounds").and_then(Value::as_array_mut).filter(|m| m.is_empty()) {
+            needs_block = true;
+            members.push(json!(EMPTY_GROUP));
         }
         outbounds.push(group);
     }
@@ -306,7 +308,7 @@ fn entries<'a>(subscriptions: &'a [Subscription], skipped: &[Skipped]) -> Vec<En
         for node in &sub.nodes {
             let Ok(outbound) = &node.outbound else { continue };
             let tag = tag_of(&sub.name, &node.name, &mut used);
-            if skipped.iter().any(|s| s.tag == tag) {
+            if skipped.iter().any(|s| s.tag == tag) || sub.hides(&tag) {
                 continue;
             }
             let mut outbound = outbound.clone();
@@ -314,7 +316,43 @@ fn entries<'a>(subscriptions: &'a [Subscription], skipped: &[Skipped]) -> Vec<En
             entries.push(Entry { tag, name: &node.name, subscription: &sub.name, outbound });
         }
     }
+    let nodes: HashMap<String, Value> = entries.iter().map(|e| (e.tag.clone(), e.outbound.clone())).collect();
+    entries.retain_mut(|e| match chain::ends(&e.outbound) {
+        Some((entry, landing)) => {
+            let linked = chain::link(&nodes, &entry, &landing);
+            linked.map(|outbound| e.outbound = json_with_tag(outbound, &e.tag)).is_ok()
+        }
+        None => true,
+    });
     entries
+}
+
+fn json_with_tag(mut outbound: Value, tag: &str) -> Value {
+    outbound["tag"] = json!(tag);
+    outbound
+}
+
+/// The usable nodes by their tags.
+pub(crate) fn nodes(subscriptions: &[Subscription]) -> HashMap<String, Value> {
+    entries(subscriptions, &[]).into_iter().map(|e| (e.tag, e.outbound)).collect()
+}
+
+/// Why chains cannot be used now, by their tags.
+pub fn broken_chains(subscriptions: &[Subscription], skipped: &[Skipped]) -> Vec<Skipped> {
+    let nodes: HashMap<String, Value> =
+        entries(subscriptions, skipped).into_iter().map(|e| (e.tag, e.outbound)).collect();
+    let mut broken = vec![];
+    for sub in subscriptions {
+        for (node, tag) in sub.nodes.iter().zip(tags(sub)) {
+            let ends = node.outbound.as_ref().ok().and_then(chain::ends);
+            if let (Some((entry, landing)), Some(tag)) = (ends, tag)
+                && let Err(reason) = chain::link(&nodes, &entry, &landing)
+            {
+                broken.push(Skipped { tag, reason });
+            }
+        }
+    }
+    broken
 }
 
 fn select(selection: &Value, entries: &[Entry]) -> Result<Vec<Value>> {

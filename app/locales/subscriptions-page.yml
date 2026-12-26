@@ -211,3 +211,27 @@ subscriptionsPage.renamed:
 subscriptionsPage.moreNames:
   en: " and more (%{count} in all)"
   zh: " 等 %{count} 个"
+
+subscriptionsPage.hidden:
+  en: "Hidden"
+  zh: "已隐藏"
+
+subscriptionsPage.hiddenCount:
+  en: "%{count} hidden"
+  zh: "隐藏了 %{count} 个"
+
+subscriptionsPage.hide:
+  en: "Hide"
+  zh: "隐藏"
+
+subscriptionsPage.show:
+  en: "Show"
+  zh: "恢复"
+
+subscriptionsPage.hideNode:
+  en: "Hide %{name}"
+  zh: "隐藏 %{name}"
+
+subscriptionsPage.showNode:
+  en: "Show %{name}"
+  zh: "恢复 %{name}"

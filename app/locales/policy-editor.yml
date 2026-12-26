@@ -95,3 +95,11 @@ policyEditor.services:
 policyEditor.servicesDetail:
   en: "Only nodes from where all of these work, as last checked."
   zh: "只要全部能用的节点，以最近一次检测为准。"
+
+policyEditor.locked:
+  en: "Never go direct"
+  zh: "锁定出口"
+
+policyEditor.lockedDetail:
+  en: "Traffic that rules send here only uses its nodes, in the Global and All direct modes too, and is refused when none works. This does not hold while the kernel is stopped."
+  zh: "规则分到这里的流量只走它的节点，全局代理和全部直连时也一样；节点都不能用时拒绝连接，不会改为直连。内核停止时不起作用。"

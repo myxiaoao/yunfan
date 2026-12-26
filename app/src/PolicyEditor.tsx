@@ -106,6 +106,18 @@ function Editor(props: { of: Draft }) {
       <If when={props.of.hasNodes}>
         <NodeFields of={props.of} />
       </If>
+      <View class="flex-row items-center gap-3">
+        <Switch
+          testID="policy-locked"
+          accessibilityLabel={t("policyEditor.locked")}
+          checked={props.of.locked}
+          onChange={({ checked }) => changeDraft({ locked: checked })}
+        />
+        <View class="flex-1 gap-0.5">
+          <Label>{t("policyEditor.locked")}</Label>
+          <Label kind="note">{t("policyEditor.lockedDetail")}</Label>
+        </View>
+      </View>
       <View class="flex-row items-center justify-end gap-2">
         <View class="flex-1">
           <Problem text={policyProblem()?.inDraft ? policyProblem()!.text : ""} />

@@ -26,8 +26,9 @@ macOS 上的 sing-box 代理客户端。界面是 NSH（TSX），其余是 Rust�
 - 改动自带的 `template.json` 后，要运行 `takes_what`：新用户在规则集下载之前就要能启动。
 - 内核不是 root 时查不到连接所属的软件，按软件的规则不生效，测试里也一样。
 - 改动 `core/src/names.rs` 或 `core/src/visit.rs` 后，要运行 `opens_sites`。
+- 改动 `core/src/chain.rs`，或锁定策略组（`groups::lock`、`rules::add_modes`）后，要运行 `keeps_to_the`。
 - 官方 sing-box 没有限速，限速在 `core/src/relay.rs` 中实现。
-- `takes_each`、`leaves_a`、`takes_what`、`keeps_going` 和 `opens_sites` 五个测试共用全局状态，要分开运行。
+- `takes_each`、`leaves_a`、`takes_what`、`keeps_going`、`opens_sites` 和 `keeps_to_the` 六个测试共用全局状态，要分开运行。
 - 用节点在配置中的位置测速、检测后，写回结果前先用 `kernel::is_current` 确认配置没有换过。
 - 不要同时运行两个 `scripts/package.sh`。
 

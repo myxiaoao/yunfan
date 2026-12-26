@@ -10,7 +10,7 @@
 use crate::config;
 use crate::destination::Destination;
 use crate::rule_sets;
-use crate::rules::{REJECT, bare, rules, rules_mut, strip, target, targets};
+use crate::rules::{REJECT, bare, mode_of, rules, rules_mut, strip, target, targets};
 use crate::subscription::write_private;
 use crate::tr;
 use anyhow::{Context, Result};
@@ -257,7 +257,7 @@ fn layout(items: &[Item], targets: &[String]) -> (Vec<usize>, Vec<Step>) {
     // The kernel's own steps, and the modes that leave the rules out, stay before all rules.
     let is_rule = |item: &Item| match item {
         Item::Plain(..) => true,
-        Item::Fixed(rule) => target(rule).is_some() && rule.get("clash_mode").is_none(),
+        Item::Fixed(rule) => target(rule).is_some() && mode_of(rule).is_none(),
     };
     let first = items.iter().position(is_rule).unwrap_or(items.len());
     let (mut places, mut steps, mut is_open) = (vec![], vec![], false);

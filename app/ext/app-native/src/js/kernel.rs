@@ -69,6 +69,15 @@ pub struct Connection {
     pub download: f64,
 }
 
+/// The last tests of a node.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct History {
+    /// Its name among the members of the groups.
+    pub node: String,
+    /// Milliseconds, oldest first; 0 when it did not answer.
+    pub delays: Vec<u32>,
+}
+
 /// Why a connection ended.
 #[derive(Debug, Clone, PartialEq, JsObject)]
 pub struct Failure {
@@ -102,6 +111,8 @@ pub struct Group {
     pub selectable: bool,
     /// Whether the fastest is the one that downloads fastest, and not the one with the shortest delay.
     pub by_speed: bool,
+    /// Whether its traffic only ever goes through a node.
+    pub locked: bool,
     /// Whether it is made to hold nodes, though none may fit it now.
     pub takes_nodes: bool,
     /// The member in use.
@@ -334,6 +345,12 @@ impl Kernel {
         Ok(failure.map(|(problem, reason)| Failure { problem: problem.as_str().into(), reason }))
     }
 
+    /// The last tests of each node that had any since the app started.
+    pub async fn history() -> Result<Vec<History>, String> {
+        let history = run(kernel::history).await?;
+        Ok(history.into_iter().map(|(node, delays)| History { node, delays }).collect())
+    }
+
     /// The policy groups, in the order of the config.
     pub async fn groups() -> Result<Vec<Group>, String> {
         let groups = attempt(kernel::groups).await?;
@@ -348,6 +365,7 @@ impl Kernel {
                 name: g.name.clone(),
                 selectable: g.selectable,
                 by_speed: kernel::is_by_speed(&g.name),
+                locked: kernel::is_locked(&g.name),
                 takes_nodes: kernel::takes_nodes(&g.name),
                 now: g.now.clone(),
                 members: g.members.iter().map(member).collect(),

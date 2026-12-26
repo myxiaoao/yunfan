@@ -238,7 +238,7 @@ fn group_of(group: &Group, name: &str, draft: &Draft, names: &Names, template: &
     if group.choice != Choice::User {
         members.retain(|m| known.iter().position(|k| k == m) != direct_index(template));
     }
-    groups::Group { name: name.to_owned(), choice: group.choice, members, nodes }
+    groups::Group { name: name.to_owned(), choice: group.choice, members, nodes, locked: false }
 }
 
 /// Whether these are some of the file's own nodes, as [`group_of`] picks them. The subscription may have
