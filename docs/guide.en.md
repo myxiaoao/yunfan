@@ -165,10 +165,6 @@ For a browser where that is not acceptable, use a [port with a fixed route](#por
 - **IPv6 is blocked by default.** Yunfan only proxies IPv4. Apps that connect to a public IPv6 address are refused and then use IPv4. To reach IPv6 sites directly, turn off “Block IPv6” in “Settings → Network”; IPv6 traffic then does not go through Yunfan.
 - **The system’s DNS server should have a public address.** Queries that macOS sends to an address in the local network do not enter the TUN. If your DNS server is the router, it may still answer them, and Yunfan tells you. “Use Public DNS” sets the system’s DNS server to `223.5.5.5` while TUN is running and restores the old one when it stops or Yunfan quits. The DNS of a VPN is not changed. `.lan` domains are still resolved by the router; other company-internal domains may not open.
 
-### An extra blank window
-
-If you open Yunfan from Applications while it is already running with its window closed, an extra blank window appears. This is a known problem of NSH 0.11; just close it. “Show Window” in the menu bar menu does not cause it.
-
 ### Sites do not open right after turning TUN on or off
 
 macOS caches earlier DNS results. After TUN starts, Yunfan has the system look them up again, by changing the DNS servers of the network in use for about half a second. After TUN is turned off, sites you just visited may not open for a few seconds. Apps keep results of their own, so reopen an app where a site still does not open.

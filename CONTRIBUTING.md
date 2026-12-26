@@ -10,7 +10,7 @@
 
 - Apple 芯片的 Mac，macOS 14 或更高版本，已安装 Xcode 命令行工具（`xcode-select --install`）
 - Rust 稳定版
-- [NSH](https://nsh.dev/zh-CN/docs/) 0.11
+- [NSH](https://nsh.dev/zh-CN/docs/) 0.11.1 或更高的 0.11 版本
 - Python 3；运行扩展的测试还需要 Node.js
 
 ```bash
