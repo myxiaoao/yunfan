@@ -10,7 +10,7 @@ anyhow = "1"
 block2 = "0.6"
 core-lib = { path = "../../../core" }
 core-text = "22.0.0"
-nsh-core = "=0.11.0"
+nsh-core = "=0.11.1"
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = [
   "std", "block2", "objc2-core-foundation",
