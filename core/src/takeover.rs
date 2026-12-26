@@ -2,6 +2,7 @@
 //! and the DNS servers. What there was is in a file until it is given back, so that is made up for later when
 //! it fails, or when the app was killed.
 
+use crate::networks;
 use crate::subscription::write_private;
 use crate::system_dns::{self, Before};
 use crate::system_proxy::{self, Taken, Tool, run};
@@ -10,9 +11,13 @@ use std::fs::{self, File};
 use std::io::{Read, Seek, Write};
 use std::os::fd::AsRawFd;
 use std::path::Path;
+use std::thread;
+use std::time::Duration;
 
 const PROXY_FILE: &str = "system-proxy";
 const DNS_FILE: &str = "system-dns.json";
+/// How long the system needs to see a change of its DNS servers, with some to spare: 200 ms were enough.
+const MOMENT: Duration = Duration::from_millis(500);
 /// Held by the process that changes the settings. In it is the one that took them last: as the app is started
 /// again at once, the one before may still be giving them back.
 const LOCK_FILE: &str = "system-network.lock";
@@ -70,6 +75,21 @@ pub fn take_dns(dir: &Path) -> Result<()> {
     own(&lock)?;
     let keep = |before: &Before| write_private(&dir.join(DNS_FILE), &serde_json::to_vec(before)?);
     system_dns::take(&run, &mut dns(dir).unwrap_or_default(), keep)
+}
+
+/// Has the system forget the names it looked up while no kernel answered.
+pub fn forget_names(dir: &Path) -> Result<()> {
+    let Some(device) = networks::interface() else { return Ok(()) };
+    let lock = hold(dir)?;
+    own(&lock)?;
+    let file = dir.join(DNS_FILE);
+    let keep = |before: &Before| write_private(&file, &serde_json::to_vec(before)?);
+    let mut before = dns(dir).unwrap_or_default();
+    let result = system_dns::forget(&run, &device, &mut before, keep, || thread::sleep(MOMENT));
+    if file.exists() {
+        settle(&file, before.is_empty(), &serde_json::to_vec(&before)?)?;
+    }
+    result
 }
 
 pub fn give_back_dns(dir: &Path) -> Result<()> {

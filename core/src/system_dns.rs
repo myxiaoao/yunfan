@@ -11,6 +11,8 @@ use std::process::{Command, Stdio};
 
 /// What the system asks instead. It works without the kernel too, should the app be killed.
 const PUBLIC: &str = "223.5.5.5";
+/// Another of the same kind, to stand beside it for a moment.
+const OTHER: &str = "223.6.6.6";
 
 /// The servers of the network services that were changed, as they were; empty for those of the network.
 pub type Before = BTreeMap<String, Vec<String>>;
@@ -63,13 +65,56 @@ pub(crate) fn take(run: Tool, before: &mut Before, keep: impl Fn(&Before) -> Res
     Ok(())
 }
 
+/// Has the system forget the answers it keeps, by a change of the servers of the network in use that lasts as
+/// long as `wait`. Without a kernel it got false ones for blocked sites, and would go on with them for minutes.
+/// Nothing else clears them without the rights of an administrator. The servers are in `before` meanwhile, as in
+/// [`take`].
+pub(crate) fn forget(
+    run: Tool,
+    device: &str,
+    before: &mut Before,
+    keep: impl Fn(&Before) -> Result<()>,
+    wait: impl Fn(),
+) -> Result<()> {
+    let text = run(&["-listnetworkserviceorder"])?;
+    let Some(service) = parse_ports(&text, false).into_iter().find(|(_, d)| d == device).map(|(name, _)| name) else {
+        return Ok(());
+    };
+    let servers = parse_servers(&run(&["-getdnsservers", &service])?);
+    // One that was taken already has what the user had there, which is to stay.
+    let is_new = !before.contains_key(&service);
+    if is_new {
+        before.insert(service.clone(), servers.clone());
+        keep(before)?;
+    }
+    let set = |servers: &[String]| run(&[&["-setdnsservers", service.as_str()], &arguments(servers)[..]].concat());
+    set(&passing(&servers))?;
+    wait();
+    set(&servers)?;
+    if is_new {
+        before.remove(&service);
+    }
+    Ok(())
+}
+
+/// What stands for a moment in the place of these servers.
+fn passing(servers: &[String]) -> Vec<String> {
+    let other = if servers.iter().any(|s| s == PUBLIC) { OTHER } else { PUBLIC };
+    servers.iter().cloned().chain([other.to_owned()]).collect()
+}
+
+/// Whether the app set these, where there were those `before`.
+fn is_ours(servers: &[String], before: &[String]) -> bool {
+    servers == [PUBLIC] || servers == passing(&[PUBLIC.to_owned()]) || servers == passing(before)
+}
+
 /// Undoes that where nobody changed them since. What was given back leaves `before`; a service that is not
 /// there now stays for the day it is.
 pub(crate) fn give_back(run: Tool, before: &mut Before) -> Result<()> {
     let there = parse_services(&run(&["-listnetworkserviceorder"])?, true);
     for service in there {
         let Some(servers) = before.get(&service) else { continue };
-        if parse_servers(&run(&["-getdnsservers", &service])?) == [PUBLIC] {
+        if is_ours(&parse_servers(&run(&["-getdnsservers", &service])?), servers) {
             run(&[&["-setdnsservers", service.as_str()], &arguments(servers)[..]].concat())?;
         }
         before.remove(&service);
@@ -87,15 +132,19 @@ fn needs_change(servers: &[String]) -> bool {
     servers.is_empty() || first.is_some_and(is_private)
 }
 
-/// The services of real network ports: a VPN has servers of its own for good reason.
 fn parse_services(text: &str, with_those_off: bool) -> Vec<String> {
+    parse_ports(text, with_those_off).into_iter().map(|(name, _)| name).collect()
+}
+
+/// The services of real network ports, with their devices: a VPN has servers of its own for good reason.
+fn parse_ports(text: &str, with_those_off: bool) -> Vec<(String, String)> {
     let lines: Vec<&str> = text.lines().collect();
     let service = |pair: &[&str]| {
-        let is_port = pair[1].starts_with("(Hardware Port: ") && pair[1].contains(", Device: en");
+        let (_, device) = pair[1].strip_prefix("(Hardware Port: ")?.trim_end_matches(')').rsplit_once(", Device: ")?;
         let (number, name) = pair[0].split_once(") ")?;
         // A star in place of the number marks one that is off.
         let is_on = with_those_off || number.strip_prefix('(')?.parse::<u32>().is_ok();
-        (is_port && is_on).then(|| name.to_owned())
+        (device.starts_with("en") && is_on).then(|| (name.to_owned(), device.to_owned()))
     };
     lines.windows(2).filter_map(service).collect()
 }
@@ -164,6 +213,7 @@ mod tests {
             })
         };
         let (was, mut before) = (mac.lock().unwrap().clone(), Before::new());
+        let was_noted: Before = was.iter().map(|(name, servers)| (name.to_string(), servers.clone())).collect();
         take(&run, &mut before, |_| Ok(())).unwrap();
         assert!(mac.lock().unwrap().values().all(|s| s == &[PUBLIC]));
         // The adapter is unplugged meanwhile, so it waits.
@@ -174,5 +224,28 @@ mod tests {
         give_back(&run, &mut before).unwrap();
         assert!(before.is_empty());
         assert_eq!(*mac.lock().unwrap(), was);
+
+        // A change that lasts for a moment leaves nothing, whether they were taken or not.
+        let now = |name: &str| mac.lock().unwrap()[name].clone();
+        let changed = |name: &'static str| move |servers: Vec<String>| assert_eq!(now(name), servers);
+        let list = |all: &[&str]| all.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        forget(&run, "en0", &mut before, |_| Ok(()), || changed("Wi-Fi")(list(&["192.168.1.1", PUBLIC]))).unwrap();
+        forget(&run, "en7", &mut before, |_| Ok(()), || changed("LAN")(list(&[PUBLIC]))).unwrap();
+        forget(&run, "en9", &mut before, |_| Ok(()), || panic!("there is no such port")).unwrap();
+        assert!(before.is_empty() && *mac.lock().unwrap() == was);
+        take(&run, &mut before, |_| Ok(())).unwrap();
+        forget(&run, "en0", &mut before, |_| Ok(()), || changed("Wi-Fi")(list(&[PUBLIC, OTHER]))).unwrap();
+        assert_eq!((now("Wi-Fi"), &before), (list(&[PUBLIC]), &was_noted));
+        // Cut off in between, it is given back as well.
+        for passing in [list(&[PUBLIC, OTHER]), list(&["192.168.1.1", PUBLIC])] {
+            mac.lock().unwrap().insert("Wi-Fi", passing);
+            before = was_noted.clone();
+            give_back(&run, &mut before).unwrap();
+            assert_eq!(*mac.lock().unwrap(), was);
+        }
+        // What the user set since stays.
+        mac.lock().unwrap().insert("Wi-Fi", list(&["10.0.0.1"]));
+        give_back(&run, &mut was_noted.clone()).unwrap();
+        assert_eq!(now("Wi-Fi"), ["10.0.0.1"]);
     }
 }

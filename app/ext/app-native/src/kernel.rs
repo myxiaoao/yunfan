@@ -327,6 +327,7 @@ pub fn run(dir: &Path) -> anyhow::Result<()> {
         "Kernel {version} started in {:.1} s",
         start.elapsed().as_secs_f32()
     ));
+    settings::forget_names(dir);
     Ok(())
 }
 

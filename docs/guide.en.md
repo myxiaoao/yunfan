@@ -171,7 +171,7 @@ If you open Yunfan from Applications while it is already running with its window
 
 ### Sites do not open right after turning TUN on or off
 
-macOS caches earlier DNS results, so sites you just visited may not open for up to a minute. Wait a moment.
+macOS caches earlier DNS results. After TUN starts, Yunfan has the system look them up again, by changing the DNS servers of the network in use for about half a second. After TUN is turned off, sites you just visited may not open for a few seconds. Apps keep results of their own, so reopen an app where a site still does not open.
 
 ### “Another app or System Settings changed the system proxy”
 

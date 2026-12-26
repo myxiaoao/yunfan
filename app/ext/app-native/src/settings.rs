@@ -168,6 +168,18 @@ pub fn sync_dns(dir: &Path) -> anyhow::Result<()> {
     if takeover::is_taken(dir) { takeover::give_back_dns(dir) } else { Ok(()) }
 }
 
+/// Has the system look names up anew under a TUN that just came: what it was told before leads blocked sites
+/// astray. It takes a moment, and nobody waits for it.
+pub fn forget_names(dir: &Path) {
+    let dir = dir.to_owned();
+    std::thread::spawn(move || {
+        if load(&dir).is_ok_and(|s| s.tun) {
+            let what = tr!("没有清除系统的 DNS 缓存", "The DNS cache of macOS was not cleared");
+            let _ = journal::failed(&what, takeover::forget_names(&dir));
+        }
+    });
+}
+
 /// Whether the system asks the router for names, though a TUN is there to answer.
 pub fn asks_router(dir: &Path) -> anyhow::Result<bool> {
     let settings = load(dir)?;
