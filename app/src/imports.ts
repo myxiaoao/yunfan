@@ -1,11 +1,9 @@
 // Bringing in the config of another program: first a look at what it adds, then the import.
 import { Imports, type ImportReport } from "app-native";
-import { loadExits } from "./exits";
 import { counted, listed, t } from "./i18n";
-import { isRunning, message, refreshGroups } from "./kernel";
-import { reloadRules } from "./rules";
+import { isRunning, message } from "./kernel";
 import { state } from "./state";
-import { load, subscriptions } from "./subscriptions";
+import { reloadAll, subscriptions } from "./subscriptions";
 
 const [report, setReport] = state<ImportReport | null>(null);
 /** Whether `report` is of what was done, and not of what would be. */
@@ -44,8 +42,7 @@ export const needsKernel = () =>
 export async function addImport() {
   const done = await run("add", () => Imports.add(takesRest() && !!report()?.rest));
   if (!done) return;
-  await Promise.all([load(), reloadRules(), loadExits()]).catch(() => {});
-  await refreshGroups();
+  await reloadAll();
 }
 
 export function closeImport() {

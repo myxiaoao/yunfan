@@ -4,9 +4,9 @@ import { FileDialog } from "nsh/desktop";
 import { Backups, type BackupEntry } from "app-native";
 import { date, dateTime, recent } from "./format";
 import { counted, t } from "./i18n";
-import { message, refreshGroups, syncProxy } from "./kernel";
+import { message, syncProxy } from "./kernel";
 import { read } from "./settings";
-import { load } from "./subscriptions";
+import { reloadAll } from "./subscriptions";
 import { Button } from "./ui/button";
 import { confirm } from "./ui/dialog";
 import { Label } from "./ui/label";
@@ -44,10 +44,9 @@ export function BackupRow() {
       note.set(message(e));
     } finally {
       stored.refetch();
-      await Promise.all([load(), read()]).catch(() => {});
+      await Promise.all([reloadAll(), read()]).catch(() => {});
       // The addresses that go around it may have changed.
       await syncProxy();
-      await refreshGroups();
       busy.set(false);
     }
   };

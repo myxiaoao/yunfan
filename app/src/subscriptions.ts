@@ -1,8 +1,11 @@
 // The subscriptions as the window shows them.
 import { cleanup } from "nsh";
 import { Subscriptions, type Subscription } from "app-native";
+import { loadExits } from "./exits";
 import { linesOf } from "./groups";
 import { message, refreshGroups } from "./kernel";
+import { loadRuleSets } from "./rule-sets";
+import { reloadRules } from "./rules";
 import { state } from "./state";
 
 const DUE_CHECK_MS = 60_000;
@@ -21,6 +24,21 @@ export async function load() {
   setLoaded(true);
 }
 
+/** Reads all that knows the nodes by their names, which have that of their subscription in them. */
+async function reloadNodes() {
+  try {
+    await Promise.all([load(), loadExits().catch(() => {})]);
+  } finally {
+    await refreshGroups();
+  }
+}
+
+/** Reads again all that a change of the config can touch. For those made elsewhere than on the page that shows
+ * them: by an import, a backup or another program. */
+export async function reloadAll() {
+  await Promise.all([reloadNodes().catch(() => {}), reloadRules(), loadRuleSets()]);
+}
+
 /** Runs one action at a time for `key`; whether it succeeded. */
 export async function act(key: string, action: () => Promise<unknown>): Promise<boolean> {
   if (busy().includes(key)) return false;
@@ -33,8 +51,7 @@ export async function act(key: string, action: () => Promise<unknown>): Promise<
     setProblem(message(e));
     return false;
   } finally {
-    await load().catch((e) => setProblem(message(e)));
-    await refreshGroups();
+    await reloadNodes().catch((e) => setProblem(message(e)));
     setBusy(busy().filter((k) => k !== key));
   }
 }
@@ -44,8 +61,7 @@ export function keepUpdated() {
   const check = async () => {
     // A failed download is in its subscription, and is tried again when the interval is over.
     if (!(await Subscriptions.updateDue().catch(() => false))) return;
-    await load().catch(() => {});
-    await refreshGroups();
+    await reloadNodes().catch(() => {});
   };
   void check();
   const timer = setInterval(check, DUE_CHECK_MS);

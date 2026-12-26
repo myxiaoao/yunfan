@@ -2754,6 +2754,57 @@ test("sends a program its own way and takes it back", async () => {
   await app.press("id:show-rules");
 });
 
+test("keeps where nodes come out as their subscription gets another name", async () => {
+  const { state, options } = backend();
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:toggle");
+  await app.waitFor("id:nodes-more");
+  await app.press("id:nodes-more");
+  await app.press("role:menuitem[检测出口和服务]");
+  const place = "text:🇯🇵 日本 东京 · 不支持 Claude";
+  await app.waitFor(place);
+  await app.press("id:page-subscriptions");
+  await app.press("id:subscription-more-A");
+  await app.press("role:menuitem[编辑…]");
+  await app.clock!.runFor(300);
+  await app.clear("id:edit-name");
+  await app.type("id:edit-name", "机场");
+  await app.press("id:save-edit");
+  await app.waitUntil(() => app.layout("id:edit-name") === null);
+  await app.press("id:page-nodes");
+  await app.waitFor("id:member-机场 / HK");
+  expect(app.layout(place)).not.toBeNull();
+
+  // What another program finds is there with the page.
+  state.exits = state.exits.map((e) => ({ ...e, refused: ["Netflix"] }));
+  await app.press("id:page-rules");
+  await app.press("id:page-nodes");
+  await app.waitFor("text:🇯🇵 日本 东京 · 不支持 Netflix");
+});
+
+test("shows all that a backup or another program changed", async () => {
+  const { state, options } = backend();
+  state.settings.agent = "control";
+  const app = await open("./src/Preview.tsx", options);
+  app.onDialog(() => "恢复");
+  const attention = () => app.accessibility("id:page-rules")!.description ?? "";
+  const fail = (failures: number) => {
+    state.ruleSets = state.ruleSets.map((s) => ({ ...s, failures }));
+  };
+  expect(attention()).toBe("");
+  // The sidebar tells of the sets on every page, and not only once the user opens theirs.
+  fail(3);
+  await app.press("id:page-settings");
+  await app.press("id:settings-tools");
+  await app.press("id:restore");
+  await app.press("role:menuitem[2026-01-02 03:04  2 条规则，1 个订阅]");
+  await app.waitUntil(() => attention() !== "");
+  fail(0);
+  state.done = ["换了规则集的地址"];
+  await app.clock!.runFor(1500);
+  await app.waitUntil(() => attention() === "");
+});
+
 test("finds what has all words and none of those with a minus", () => {
   expect(matches("Google Chrome Helper", "chrome goo")).toBe(true);
   expect(matches("Google Chrome Helper", "chrome -helper")).toBe(false);

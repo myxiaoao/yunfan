@@ -732,6 +732,15 @@ export function backend() {
     },
     "Subscriptions.edit": (id, name, url) => {
       if (!name) throw new Error("请填写订阅名称");
+      // Its name is in that of each node.
+      const old = `${find(id).name} / `;
+      const renamed = (member: string) => member.replace(old, `${name} / `);
+      state.exits = state.exits.map((e) => ({ ...e, node: renamed(e.node) }));
+      state.groups = state.groups.map((g) => ({
+        ...g,
+        now: renamed(g.now),
+        members: g.members.map((m) => ({ ...m, name: renamed(m.name) })),
+      }));
       Object.assign(find(id), { name }, url ? { host: new URL(url).host } : {});
     },
     "Subscriptions.remove": (id: string) => {

@@ -130,7 +130,6 @@ function followEnds(all: Rule[]) {
   endTimer = setTimeout(() => void reloadRules(), Math.min(60_000, Math.max(0, next - Date.now()) + DROP_MS));
 }
 
-/** For a change that was made elsewhere. */
 /** The rules that never match, by their keys, with those that take their traffic; `null` before a look. */
 const [covered, setCovered] = state<Map<string, string[]> | null>(null);
 export { covered };
@@ -144,6 +143,7 @@ export async function loadCovered() {
   }
 }
 
+/** For a change that was made elsewhere. */
 export const reloadRules = () => loadRules(true).catch(() => {});
 
 /** Counts the connections of each rule anew. */

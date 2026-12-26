@@ -1,5 +1,6 @@
 // Which page the window shows.
 import type { ViewRef } from "nsh";
+import { loadExits } from "./exits";
 import { t, type TranslationKey } from "./i18n";
 import { openRules } from "./rules";
 import { read } from "./settings";
@@ -91,6 +92,8 @@ export {
 /** Shows a page, with what may have changed outside the app read again. */
 export function openPage(next: Page) {
   if (next === "rules" || next === "connections") openRules();
+  // Another program may have had them looked at.
+  if (next === "nodes") void loadExits().catch(() => {});
   if (next === "settings") void read().catch(() => {});
   setPage(next);
 }

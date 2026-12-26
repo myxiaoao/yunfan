@@ -3,11 +3,12 @@ import { cleanup } from "nsh";
 import { focusedWindow } from "nsh/desktop";
 import { Agent, type Proposal } from "app-native";
 import { counted, t } from "./i18n";
-import { message, refreshGroups } from "./kernel";
+import { message } from "./kernel";
 import { notify } from "./notify";
-import { reloadRules, tellOfAgent } from "./rules";
+import { tellOfAgent } from "./rules";
 import { settings } from "./settings";
 import { state } from "./state";
+import { reloadAll } from "./subscriptions";
 
 const LOOK_MS = 1000;
 
@@ -34,8 +35,7 @@ export function keepAnswering() {
     const news = await Agent.done().catch(() => []);
     if (!news.length) return;
     setDone([...news.reverse().map((what) => ({ what, at: Date.now() })), ...done()].slice(0, KEPT));
-    void refreshGroups();
-    void reloadRules();
+    void reloadAll();
   }, LOOK_MS);
   cleanup(() => clearInterval(timer));
 }
@@ -65,7 +65,7 @@ export async function decide(agrees: boolean) {
     setProposalProblem(message(e));
   } finally {
     setDeciding(false);
-    void reloadRules();
+    void reloadAll();
   }
 }
 
