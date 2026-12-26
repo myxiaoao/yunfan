@@ -80,9 +80,9 @@ impl Follower {
 }
 
 /// The index in `router: match[4] rule_set=cn => route(DIRECT)`. A first look, `pre-match`, counts
-/// only when it refuses: the others are looked at again.
+/// only when it refuses: the others are looked at again. The rules for DNS have lines like it.
 pub(crate) fn met(line: &str) -> Option<usize> {
-    let (before, rest) = line.split_once("match[")?;
+    let (before, rest) = line.split_once("router: ")?.1.split_once("match[")?;
     let (index, rest) = rest.split_once(']')?;
     let action = rest.rsplit_once("=> ")?.1;
     let is_last = action.starts_with("reject") || (action.starts_with("route(") && !before.ends_with("pre-"));
@@ -101,6 +101,7 @@ mod tests {
         assert_eq!(read("[2 0ms] inbound/tun[tun]: inbound connection to b.example:80"), None);
         assert_eq!(read("[1 0ms] router: match[0] => sniff"), None);
         assert_eq!(read("[1 0ms] router: pre-match[5] domain=x => route(DIRECT)"), None);
+        assert_eq!(read("[1 0ms] dns: match[3] rule_set=x => route(cn)"), None);
         assert_eq!(read("[2 1ms] router: match[7] rule_set=x => reject(drop)"), Some((7, "b.example".into(), 80)));
         assert_eq!(read("[1 1ms] router: match[5] domain=x => route(DIRECT)"), Some((5, "a.example".into(), 443)));
         assert_eq!(read("[3 0ms] router: pre-match[2] port=3478 => reject"), Some((2, String::new(), 0)));
