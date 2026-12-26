@@ -20,7 +20,7 @@ macOS 上的 sing-box 代理客户端。界面是 NSH（TSX），其余是 Rust�
 
 ## 容易出错的地方
 
-- 给 `template.json` 增加云帆自己的键时，必须在 `core/src/config.rs` 的 `build` 中去掉，否则内核拒绝启动。
+- 给 `template.json` 增加云帆自己的键时，必须在 `core/src/config.rs` 的 `build` 中去掉，否则内核拒绝启动。把它加进 `core/tests/draft.rs` 的模板和键的列表，测试会检查。
 - `sing-box check` 查不出端口被占用这类启动时才有的问题。规则引用了不存在的规则集由 `config::build` 拦下。改动 `kernel.rs`、`kernel/setup.rs` 的重新加载或回滚后，要运行 `keeps_going`。
 - 普通规则在 `rules/own-*.json` 中，自己填写的规则集在 `rules/set-*.json` 中，修改它们不应重新加载内核。改动 `core/src/slots.rs` 后，要运行 `core/tests/slots.rs` 和 `takes_each`。
 - 改动自带的 `template.json` 后，要运行 `takes_what`：新用户在规则集下载之前就要能启动。
@@ -29,7 +29,9 @@ macOS 上的 sing-box 代理客户端。界面是 NSH（TSX），其余是 Rust�
 - 改动 `core/src/chain.rs`，或锁定策略组（`groups::lock`、`rules::add_modes`）后，要运行 `keeps_to_the`。
 - 官方 sing-box 没有限速，限速在 `core/src/relay.rs` 中实现。
 - `takes_each`、`leaves_a`、`takes_what`、`keeps_going`、`opens_sites` 和 `keeps_to_the` 六个测试共用全局状态，要分开运行。
-- 用节点在配置中的位置测速、检测后，写回结果前先用 `kernel::is_current` 确认配置没有换过。
+- 测速、检测节点用 `kernel::probe`，只传节点的名称。它知道节点的位置，配置换过后不给结果。
+- 界面的测试和文档截图共用 `app/stand-in.ts` 代替 Rust。Rust 的接口改动后，`nsh check` 会指出这里要跟着改的地方。
+- 一个操作牵涉订阅、规则、规则集、出口中的几样时，界面用 `subscriptions.ts` 的 `reloadAll` 重新读取。
 - 不要同时运行两个 `scripts/package.sh`。
 
 ## 写法
