@@ -6,6 +6,7 @@ import { t } from "./i18n";
 import { targetName } from "./names";
 import type { Page } from "./navigation";
 import { askToNotify, notify } from "./notify";
+import { noteRate } from "./rates";
 import { state } from "./state";
 import { glide } from "./ui/motion";
 
@@ -320,7 +321,10 @@ export function keepFresh(shown: () => Page | null, listed: () => boolean, shows
       const isIdle = !shown() && !showsSpeed() && ++looks % UNSEEN_POLLS !== 0;
       const next = await Kernel.poll(listed(), isIdle);
       // The user may have stopped it meanwhile.
-      if (next && isRunning()) setSnapshot(next);
+      if (next && isRunning()) {
+        setSnapshot(next);
+        noteRate(next);
+      }
       // The sidebar names the node in use on every page.
       if (shown() || ++unseen % UNSEEN_LOOKS === 0) await refreshGroups(shown() !== null);
     } catch (e) {

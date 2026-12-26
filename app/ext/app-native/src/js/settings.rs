@@ -1,7 +1,7 @@
 //! The settings, and updates of the kernel.
 
 use super::{in_dir, run};
-use crate::{kernel, lan, rules, settings, updates};
+use crate::{kernel, lan, report, rules, settings, updates};
 use anyhow::Context as _;
 use core_lib::language::Choice;
 use core_lib::tr;
@@ -353,6 +353,21 @@ impl Settings {
             tun,
         };
         in_dir(move |dir| rules::change(dir, |t| core_lib::options::write(t, &wanted))).await
+    }
+
+    /// The names the user has an answer for, as they were written.
+    pub async fn names() -> Result<String, String> {
+        in_dir(|dir| Ok(core_lib::names::read(&kernel::load_template(dir)?))).await
+    }
+
+    /// Changes them, which ends all connections.
+    pub async fn set_names(text: String) -> Result<(), String> {
+        in_dir(move |dir| rules::change(dir, |t| core_lib::names::write(t, &text))).await
+    }
+
+    /// The state of the app for a report of a problem, without what is private.
+    pub async fn report() -> Result<String, String> {
+        in_dir(report::write).await
     }
 
     /// Lets other devices use the kernel: `off`, `proxy` or `gateway`. The last asks for an administrator's

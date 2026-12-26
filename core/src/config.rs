@@ -14,6 +14,7 @@ use crate::delay::{self, TestEntry};
 use crate::devices;
 use crate::groups;
 use crate::lan;
+use crate::names;
 use crate::networks;
 use crate::parse::Node;
 use crate::ports;
@@ -96,6 +97,7 @@ pub fn build(template: &Value, subscriptions: &[Subscription], skipped: &[Skippe
         outbounds.push(json!({ "type": "block", "tag": EMPTY_GROUP }));
     }
     config["outbounds"] = Value::Array(outbounds);
+    names::open(&mut config)?;
     refuse_ipv6(&mut config);
     ports::open(&mut config)?;
     let is_shared = lan::open(&mut config)?;

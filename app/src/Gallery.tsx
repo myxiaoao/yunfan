@@ -2,6 +2,7 @@
 // part of the app: `nsh dev src/Gallery.tsx` shows it.
 import { mount, setColorScheme, signal, View, type JSX } from "nsh";
 import { Button, CardsTitle, ChosenMark, Disclosure, IconButton, Option, Options, Tile } from "./ui/button";
+import { ChartKey, RateChart } from "./ui/chart";
 import { Choices, NavTabs, Switch, Tabs } from "./ui/choice";
 import { Clipped } from "./ui/clipped";
 import { Dialog } from "./ui/dialog";
@@ -199,6 +200,14 @@ function Gallery() {
         </OpenForm>
         <Meter accessibilityLabel="用量" share={0.4} short={false} />
         <Meter accessibilityLabel="快用完" share={0.95} short />
+        <ChartKey of="down" />
+        <ChartKey of="up" />
+        <RateChart
+          accessibilityLabel="网速"
+          of={[4, 8, 6, 9, 3].map((down) => ({ down, up: down / 3 }))}
+          length={8}
+          most={10}
+        />
         <View class="flex-row gap-6">
           <Each of={[false, true]}>
             {(compact) => (

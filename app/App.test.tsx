@@ -27,6 +27,7 @@ import type {
   Switch,
   TrafficSummary,
   UpdateState,
+  Visit,
 } from "app-native";
 import { expect, open as openApp, test } from "nsh/test";
 import { siteOf } from "./src/domains";
@@ -176,6 +177,9 @@ function backend() {
     } as ImportReport,
     /** What an AI tool wants to change. */
     proposal: null as Proposal | null,
+    names: "",
+    /** What comes of opening a site, when it is not that it opens. */
+    visits: {} as Record<string, Visit>,
     /** What was changed for other programs. */
     done: [] as string[],
     /** What each look at the kernel asked for. */
@@ -265,6 +269,16 @@ function backend() {
       );
     },
     "Kernel.logs": (search: string) => state.logs.filter((l) => `${l.id} ${l.message}`.includes(search)),
+    "Kernel.visit": (host: string) => {
+      state.calls.push(`visit ${host}`);
+      return state.visits[host] ?? { condition: "cn", way: ["DIRECT"], delay: 42, problem: "", reason: "" };
+    },
+    "Settings.names": () => state.names,
+    "Settings.setNames": (text: string) => {
+      if (text.includes("wrong")) throw new Error("第 1 行：缺少 IP");
+      state.names = text;
+    },
+    "Settings.report": () => "Yunfan 0.1.0, <host>",
     "Kernel.logNumber": () => "12345",
     "Kernel.problems": () => state.problems,
     "Kernel.journal": () => [
@@ -2481,6 +2495,73 @@ test("changes the language at once, and finds settings by their names in both", 
   await app.clear("id:search");
   await app.press("id:language-system");
   await app.waitFor("text:Match system");
+});
+
+test("opens the usual sites, and says what those that fail have in common", async () => {
+  const { state, options } = backend();
+  const fail = {
+    condition: "abroad",
+    way: ["PROXY", "A / HK"],
+    delay: null,
+    problem: "timeout",
+    reason: "i/o timeout",
+  };
+  state.visits = { "www.google.com": fail, "github.com": fail };
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:toggle");
+  await app.waitFor("text:HK");
+  await app.press("id:check-network");
+  await app.waitFor("text:节点不稳定");
+  await app.press("id:check-sites");
+  await app.waitFor("text:2 个网站打不开，都走「HK」，走它的网站没有一个能打开");
+  expect(app.texts()).toContain("i/o timeout");
+  await app.type("id:site-address", "nothing");
+  await app.press("id:add-site");
+  await app.waitFor("text:请填写网址或域名");
+  await app.clear("id:site-address");
+  await app.type("id:site-address", "https://My.example.com/x");
+  await app.press("id:add-site");
+  await app.waitFor("text:my.example.com");
+  expect(state.calls).toContain("visit my.example.com");
+  await app.press("label:移除 my.example.com");
+  await app.waitUntil(() => !app.texts().includes("my.example.com"));
+});
+
+test("shows the last minute, what an update changed, and a report to copy", async () => {
+  const { state, options } = backend();
+  state.subscriptions = state.subscriptions.map((s) => ({
+    ...s,
+    news: { at: Date.now(), added: ["a", "b", "c", "d", "e", "f"], removed: [], renamed: [{ old: "x", new: "y" }] },
+  }));
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:toggle");
+  await app.waitFor("text:HK");
+  await app.press("id:page-connections");
+  await app.press("id:show-traffic");
+  await app.waitFor("text:最近 60 秒");
+  await app.press("id:page-subscriptions");
+  await app.waitUntil(() => app.texts().some((t) => t.includes("新增 a、b、c、d、e 等 6 个；改名 x → y")));
+  await app.press("id:page-settings");
+  await app.press("id:settings-general");
+  await app.press("id:diagnosis");
+  await app.waitFor("text:Yunfan 0.1.0, <host>");
+  await app.press("id:copy-report");
+  await app.waitFor("text:已复制");
+});
+
+test("keeps the names of the user, and says which line is wrong", async () => {
+  const { state, options } = backend();
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-settings");
+  await app.press("id:settings-kernel");
+  await app.press("id:edit-names");
+  await app.type("id:names", "wrong");
+  await app.press("id:save-names");
+  await app.waitFor("text:第 1 行：缺少 IP");
+  await app.clear("id:names");
+  await app.type("id:names", "nas.example 192.0.2.10");
+  await app.press("id:save-names");
+  await app.waitUntil(() => state.names === "nas.example 192.0.2.10");
 });
 
 test("sets every color for the dark appearance that the light one has", () => {

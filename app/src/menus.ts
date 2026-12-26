@@ -20,7 +20,7 @@ import {
 } from "./kernel";
 import { targetName } from "./names";
 import { checkNetwork } from "./network";
-import { openPage, page, PAGES, setShortcutsShown } from "./navigation";
+import { openPage, page, PAGES, setReportShown, setShortcutsShown } from "./navigation";
 import { restartApp } from "./relaunch";
 import { APPEARANCES, changing, setAppearance, setSystemProxy, setTun, settings } from "./settings";
 import { confirm } from "./ui/dialog";
@@ -148,6 +148,10 @@ export function applicationMenu(show: () => void): MenuItem[] {
     show();
     setShortcutsShown(true);
   };
+  const showReport = () => {
+    show();
+    setReportShown(true);
+  };
   return [
     {
       label: t("menus.app"),
@@ -221,6 +225,7 @@ export function applicationMenu(show: () => void): MenuItem[] {
         { type: "separator" },
         { label: t("menus.guide"), onSelect: () => void openUrl(`${PROJECT}/blob/main/docs/${t("menus.guideFile")}`) },
         { label: t("menus.reportIssue"), onSelect: reportIssue },
+        { label: t("menus.diagnosis"), onSelect: showReport },
       ],
     },
   ];

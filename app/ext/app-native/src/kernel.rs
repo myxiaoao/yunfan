@@ -9,10 +9,12 @@ use core_lib::destination::Destination;
 use core_lib::groups::{self, Choice};
 use core_lib::hits::Follower;
 use core_lib::lan::Share;
+use core_lib::log::Search;
 use core_lib::process::{Memory, Process, holder_of, memory_of, new_addresses, stop_leftover};
 use core_lib::slots::{self, Slots};
 use core_lib::subscription::{Store, now, write_private};
 use core_lib::tr;
+use core_lib::visit::{self, Problem};
 use core_lib::{health, lan, lookup, options, ports, rule_groups, rule_sets, rules, sleep, system_dns};
 use serde_json::{Value, json};
 use std::collections::{HashMap, VecDeque};
@@ -980,6 +982,33 @@ pub fn port(dir: &Path) -> anyhow::Result<u16> {
     options::port(&load_template(dir)?).context(tr!("模板中没有 mixed 入站", "The template has no mixed inbound"))
 }
 
+/// Where the rules send a site, how long its first answer takes, or what kept it from coming.
+pub struct Visited {
+    pub condition: String,
+    pub way: Vec<String>,
+    pub answer: Result<u32, (Problem, String)>,
+}
+
+/// Opens a site as programs do that use the proxy's port.
+pub fn visit(dir: &Path, address: &str) -> anyhow::Result<Visited> {
+    let host = rules::domain(address.trim());
+    api()?;
+    // Without an address for its name no rule may take it, which the visit then says too.
+    let (condition, way) = lookup(dir, host).unwrap_or_default();
+    let start = core_lib::journal::now();
+    let answer = visit::visit(port(dir)?, host).map_err(|(problem, reason)| {
+        // The kernel knows more of it than whoever asked. Its lines come in the order of their dates.
+        let last = |words: &str| core_lib::log::search(dir, &Search::new(words), 1).unwrap_or_default().pop();
+        let said = last(&format!("inbound connection to {host}:443")).and_then(|l| last(&format!("error [{}", l.id)));
+        let said = said.filter(|l| format!("{} {}", l.date, l.time).as_str() >= start.get(6..).unwrap_or_default());
+        match said {
+            Some(line) => (Problem::of(&line.message), line.message),
+            None => (problem, reason),
+        }
+    });
+    Ok(Visited { condition, way, answer })
+}
+
 /// Refuses a port the kernel could not take, before it ends over it.
 pub fn check_port(dir: &Path, wanted: u16) -> anyhow::Result<()> {
     let template = load_template(dir)?;
@@ -1672,6 +1701,38 @@ mod tests {
         // The user's word counts while it is changed.
         halt();
         assert!(!is_wanted() && poll(dir, true).is_err());
+    }
+
+    /// Needs the real kernel. Shares its state with the others, so it runs by itself.
+    #[test]
+    #[ignore]
+    fn opens_sites_by_names_of_the_user() {
+        let dir = tempfile::tempdir().unwrap();
+        let dir = dir.path();
+        let mut store = Store::default();
+        store.add_manual("Secret", "trojan://p@127.0.0.1:1#Hidden").unwrap();
+        store.save(&dir.join(STORE_FILE)).unwrap();
+        let mut template = load_template(dir).unwrap();
+        let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        options::set_port(&mut template, port).unwrap();
+        template["route"]["final"] = json!("DIRECT");
+        core_lib::names::write(&mut template, "a.example 127.0.0.1\n+.corp.example dns 127.0.0.1:9").unwrap();
+        std::fs::write(dir.join(TEMPLATE_FILE), template.to_string()).unwrap();
+        start(dir).unwrap();
+
+        // The address is this Mac, where nothing listens, or something that is no `a.example`.
+        let found = visit(dir, "https://a.example/x").unwrap();
+        assert_eq!(found.way, ["DIRECT"]);
+        let (problem, reason) = found.answer.unwrap_err();
+        assert!(problem == Problem::Tls || reason.contains("127.0.0.1:443"), "{problem:?} {reason}");
+        let (problem, reason) = visit(dir, "git.corp.example").unwrap().answer.unwrap_err();
+        assert!([Problem::Dns, Problem::Timeout].contains(&problem), "{problem:?} {reason}");
+
+        let report = crate::report::write(dir).unwrap();
+        assert!(report.contains("<host>") && !report.contains("127.0.0.1"), "{report}");
+        assert!(!report.contains("Secret") && !report.contains("Hidden") && !report.contains("example"), "{report}");
+        println!("{report}");
+        halt();
     }
 
     /// Everything the pages change, with the kernel that has to take it. Needs the kernel only:

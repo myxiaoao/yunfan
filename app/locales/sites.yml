@@ -1,0 +1,81 @@
+_version: 2
+
+sites.china:
+  en: "In China"
+  zh: "国内"
+
+sites.abroad:
+  en: "Elsewhere"
+  zh: "海外"
+
+sites.ai:
+  en: "AI"
+  zh: "AI"
+
+sites.work:
+  en: "Developer services"
+  zh: "开发"
+
+sites.own:
+  en: "Your own"
+  zh: "自己添加的"
+
+sites.visiting:
+  en: "Opening the sites, %{left} left"
+  zh: "正在逐个打开，还剩 %{left} 个"
+
+sites.allOpen:
+  en: "All %{sites} open"
+  zh: "%{sites}都能打开"
+
+sites.someFail:
+  en: "%{sites} did not open"
+  zh: "%{sites}打不开"
+
+sites.byOne:
+  en: "%{some}. All of them use %{node}, and no site that uses it opens"
+  zh: "%{some}，都走「%{node}」，走它的网站没有一个能打开"
+
+sites.busy:
+  en: "Opening"
+  zh: "正在打开"
+
+sites.dns:
+  en: "No address found"
+  zh: "域名解析失败"
+
+sites.timeout:
+  en: "Timeout"
+  zh: "超时"
+
+sites.refused:
+  en: "Refused"
+  zh: "被拒绝"
+
+sites.tls:
+  en: "Certificate problem"
+  zh: "证书有问题"
+
+sites.other:
+  en: "Failed"
+  zh: "打不开"
+
+sites.add:
+  en: "Address to add"
+  zh: "添加网址"
+
+sites.addPlaceholder:
+  en: "Add a site, such as example.com"
+  zh: "添加网址，例如 example.com"
+
+sites.wrong:
+  en: "Enter a URL or a domain"
+  zh: "请填写网址或域名"
+
+sites.remove:
+  en: "Remove %{host}"
+  zh: "移除 %{host}"
+
+sites.detail:
+  en: "Goes the way the rules send it, but rules by app do not count. An answer that refuses visitors counts as open."
+  zh: "按当前规则打开，但不算按软件的规则。网站有回应就算能打开，即使它拒绝访问。"

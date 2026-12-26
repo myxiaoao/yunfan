@@ -304,6 +304,16 @@ impl Kernel {
         lines(move |dir| core_lib::journal::search(dir, &Search::new(&search), LOG_LINES)).await
     }
 
+    /// Opens a site the way the rules send it.
+    pub async fn visit(address: String) -> Result<Visit, String> {
+        let v = in_dir(move |dir| kernel::visit(dir, &address)).await?;
+        let (delay, problem, reason) = match v.answer {
+            Ok(delay) => (Some(delay), "", String::new()),
+            Err((problem, reason)) => (None, problem.as_str(), reason),
+        };
+        Ok(Visit { condition: v.condition, way: v.way, delay, problem: problem.into(), reason })
+    }
+
     /// The number the log knows a connection by, which came from this address and port.
     pub async fn log_number(source: String) -> Result<Option<String>, String> {
         in_dir(move |dir| core_lib::log::number_of(dir, &source)).await
@@ -381,6 +391,21 @@ fn connection(c: core_lib::api::Connection) -> Connection {
         upload: c.upload_rate as f64,
         download: c.download_rate as f64,
     }
+}
+
+/// What came of opening a site.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct Visit {
+    /// The rule it meets, in words.
+    pub condition: String,
+    /// The groups on its way, and the node or the direct way at the end.
+    pub way: Vec<String>,
+    /// Milliseconds until its answer, or `null` without any.
+    pub delay: Option<u32>,
+    /// What kept it from coming: `dns`, `timeout`, `refused`, `tls`, `other`, or empty.
+    pub problem: String,
+    /// The same in the kernel's words.
+    pub reason: String,
 }
 
 /// A line of the kernel's log.

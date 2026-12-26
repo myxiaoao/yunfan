@@ -119,3 +119,11 @@ count.entry.one:
 count.entry.other:
   en: "%{n} entries"
   zh: "%{n} 条"
+
+count.site.one:
+  en: "%{n} site"
+  zh: "%{n} 个网站"
+
+count.site.other:
+  en: "%{n} sites"
+  zh: "%{n} 个网站"

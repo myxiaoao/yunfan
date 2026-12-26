@@ -195,3 +195,7 @@ menus.report:
 menus.guideFile:
   en: "guide.en.md"
   zh: "guide.md"
+
+menus.diagnosis:
+  en: "Diagnosis…"
+  zh: "诊断报告…"

@@ -111,3 +111,7 @@ networkCheck.quality:
 networkCheck.noAnswer:
   en: "No response"
   zh: "没有响应"
+
+networkCheck.sites:
+  en: "Check Common Sites"
+  zh: "检查常用网站"

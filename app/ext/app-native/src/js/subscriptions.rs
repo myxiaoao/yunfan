@@ -32,6 +32,8 @@ pub struct Subscription {
     pub total: Option<f64>,
     /// Unix milliseconds of its end, when the provider tells.
     pub expire: Option<f64>,
+    /// What the last update that changed its nodes changed.
+    pub news: Option<News>,
     /// All its nodes, the unusable ones too.
     pub nodes: Vec<Node>,
     /// Rules that came along and are not used.
@@ -40,6 +42,23 @@ pub struct Subscription {
     pub groups: u32,
     /// Whether its rules and groups were brought in, which can be done again.
     pub brought_in: bool,
+}
+
+/// Which nodes an update brought and took away.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct News {
+    /// Unix milliseconds.
+    pub at: f64,
+    pub added: Vec<String>,
+    pub removed: Vec<String>,
+    pub renamed: Vec<Renamed>,
+}
+
+/// The same node under another name.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct Renamed {
+    pub old: String,
+    pub new: String,
 }
 
 /// A node of a subscription.
@@ -219,6 +238,12 @@ fn describe(s: core_lib::subscription::Subscription, skipped: &[core_lib::config
         enabled: s.enabled,
         interval: s.interval.map(|m| m as u32),
         updated: s.updated.map(millis),
+        news: s.news.map(|n| News {
+            at: millis(n.at),
+            added: n.added,
+            removed: n.removed,
+            renamed: n.renamed.into_iter().map(|(old, new)| Renamed { old, new }).collect(),
+        }),
         error: s.error,
         used: s.usage.as_ref().map(|u| (u.upload + u.download) as f64),
         total: s.usage.as_ref().and_then(|u| u.total).map(|n| n as f64),

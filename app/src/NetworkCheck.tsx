@@ -6,8 +6,10 @@ import { t } from "./i18n";
 import { mode } from "./kernel";
 import { NOWHERE } from "./names";
 import { addSubscription, openPage } from "./navigation";
-import { checkNetwork, checking, checkProblem, checkShown, closeCheck, found } from "./network";
+import { checkNetwork, checking, checkProblem, checkShown, closeCheck, found, showSites, sitesShown } from "./network";
 import { setSystemProxy } from "./settings";
+import { SiteCheck } from "./SiteCheck";
+import { visitAll, visiting } from "./sites";
 import { isByRulesOnly, takesTraffic } from "./status";
 import { subscriptions } from "./subscriptions";
 import { Button } from "./ui/button";
@@ -138,6 +140,10 @@ export function NetworkCheck() {
     closeCheck();
     addSubscription();
   };
+  const again = () => {
+    void checkNetwork();
+    if (sitesShown()) void visitAll();
+  };
   return (
     <Dialog open={checkShown()} accessibilityLabel={t("networkCheck.title")} onClose={closeCheck}>
       <View class="gap-1">
@@ -157,7 +163,13 @@ export function NetworkCheck() {
           </View>
         )}
       </If>
+      <If when={sitesShown()}>
+        <SiteCheck />
+      </If>
       <View class="flex-row justify-end gap-2">
+        <If when={!sitesShown() && !["offline", "local"].includes(kind())}>
+          <Button testID="check-sites" label={t("networkCheck.sites")} disabled={!kind()} onPress={showSites} />
+        </If>
         <If when={["node", "unused", "refused"].includes(kind())}>
           <Button testID="choose-node" label={t("networkCheck.chooseNode")} onPress={chooseNode} />
         </If>
@@ -167,7 +179,12 @@ export function NetworkCheck() {
         <If when={kind() === "untaken"}>
           <Button testID="check-take" label={t("networkCheck.useProxy")} onPress={take} />
         </If>
-        <Button testID="check-again" label={t("networkCheck.again")} busy={checking()} onPress={checkNetwork} />
+        <Button
+          testID="check-again"
+          label={t("networkCheck.again")}
+          busy={checking() || visiting().length > 0}
+          onPress={again}
+        />
         <Button testID="close-check" label={t("common.close")} onPress={closeCheck} />
       </View>
     </Dialog>

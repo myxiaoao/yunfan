@@ -70,11 +70,15 @@ export const settingsGroups = new Map<TranslationKey, ViewRef>();
 const [isAdding, setAdding] = state(false);
 /** Whether the window lists the keys it knows. */
 const [shortcutsShown, setShortcutsShown] = state(false);
+/** Whether the window shows what a report of a problem can have in it. */
+const [reportShown, setReportShown] = state(false);
 export {
   isAdding,
   page,
+  reportShown,
   rulesView,
   setAdding,
+  setReportShown,
   setRulesView,
   setSettingsSearch,
   setSettingsSection,

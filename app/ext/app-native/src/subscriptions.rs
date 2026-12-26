@@ -4,7 +4,7 @@ use crate::kernel::{self, STORE_FILE, lock};
 use crate::{journal, updates};
 use anyhow::bail;
 use core_lib::parse::Node;
-use core_lib::subscription::{self, Store, Subscription};
+use core_lib::subscription::{self, News, Store, Subscription};
 use core_lib::tr;
 use serde_json::json;
 use std::path::Path;
@@ -97,6 +97,20 @@ pub fn check(dir: &Path, nodes: &[Node]) -> anyhow::Result<()> {
     }
 }
 
+/// How many nodes an update changed, for the log; which ones they are is in the subscription.
+fn changes(old: &[Node], new: &[Node]) -> String {
+    let news = News::of(old, new);
+    news.map_or_else(String::new, |n| {
+        tr!(
+            "：新增 {}，移除 {}，改名 {}",
+            ": {} added, {} removed, {} renamed",
+            n.added.len(),
+            n.removed.len(),
+            n.renamed.len()
+        )
+    })
+}
+
 /// Downloads the subscriptions `wanted` picks. Failures are kept in each subscription. Gives their ids.
 pub fn update(dir: &Path, wanted: impl Fn(&Subscription) -> bool) -> anyhow::Result<Vec<String>> {
     let subscriptions: Vec<_> = load(dir)?.into_iter().filter(|s| !s.is_manual() && wanted(s)).collect();
@@ -110,10 +124,11 @@ pub fn update(dir: &Path, wanted: impl Fn(&Subscription) -> bool) -> anyhow::Res
             let result = result.and_then(|new| check(dir, &new.nodes).map(|()| new));
             match &result {
                 Ok(new) => journal::info(&tr!(
-                    "订阅「{}」已更新，{} 个节点",
-                    "Subscription “{}” updated, {} nodes",
+                    "订阅「{}」已更新，{} 个节点{}",
+                    "Subscription “{}” updated, {} nodes{}",
                     subscription.name,
-                    new.nodes.len()
+                    new.nodes.len(),
+                    changes(&subscription.nodes, &new.nodes)
                 )),
                 Err(e) => journal::warn(&tr!(
                     "订阅「{}」更新失败：{e:#}",

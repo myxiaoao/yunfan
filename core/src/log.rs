@@ -275,6 +275,31 @@ pub fn hide(text: &str) -> String {
     SECRETS.iter().fold(text.to_owned(), |text, (pattern, shown)| pattern.replace_all(&text, *shown).into_owned())
 }
 
+/// A text to show to strangers: without what gives access, and without names of the user's own, addresses and
+/// domains, which tell where they go.
+pub fn scrub(text: &str, names: &[String]) -> String {
+    static PRIVATE: LazyLock<[(Regex, &str); 7]> = LazyLock::new(|| {
+        [
+            // The app has names it was given in quotes.
+            (r"「[^」]*」|“[^”]*”", "“…”"),
+            (r"/Users/[^/\s]+", "~"),
+            (r"\b\d{1,3}(?:\.\d{1,3}){3}\b", "<ip>"),
+            // Four parts at least, as a time has three.
+            (r"(?i)\b[0-9a-f:]*::[0-9a-f:]+|(?:\b[0-9a-f]{1,4}:){3,}[0-9a-f:]*", "<ip>"),
+            (r"(?i)\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+", "<mail>"),
+            (r"(?i)\b(?:[\w-]+\.)+(?!(?:json|log|srs|app|db)\b)[a-z][a-z0-9-]+\b", "<host>"),
+            // The port at this end is another each time.
+            (r"<ip>\]?:\d+->", "<ip>->"),
+        ]
+        .map(|(pattern, shown)| (Regex::new(pattern).expect("valid pattern"), shown))
+    });
+    let mut names: Vec<&String> = names.iter().filter(|n| !n.trim().is_empty()).collect();
+    // One may be a part of another.
+    names.sort_by_key(|n| std::cmp::Reverse(n.len()));
+    let text = names.iter().fold(hide(text), |text, name| text.replace(name.as_str(), "…"));
+    PRIVATE.iter().fold(text, |text, (pattern, shown)| pattern.replace_all(&text, *shown).into_owned())
+}
+
 /// `+0800 2026-01-02 03:04:05 INFO [123 4ms] message`, or `FATAL[0000] message` before the kernel
 /// has read its config.
 pub fn parse(line: &str) -> Line {
@@ -292,6 +317,24 @@ pub fn parse(line: &str) -> Line {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tells_strangers_nothing_of_the_user() {
+        let names = ["Tokyo".to_owned(), "Main / Tokyo".to_owned(), String::new()];
+        for (text, shown) in [
+            (
+                "open connection to www.a.example:443 using outbound/vless[Main / Tokyo]: dial tcp 192.0.2.1:443: i/o timeout",
+                "open connection to <host>:443 using outbound/vless[…]: dial tcp <ip>:443: i/o timeout",
+            ),
+            ("dial tcp [2001:db8::1]:443, fe80::1 at 08:20:55", "dial tcp [<ip>]:443, <ip> at 08:20:55"),
+            ("离开网络「公司」，恢复", "离开网络“…”，恢复"),
+            ("read udp 192.0.2.1:50429->192.0.2.53:53: refused", "read udp <ip>-><ip>:53: refused"),
+            ("/Users/me/Library/template.json of 1.14.11", "~/Library/template.json of 1.14.11"),
+            ("me@mail.example from 02:00:5e:10:00:01", "<mail> from <ip>"),
+        ] {
+            assert_eq!(scrub(text, &names), shown);
+        }
+    }
 
     #[test]
     fn parses_both_formats() {

@@ -155,3 +155,19 @@ settingsForms.excluded:
 settingsForms.excludedDetail:
   en: "One per line, such as 100.64.0.0/10."
   zh: "每行一个，例如 100.64.0.0/10。"
+
+settingsForms.names:
+  en: "Your own domains"
+  zh: "自定义域名解析"
+
+settingsForms.namesDetail:
+  en: "Fixed IPs for domains, or a DNS server for the domains of a company."
+  zh: "给域名指定固定的 IP，或让公司的域名使用指定的 DNS。"
+
+settingsForms.namesLines:
+  en: "Domains"
+  zh: "域名和去处"
+
+settingsForms.namesHow:
+  en: "One per line: nas.example 192.168.1.10, or +.corp.example dns 10.0.0.53 for a domain with its subdomains. Lines of a hosts file work too. # starts a comment. Saving closes connections."
+  zh: "每行一条：nas.example 192.168.1.10 指定 IP；+.corp.example dns 10.0.0.53 让这个域名和它的子域名使用指定的 DNS。也可以粘贴 hosts 文件的内容，# 后面是备注。保存时连接会断开。"

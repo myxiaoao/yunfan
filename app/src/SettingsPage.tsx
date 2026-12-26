@@ -9,11 +9,18 @@ import { groups, isRunning } from "./kernel";
 import { LanGroup } from "./LanGroup";
 import { reportIssue } from "./menus";
 import { NetworksGroup } from "./NetworksGroup";
-import { openSettings, setSettingsSearch, settingsSearch, settingsSection, type SettingsSection } from "./navigation";
+import {
+  openSettings,
+  setReportShown,
+  setSettingsSearch,
+  settingsSearch,
+  settingsSection,
+  type SettingsSection,
+} from "./navigation";
 import { PageBar } from "./PageBar";
 import { PortsGroup } from "./PortsGroup";
 import { ProblemOf, Setting, Settings, Switch } from "./SettingRow";
-import { Bypass, DelayTestForm, KernelForm, PortRow, TerminalRow } from "./SettingsForms";
+import { Bypass, DelayTestForm, KernelForm, NamesForm, PortRow, TerminalRow } from "./SettingsForms";
 import {
   APPEARANCES,
   LANGUAGES,
@@ -261,6 +268,7 @@ function AboutRow() {
             />
           )}
         </If>
+        <Button testID="diagnosis" label={t("menus.diagnosis")} onPress={() => setReportShown(true)} />
         <Button testID="report-issue" label={t("settingsPage.report")} onPress={reportIssue} />
       </Row>
     </Item>
@@ -399,6 +407,7 @@ function KernelSettings() {
         <DelayTestForm />
       </Settings>
       <Settings title="settingsPage.advanced">
+        <NamesForm />
         <KernelForm />
       </Settings>
     </>

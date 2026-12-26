@@ -5,7 +5,7 @@ import { listed, t } from "./i18n";
 import { message } from "./kernel";
 import { terminalCommand } from "./menus";
 import { ProblemOf, Setting } from "./SettingRow";
-import { changing, setBypass, setDelayTest, setOptions, setPort, settings, type Subject } from "./settings";
+import { changing, setBypass, setDelayTest, setNames, setOptions, setPort, settings, type Subject } from "./settings";
 import { Button } from "./ui/button";
 import { Choices, Switch } from "./ui/choice";
 import { Field, TextField } from "./ui/field";
@@ -58,6 +58,7 @@ interface Draft<T> {
 
 const bypassDraft = signal<Draft<string> | null>(null);
 const delayTestDraft = signal<Draft<DelayTest> | null>(null);
+const namesDraft = signal<Draft<string> | null>(null);
 const kernelDraft = signal<Draft<KernelOptions> | null>(null);
 
 const isChanged = (draft: Draft<unknown> | null) =>
@@ -362,6 +363,31 @@ export function KernelForm() {
           </View>
         );
       }}
+    </Form>
+  );
+}
+
+/** Where the names of the user's own lead. */
+export function NamesForm() {
+  return (
+    <Form
+      id="names"
+      of="names"
+      title={t("settingsForms.names")}
+      detail={t("settingsForms.namesDetail")}
+      draft={namesDraft}
+      load={Native.names}
+      save={setNames}
+    >
+      {(now, set) => (
+        <Lines
+          id="names"
+          title={t("settingsForms.namesLines")}
+          detail={t("settingsForms.namesHow")}
+          value={now()}
+          onChange={set}
+        />
+      )}
     </Form>
   );
 }

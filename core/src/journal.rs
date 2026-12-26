@@ -57,7 +57,7 @@ pub fn search(dir: &Path, search: &Search, limit: usize) -> Result<Vec<Line>> {
 }
 
 /// `+0800 2026-01-02 03:04:05`, here and now.
-fn now() -> String {
+pub fn now() -> String {
     let mut text = [0; 32];
     // SAFETY: the functions only write to the values they are given, `strftime` with a zero at the end.
     let text = unsafe {

@@ -10,9 +10,15 @@ const [checking, setChecking] = state(false);
 /** What the last one found, and the node it went through. */
 const [found, setFound] = state<(NetworkCheck & { name: string }) | null>(null);
 const [checkProblem, setCheckProblem] = state("");
-export { checking, checkProblem, checkShown, found };
+/** Whether it goes on to the sites people use. */
+const [sitesShown, setSitesShown] = state(false);
+export { sitesShown, checking, checkProblem, checkShown, found };
 
-export const closeCheck = () => setCheckShown(false);
+export function closeCheck() {
+  setCheckShown(false);
+  setSitesShown(false);
+}
+export const showSites = () => setSitesShown(true);
 
 /** Shows the check and starts it. */
 export async function checkNetwork() {

@@ -31,6 +31,8 @@ enum Outcome {
     Rule(usize),
     /// No rule took it.
     Final,
+    /// It ended before that, as its name has no address and a rule wants one.
+    Lost(String),
 }
 
 /// `config` is the one the kernel runs with its `slots`, and `port` its inbound for programs.
@@ -56,6 +58,12 @@ pub fn find(api: &Api, config: &Value, slots: &Slots, port: u16, text: &str) -> 
         None
     });
     match outcome.context(tr!("内核没有回应，请重试", "The kernel did not answer. Try again"))? {
+        (Outcome::Lost(why), _) => {
+            bail!(tr!(
+                "查不到 {host} 的 IP，后面的规则没法匹配：{why}",
+                "{host} has no IP that the rules after that could match: {why}"
+            ))
+        }
         (Outcome::Final, _) => Ok(Found {
             condition: rules::others(),
             target: config["route"]["final"]
@@ -82,6 +90,9 @@ fn outcome(lines: &[String], port: u16) -> Option<(Outcome, Destination)> {
     let outcome = lines[first..].iter().filter(|l| l.starts_with(&id)).find_map(|line| {
         if line.contains("] outbound/") {
             return Some(Outcome::Final);
+        }
+        if let Some((_, why)) = line.split_once("dns: lookup failed for ") {
+            return Some(Outcome::Lost(why.split_once(": ").map_or(why, |(_, why)| why).to_owned()));
         }
         to.learn(line);
         hits::met(line).map(Outcome::Rule)

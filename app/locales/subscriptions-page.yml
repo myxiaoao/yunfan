@@ -191,3 +191,23 @@ subscriptionsPage.updated:
 subscriptionsPage.quoted:
   en: "“%{name}”"
   zh: "「%{name}」"
+
+subscriptionsPage.news:
+  en: "Changed %{time}: %{what}"
+  zh: "%{time} 的变化：%{what}"
+
+subscriptionsPage.added:
+  en: "new %{names}"
+  zh: "新增 %{names}"
+
+subscriptionsPage.removed:
+  en: "gone %{names}"
+  zh: "移除 %{names}"
+
+subscriptionsPage.renamed:
+  en: "renamed %{names}"
+  zh: "改名 %{names}"
+
+subscriptionsPage.moreNames:
+  en: " and more (%{count} in all)"
+  zh: " 等 %{count} 个"

@@ -284,6 +284,13 @@ function Card(props: { of: Subscription }) {
           )}
         </If>
         <Label kind="note">{details(props.of)}</Label>
+        <If when={newsOf(props.of)}>
+          {(text) => (
+            <Label testID={`news-${props.of.name}`} kind="note" class="select-text">
+              {text()}
+            </Label>
+          )}
+        </If>
       </View>
       <If when={props.of.error}>
         {(error) => (
@@ -455,6 +462,29 @@ function NodeRow(props: { of: Node; disabled: boolean; onRemove?: () => void }) 
       </If>
     </View>
   );
+}
+
+/** For how long it is told what an update changed, and how many names of each kind. */
+const NEWS_MS = 7 * 86_400_000;
+const NAMED = 5;
+
+function newsOf(s: Subscription): string {
+  if (!s.news || Date.now() - s.news.at > NEWS_MS) return "";
+  const some = (key: "added" | "removed" | "renamed", names: string[]) => {
+    if (!names.length) return "";
+    const more = names.length > NAMED ? t("subscriptionsPage.moreNames", { count: names.length }) : "";
+    return t(`subscriptionsPage.${key}`, { names: listed(names.slice(0, NAMED)) + more });
+  };
+  const { added, removed, renamed } = s.news;
+  const what = [
+    some("added", added),
+    some("removed", removed),
+    some(
+      "renamed",
+      renamed.map((r) => `${r.old} → ${r.new}`),
+    ),
+  ].filter((part) => part !== "");
+  return t("subscriptionsPage.news", { time: dateTime(s.news.at), what: what.join(t("common.semicolon")) });
 }
 
 /** What is left of it: the thing people come to look for. */

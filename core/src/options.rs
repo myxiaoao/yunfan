@@ -210,6 +210,26 @@ fn set_server(template: &mut Value, tag: &Value, address: &str) -> Result<()> {
     if self::address(find_server(template, tag)?) == address.trim() {
         return Ok(());
     }
+    let servers = template["dns"]["servers"]
+        .as_array_mut()
+        .context(tr!("模板缺少 dns.servers", "The template has no dns.servers"))?;
+    let server = servers
+        .iter_mut()
+        .find(|s| s["tag"] == *tag)
+        .context(tr!("模板缺少 DNS 服务器", "The template has no DNS server"))?;
+    let fields = server.as_object_mut().context(tr!("DNS 服务器格式错误", "The DNS server is damaged"))?;
+    let new = self::server(address)?;
+    for key in ["type", "server", "server_port", "path"] {
+        match new.get(key) {
+            Some(value) => drop(fields.insert(key.into(), value.clone())),
+            None => drop(fields.shift_remove(key)),
+        }
+    }
+    Ok(())
+}
+
+/// The kernel's words for a server at an address as [`address`] gives it.
+pub(crate) fn server(address: &str) -> Result<Map<String, Value>> {
     let text = if address.contains("://") { address.trim().to_owned() } else { format!("udp://{}", address.trim()) };
     let url =
         Url::parse(&text).with_context(|| tr!("DNS 地址格式错误：{address}", "Malformed DNS address: {address}"))?;
@@ -224,27 +244,17 @@ fn set_server(template: &mut Value, tag: &Value, address: &str) -> Result<()> {
             "A DNS address needs an IP, such as https://223.5.5.5/dns-query: {address}"
         )
     })?;
-    let servers = template["dns"]["servers"]
-        .as_array_mut()
-        .context(tr!("模板缺少 dns.servers", "The template has no dns.servers"))?;
-    let server = servers
-        .iter_mut()
-        .find(|s| s["tag"] == *tag)
-        .context(tr!("模板缺少 DNS 服务器", "The template has no DNS server"))?;
-    let fields = server.as_object_mut().context(tr!("DNS 服务器格式错误", "The DNS server is damaged"))?;
+    let mut fields = Map::new();
     fields.insert("type".into(), json!(kind));
     fields.insert("server".into(), json!(host.to_string()));
-    set_or_remove(fields, "server_port", url.port().map(Value::from));
-    let path = Some(url.path()).filter(|p| matches!(kind, "https" | "h3") && !matches!(*p, "" | "/" | "/dns-query"));
-    set_or_remove(fields, "path", path.map(Value::from));
-    Ok(())
-}
-
-fn set_or_remove(fields: &mut Map<String, Value>, key: &str, value: Option<Value>) {
-    match value {
-        Some(value) => drop(fields.insert(key.into(), value)),
-        None => drop(fields.shift_remove(key)),
+    if let Some(port) = url.port() {
+        fields.insert("server_port".into(), json!(port));
     }
+    let path = url.path();
+    if matches!(kind, "https" | "h3") && !matches!(path, "" | "/" | "/dns-query") {
+        fields.insert("path".into(), json!(path));
+    }
+    Ok(fields)
 }
 
 /// The DNS rule that sends listed domains to the direct server.

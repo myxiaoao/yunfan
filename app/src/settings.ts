@@ -101,6 +101,7 @@ export type Subject =
   | "rule-sets"
   | "auto-switch"
   | "kernel"
+  | "names"
   | "open-at-login"
   | "auto-start"
   | "tray-speed"
@@ -200,6 +201,7 @@ export function setOptions(options: KernelOptions) {
   });
 }
 
+export const setNames = (text: string) => change("names", () => Settings.setNames(text));
 export const setRuleSetMinutes = (minutes: number | null) =>
   change("rule-sets", () => Settings.setRuleSetMinutes(minutes));
 export const setAutoSwitch = (on: boolean) => change("auto-switch", () => Settings.setAutoSwitch(on));

@@ -1,11 +1,13 @@
 // How much went through the kernel in the last days, by node, by program and by day.
 import { cleanup, resource, signal, View, type JSX } from "nsh";
 import { Traffic, type Share } from "app-native";
-import { bytes } from "./format";
+import { bytes, rate } from "./format";
 import { t } from "./i18n";
 import { PageBar } from "./PageBar";
+import { rates, RATE_SECONDS } from "./rates";
 import { targetName } from "./rules";
 import { Button } from "./ui/button";
+import { ChartKey, RateChart } from "./ui/chart";
 import { Hint } from "./ui/clipped";
 import { confirm } from "./ui/dialog";
 import { Label } from "./ui/label";
@@ -72,6 +74,7 @@ export function TrafficView(props: { tabs: JSX.Element }) {
         <Button testID="clear-traffic" label={t("trafficView.clearAll")} onPress={clear} />
       </PageBar>
       <Page>
+        <LastMinute />
         <If when={summary() && !hasAny()}>
           <Empty text={t("trafficView.none")} />
         </If>
@@ -98,6 +101,52 @@ export function TrafficView(props: { tabs: JSX.Element }) {
       </Page>
     </View>
   );
+}
+
+/** The speed of the last minute, which shows a stop that the number of now does not. */
+function LastMinute() {
+  const peak = (key: "up" | "down") => Math.max(0, ...rates().map((r) => r[key]));
+  const now = () => rates().at(-1) ?? { up: 0, down: 0 };
+  const figures = [
+    { key: "down", name: () => t("trafficView.download") },
+    { key: "up", name: () => t("trafficView.upload") },
+  ] as const;
+  return (
+    <Card class="gap-2 p-3">
+      <View class="flex-row items-center gap-4">
+        <Label kind="note" class="flex-1">
+          {t("trafficView.lastMinute")}
+        </Label>
+        <Each of={figures}>
+          {(figure) => (
+            <View class="flex-row items-center gap-1.5">
+              <ChartKey of={figure().key} />
+              <Label kind="note" class="tabular-nums">
+                {t("trafficView.speed", {
+                  name: figure().name(),
+                  now: rate(now()[figure().key]),
+                  peak: rate(peak(figure().key)),
+                })}
+              </Label>
+            </View>
+          )}
+        </Each>
+      </View>
+      <RateChart
+        accessibilityLabel={t("trafficView.lastMinute")}
+        of={rates()}
+        length={RATE_SECONDS}
+        most={roomFor(Math.max(peak("up"), peak("down")))}
+      />
+    </Card>
+  );
+}
+
+/** A top that holds still while the speed changes a little: 1, 2, 4 and so on, from 16 KB on. */
+function roomFor(most: number): number {
+  let top = 16 * 1024;
+  while (top < most) top *= 2;
+  return top;
 }
 
 function Total(props: { title: string; of: number }) {

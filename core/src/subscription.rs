@@ -47,6 +47,9 @@ pub struct Subscription {
     /// Failures since the last success.
     #[serde(default)]
     pub failures: u32,
+    /// What the last download that changed anything changed.
+    #[serde(default)]
+    pub news: Option<News>,
     /// What came along with the nodes at the last success and is not used.
     #[serde(default)]
     pub extras: Extras,
@@ -56,6 +59,36 @@ pub struct Subscription {
     /// What tells the file that nodes without an address came from.
     #[serde(default)]
     pub from: Option<String>,
+}
+
+/// Which nodes a download brought and took away.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct News {
+    /// Unix seconds.
+    pub at: u64,
+    pub added: Vec<String>,
+    pub removed: Vec<String>,
+    /// The same nodes under other names: the old one, and the new one.
+    pub renamed: Vec<(String, String)>,
+}
+
+impl News {
+    /// `None` when there is nothing to tell, as for the first nodes of all.
+    pub fn of(old: &[Node], new: &[Node]) -> Option<Self> {
+        let only = |here: &[Node], there: &[Node]| -> Vec<Node> {
+            here.iter().filter(|n| !there.iter().any(|o| o.name == n.name)).cloned().collect()
+        };
+        let (mut removed, mut added, mut renamed) = (only(old, new), only(new, old), vec![]);
+        removed.retain(|old| {
+            // The server is what makes the node; those that cannot be used have none.
+            let same = added.iter().position(|new| old.outbound.is_ok() && new.outbound == old.outbound);
+            same.map(|at| renamed.push((old.name.clone(), added.remove(at).name))).is_none()
+        });
+        let names = |nodes: Vec<Node>| nodes.into_iter().map(|n| n.name).collect::<Vec<_>>();
+        let news = Self { at: now(), added: names(added), removed: names(removed), renamed };
+        let is_empty = news.added.is_empty() && news.removed.is_empty() && news.renamed.is_empty();
+        (!is_empty && !old.is_empty()).then_some(news)
+    }
 }
 
 /// What a config has besides its nodes.
@@ -151,6 +184,7 @@ impl Subscription {
         });
         match result {
             Ok(fetched) => {
+                self.news = News::of(&self.nodes, &fetched.nodes).or(self.news.take());
                 self.nodes = fetched.nodes;
                 self.usage = fetched.usage;
                 self.extras = fetched.extras;
@@ -291,6 +325,7 @@ impl Store {
             failures: 0,
             extras: Extras::default(),
             has_extras_in: false,
+            news: None,
             from: None,
         });
         Ok(self.subscriptions.last_mut().expect("just pushed"))
@@ -417,6 +452,24 @@ mod tests {
         assert_eq!(sub.nodes.len(), 1);
         assert_eq!(sub.error.as_deref(), Some("下载失败"));
         assert!(store.add("A", "https://other.example").is_err());
+    }
+
+    #[test]
+    fn tells_what_an_update_changed() {
+        let mut store = Store::default();
+        let sub = store.add("A", "https://a.example").unwrap();
+        let mut update = |links: &str| {
+            let nodes = parse::parse(links).unwrap();
+            sub.apply(Ok(Fetched { nodes, usage: None, extras: Extras::default() }));
+            sub.news.clone()
+        };
+        assert_eq!(update("trojan://p@a.example:443#a\ntrojan://p@b.example:443#b\ntrojan://p@c.example:443#c"), None);
+        let next = "trojan://p@a.example:443#a\ntrojan://p@b.example:443#new\ntrojan://p@d.example:443#d";
+        let news = update(next).unwrap();
+        assert_eq!((news.added.as_slice(), news.removed.as_slice()), (&["d".to_owned()][..], &["c".to_owned()][..]));
+        assert_eq!(news.renamed, [("b".to_owned(), "new".to_owned())]);
+        // What did not change anything has no news of its own.
+        assert_eq!(update(next), Some(news));
     }
 
     #[test]

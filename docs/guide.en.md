@@ -42,6 +42,7 @@ On the Subscriptions page, choose “Add Subscription…” and enter a link, or
 - Updates are downloaded directly first. If that fails, links that start with `https` are tried through the system proxy, then through the running kernel. `http` links are not encrypted and never go through a node.
 - Only the nodes of a subscription are used; Yunfan manages the rules. If a subscription comes with rules, its card says how many. Choose “Review and Import…” to add them.
 - Each subscription can be disabled, and has its own update interval.
+- When an update adds, removes or renames nodes, the card names them for 7 days.
 - Node names start with the name of the subscription, as in `Main / Tokyo 01`, so nodes of different subscriptions can have the same name.
 
 ## Nodes and policy groups
@@ -76,7 +77,7 @@ Changes to ordinary rules and to your own rule sets only affect new connections.
 
 ## Connections and traffic
 
-The Connections page shows the app, destination, rule, node and speed of each connection. Click one for details or to disconnect it. In windows wider than 1200 pt there is also the local port, which is the app’s end of the connection and can be compared with tools such as `lsof`; in narrower windows it is part of “Source” in the details. Searching for the full port number finds it too. Right-click a connection to add a rule for that site, its whole domain or the app. After a search, disconnecting from the “…” menu only affects the connections found. “Traffic” counts by day, node and app and is kept for 90 days. The traffic of helpers counts for their app.
+The Connections page shows the app, destination, rule, node and speed of each connection. Click one for details or to disconnect it. In windows wider than 1200 pt there is also the local port, which is the app’s end of the connection and can be compared with tools such as `lsof`; in narrower windows it is part of “Source” in the details. Searching for the full port number finds it too. Right-click a connection to add a rule for that site, its whole domain or the app. After a search, disconnecting from the “…” menu only affects the connections found. “Traffic” starts with the speed of the last 60 seconds, and counts by day, node and app and is kept for 90 days. The traffic of helpers counts for their app.
 
 ## Ports with a fixed route
 
@@ -110,9 +111,30 @@ Restore an earlier backup in “Settings → Data & Tools → Backups”. Damage
 
 ### A site does not open
 
-1. Choose “Check Network…” in the sidebar to see whether the local network or the node is to blame.
+1. Choose “Check Network…” in the sidebar to see whether the local network or the node is to blame. Then choose “Check Common Sites” to open sites in China, elsewhere, for AI and for developers by the rules in use. It lists the delay, the rule and the route of each, and whether a site fails because no address was found, or with a timeout, a refusal or a certificate problem. You can add sites of your own.
 2. Use “Look Up…” on the Rules page to check that the site matches the rule and uses the node you expect.
 3. On the Connections page, open the connection and choose “View Log” to see where it fails. Connections that ended are under “Closed”. The Logs page also lists all problems.
+
+Yunfan itself opens the sites, so rules by app do not apply. Sites with a certificate a company issued itself show a certificate problem, though they may open in a browser.
+
+### Fixed IPs for domains, or the DNS server of a company
+
+Open “Your own domains” under Settings → Kernel & Nodes → Advanced, and write one entry per line:
+
+```text
+nas.example 192.168.1.10
+192.168.1.11 printer.example scanner.example
++.corp.example dns 10.0.0.53    # work
+```
+
+- The first two forms set an IP. The second is the format of a hosts file, so you can paste one. They only apply to the exact domains, without wildcards.
+- `+.corp.example dns …` uses that DNS server for the domain and its subdomains. Addresses that start with `https://` work too. Yunfan connects to the server directly, not through a node.
+- This only decides the IP of a domain. The rules still decide its route.
+- Saving reloads the kernel and closes connections.
+
+### Reporting a problem
+
+Choose “Diagnosis…” in the Help menu or under Settings → General → About to copy the versions, the state and recent errors. Subscriptions, nodes, domains and IP addresses are left out. Yunfan never sends it by itself.
 
 ### Finding something in the logs
 

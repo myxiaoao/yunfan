@@ -44,6 +44,7 @@ export const PLACES: Place[] = [
     "settingsForms.delayTest": "延迟 网址 间隔 容差 url test",
   }),
   ...at("kernel", "settingsPage.advanced", {
+    "settingsForms.names": "hosts dns 内网 公司 域名 解析 ip nas internal company",
     "settingsForms.kernel": "直连 代理 doh 假 ip fakeip sniff 协议栈 mixed system gvisor mtu 网段 排除",
   }),
   ...at("general", "settingsPage.startup", {

@@ -1,0 +1,13 @@
+_version: 2
+
+report.title:
+  en: "Diagnosis"
+  zh: "诊断报告"
+
+report.detail:
+  en: "To send along when you report a problem. Subscriptions, nodes, domains and IP addresses are left out; have a look before you share it."
+  zh: "报告问题时附上它。订阅、节点、域名和 IP 都已隐去，发出去之前可以再看一遍。"
+
+report.reading:
+  en: "Reading"
+  zh: "正在读取"

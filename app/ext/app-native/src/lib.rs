@@ -13,6 +13,7 @@ mod menu_bar;
 mod networks;
 mod records;
 mod relays;
+mod report;
 mod rule_sets;
 mod rules;
 mod services;
