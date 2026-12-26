@@ -1,0 +1,101 @@
+_version: 2
+
+common.copied:
+  en: "Copied"
+  zh: "已复制"
+
+common.cancel:
+  en: "Cancel"
+  zh: "取消"
+
+common.save:
+  en: "Save"
+  zh: "保存"
+
+common.close:
+  en: "Close"
+  zh: "关闭"
+
+common.undo:
+  en: "Undo"
+  zh: "撤销"
+
+common.delete:
+  en: "Delete"
+  zh: "删除"
+
+common.moveUp:
+  en: "Move Up"
+  zh: "上移"
+
+common.moveDown:
+  en: "Move Down"
+  zh: "下移"
+
+common.saving:
+  en: "Saving"
+  zh: "正在保存"
+
+common.edit:
+  en: "Edit…"
+  zh: "修改…"
+
+common.remove:
+  en: "Delete…"
+  zh: "删除…"
+
+common.ungrouped:
+  en: "Ungrouped"
+  zh: "未分组"
+
+common.start:
+  en: "Start"
+  zh: "启动"
+
+common.retry:
+  en: "Retry"
+  zh: "重试"
+
+common.add:
+  en: "Add"
+  zh: "添加"
+
+common.enable:
+  en: "Enable"
+  zh: "启用"
+
+common.comma:
+  en: ", "
+  zh: "、"
+
+common.language:
+  en: "en"
+  zh: "zh"
+
+common.ai:
+  en: "AI (ChatGPT, Claude, Gemini and more)"
+  zh: "AI（ChatGPT、Claude、Gemini 等）"
+
+common.icloud:
+  en: "iCloud (direct)"
+  zh: "iCloud（直连）"
+
+common.apple:
+  en: "Apple services in China, such as the App Store (direct)"
+  zh: "苹果国内服务，如 App Store（直连）"
+
+common.microsoft:
+  en: "Microsoft services in China, such as Bing China (direct)"
+  zh: "微软国内服务，如国内版必应（直连）"
+
+common.clause:
+  en: " · "
+  zh: "，"
+
+common.semicolon:
+  en: "; "
+  zh: "；"
+
+common.because:
+  en: "%{what}: %{why}"
+  zh: "%{what}：%{why}"

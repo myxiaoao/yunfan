@@ -1,6 +1,7 @@
 //! What other programs may ask of the running app, and how: a line of JSON over a socket in the
 //! app's folder, answered by another. The command line and the MCP server are both on this.
 
+use crate::tr;
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -228,25 +229,26 @@ pub enum Reply {
 }
 
 /// The `id` of `nsh.json`, which names the folder.
-const APP: &str = "io.github.myxiaoao.yunfan";
+pub(crate) const APP: &str = "io.github.myxiaoao.yunfan";
 
 /// The folder the app keeps its files in.
 pub fn folder() -> Result<PathBuf> {
     if let Some(dir) = std::env::var_os("YUNFAN_DIR") {
         return Ok(dir.into());
     }
-    let home = std::env::var_os("HOME").context("没有 HOME")?;
+    let home = std::env::var_os("HOME").context(tr!("没有 HOME", "HOME is not set"))?;
     Ok(PathBuf::from(home).join("Library/Application Support").join(APP))
 }
 
 /// Asks the running app.
 pub fn ask(dir: &Path, tool: &str, arguments: Value) -> Result<Value> {
-    let mut stream = UnixStream::connect(dir.join(SOCKET)).context("云帆没有运行，请先打开云帆")?;
+    let mut stream = UnixStream::connect(dir.join(SOCKET))
+        .context(tr!("云帆没有运行，请先打开云帆", "Yunfan is not running. Open it first"))?;
     let request = Request { tool: tool.to_owned(), arguments };
     writeln!(stream, "{}", serde_json::to_string(&request)?)?;
     let mut line = String::new();
     BufReader::new(stream).read_line(&mut line)?;
-    match serde_json::from_str(&line).context("云帆没有回答")? {
+    match serde_json::from_str(&line).context(tr!("云帆没有回答", "Yunfan did not answer"))? {
         Reply::Result(value) => Ok(value),
         Reply::Error(error) => bail!(error),
     }
@@ -262,18 +264,24 @@ pub fn answer(stream: UnixStream, access: Access, act: impl FnOnce(&str, &Value)
 }
 
 fn serve(line: &str, access: Access, act: impl FnOnce(&str, &Value) -> Result<Value>) -> Result<Value> {
-    let request: Request = serde_json::from_str(line).context("请求格式错误")?;
+    let request: Request = serde_json::from_str(line).context(tr!("请求格式错误", "Malformed request"))?;
     if access == Access::Off {
-        bail!("没有开启。请在云帆的“设置 → 数据和工具 → 命令行和 AI 工具”中开启");
+        bail!(tr!(
+            "没有开启。请在云帆的“设置 → 数据和工具 → 命令行和 AI 工具”中开启",
+            "Access is off. Turn it on in Yunfan under “Settings → Data & Tools → Command line and AI tools”"
+        ));
     }
-    let tool = tool(&request.tool).with_context(|| format!("没有这个操作：{}", request.tool))?;
+    let tool = tool(&request.tool).with_context(|| tr!("没有这个操作：{}", "No such operation: {}", request.tool))?;
     // To look at a change needs no more than to look at anything else.
     let is_dry = request.arguments["dry_run"] == true;
     if tool.needs > access && !is_dry {
-        bail!("现在只能查看。要切换或修改，请在云帆的“设置 → 数据和工具 → 命令行和 AI 工具”中改为“可以查看和切换”");
+        bail!(tr!(
+            "现在只能查看。要切换或修改，请在云帆的“设置 → 数据和工具 → 命令行和 AI 工具”中改为“可以查看和切换”",
+            "Access is view only. To switch or change things, choose “View and switch” in Yunfan under “Settings → Data & Tools → Command line and AI tools”"
+        ));
     }
     if let Some(missing) = tool.arguments.iter().find(|a| !a.2 && request.arguments[a.0].is_null()) {
-        bail!("缺少参数 {}", missing.0);
+        bail!(tr!("缺少参数 {}", "Missing argument {}", missing.0));
     }
     act(tool.name, &request.arguments)
 }

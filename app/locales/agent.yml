@@ -1,0 +1,13 @@
+_version: 2
+
+agent.wants:
+  en: "An AI tool wants to change your rules"
+  zh: "AI 工具想修改规则"
+
+agent.wantsDetail:
+  en: "%{changes}, click to review"
+  zh: "%{changes}，点击查看"
+
+agent.installed:
+  en: "Installed at %{path}. Enter yunfan help in the terminal to see how to use it."
+  zh: "已安装到 %{path}。在终端输入 yunfan help 查看用法。"

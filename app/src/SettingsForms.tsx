@@ -1,6 +1,7 @@
 // The settings that open in place to be typed.
 import { Clipboard, signal, View, type Accessor, type JSX, type Signal } from "nsh";
 import { Settings as Native, type DelayTest, type KernelOptions } from "app-native";
+import { listed, t } from "./i18n";
 import { message } from "./kernel";
 import { terminalCommand } from "./menus";
 import { ProblemOf, Setting } from "./SettingRow";
@@ -106,10 +107,10 @@ function Form<T>(props: {
   };
   return (
     <Item>
-      <Row title={props.title} detail={isChanged(draft()) ? "有未保存的修改" : props.detail}>
+      <Row title={props.title} detail={isChanged(draft()) ? t("settingsForms.unsaved") : props.detail}>
         <Button
           testID={`edit-${props.id}`}
-          label={draft()?.open ? "收起" : "修改…"}
+          label={draft()?.open ? t("settingsForms.collapse") : t("common.edit")}
           expanded={!!draft()?.open}
           onPress={flip}
         />
@@ -127,12 +128,17 @@ function Form<T>(props: {
                 <ProblemOf subject={props.of} />
               </View>
               <If when={isChanged(draft())}>
-                <Button testID={`reset-${props.id}`} label="放弃修改" disabled={changing()} onPress={start} />
+                <Button
+                  testID={`reset-${props.id}`}
+                  label={t("settingsForms.discard")}
+                  disabled={changing()}
+                  onPress={start}
+                />
               </If>
               <Button
                 testID={`save-${props.id}`}
                 variant="primary"
-                label={isSaved() ? "已保存" : "保存"}
+                label={isSaved() ? t("settingsForms.saved") : t("common.save")}
                 busy={changing()}
                 onPress={save}
               />
@@ -155,21 +161,17 @@ export function PortRow() {
   return (
     <If when={settings().port}>
       {(port) => (
-        <Setting
-          of="port"
-          title="代理端口"
-          detail={`127.0.0.1:${port()}，支持 HTTP 和 SOCKS5。自己设置代理的软件填这个地址。`}
-        >
+        <Setting of="port" title={t("settingsForms.port")} detail={t("settingsForms.portDetail", { port: port() })}>
           <TextField
             testID="port"
             class="w-24"
-            accessibilityLabel="代理端口"
+            accessibilityLabel={t("settingsForms.port")}
             value={portDraft() ?? String(port())}
             onChange={({ value }) => portDraft.set(value.replace(/\D/g, ""))}
             onSubmit={save}
           />
           <If when={isPortChanged()}>
-            <Button testID="save-port" variant="primary" label="保存" busy={changing()} onPress={save} />
+            <Button testID="save-port" variant="primary" label={t("common.save")} busy={changing()} onPress={save} />
           </If>
         </Setting>
       )}
@@ -191,8 +193,12 @@ export function TerminalRow() {
   return (
     <If when={settings().port}>
       <Item>
-        <Row title="终端" detail="终端里的命令不看系统代理。复制后在终端运行，只对那个窗口有效。">
-          <Button testID="copy-terminal" label={copied() ? "已复制" : "复制代理命令"} onPress={copy} />
+        <Row title={t("settingsForms.terminal")} detail={t("settingsForms.terminalDetail")}>
+          <Button
+            testID="copy-terminal"
+            label={copied() ? t("common.copied") : t("settingsForms.copyCommand")}
+            onPress={copy}
+          />
         </Row>
       </Item>
     </If>
@@ -202,14 +208,17 @@ export function TerminalRow() {
 export function Bypass() {
   const bypassed = () => {
     const all = settings().bypass;
-    if (!all.length) return "没有例外，都走系统代理。";
-    return `${all.slice(0, FEW).join("、")}${all.length > FEW ? ` 等 ${all.length} 项` : ""}不走系统代理。`;
+    if (!all.length) return t("settingsForms.noExceptions");
+    return t("settingsForms.except", {
+      hosts: listed(all.slice(0, FEW)),
+      more: all.length > FEW ? t("settingsForms.moreHosts", { count: all.length }) : "",
+    });
   };
   return (
     <Form
       id="bypass"
       of="bypass"
-      title="例外"
+      title={t("settingsForms.exceptions")}
       detail={bypassed()}
       draft={bypassDraft}
       load={async () => settings().bypass.join("\n")}
@@ -218,8 +227,8 @@ export function Bypass() {
       {(text, set) => (
         <Lines
           id="bypass"
-          title="不走代理的地址"
-          detail="每行一个，例如 *.local 或 10.0.0.0/8。"
+          title={t("settingsForms.exceptionsLabel")}
+          detail={t("settingsForms.exceptionsDetail")}
           value={text()}
           onChange={set}
         />
@@ -233,8 +242,8 @@ export function DelayTestForm() {
     <Form
       id="delay-test"
       of="delay-test"
-      title="测速"
-      detail="使用的网址、自动测速的间隔和切换的容差。"
+      title={t("settingsForms.delayTest")}
+      detail={t("settingsForms.delayTestDetail")}
       draft={delayTestDraft}
       load={() => Native.delayTest()}
       save={setDelayTest}
@@ -243,26 +252,26 @@ export function DelayTestForm() {
         const set = (part: Partial<DelayTest>) => replace({ ...f(), ...part });
         return (
           <View class="gap-4">
-            <Field title="测速网址" detail="手动测速和自动策略组都用它，最好选返回内容很少的网址。">
+            <Field title={t("settingsForms.testUrl")} detail={t("settingsForms.testUrlDetail")}>
               <TextField
                 testID="test-url"
-                accessibilityLabel="测速网址"
+                accessibilityLabel={t("settingsForms.testUrl")}
                 value={f().url}
                 onChange={({ value }) => set({ url: value })}
               />
             </Field>
-            <Field title="自动测速间隔（秒）" detail="30 到 1800。只影响自动选最快的策略组。">
+            <Field title={t("settingsForms.interval")} detail={t("settingsForms.intervalDetail")}>
               <NumberField
                 id="test-interval"
-                label="自动测速间隔"
+                label={t("settingsForms.intervalLabel")}
                 value={f().interval}
                 onChange={(interval) => set({ interval })}
               />
             </Field>
-            <Field title="切换容差（毫秒）" detail="其他节点至少快这么多时才切换，避免来回跳。">
+            <Field title={t("settingsForms.tolerance")} detail={t("settingsForms.toleranceDetail")}>
               <NumberField
                 id="test-tolerance"
-                label="切换容差"
+                label={t("settingsForms.toleranceLabel")}
                 value={f().tolerance}
                 onChange={(tolerance) => set({ tolerance })}
               />
@@ -285,8 +294,8 @@ export function KernelForm() {
     <Form
       id="kernel"
       of="kernel"
-      title="DNS、嗅探和 TUN"
-      detail="还有 MTU、不使用假 IP 的域名和不经过 TUN 的网段。保存时连接会断开。"
+      title={t("settingsForms.kernel")}
+      detail={t("settingsForms.kernelDetail")}
       draft={kernelDraft}
       load={() => Native.options()}
       save={save}
@@ -295,19 +304,19 @@ export function KernelForm() {
         const set = (part: Partial<KernelOptions>) => replace({ ...f(), ...part });
         return (
           <View class="gap-4">
-            <Field title="直连 DNS" detail="解析直连网站和节点地址，例如 https://223.5.5.5/dns-query 或 223.5.5.5。">
+            <Field title={t("settingsForms.directDns")} detail={t("settingsForms.directDnsDetail")}>
               <TextField
                 testID="direct-dns"
-                accessibilityLabel="直连 DNS"
+                accessibilityLabel={t("settingsForms.directDns")}
                 value={f().directDns}
                 onChange={(e) => set({ directDns: e.value })}
               />
             </Field>
             <If when={f().proxyDns != null}>
-              <Field title="代理 DNS" detail="通过节点解析其他网站。">
+              <Field title={t("settingsForms.proxyDns")} detail={t("settingsForms.proxyDnsDetail")}>
                 <TextField
                   testID="proxy-dns"
-                  accessibilityLabel="代理 DNS"
+                  accessibilityLabel={t("settingsForms.proxyDns")}
                   value={f().proxyDns ?? ""}
                   onChange={(e) => set({ proxyDns: e.value })}
                 />
@@ -315,24 +324,24 @@ export function KernelForm() {
             </If>
             <Lines
               id="real-ip"
-              title="不使用假 IP 的域名"
-              detail="每行一个。+.lan 包括所有子域名，* 代表任意文字。"
+              title={t("settingsForms.realIp")}
+              detail={t("settingsForms.realIpDetail")}
               value={f().realIp.join("\n")}
               onChange={(v) => set({ realIp: v.split("\n") })}
             />
-            <Row title="域名嗅探" detail="从连接内容中识别域名，让规则对直接访问 IP 的软件也有效。">
+            <Row title={t("settingsForms.sniff")} detail={t("settingsForms.sniffDetail")}>
               <Switch
                 testID="sniff"
-                accessibilityLabel="域名嗅探"
+                accessibilityLabel={t("settingsForms.sniff")}
                 checked={f().sniff}
                 onChange={({ checked }) => set({ sniff: checked })}
               />
             </Row>
             <If when={f().tunStack != null}>
               <View class="gap-4">
-                <Field title="TUN 协议栈" detail="mixed 兼顾速度和兼容性，遇到问题再换。">
+                <Field title={t("settingsForms.stack")} detail={t("settingsForms.stackDetail")}>
                   <Choices
-                    accessibilityLabel="TUN 协议栈"
+                    accessibilityLabel={t("settingsForms.stack")}
                     of={STACKS}
                     value={f().tunStack}
                     onChange={({ value }) => set({ tunStack: value })}
@@ -343,8 +352,8 @@ export function KernelForm() {
                 </Field>
                 <Lines
                   id="tun-exclude"
-                  title="不经过 TUN 的网段"
-                  detail="每行一个，例如 100.64.0.0/10。"
+                  title={t("settingsForms.excluded")}
+                  detail={t("settingsForms.excludedDetail")}
                   value={f().tunExclude?.join("\n") ?? ""}
                   onChange={(v) => set({ tunExclude: v.split("\n") })}
                 />

@@ -1,0 +1,33 @@
+_version: 2
+
+programsPage.noMatch:
+  en: "No apps match “%{text}”"
+  zh: "没有符合「%{text}」的软件"
+
+programsPage.needsPermission:
+  en: "Once authorized, apps that go online are listed here."
+  zh: "授权后，这里会列出上网的软件。"
+
+programsPage.none:
+  en: "No app has gone online through Yunfan yet"
+  zh: "还没有软件通过云帆上网"
+
+programsPage.search:
+  en: "Search apps"
+  zh: "搜索软件"
+
+programsPage.recent:
+  en: "%{programs} in the last %{days} days"
+  zh: "最近 %{days} 天 %{programs}"
+
+programsPage.byRules:
+  en: "By other rules"
+  zh: "按其他规则"
+
+programsPage.now:
+  en: "Now using %{ways}"
+  zh: "正在走 %{ways}"
+
+programsPage.routeOf:
+  en: "Route of %{name}"
+  zh: "%{name} 的去向"

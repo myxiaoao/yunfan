@@ -1,0 +1,33 @@
+_version: 2
+
+reminders.failures:
+  en: "%{times} updates in a row failed"
+  zh: "连续 %{times} 次更新失败"
+
+reminders.expired:
+  en: "Expired on %{date}"
+  zh: "已在 %{date} 到期"
+
+reminders.expires:
+  en: "Expires on %{date}"
+  zh: "%{date} 到期"
+
+reminders.left:
+  en: "%{traffic} of traffic left"
+  zh: "流量还剩 %{traffic}"
+
+reminders.sets:
+  en: "%{sets} could not be updated several times in a row"
+  zh: "%{sets}连续更新失败"
+
+reminders.subscription:
+  en: "Subscription “%{name}”"
+  zh: "订阅「%{name}」"
+
+reminders.setsDetail:
+  en: "%{sets} could not be updated several times in a row; the versions from before are still in use"
+  zh: "%{sets}连续更新失败，仍在使用之前的版本"
+
+reminders.setsTitle:
+  en: "Rule sets were not updated"
+  zh: "规则集没有更新"

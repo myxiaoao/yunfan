@@ -5,6 +5,7 @@ use crate::{journal, kernel, records, settings, speed};
 use core_lib::health::verdict;
 use core_lib::log::Search;
 use core_lib::process::Memory as Used;
+use core_lib::tr;
 use nsh_core::prelude::*;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -151,7 +152,7 @@ pub struct Kernel;
 impl Kernel {
     /// Starts it with the enabled subscriptions; resolves once it serves traffic.
     pub async fn start() -> Result<(), String> {
-        in_dir(|dir| journal::failed("内核启动失败", kernel::start(dir))).await
+        in_dir(|dir| journal::failed(&tr!("内核启动失败", "The kernel did not start"), kernel::start(dir))).await
     }
 
     /// Ends a kernel left running by an app that was killed.
@@ -171,14 +172,14 @@ impl Kernel {
             records::save(&dir);
         }
         kernel::terminate();
-        journal::info("云帆已退出");
+        journal::info(&tr!("云帆已退出", "Yunfan quit"));
     }
 
     /// Rejects with the reason when it ended by itself. Gives `null` when it cannot be read now, and
     /// lists the connections with `connections`. Those that ended between two calls go to `closed`.
     /// With `only_alive` it looks for no more than whether it runs, and gives `null`.
     pub async fn poll(connections: bool, only_alive: bool) -> Result<Option<Snapshot>, String> {
-        let dir: PathBuf = nsh_core::data_dir().ok_or("没有数据目录")?;
+        let dir: PathBuf = nsh_core::data_dir().ok_or(tr!("没有数据目录", "There is no data folder"))?;
         let snapshot = run(move || kernel::poll(&dir, only_alive)).await??;
         Ok(snapshot.map(|s| Snapshot {
             upload: s.upload_total as f64,
@@ -333,7 +334,7 @@ impl Kernel {
     pub async fn select(group: String, member: String) -> Result<(), String> {
         attempt(move || {
             kernel::api()?.select(&group, &member)?;
-            journal::info(&format!("{group} 切换到 {member}"));
+            journal::info(&tr!("{group} 切换到 {member}", "{group} switched to {member}"));
             Ok(())
         })
         .await

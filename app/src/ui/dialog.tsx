@@ -1,6 +1,7 @@
 // A card over the window, and the system's own question.
 import { createMotion, effect, type JSX } from "nsh";
 import { AlertDialog, Dialog as BaseDialog } from "nsh/base";
+import { t } from "../i18n";
 import { RISE } from "./motion";
 
 export function Dialog(props: {
@@ -30,7 +31,7 @@ export function Dialog(props: {
 
 /** Asks before what was typed is lost; whether it may be. */
 export const confirmDiscard = (what: string) =>
-  confirm({ title: `放弃对${what}的修改？`, description: "已经填写的内容还没有保存。", action: "放弃修改" });
+  confirm({ title: t("ui.askDiscard", { what }), description: t("ui.askDiscardDetail"), action: t("ui.discard") });
 
 /** Asks before something that takes other things away; whether to go on. `action` names it. */
 export async function confirm(question: { title: string; description: string; action: string }): Promise<boolean> {
@@ -38,7 +39,7 @@ export async function confirm(question: { title: string; description: string; ac
     title: question.title,
     description: question.description,
     actions: [
-      { id: "cancel", label: "取消", role: "cancel" },
+      { id: "cancel", label: t("common.cancel"), role: "cancel" },
       { id: "go", label: question.action, role: "destructive" },
     ],
   });

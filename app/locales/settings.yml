@@ -1,0 +1,25 @@
+_version: 2
+
+settings.system:
+  en: "Match system"
+  zh: "跟随系统"
+
+settings.light:
+  en: "Light"
+  zh: "浅色"
+
+settings.dark:
+  en: "Dark"
+  zh: "深色"
+
+settings.failed:
+  en: "The setting has no effect"
+  zh: "设置没有生效"
+
+settings.chinese:
+  en: "中文"
+  zh: "中文"
+
+settings.english:
+  en: "English"
+  zh: "English"

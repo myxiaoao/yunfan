@@ -1,0 +1,89 @@
+_version: 2
+
+rulesPage.noMatch:
+  en: "No rules match “%{text}”"
+  zh: "没有符合「%{text}」的规则"
+
+rulesPage.noneInGroup:
+  en: "No rules in the group “%{name}”"
+  zh: "分组「%{name}」里没有规则"
+
+rulesPage.allHit:
+  en: "Every rule has matched something"
+  zh: "所有规则都命中过"
+
+rulesPage.none:
+  en: "No rules yet"
+  zh: "还没有规则"
+
+rulesPage.expandAll:
+  en: "Expand All"
+  zh: "全部展开"
+
+rulesPage.collapseAll:
+  en: "Collapse All"
+  zh: "全部收起"
+
+rulesPage.onlyUnused:
+  en: "Show Only Rules That Never Matched"
+  zh: "只看没命中过的规则"
+
+rulesPage.restartCount:
+  en: "Restart Match Counts…"
+  zh: "重新开始统计命中…"
+
+rulesPage.search:
+  en: "Search rules"
+  zh: "搜索规则、备注或分组"
+
+rulesPage.count:
+  en: "%{rules}%{order}"
+  zh: "%{rules}%{order}"
+
+rulesPage.order:
+  en: ", matched from top to bottom"
+  zh: "，从上往下匹配"
+
+rulesPage.lookup:
+  en: "Look Up…"
+  zh: "查询走向…"
+
+rulesPage.create:
+  en: "Add…"
+  zh: "添加规则…"
+
+rulesPage.more:
+  en: "More actions for rules"
+  zh: "规则页的更多操作"
+
+rulesPage.unusedSince:
+  en: "Rules without a match since %{time}"
+  zh: "从 %{time} 起没有命中过的规则"
+
+rulesPage.unusedDetail:
+  en: "If that is not long ago, rules you seldom need are listed too. Check before you delete them."
+  zh: "统计时间短的话，平时少用的规则也会在这里，删除前先核对。"
+
+rulesPage.showAll:
+  en: "Show All"
+  zh: "显示全部"
+
+rulesPage.onlyGroup:
+  en: "Only the rules of the group “%{name}”"
+  zh: "只显示分组「%{name}」的规则"
+
+rulesPage.askRestart:
+  en: "Restart the match counts?"
+  zh: "重新开始统计命中次数？"
+
+rulesPage.askRestartDetail:
+  en: "The current counts are reset for good. The rules are not affected."
+  zh: "现在的次数会清零，不能恢复。规则不受影响。"
+
+rulesPage.reset:
+  en: "Reset"
+  zh: "清零"
+
+rulesPage.moreFor:
+  en: "More actions for %{name}"
+  zh: "%{name} 的更多操作"

@@ -4,6 +4,7 @@ import { Application, focusedWindow, type MenuItem } from "nsh/desktop";
 import type { Group } from "app-native";
 import { delayText } from "./format";
 import { alikeGroups, shortList } from "./groups";
+import { t } from "./i18n";
 import {
   groups,
   isRunning,
@@ -30,7 +31,7 @@ export function modeMenu(): MenuItem[] {
   return [
     ...MODES.map((m) => ({ label: m.label, checked: m.mode === mode(), onSelect: () => void setMode(m.mode) })),
     { type: "separator" },
-    { label: "切换后现有连接会断开", disabled: true },
+    { label: t("menus.closes"), disabled: true },
   ];
 }
 
@@ -48,7 +49,7 @@ function groupMenu(g: Group): MenuItem {
         checked: m.name === g.now,
         onSelect: () => void select(g.name, m.name),
       })),
-      ...(left ? [{ type: "separator" as const }, { label: `其余 ${left} 个在窗口中选择`, disabled: true }] : []),
+      ...(left ? [{ type: "separator" as const }, { label: t("menus.more", { count: left }), disabled: true }] : []),
     ],
   };
 }
@@ -58,7 +59,7 @@ function groupMenus(): MenuItem[] {
   const alike = alikeGroups();
   const own = groups().filter((g) => g.selectable && !alike.includes(g));
   const others = alike.length
-    ? [{ type: "separator" as const }, { label: "使用默认线路的策略组", submenu: alike.map(groupMenu) }]
+    ? [{ type: "separator" as const }, { label: t("menus.alike"), submenu: alike.map(groupMenu) }]
     : [];
   return [...own.map(groupMenu), ...others];
 }
@@ -66,7 +67,7 @@ function groupMenus(): MenuItem[] {
 /** Lets a terminal use the proxy, which goes by these and not by the system's setting. */
 export function terminalCommand(port: number, user = "") {
   // The window does not know the password, so the user puts it in.
-  const at = `${user ? `${user}:密码@` : ""}127.0.0.1:${port}`;
+  const at = `${user ? t("menus.passwordIn", { user }) : ""}127.0.0.1:${port}`;
   const own = "localhost,127.0.0.1,::1,.local,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16";
   return `export https_proxy=http://${at} http_proxy=http://${at} all_proxy=socks5://${at} no_proxy=${own}`;
 }
@@ -84,44 +85,44 @@ export function proxyMenu(show: () => void): MenuItem[] {
   };
   return [
     isMissing()
-      ? { label: "下载内核…", onSelect: download }
-      : { label: isRunning() ? "停止内核" : "启动内核", disabled: isChanging(), onSelect: toggle },
-    { label: "重启内核", disabled: !isRunning() || isChanging(), onSelect: () => void restart() },
-    { label: `模式：${modeLabel()}`, disabled: !isRunning(), submenu: modeMenu() },
-    { label: "切换节点", disabled: !groups().length, submenu: groupMenus() },
+      ? { label: t("menus.download"), onSelect: download }
+      : { label: isRunning() ? t("menus.stop") : t("menus.start"), disabled: isChanging(), onSelect: toggle },
+    { label: t("menus.restart"), disabled: !isRunning() || isChanging(), onSelect: () => void restart() },
+    { label: t("menus.mode", { mode: modeLabel() }), disabled: !isRunning(), submenu: modeMenu() },
+    { label: t("menus.switchNode"), disabled: !groups().length, submenu: groupMenus() },
     { type: "separator" },
     {
-      label: "TUN 模式",
+      label: t("menus.tun"),
       checked: settings().tun,
       disabled: changing() || isMissing(),
       onSelect: () => void setTun(!settings().tun),
     },
     {
-      label: "系统代理",
+      label: t("menus.systemProxy"),
       checked: settings().systemProxy,
       disabled: changing(),
       onSelect: () => void setSystemProxy(!settings().systemProxy),
     },
     { type: "separator" },
-    { label: "检查网络…", disabled: !isRunning(), onSelect: check },
+    { label: t("menus.checkNetwork"), disabled: !isRunning(), onSelect: check },
     {
-      label: "复制终端代理命令",
+      label: t("menus.copyCommand"),
       disabled: !settings().port,
       onSelect: () => void Clipboard.writeText(terminalCommand(settings().port ?? 0)),
     },
   ];
 }
 
-export const RESTART_APP: MenuItem = { label: "重启云帆", onSelect: () => void restartApp() };
+export const restartItem = (): MenuItem => ({ label: t("menus.restartApp"), onSelect: () => void restartApp() });
 
 /** Asks before ⌘Q, which is next to ⌘W, stops the proxy with the app. */
 export async function askToQuit() {
   // From elsewhere, as the tray, nobody hits it by accident, and there is no window to ask in.
   if (status().kind === "stopped" || !focusedWindow()) return Application.quit();
   const goOn = await confirm({
-    title: "退出云帆？",
-    description: "代理会停止，软件将直接上网。只想关掉窗口，请按 ⌘W，代理会继续运行。",
-    action: "退出",
+    title: t("menus.askQuit"),
+    description: t("menus.askQuitDetail"),
+    action: t("menus.quitNow"),
   });
   if (goOn) Application.quit();
   else Application.cancelQuitRequest();
@@ -131,7 +132,8 @@ const PROJECT = "https://github.com/myxiaoao/yunfan";
 
 /** Opens a new report with the versions in it. What else to add is for the user to decide. */
 export function reportIssue() {
-  const about = `云帆 ${appInfo().version}，sing-box ${installed() || "未安装"}\n\n发生了什么：\n\n怎样重现：\n`;
+  const kernel = installed() || t("menus.notInstalled");
+  const about = t("menus.report", { version: appInfo().version ?? "", kernel });
   void openUrl(`${PROJECT}/issues/new?body=${encodeURIComponent(about)}`);
 }
 
@@ -148,39 +150,39 @@ export function applicationMenu(show: () => void): MenuItem[] {
   };
   return [
     {
-      label: "云帆",
+      label: t("menus.app"),
       submenu: [
-        { role: "about", label: "关于云帆" },
+        { role: "about", label: t("menus.about") },
         { type: "separator" },
-        { label: "设置…", shortcut: "mod+,", onSelect: () => go("settings") },
+        { label: t("menus.settings"), shortcut: "mod+,", onSelect: () => go("settings") },
         { type: "separator" },
-        { role: "hide", label: "隐藏云帆" },
-        { role: "hideOthers", label: "隐藏其他" },
-        { role: "showAll", label: "全部显示" },
+        { role: "hide", label: t("menus.hide") },
+        { role: "hideOthers", label: t("menus.hideOthers") },
+        { role: "showAll", label: t("menus.showAll") },
         { type: "separator" },
-        RESTART_APP,
-        { role: "quit", label: "退出云帆" },
+        restartItem(),
+        { role: "quit", label: t("menus.quit") },
       ],
     },
     {
-      label: "编辑",
+      label: t("menus.edit"),
       submenu: [
-        { role: "undo", label: "撤销" },
-        { role: "redo", label: "重做" },
+        { role: "undo", label: t("common.undo") },
+        { role: "redo", label: t("menus.redo") },
         { type: "separator" },
-        { role: "cut", label: "剪切" },
-        { role: "copy", label: "拷贝" },
-        { role: "paste", label: "粘贴" },
-        { role: "selectAll", label: "全选" },
+        { role: "cut", label: t("menus.cut") },
+        { role: "copy", label: t("menus.copy") },
+        { role: "paste", label: t("menus.paste") },
+        { role: "selectAll", label: t("menus.selectAll") },
         { type: "separator" },
-        { label: "查找", shortcut: "mod+f", disabled: !finder(), onSelect: () => finder()?.find() },
+        { label: t("menus.find"), shortcut: "mod+f", disabled: !finder(), onSelect: () => finder()?.find() },
       ],
     },
     {
-      label: "显示",
+      label: t("menus.view"),
       submenu: [
         {
-          label: "外观",
+          label: t("menus.appearance"),
           submenu: APPEARANCES.map((a) => ({
             label: a.label,
             checked: a.value === settings().appearance,
@@ -189,11 +191,11 @@ export function applicationMenu(show: () => void): MenuItem[] {
           })),
         },
         { type: "separator" },
-        { role: "toggleFullScreen", label: "进入全屏幕" },
+        { role: "toggleFullScreen", label: t("menus.fullScreen") },
       ],
     },
     {
-      label: "前往",
+      label: t("menus.go"),
       submenu: PAGES.map((p, i) => ({
         label: p.label,
         shortcut: `mod+${i + 1}`,
@@ -201,24 +203,24 @@ export function applicationMenu(show: () => void): MenuItem[] {
         onSelect: () => go(p.value),
       })),
     },
-    { label: "代理", submenu: proxyMenu(show) },
+    { label: t("menus.proxy"), submenu: proxyMenu(show) },
     {
-      label: "窗口",
+      label: t("menus.window"),
       submenu: [
-        { role: "minimize", label: "最小化" },
-        { role: "zoom", label: "缩放" },
+        { role: "minimize", label: t("menus.minimize") },
+        { role: "zoom", label: t("menus.zoom") },
         { type: "separator" },
-        { role: "close", label: "关闭窗口" },
+        { role: "close", label: t("menus.closeWindow") },
       ],
     },
     {
-      label: "帮助",
+      label: t("menus.help"),
       submenu: [
-        { label: "键盘快捷键…", onSelect: showShortcuts },
-        { label: "查看日志", onSelect: () => go("logs") },
+        { label: t("menus.shortcuts"), onSelect: showShortcuts },
+        { label: t("menus.log"), onSelect: () => go("logs") },
         { type: "separator" },
-        { label: "使用指南", onSelect: () => void openUrl(`${PROJECT}/blob/main/docs/guide.md`) },
-        { label: "报告问题…", onSelect: reportIssue },
+        { label: t("menus.guide"), onSelect: () => void openUrl(`${PROJECT}/blob/main/docs/${t("menus.guideFile")}`) },
+        { label: t("menus.reportIssue"), onSelect: reportIssue },
       ],
     },
   ];

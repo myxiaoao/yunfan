@@ -1,0 +1,77 @@
+_version: 2
+
+pageBar.settingFailed:
+  en: "The setting has no effect"
+  zh: "设置没有生效"
+
+pageBar.proxyFailed:
+  en: "The system proxy is not active"
+  zh: "系统代理没有生效"
+
+pageBar.proxyTaken:
+  en: "Another app or System Settings changed the system proxy, so apps no longer go through Yunfan."
+  zh: "系统代理被其他软件或系统设置改掉了，软件现在不经过云帆。"
+
+pageBar.setAgain:
+  en: "Set Again"
+  zh: "重新设置"
+
+pageBar.asksRouter:
+  en: "The system’s DNS server is your router, so name lookups go around Yunfan. You can use a public DNS server while TUN is running; the old one comes back when it stops."
+  zh: "系统 DNS 是路由器，域名查询会绕过云帆。可以在 TUN 运行期间改用公共 DNS，停止后恢复。"
+
+pageBar.dontRemind:
+  en: "Don’t Remind Me"
+  zh: "不再提醒"
+
+pageBar.usePublicDns:
+  en: "Use Public DNS"
+  zh: "改用公共 DNS"
+
+pageBar.chooseNode:
+  en: "Choose Node"
+  zh: "选择节点"
+
+pageBar.gotIt:
+  en: "Got It"
+  zh: "知道了"
+
+pageBar.notRunning:
+  en: "The kernel is not running. %{advice}"
+  zh: "内核没有运行。%{advice}"
+
+pageBar.seeLog:
+  en: "View Log"
+  zh: "查看日志"
+
+pageBar.changePort:
+  en: "Change Port"
+  zh: "修改端口"
+
+pageBar.lost:
+  en: "%{node}, chosen in %{group}, is no longer in the subscription. Using %{now} instead."
+  zh: "%{group} 选的节点 %{node} 已不在订阅里，现在改用 %{now}。"
+
+pageBar.switched:
+  en: "%{node} does not respond. Switched to %{now}; it switches back once the node recovers."
+  zh: "节点 %{node} 没有响应，已自动改用 %{now}，恢复后会切回来。"
+
+pageBar.returnNow:
+  en: "Switch Back Now"
+  zh: "现在切回"
+
+pageBar.failed:
+  en: "%{node} does not respond."
+  zh: "节点 %{node} 没有响应。"
+
+pageBar.switchFailed:
+  en: "Could not switch: %{reason}"
+  zh: "切换失败：%{reason}"
+
+pageBar.check:
+  en: "Check Network…"
+  zh: "检查网络…"
+
+pageBar.switchTo:
+  en: "Switch to %{name}"
+  zh: "切换到 %{name}"

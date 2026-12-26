@@ -2,6 +2,7 @@
 import { cleanup } from "nsh";
 import { focusedWindow } from "nsh/desktop";
 import { Agent, type Proposal } from "app-native";
+import { counted, t } from "./i18n";
 import { message, refreshGroups } from "./kernel";
 import { notify } from "./notify";
 import { reloadRules, tellOfAgent } from "./rules";
@@ -46,7 +47,8 @@ async function lookForProposal() {
   if (!next && proposalProblem()) return;
   setProposalProblem("");
   setProposal(next);
-  if (next && !focusedWindow()) notify("AI 工具想修改规则", `${next.changes.length} 处改动，点击查看`, "agent");
+  if (next && !focusedWindow())
+    notify(t("agent.wants"), t("agent.wantsDetail", { changes: counted("change", next.changes.length) }), "agent");
 }
 
 /** Makes the changes in sight, or turns them down. */
@@ -76,7 +78,7 @@ export async function installCommand() {
   setInstallNote(null);
   try {
     const path = await Agent.install();
-    setInstallNote({ text: `已安装到 ${path}。在终端输入 yunfan help 查看用法。`, isProblem: false });
+    setInstallNote({ text: t("agent.installed", { path }), isProblem: false });
   } catch (e) {
     setInstallNote({ text: message(e), isProblem: true });
   }

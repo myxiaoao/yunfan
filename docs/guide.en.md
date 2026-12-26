@@ -1,0 +1,162 @@
+# User guide
+
+English · [简体中文](guide.md)
+
+Not installed yet? See [Install](../README.md#install).
+
+## Window and menu bar
+
+Yunfan lives in the menu bar and has no Dock icon. Closing the window does not stop the proxy. To quit, choose “Quit Yunfan” from the menu of the menu bar icon, or press ⌘Q in the window, which asks first while the kernel runs. The icon is solid while the kernel runs, and hollow while it does not.
+
+The lower part of the sidebar always shows whether the proxy runs, the node in use, its exit and the speed, with switches for the system proxy and TUN mode. The color of the status:
+
+- **Green**: traffic goes the way you chose.
+- **Gray**: not running, traffic not captured, or the mode is “All direct”.
+- **Orange**: traffic does not go through a node, for example because `PROXY` is set to Direct.
+- **Red**: the kernel has an error.
+
+The last two lines show the memory the kernel and Yunfan use, updated every 3 seconds, as “Memory” in Activity Monitor. While the kernel runs as root, macOS only tells a number that includes shared memory, so it starts with “≤”; the kernel usually uses about half of that. The buttons beside them restart each one, and are also in the menu of the menu bar icon:
+
+- **Restart Kernel**: existing connections close and are back after a few seconds.
+- **Restart Yunfan**: restarts the kernel too, and starts it again if it was running.
+
+A dot beside the name of a page means that something needs your attention. Rest the pointer on it to see what.
+
+| Shortcut | What it does |
+| --- | --- |
+| ⌘1 to ⌘6 | Open Nodes, Subscriptions, Rules, Connections, Logs or Settings |
+| ⌘, | Open Settings |
+| ⌘F | Find |
+| ⌘W | Close the window |
+
+Search fields take several words, separated by spaces. A minus sign leaves a word out, as in `chrome -helper`.
+
+The language follows macOS: Chinese or English, whichever comes first in your preferred languages. To use a fixed one, choose it in “Settings → General → Language”.
+
+## Subscriptions
+
+On the Subscriptions page, choose “Add Subscription…” and enter a link, or paste node links to add nodes by hand.
+
+- Supported: Clash configs, sing-box configs, and `ss`, `vmess`, `vless`, `trojan`, `anytls`, `tuic`, `hysteria2`, `socks5` and `http` links (also in Base64).
+- Nodes the kernel does not support show the reason, and do not affect the others.
+- Updates are downloaded directly first. If that fails, links that start with `https` are tried through the system proxy, then through the running kernel. `http` links are not encrypted and never go through a node.
+- Only the nodes of a subscription are used; Yunfan manages the rules. If a subscription comes with rules, its card says how many. Choose “Review and Import…” to add them.
+- Each subscription can be disabled, and has its own update interval.
+- Node names start with the name of the subscription, as in `Main / Tokyo 01`, so nodes of different subscriptions can have the same name.
+
+## Nodes and policy groups
+
+The Nodes page lists nodes by policy group. Click one to switch to it. Within a group, nodes are sorted by subscription, and then by delay or in their default order. `PROXY` is the default route: traffic that matches no rule goes there. A new installation uses the node with the lowest delay. Without any nodes, `PROXY` connects directly, so you stay online. “Other traffic” at the end of the Rules page can be sent elsewhere, and the sidebar then shows that node.
+
+- **When a group only offers other policy groups**: if YouTube only has NODE, AUTO and Direct, for example, “Choose Specific Nodes” lists all nodes. Once you choose one, the group no longer follows NODE; choose NODE again to go back. When several policy groups are on the default route, “Add All Nodes…” does it for all of them. Neither changes the current choice, but existing connections close once.
+- **When the chosen node is gone**: if the provider renames or removes it, the policy group uses its first member. Yunfan sends a notification and says at the top of the page what is used now. When a node of that name returns, it is used again.
+- **When an automatic group changes nodes**: only new connections are affected. Existing ones stay on the old node and are closed only if it does not respond.
+- **Delay tests** go through the kernel and the node, just like real traffic. Right-click a node to test only that one.
+- **Check Exits and Services** (in “…”) finds out where each node really comes out, and whether some common services work there. “Available in this region” does not mean that your account can use a service.
+- **New Policy Group** (in “…”): choose manually, by lowest delay or by fastest download. Pick nodes by name, subscription or measured exit country; matching new nodes are added when subscriptions update.
+
+There are three modes: **By rules**, **Global** and **All direct**. Normally, use “By rules”. Global uses the policy group named `GLOBAL`. Without one, it uses the route of “Other traffic”, or the first policy group if that route is direct.
+
+“Switch automatically when a node fails”, in “Settings → Kernel & Nodes”, is off by default. It uses a “Lowest delay” group in the same policy group, and does nothing if there is none.
+
+## Rules
+
+Rules are matched from top to bottom, and the first match counts. What matches nothing is handled by “Other traffic” at the end. A new installation has two groups of rules: the local network connects directly, and so do sites and IPs in mainland China.
+
+- **Adding rules**: by domain, part of a domain, app, IP, port or rule set. For a rule you only need for a while, choose how long it is valid; it then deletes itself. “Add Several” takes a list of domains, IPs or ports. With a rule set name, they become a rule set of your own that takes a single rule.
+- **Common services**: choose “Common service” to give AI, YouTube, Netflix, Telegram and others their own route, or to connect directly to iCloud and to Apple’s and Microsoft’s services in China. The rule sets are downloaded automatically, which needs the kernel running and a usable node.
+- **Groups**: rules can be grouped and annotated. The Groups tab manages them: drag to reorder, edit the name and description, disable a group (its rules stay but have no effect), or delete it with its rules. Groups further up match first, so their order can change where traffic goes. A group without rules disappears. An imported module is a group too.
+- **Order**: the “…” menu of a rule moves it up, down, or to the top or bottom of its group.
+- **Look Up**: enter a URL to see which rule it matches and which node it uses.
+- **Match counts**: shown beside each rule. “Show Only Rules That Never Matched” helps you tidy up.
+- **Apps**: give one app its own route. A name that ends in `.app`, such as `WeChat.app`, includes all helpers in the app; a process name only matches that process. Safari’s pages are loaded by the system’s `com.apple.WebKit.Networking`, so a rule for `Safari.app` does not affect them. Rules by app need an authorized kernel and have no effect without it.
+- **Rule sets**: a set of conditions that rules use by name. Sets added by URL are downloaded and updated regularly, and can also be Clash or Surge rule lists. “Change URL…” in the “…” menu keeps the rules as they are. Your own sets come first; “Edit…” changes their entries, one per line: `example.com` only matches that domain, `+.example.com` includes its subdomains, `10.0.0.0/8` matches IPs, and `DOMAIN-KEYWORD,ads`, `DST-PORT,443` and `PROCESS-NAME,curl` work too. Lines that start with `#` are comments. If a line is wrong, its number is shown and nothing is saved.
+
+Changes to ordinary rules and to your own rule sets only affect new connections. They do not close existing ones.
+
+## Connections and traffic
+
+The Connections page shows the app, destination, rule, node and speed of each connection. Click one for details or to disconnect it. In windows wider than 1200 pt there is also the local port, which is the app’s end of the connection and can be compared with tools such as `lsof`; in narrower windows it is part of “Source” in the details. Searching for the full port number finds it too. Right-click a connection to add a rule for that site, its whole domain or the app. After a search, disconnecting from the “…” menu only affects the connections found. “Traffic” counts by day, node and app and is kept for 90 days. The traffic of helpers counts for their app.
+
+## Ports with a fixed route
+
+Add them in “Settings → Ports & Sharing”. Apps that connect to such a port take its route, whatever the Rules page and the mode say.
+
+- **Its own rules** only affect this port.
+- **Password**: without a user name no password is needed. The browser extension does not support ports with a password.
+- **Speed limit** (experimental): shared by all connections to the port, TCP only. Yunfan relays the traffic to limit it, so the Connections page shows Yunfan as the app, and rules by app do not work for this port.
+- **Browser extension**: keeps a browser profile on one port. “Browser Extension…” shows its folder and how to install it.
+
+If the chosen node or policy group no longer exists, connections are refused. They never take another route.
+
+## Switching by network
+
+In “Settings → Network → Switch by network”, set a mode and a route for the current network. Yunfan switches when you join it and switches back when you leave. What you change yourself in between is kept.
+
+Yunfan recognizes a network by the MAC address of its router, as macOS only tells the name of a Wi-Fi network to apps with the location permission.
+
+## Import and backups
+
+Both are in “Settings → Data & Tools”:
+
+- **Import from another app**: reads Clash, mihomo and Surge configs, and the rules in Surge modules. You first see what will be added and what will be skipped. It only adds, and does not change your own rules and policy groups; you can choose whether “Other traffic” takes the route of the original config. Nodes imported from a URL become a subscription and update by themselves, those from a file do not. Rules and policy groups do not update by themselves: choose “Import Rules and Policy Groups Again…” in the “…” menu of the subscription, or import the same file again. This replaces the rules imported from there last time and no others. Rules you changed or moved to another group count as your own and stay.
+- **Backups**: made automatically before each change to rules, subscriptions, policy groups, ports, DNS and similar settings. Restoring replaces rules, policy groups, ports, subscriptions and settings such as the appearance and automatic start, after backing up what is there now. The TUN, system proxy and sharing switches stay as they are. Backups contain subscription links and passwords, unencrypted. Do not share them, and only restore files you exported yourself.
+
+## Common problems
+
+### A config file is damaged
+
+Restore an earlier backup in “Settings → Data & Tools → Backups”. Damaged files are not deleted; they are renamed and stay in the data folder.
+
+### A site does not open
+
+1. Choose “Check Network…” in the sidebar to see whether the local network or the node is to blame.
+2. Use “Look Up…” on the Rules page to check that the site matches the rule and uses the node you expect.
+3. On the Connections page, open the connection and choose “View Log” to see where it fails. Connections that ended are under “Closed”. The Logs page also lists all problems.
+
+### Finding something in the logs
+
+The search field of the Logs page searches all logs of the last 7 days and shows up to 1000 lines, the latest ones. Enter domains, apps, levels, dates and times. Words separated by spaces must all match, and a minus sign leaves a word out, as in `error 12-26 -apple`.
+
+- The icon at the end of a line shows only the lines of that connection, with the time since it started.
+- Right-click the time or level of a line to see the kernel log of the same minute. Right-clicking the text copies what is selected.
+- “Problems” leaves out connections that Yunfan closed itself, for example after the Mac slept. They are still under “Kernel”.
+- “Yunfan” notes when a node stops responding and when it responds again. Once you switch away, the old node is no longer tested, so its recovery is noted the next time it is.
+- Resets after sleep that follow each other are shown as one line under “Yunfan”. Search for “slept” to see each of them.
+
+### Where traffic goes when the kernel stops
+
+It goes out directly, without a node. Yunfan has no kill switch: while the kernel is stopped, after it quits unexpectedly and for the few seconds of an update, apps connect with your real IP. You get a notification when it does not start or keeps quitting, and the menu bar icon turns hollow.
+
+For a browser where that is not acceptable, use a [port with a fixed route](#ports-with-a-fixed-route) and the browser extension. When the port is not open, pages fail to load and never take another route.
+
+### Limits of TUN mode
+
+- **IPv6 is blocked by default.** Yunfan only proxies IPv4. Apps that connect to a public IPv6 address are refused and then use IPv4. To reach IPv6 sites directly, turn off “Block IPv6” in “Settings → Network”; IPv6 traffic then does not go through Yunfan.
+- **The system’s DNS server should have a public address.** Queries that macOS sends to an address in the local network do not enter the TUN. If your DNS server is the router, it may still answer them, and Yunfan tells you. “Use Public DNS” sets the system’s DNS server to `223.5.5.5` while TUN is running and restores the old one when it stops or Yunfan quits. The DNS of a VPN is not changed. `.lan` domains are still resolved by the router; other company-internal domains may not open.
+
+### An extra blank window
+
+If you open Yunfan from Applications while it is already running with its window closed, an extra blank window appears. This is a known problem of NSH 0.11; just close it. “Show Window” in the menu bar menu does not cause it.
+
+### Sites do not open right after turning TUN on or off
+
+macOS caches earlier DNS results, so sites you just visited may not open for up to a minute. Wait a moment.
+
+### “Another app or System Settings changed the system proxy”
+
+Another proxy or VPN app, or System Settings, changed the system proxy, so traffic no longer goes through Yunfan. Yunfan does not take it back by itself; choose “Set Again”.
+
+A proxy you had set before is restored when you turn off the system proxy or quit Yunfan, including its exceptions. If it needs a password, enter that again yourself: macOS does not let other apps read it.
+
+### A port is in use
+
+Another proxy app may be using port 7890. The message names it; if it cannot, the program usually runs as another user. Quit it, or choose another port in “Settings → Network → Proxy port”. Do not turn on the TUN mode of two apps at the same time.
+
+### The log says “process not found”, and rules by app have no effect
+
+The kernel can only see which app a connection belongs to while it runs as root. Authorize it in “Settings → Kernel & Nodes”, where you can also revoke this.
+
+### No network after quitting
+
+Look in “System Settings → Network → Details → Proxies” for a proxy at `127.0.0.1`, and turn it off. If you used “Use public DNS”, also check whether the DNS server is still `223.5.5.5`. Yunfan restores both when it quits normally. If that failed or it was forced to quit, it does so the next time it opens.

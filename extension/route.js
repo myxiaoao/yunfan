@@ -5,6 +5,9 @@ const LOCAL = ["<local>", "*.local", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0
 const TRACE = "https://www.cloudflare.com/cdn-cgi/trace";
 const PATIENCE_MS = 10_000;
 
+/** A text of `_locales`, in the browser's language. */
+export const say = (key, ...values) => chrome.i18n.getMessage(key, values.map(String));
+
 export const isPort = (port) => Number.isInteger(port) && port >= 1024 && port <= 65535;
 
 /** What the user chose. `country` is the only one pages may open from, or empty. */
@@ -16,14 +19,14 @@ export async function saved() {
 /** Why the way cannot be set here, or an empty text. */
 export async function obstacle() {
   const { levelOfControl } = await chrome.proxy.settings.get({});
-  if (levelOfControl === "controlled_by_other_extensions") return "另一个扩展正在控制代理，请先停用它。";
-  if (levelOfControl === "not_controllable") return "这个浏览器的代理由管理员设置，不能修改。";
+  if (levelOfControl === "controlled_by_other_extensions") return say("otherExtension");
+  if (levelOfControl === "not_controllable") return say("managed");
   return "";
 }
 
 /** Sends everything through the port. When nothing listens there pages fail, and take no other way. */
 export async function turnOn(port) {
-  if (!isPort(port)) throw new Error("端口应在 1024 到 65535 之间");
+  if (!isPort(port)) throw new Error(say("badPort"));
   const singleProxy = { scheme: "socks5", host: "127.0.0.1", port };
   const value = { mode: "fixed_servers", rules: { singleProxy, bypassList: LOCAL } };
   await chrome.proxy.settings.set({ value, scope: "regular" });
@@ -49,6 +52,6 @@ export async function mark(problem) {
 export async function exit() {
   const answer = await fetch(TRACE, { cache: "no-store", credentials: "omit", signal: AbortSignal.timeout(PATIENCE_MS) });
   const fields = new Map((await answer.text()).split("\n").map((line) => line.split("=", 2)));
-  if (!answer.ok || !fields.get("ip")) throw new Error("没有得到出口地址");
+  if (!answer.ok || !fields.get("ip")) throw new Error(say("noExit"));
   return { ip: fields.get("ip"), country: fields.get("loc") ?? "" };
 }

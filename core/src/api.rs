@@ -1,6 +1,7 @@
 //! The running kernel's Clash API.
 
 use crate::config::TEST_INBOUND;
+use crate::tr;
 use crate::traffic::Moved;
 use anyhow::{Context, Result};
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
@@ -197,7 +198,7 @@ impl Api {
             .put(self.url(&path))
             .header("Authorization", self.token())
             .send(body)
-            .context("切换失败")?;
+            .context(tr!("切换失败", "Could not switch"))?;
         Ok(())
     }
 
@@ -224,7 +225,9 @@ impl Api {
             payload: String,
         }
         let request = agent.get(self.url("/logs?level=debug")).header("Authorization", self.token());
-        let reader = BufReader::new(request.call().context("无法读取内核日志")?.into_body().into_reader());
+        let reader = BufReader::new(
+            request.call().context(tr!("无法读取内核日志", "Could not read the kernel log"))?.into_body().into_reader(),
+        );
         let payload = |line: String| serde_json::from_str::<Entry>(&line).ok().map(|e| e.payload);
         Ok(reader.lines().map_while(std::result::Result::ok).filter_map(payload))
     }
@@ -239,7 +242,7 @@ impl Api {
     pub fn set_mode(&self, mode: &str) -> Result<()> {
         let body = json!({ "mode": mode }).to_string();
         let request = Self::agent(REQUEST_TIMEOUT).patch(self.url("/configs")).header("Authorization", self.token());
-        request.send(body).context("切换模式失败")?;
+        request.send(body).context(tr!("切换模式失败", "Could not switch the mode"))?;
         Ok(())
     }
 
@@ -247,7 +250,7 @@ impl Api {
     pub fn close(&self, id: Option<&str>) -> Result<()> {
         let path = id.map_or("/connections".into(), |id| format!("/connections/{}", encode(id)));
         let request = Self::agent(REQUEST_TIMEOUT).delete(self.url(&path)).header("Authorization", self.token());
-        request.call().context("断开失败")?;
+        request.call().context(tr!("断开失败", "Could not close the connection"))?;
         Ok(())
     }
 }

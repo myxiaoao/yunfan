@@ -8,6 +8,7 @@ use crate::lan::Login;
 use crate::options;
 use crate::relay::Limits;
 use crate::rules::{self, REJECT};
+use crate::tr;
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -61,7 +62,10 @@ impl Limit {
     fn check(&self) -> Result<()> {
         let is_right = |rate: f64| rate == 0.0 || (LEAST..=MOST).contains(&rate);
         if !is_right(self.down) || !is_right(self.up) {
-            bail!("限速应在 {LEAST} 到 {MOST} Mbps 之间，0 或留空为不限");
+            bail!(tr!(
+                "限速应在 {LEAST} 到 {MOST} Mbps 之间，0 或留空为不限",
+                "The limit must be between {LEAST} and {MOST} Mbps; 0 or empty means none"
+            ));
         }
         Ok(())
     }
@@ -90,19 +94,19 @@ pub fn list(template: &Value) -> Vec<Port> {
 pub fn save(template: &mut Value, old: Option<u16>, port: &Port) -> Result<()> {
     options::check_port(port.port)?;
     if options::port(template) == Some(port.port) {
-        bail!("{} 已经是代理端口", port.port);
+        bail!(tr!("{} 已经是代理端口", "{} already is the proxy port", port.port));
     }
     let mut all = list(template);
     if old != Some(port.port) && all.iter().any(|p| p.port == port.port) {
-        bail!("已经有端口 {}", port.port);
+        bail!(tr!("已经有端口 {}", "There already is a port {}", port.port));
     }
     if port.outbound.is_empty() && port.rules.is_empty() {
-        bail!("请选择线路，或者添加这个端口自己的规则");
+        bail!(tr!("请选择线路，或者添加这个端口自己的规则", "Choose a route, or add rules for this port"));
     }
     port.limit.check()?;
     let port = Port { note: port.note.trim().to_owned(), inner: None, ..port.clone() };
     match old {
-        Some(old) => *all.iter_mut().find(|p| p.port == old).context("没有这个端口")? = port,
+        Some(old) => *all.iter_mut().find(|p| p.port == old).context(tr!("没有这个端口", "No such port"))? = port,
         None => all.push(port),
     }
     write(template, &all)
@@ -170,7 +174,7 @@ impl Port {
 /// another in its place would be one the user did not choose.
 pub(crate) fn open(config: &mut Value) -> Result<()> {
     let ports = list(config);
-    config.as_object_mut().context("模板格式错误")?.shift_remove(KEY);
+    config.as_object_mut().context(tr!("模板格式错误", "The template is damaged"))?.shift_remove(KEY);
     if ports.is_empty() {
         return Ok(());
     }
@@ -192,7 +196,7 @@ pub(crate) fn open(config: &mut Value) -> Result<()> {
 }
 
 fn write(template: &mut Value, ports: &[Port]) -> Result<()> {
-    let template = template.as_object_mut().context("模板格式错误")?;
+    let template = template.as_object_mut().context(tr!("模板格式错误", "The template is damaged"))?;
     match ports.is_empty() {
         true => drop(template.shift_remove(KEY)),
         false => drop(template.insert(KEY.into(), json!(ports))),

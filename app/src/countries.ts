@@ -1,43 +1,12 @@
 // The names of places nodes are in. The engine has no list of its own.
-const NAMES: Record<string, string> = {
-  AE: "阿联酋",
-  AR: "阿根廷",
-  AU: "澳大利亚",
-  BR: "巴西",
-  CA: "加拿大",
-  CH: "瑞士",
-  CN: "中国大陆",
-  DE: "德国",
-  ES: "西班牙",
-  FI: "芬兰",
-  FR: "法国",
-  GB: "英国",
-  HK: "香港",
-  ID: "印度尼西亚",
-  IE: "爱尔兰",
-  IN: "印度",
-  IT: "意大利",
-  JP: "日本",
-  KR: "韩国",
-  MO: "澳门",
-  MY: "马来西亚",
-  NL: "荷兰",
-  PH: "菲律宾",
-  PL: "波兰",
-  RU: "俄罗斯",
-  SE: "瑞典",
-  SG: "新加坡",
-  TH: "泰国",
-  TR: "土耳其",
-  TW: "台湾",
-  UA: "乌克兰",
-  US: "美国",
-  VN: "越南",
-  ZA: "南非",
-};
+import { language, t, type TranslationKey } from "./i18n";
+
+/** Those that `locales/country.yml` has. */
+const NAMED =
+  "AE AR AU BR CA CH CN DE ES FI FR GB HK ID IE IN IT JP KR MO MY NL PH PL RU SE SG TH TR TW UA US VN ZA".split(" ");
 
 /** The two letters stand for a place without a name here. */
-export const countryName = (code: string) => NAMES[code] ?? code;
+export const countryName = (code: string) => (NAMED.includes(code) ? t(`country.${code}` as TranslationKey) : code);
 
 /** Not drawn where the region of the Mac is mainland China: a crossed box would show. */
 const UNDRAWN = "TW";
@@ -51,7 +20,7 @@ export const flagOf = (code: string) =>
 /** `🇯🇵 日本`. */
 export const flaggedName = (code: string) => `${flagOf(code)} ${countryName(code)}`.trim();
 
-/** Cities where servers often are, by country: other countries have cities of the same names. */
+/** Cities where servers often are in Chinese, by country: other countries have cities of the same names. */
 const CITIES: Record<string, Record<string, string>> = {
   AE: { Dubai: "迪拜" },
   AU: { Melbourne: "墨尔本", Sydney: "悉尼" },
@@ -102,4 +71,4 @@ const CITIES: Record<string, Record<string, string>> = {
 };
 
 /** One without a name here keeps the one it has. */
-export const cityName = (country: string, city: string) => CITIES[country]?.[city] ?? city;
+export const cityName = (country: string, city: string) => (language() === "zh" && CITIES[country]?.[city]) || city;

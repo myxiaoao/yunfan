@@ -51,11 +51,11 @@ SING_BOX=/path/to/sing-box cargo test takes_what -- --ignored
 SING_BOX=/path/to/sing-box cargo test keeps_going -- --ignored
 ```
 
-界面有明显变化时，用 `scripts/screenshots.py` 重新生成文档中的截图。它使用虚构的数据，不读取本机的配置。
+界面有明显变化时，用 `scripts/screenshots.py` 重新生成文档中的截图，中文和英文各一套。它使用虚构的数据，不读取本机的配置。
 
 ## 约定
 
-- 代码注释用英文，界面和文档用简体中文。README 有两份，默认的 `README.md` 是英文，`README.zh-CN.md` 是中文，改动时两份一起改。
+- 代码注释用英文，文档用简体中文，界面有简体中文和英文。用户看到的文字要同时写两种：界面在 `app/locales/`，Rust 用 `tr!`，浏览器扩展在 `extension/_locales/`。使用指南也有两份。README 有两份，默认的 `README.md` 是英文，`README.zh-CN.md` 是中文，改动时两份一起改。
 - 提交信息的格式是 `type(scope): description`，正文逐行写明改了什么、为什么。
 - 不要提交真实的订阅链接、节点、域名和 IP。测试用 `example.com`、`203.0.113.0/24` 这类保留的名称和地址。
 - 参考其他项目时注意许可证，不要复制来源不明的代码。

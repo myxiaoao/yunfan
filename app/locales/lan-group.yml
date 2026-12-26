@@ -1,0 +1,113 @@
+_version: 2
+
+lanGroup.off:
+  en: "Off"
+  zh: "关闭"
+
+lanGroup.proxy:
+  en: "Share the proxy port"
+  zh: "共享代理端口"
+
+lanGroup.gateway:
+  en: "Act as gateway (experimental)"
+  zh: "作为网关（实验）"
+
+lanGroup.trusted:
+  en: "Only turn this on in networks you trust."
+  zh: "只在可信的网络开启。"
+
+lanGroup.forAll:
+  en: "Any device on the same network can use it. %{trusted}"
+  zh: "同一网络的任何设备都能使用，%{trusted}"
+
+lanGroup.login:
+  en: "Proxy password"
+  zh: "代理密码"
+
+lanGroup.user:
+  en: "User name"
+  zh: "用户名"
+
+lanGroup.password:
+  en: "Password"
+  zh: "密码"
+
+lanGroup.passwordKeep:
+  en: "Password; leave empty to keep it"
+  zh: "密码，留空不修改"
+
+lanGroup.askRemove:
+  en: "Remove the proxy password?"
+  zh: "移除代理密码？"
+
+lanGroup.askRemoveDetail:
+  en: "Any device on the same network will be able to use this Mac’s proxy."
+  zh: "同一网络的任何设备都能使用这台电脑的代理。"
+
+lanGroup.remove:
+  en: "Remove"
+  zh: "移除"
+
+lanGroup.offDetail:
+  en: "Lets phones, TVs and game consoles use this Mac’s proxy. %{forAll}"
+  zh: "让手机、电视、游戏机使用这台电脑的代理。开启后，%{forAll}"
+
+lanGroup.or:
+  en: " or "
+  zh: " 或 "
+
+lanGroup.noNetwork:
+  en: "This Mac is not connected to a LAN. Sharing starts once it is."
+  zh: "这台电脑没有连接局域网，连接后自动开放。"
+
+lanGroup.gatewayDetail:
+  en: "On the other device, set an IP address by hand and use %{address} as both gateway and DNS. All its traffic then follows the rules here. It goes offline while this Mac sleeps or the kernel is stopped. %{forAll}"
+  zh: "在其他设备上手动设置 IP，把网关和 DNS 都设为 %{address}，它们的全部流量按这里的规则走。电脑睡眠或内核停止时，它们会断网。%{forAll}"
+
+lanGroup.gatewayNeedsTun:
+  en: "TUN mode is off, so this Mac cannot act as gateway right now. "
+  zh: "TUN 模式已关闭，暂时不能作为网关。"
+
+lanGroup.needsLogin:
+  en: "It asks for the user name and password. %{trusted}"
+  zh: "需要用户名和密码，%{trusted}"
+
+lanGroup.title:
+  en: "For other devices"
+  zh: "给其他设备"
+
+lanGroup.devices:
+  en: "LAN devices"
+  zh: "局域网设备"
+
+lanGroup.notForwarding:
+  en: "macOS is not forwarding traffic"
+  zh: "系统没有转发流量"
+
+lanGroup.notForwardingDetail:
+  en: "macOS turns forwarding off after a restart, so other devices cannot get online for now."
+  zh: "电脑重启后系统会关闭转发，其他设备暂时不能上网。"
+
+lanGroup.forwardAgain:
+  en: "Turn On Again…"
+  zh: "重新开启…"
+
+lanGroup.loginOf:
+  en: "User name %{user}. Apps on this Mac need no password, and devices that use the gateway are not asked."
+  zh: "用户名 %{user}。这台电脑自己的软件不需要密码，用网关的设备也不会被询问。"
+
+lanGroup.noLogin:
+  en: "No password. You can ask other devices for a user name and password to use the proxy."
+  zh: "没有密码。可以要求其他设备使用代理时填写用户名和密码。"
+
+lanGroup.removeLogin:
+  en: "Remove Password…"
+  zh: "移除密码…"
+
+lanGroup.proxyDetail:
+  en: "%{off}On the other device, set the HTTP or SOCKS5 proxy to %{address}, port %{port}. %{login}"
+  zh: "%{off}在其他设备上把 HTTP 或 SOCKS5 代理设为 %{address}，端口 %{port}。%{login}"
+
+lanGroup.theLogin:
+  en: "the proxy password"
+  zh: "代理密码"

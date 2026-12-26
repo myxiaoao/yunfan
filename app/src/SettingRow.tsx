@@ -1,5 +1,6 @@
 // A setting in its row, with why changing it failed.
 import { cleanup, type JSX } from "nsh";
+import { t, type TranslationKey } from "./i18n";
 import { proxyProblem } from "./kernel";
 import { settingsGroups } from "./navigation";
 import { changing, settingsProblem, type Subject } from "./settings";
@@ -8,10 +9,10 @@ import { Problem } from "./ui/layout";
 import { Group, Item, Row } from "./ui/surface";
 
 /** Settings under a title, by which a search finds its way there. */
-export function Settings(props: { title: string; children?: JSX.Element }) {
+export function Settings(props: { title: TranslationKey; children?: JSX.Element }) {
   cleanup(() => settingsGroups.delete(props.title));
   return (
-    <Group title={props.title} ref={(ref) => settingsGroups.set(props.title, ref)}>
+    <Group title={t(props.title)} ref={(ref) => settingsGroups.set(props.title, ref)}>
       {props.children}
     </Group>
   );

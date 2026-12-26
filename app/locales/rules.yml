@@ -1,0 +1,61 @@
+_version: 2
+
+rules.paused:
+  en: "Disabled · %{rules}"
+  zh: "已停用 · %{rules}"
+
+rules.all:
+  en: "all "
+  zh: "全部"
+
+rules.needsValue:
+  en: "Enter at least one"
+  zh: "请至少填写一个"
+
+rules.removed:
+  en: "Deleted “%{value}”"
+  zh: "已删除「%{value}」"
+
+rules.applied:
+  en: "Applied %{changes}; new connections follow them"
+  zh: "已应用 %{changes}，对新连接生效"
+
+rules.addedSet:
+  en: "Added the rule set “%{name}” with %{items}; goes to %{target}"
+  zh: "已添加 规则集「%{name}」，%{items}，走 %{target}"
+
+rules.addedMany:
+  en: "Added %{rules}; goes to %{target}"
+  zh: "已添加 %{rules}，走 %{target}"
+
+rules.needsService:
+  en: "Choose a service"
+  zh: "请选择服务"
+
+rules.afterMode:
+  en: ". Takes effect once the mode is “By rules”"
+  zh: "，改回“按规则”后生效"
+
+rules.afterGroup:
+  en: ". Takes effect once the group “%{name}” is enabled"
+  zh: "，启用分组「%{name}」后生效"
+
+rules.now:
+  en: "; new connections follow it"
+  zh: "，对新连接生效"
+
+rules.ends:
+  en: "; undone automatically after %{time}"
+  zh: "，%{time}后自动恢复"
+
+rules.added:
+  en: "“%{value}” now goes to %{target}%{effect}"
+  zh: "已添加「%{value}」走 %{target}%{effect}"
+
+rules.groupOn:
+  en: "Enabled the group “%{name}”; new connections follow it"
+  zh: "已启用分组「%{name}」，对新连接生效"
+
+rules.groupOff:
+  en: "Disabled the group “%{name}”; new connections follow it"
+  zh: "已停用分组「%{name}」，对新连接生效"

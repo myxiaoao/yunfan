@@ -1,0 +1,37 @@
+_version: 2
+
+proposalDialog.title:
+  en: "An AI tool wants to change your rules"
+  zh: "AI 工具想修改规则"
+
+proposalDialog.titleCount:
+  en: "An AI tool wants to change your rules: %{changes}"
+  zh: "AI 工具想修改规则：%{changes}"
+
+proposalDialog.reason:
+  en: "Its reason: %{reason}"
+  zh: "它写的理由：%{reason}"
+
+proposalDialog.noReason:
+  en: "none given"
+  zh: "没有写"
+
+proposalDialog.effect:
+  en: "All of it is applied, or nothing. A backup is made first, and you can undo it afterwards. %{connections}"
+  zh: "全部应用，或都不改。应用前自动备份，之后可以撤销。%{connections}"
+
+proposalDialog.closes:
+  en: "Existing connections close once."
+  zh: "现有连接会断开一次。"
+
+proposalDialog.keeps:
+  en: "Existing connections stay open."
+  zh: "现有连接不会断开。"
+
+proposalDialog.reject:
+  en: "Don’t Apply"
+  zh: "不应用"
+
+proposalDialog.apply:
+  en: "Apply"
+  zh: "应用"

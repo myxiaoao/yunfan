@@ -2,6 +2,7 @@
 
 use crate::import::is_surge;
 use crate::parse::{self, Node};
+use crate::tr;
 use crate::update::Ways;
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
@@ -83,7 +84,7 @@ pub struct Fetched {
 pub fn fetch(url: &str, ways: &Ways) -> Result<Fetched> {
     let mut response = ask(url, ways)?;
     let usage = response.headers().get("subscription-userinfo").and_then(|h| h.to_str().ok()).map(parse_usage);
-    let body = response.body_mut().read_to_string().context("读取失败")?;
+    let body = response.body_mut().read_to_string().context(tr!("读取失败", "Could not read it"))?;
     Ok(Fetched { nodes: parse::parse(&body)?, usage, extras: parse::extras(&body) })
 }
 
@@ -99,7 +100,7 @@ fn has_usable(nodes: &[Node]) -> bool {
 
 /// The text behind an address, asked for as a subscription is.
 pub fn download(url: &str, ways: &Ways) -> Result<String> {
-    ask(url, ways)?.body_mut().read_to_string().context("读取失败")
+    ask(url, ways)?.body_mut().read_to_string().context(tr!("读取失败", "Could not read it"))
 }
 
 /// Asks directly first: some providers turn away addresses from abroad. Many of their own addresses are
@@ -119,7 +120,7 @@ fn ask(url: &str, ways: &Ways) -> Result<ureq::http::Response<ureq::Body>> {
     if let Some(response) = ways.iter().find_map(|agent| get(agent).ok()) {
         return Ok(response);
     }
-    Err(error).context("下载失败")
+    Err(error).context(tr!("下载失败", "Download failed"))
 }
 
 fn parse_usage(header: &str) -> Usage {
@@ -141,7 +142,13 @@ impl Subscription {
         self.tried = Some(now());
         // A notice of the provider, that it has ended, reads as a node when there is an address in it.
         let is_worse = |f: &Fetched| !has_usable(&f.nodes) && has_usable(&self.nodes);
-        let result = result.and_then(|f| if is_worse(&f) { bail!("内容中没有可以使用的节点") } else { Ok(f) });
+        let result = result.and_then(|f| {
+            if is_worse(&f) {
+                bail!(tr!("内容中没有可以使用的节点", "It has no usable nodes"))
+            } else {
+                Ok(f)
+            }
+        });
         match result {
             Ok(fetched) => {
                 self.nodes = fetched.nodes;
@@ -185,7 +192,7 @@ impl Store {
         if !path.exists() {
             return Ok(Self::default());
         }
-        serde_json::from_slice(&fs::read(path)?).context("订阅文件损坏")
+        serde_json::from_slice(&fs::read(path)?).context(tr!("订阅文件损坏", "The subscriptions file is damaged"))
     }
 
     /// Replaces the file in one step, readable by the user only: it holds credentials.
@@ -232,7 +239,7 @@ impl Store {
         if self.at(url).is_none() {
             self.add(&self.unused_name(name), url)?;
         }
-        let subscription = self.at(url).context("没有这个订阅")?;
+        let subscription = self.at(url).context(tr!("没有这个订阅", "No such subscription"))?;
         (subscription.nodes, subscription.enabled, subscription.has_extras_in) = (nodes, true, true);
         (subscription.updated, subscription.tried) = (Some(now()), Some(now()));
         (subscription.error, subscription.failures) = (None, 0);
@@ -254,14 +261,17 @@ impl Store {
     pub fn remove_node(&mut self, id: &str, index: usize, name: &str) -> Result<()> {
         let nodes = &mut self.manual(id)?.nodes;
         if nodes.get(index).is_none_or(|n| n.name != name) {
-            bail!("节点已变化，请重试");
+            bail!(tr!("节点已变化，请重试", "The nodes have changed. Try again"));
         }
         nodes.remove(index);
         Ok(())
     }
 
     fn manual(&mut self, id: &str) -> Result<&mut Subscription> {
-        self.subscriptions.iter_mut().find(|s| s.id == id && s.is_manual()).context("没有这组节点")
+        self.subscriptions
+            .iter_mut()
+            .find(|s| s.id == id && s.is_manual())
+            .context(tr!("没有这组节点", "No such nodes"))
     }
 
     fn push(&mut self, name: &str, url: &str) -> Result<&mut Subscription> {
@@ -292,7 +302,8 @@ impl Store {
         if let Some(url) = url {
             check_url(url)?;
         }
-        let subscription = self.subscriptions.iter_mut().find(|s| s.id == id).context("没有这个订阅")?;
+        let subscription =
+            self.subscriptions.iter_mut().find(|s| s.id == id).context(tr!("没有这个订阅", "No such subscription"))?;
         subscription.name = name;
         if let Some(url) = url.filter(|url| *url != subscription.url) {
             subscription.url = url.into();
@@ -305,10 +316,10 @@ impl Store {
     fn free_name(&self, name: &str, own_id: Option<&str>) -> Result<String> {
         let name = name.trim();
         if name.is_empty() {
-            bail!("请填写名称");
+            bail!(tr!("请填写名称", "Enter a name"));
         }
         if self.subscriptions.iter().any(|s| s.name == name && Some(s.id.as_str()) != own_id) {
-            bail!("名称已被使用：{name}");
+            bail!(tr!("名称已被使用：{name}", "The name is taken: {name}"));
         }
         Ok(name.into())
     }
@@ -322,16 +333,22 @@ pub(crate) fn unused(name: &str, is_free: impl Fn(&str) -> bool) -> String {
 
 /// The nodes in what the user pasted, when at least one can be used.
 fn parse_manual(text: &str) -> Result<Vec<Node>> {
-    let nodes = parse::parse(text).ok().context("没有识别到节点。每行粘贴一个节点链接，例如 vless://…")?;
+    let nodes = parse::parse(text).ok().context(tr!(
+        "没有识别到节点。每行粘贴一个节点链接，例如 vless://…",
+        "No nodes found. Paste one node link per line, such as vless://…"
+    ))?;
     if let Some(Err(reason)) = nodes.iter().map(|n| &n.outbound).find(|_| nodes.iter().all(|n| n.outbound.is_err())) {
-        bail!("节点不能使用：{reason}");
+        bail!(tr!("节点不能使用：{reason}", "The node cannot be used: {reason}"));
     }
     Ok(nodes)
 }
 
 fn check_url(url: &str) -> Result<()> {
     if !url.starts_with("https://") && !url.starts_with("http://") {
-        bail!("订阅链接应以 http:// 或 https:// 开头");
+        bail!(tr!(
+            "订阅链接应以 http:// 或 https:// 开头",
+            "The subscription link must start with http:// or https://"
+        ));
     }
     Ok(())
 }

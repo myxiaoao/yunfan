@@ -2,6 +2,7 @@
 import { View } from "nsh";
 import type { Proposal } from "app-native";
 import { decide, deciding, dismissProposal, proposal, proposalProblem } from "./agent";
+import { counted, t } from "./i18n";
 import { openPage, setRulesView } from "./navigation";
 import { Button } from "./ui/button";
 import { Dialog } from "./ui/dialog";
@@ -10,7 +11,7 @@ import { Problem, Tall } from "./ui/layout";
 
 export function ProposalDialog() {
   return (
-    <Dialog open={proposal() !== null} accessibilityLabel="AI 工具想修改规则" onClose={turnDown}>
+    <Dialog open={proposal() !== null} accessibilityLabel={t("proposalDialog.title")} onClose={turnDown}>
       <If when={proposal()}>{(wanted) => <Changes of={wanted()} />}</If>
     </Dialog>
   );
@@ -32,8 +33,12 @@ function Changes(props: { of: Proposal }) {
   return (
     <>
       <View class="gap-1">
-        <Label kind="title">{`AI 工具想修改规则：${props.of.changes.length} 处`}</Label>
-        <Label kind="detail" class="select-text">{`它写的理由：${props.of.reason || "没有写"}`}</Label>
+        <Label kind="title">
+          {t("proposalDialog.titleCount", { changes: counted("change", props.of.changes.length) })}
+        </Label>
+        <Label kind="detail" class="select-text">
+          {t("proposalDialog.reason", { reason: props.of.reason || t("proposalDialog.noReason") })}
+        </Label>
       </View>
       <Tall>
         <Each of={props.of.changes} key="index">
@@ -42,15 +47,21 @@ function Changes(props: { of: Proposal }) {
       </Tall>
       <Problem text={proposalProblem()} />
       <Label kind="note">
-        {`全部应用，或都不改。应用前自动备份，之后可以撤销。${props.of.closesConnections ? "现有连接会断开一次。" : "现有连接不会断开。"}`}
+        {t("proposalDialog.effect", {
+          connections: props.of.closesConnections ? t("proposalDialog.closes") : t("proposalDialog.keeps"),
+        })}
       </Label>
       <View class="flex-row justify-end gap-2">
-        <Button testID="decline-changes" label={proposalProblem() ? "关闭" : "不应用"} onPress={turnDown} />
+        <Button
+          testID="decline-changes"
+          label={proposalProblem() ? t("common.close") : t("proposalDialog.reject")}
+          onPress={turnDown}
+        />
         <If when={!proposalProblem()}>
           <Button
             testID="apply-changes"
             variant="primary"
-            label="应用"
+            label={t("proposalDialog.apply")}
             busy={deciding()}
             onPress={() => void agree()}
           />

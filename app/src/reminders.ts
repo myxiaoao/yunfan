@@ -2,6 +2,7 @@
 import { cleanup, Storage } from "nsh";
 import { RuleSets, Subscriptions, type RuleSet, type Subscription } from "app-native";
 import { bytes, date } from "./format";
+import { counted, t } from "./i18n";
 import type { Page } from "./navigation";
 import { notify } from "./notify";
 import { ruleSets } from "./rule-sets";
@@ -32,13 +33,16 @@ export function remindersOf(s: Subscription): Reminder[] {
   if (!s.enabled) return [];
   const found: Reminder[] = [];
   if (s.failures >= MAX_FAILURES)
-    found.push({ key: `failing ${s.id}`, text: `连续 ${s.failures} 次更新失败`, isFailure: true });
+    found.push({ key: `failing ${s.id}`, text: t("reminders.failures", { times: s.failures }), isFailure: true });
   if (s.expire != null && s.expire <= Date.now())
-    found.push({ key: `ended ${s.id} ${s.expire}`, text: `已在 ${date(s.expire)} 到期` });
+    found.push({ key: `ended ${s.id} ${s.expire}`, text: t("reminders.expired", { date: date(s.expire) }) });
   else if (s.expire != null && s.expire - Date.now() <= EXPIRES_SOON_MS)
-    found.push({ key: `ends ${s.id} ${s.expire}`, text: `${date(s.expire)} 到期` });
+    found.push({ key: `ends ${s.id} ${s.expire}`, text: t("reminders.expires", { date: date(s.expire) }) });
   if (isNearlyUsed(s))
-    found.push({ key: `used ${s.id} ${s.total}`, text: `流量还剩 ${bytes(Math.max(0, s.total! - s.used!))}` });
+    found.push({
+      key: `used ${s.id} ${s.total}`,
+      text: t("reminders.left", { traffic: bytes(Math.max(0, s.total! - s.used!)) }),
+    });
   return found;
 }
 
@@ -46,10 +50,10 @@ export function remindersOf(s: Subscription): Reminder[] {
 export function attentionOn(page: Page): string {
   if (page === "subscriptions")
     return subscriptions()
-      .flatMap((s) => remindersOf(s).map((r) => `${s.name} ${r.text}`))
-      .join("；");
+      .flatMap((s) => remindersOf(s).map((r) => t("common.because", { what: s.name, why: r.text })))
+      .join(t("common.semicolon"));
   const failing = page === "rules" ? failingSets(ruleSets()) : 0;
-  return failing ? `${failing} 个规则集连续更新失败` : "";
+  return failing ? t("reminders.sets", { sets: counted("ruleSet", failing) }) : "";
 }
 
 const failingSets = (sets: RuleSet[]) => sets.filter((s) => s.failures >= MAX_FAILURES).length;
@@ -70,14 +74,16 @@ async function remind() {
   const told = stored ? (JSON.parse(stored) as string[]) : [];
   const tell = (id: string, title: string, reminders: Reminder[]) => {
     const news = reminders.filter((r) => !told.includes(r.key)).map((r) => r.text);
-    if (news.length) notify(title, news.join("；"), id);
+    if (news.length) notify(title, news.join(t("common.semicolon")), id);
     return reminders.map((r) => r.key);
   };
-  const keys = listed.flatMap((s) => tell(`subscription-${s.id}`, `订阅「${s.name}」`, remindersOf(s)));
+  const keys = listed.flatMap((s) =>
+    tell(`subscription-${s.id}`, t("reminders.subscription", { name: s.name }), remindersOf(s)),
+  );
   const failing = failingSets(sets);
   if (failing) {
-    const text = `${failing} 个规则集连续更新失败，仍在使用之前的版本`;
-    keys.push(...tell("rule-sets", "规则集没有更新", [{ key: "rule-sets", text }]));
+    const text = t("reminders.setsDetail", { sets: counted("ruleSet", failing) });
+    keys.push(...tell("rule-sets", t("reminders.setsTitle"), [{ key: "rule-sets", text }]));
   }
   // What is over is forgotten, so it is told when it comes again.
   await Storage.setItem(TOLD, JSON.stringify(keys));

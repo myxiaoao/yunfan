@@ -1,6 +1,7 @@
 // Tells when a node the user chose stops answering, which otherwise only shows as pages that do not load.
 import { cleanup, Storage } from "nsh";
 import { Kernel, type Lost, type Switch } from "app-native";
+import { t } from "./i18n";
 import { attempt, groups, message, mode, refreshGroups, status } from "./kernel";
 import { targetName } from "./names";
 import { notify } from "./notify";
@@ -46,7 +47,11 @@ async function lookForLost() {
   const more = await Kernel.takeLost().catch(() => []);
   if (!more.length) return;
   setGone([...gone().filter((l) => !more.some((m) => m.group === l.group)), ...more]);
-  notify("选中的节点已不在订阅里", more.map((l) => `${l.group} 改用 ${targetName(l.now)}`).join("；"), "node");
+  notify(
+    t("health.lost"),
+    more.map((l) => t("health.usesNow", { group: l.group, node: targetName(l.now) })).join(t("common.semicolon")),
+    "node",
+  );
 }
 
 let misses = new Map<string, number>();
@@ -91,7 +96,7 @@ async function check(isSeen: boolean) {
   if (substitute && settings().autoSwitch && (await switchFrom(node, substitute))) return;
   setFailureProblem("");
   setFailure({ node, substitute });
-  notify("节点没有响应", substitute ? `${node}，点击后可以切换到 ${substitute}` : node, "node");
+  notify(t("health.failed"), substitute ? t("health.failedDetail", { node, substitute }) : node, "node");
 }
 
 /** Lets the automatic group take over without asking; whether it could. */
@@ -104,7 +109,7 @@ async function switchFrom(node: string, substitute: string): Promise<boolean> {
   await remember([...away().filter((a) => a.node !== node), { node, switches: [...before, ...switches] }]);
   setFailure(null);
   await refreshGroups();
-  notify("已自动切换节点", `${node} 没有响应，改用 ${substitute}`, "node");
+  notify(t("health.switched"), t("health.switchedDetail", { node, substitute }), "node");
   return true;
 }
 
@@ -125,11 +130,11 @@ export async function returnTo(node: string) {
   const left = away().find((a) => a.node === node);
   if (!left) return;
   // Still away, it is tried again at the next look.
-  if (!(await attempt(`没有切回 ${node}`, () => Kernel.comeBack(left.switches)))) return;
+  if (!(await attempt(t("health.notReturned", { node }), () => Kernel.comeBack(left.switches)))) return;
   answered.delete(node);
   await remember(away().filter((a) => a.node !== node));
   await refreshGroups();
-  notify("已切回原来的节点", node, "node");
+  notify(t("health.returned"), node, "node");
 }
 
 /** Keeps them over a restart, after which the kernel still uses the automatic groups. */

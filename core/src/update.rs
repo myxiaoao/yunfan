@@ -2,6 +2,7 @@
 
 use crate::delay::{self, TestEntry};
 use crate::system_proxy;
+use crate::tr;
 use anyhow::{Context, Result, bail};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -88,16 +89,21 @@ fn first_answer<W, T>(ways: Vec<W>, f: impl Fn(&W) -> Result<T, ureq::Error>) ->
         match f(way) {
             Ok(answer) => return Ok(answer),
             // What is not there is not there by another way either.
-            Err(e @ ureq::Error::StatusCode(404)) => return Err(e).context("GitHub 上没有这个文件"),
+            Err(e @ ureq::Error::StatusCode(404)) => {
+                return Err(e).context(tr!("GitHub 上没有这个文件", "GitHub does not have this file"));
+            }
             // GitHub counts by address, and many people share that of a node.
             Err(ureq::Error::StatusCode(403 | 429)) => is_limited = true,
             Err(e) => last = e,
         }
     }
     if is_limited {
-        bail!("GitHub 限制了这个出口的请求次数，请换一个节点，或过一小时再试");
+        bail!(tr!(
+            "GitHub 限制了这个出口的请求次数，请换一个节点，或过一小时再试",
+            "GitHub limits requests from this exit. Switch to another node, or try again in an hour"
+        ));
     }
-    Err(last).context("连不上 GitHub")
+    Err(last).context(tr!("连不上 GitHub", "Could not reach GitHub"))
 }
 
 /// The latest stable release for this Mac among those this app was tested with.
@@ -107,7 +113,10 @@ pub fn latest(ways: &Ways) -> Result<Release> {
     if version_of(&latest).starts_with(TESTED) {
         return parse(latest);
     }
-    parse(tested(serde_json::from_str(&ask(ALL)?)?).context("没有找到云帆支持的内核版本，请先更新云帆")?)
+    parse(tested(serde_json::from_str(&ask(ALL)?)?).context(tr!(
+        "没有找到云帆支持的内核版本，请先更新云帆",
+        "No kernel version that Yunfan supports was found. Update Yunfan first"
+    ))?)
 }
 
 fn version_of(release: &RawRelease) -> &str {
@@ -132,9 +141,16 @@ fn parse(release: RawRelease) -> Result<Release> {
     let version = version_of(&release).to_owned();
     let arch = if cfg!(target_arch = "aarch64") { "arm64" } else { "amd64" };
     let name = format!("sing-box-{version}-darwin-{arch}.tar.gz");
-    let asset = release.assets.into_iter().find(|a| a.name == name).context("新版本没有适合这台电脑的文件")?;
+    let asset = release
+        .assets
+        .into_iter()
+        .find(|a| a.name == name)
+        .context(tr!("新版本没有适合这台电脑的文件", "The new version has no file for this Mac"))?;
     let digest = asset.digest.unwrap_or_default();
-    let sha256 = digest.strip_prefix("sha256:").context("新版本没有校验值，不能确认文件完整")?;
+    let sha256 = digest.strip_prefix("sha256:").context(tr!(
+        "新版本没有校验值，不能确认文件完整",
+        "The new version has no checksum, so the file cannot be verified"
+    ))?;
     Ok(Release { version, sha256: sha256.to_owned(), url: asset.browser_download_url })
 }
 
@@ -143,10 +159,11 @@ pub fn installed(binary: &Path) -> Result<String> {
     if !binary.exists() {
         return Ok(String::new());
     }
-    let output = Command::new(binary).arg("version").output().context("无法运行 sing-box")?;
+    let output =
+        Command::new(binary).arg("version").output().context(tr!("无法运行 sing-box", "Could not run sing-box"))?;
     let text = String::from_utf8_lossy(&output.stdout).into_owned();
     let version = text.lines().next().and_then(|l| l.strip_prefix("sing-box version "));
-    Ok(version.context("无法读取内核版本")?.trim().to_owned())
+    Ok(version.context(tr!("无法读取内核版本", "Could not read the kernel version"))?.trim().to_owned())
 }
 
 pub fn is_newer(version: &str, than: &str) -> bool {
@@ -180,7 +197,7 @@ pub fn download(release: &Release, dir: &Path, ways: &Ways, progress: impl Fn(u6
     let binary = dir.join("sing-box");
     let version = installed(&binary)?;
     if version != release.version {
-        bail!("下载的内核版本不符：{version}");
+        bail!(tr!("下载的内核版本不符：{version}", "The downloaded kernel has another version: {version}"));
     }
     Ok(binary)
 }
@@ -188,7 +205,7 @@ pub fn download(release: &Release, dir: &Path, ways: &Ways, progress: impl Fn(u6
 fn unpack(archive: &[u8], sha256: &str, dir: &Path) -> Result<()> {
     let digest: String = Sha256::digest(archive).iter().map(|b| format!("{b:02x}")).collect();
     if digest != sha256 {
-        bail!("下载的文件校验不通过，已放弃");
+        bail!(tr!("下载的文件校验不通过，已放弃", "The downloaded file did not pass verification and was discarded"));
     }
     let file = dir.join("sing-box.tar.gz");
     fs::write(&file, archive)?;
@@ -201,7 +218,7 @@ fn unpack(archive: &[u8], sha256: &str, dir: &Path) -> Result<()> {
         .status()?;
     fs::remove_file(&file)?;
     if !status.success() {
-        bail!("解压失败");
+        bail!(tr!("解压失败", "Could not unpack it"));
     }
     Ok(())
 }

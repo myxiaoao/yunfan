@@ -5,6 +5,7 @@ use crate::kernel::{self, lock};
 use core_lib::api::Api;
 use core_lib::networks::{self, Network};
 use core_lib::subscription::write_private;
+use core_lib::tr;
 use core_lib::{groups, rules};
 use serde::{Deserialize, Serialize};
 use std::net::IpAddr;
@@ -71,7 +72,10 @@ pub fn follow(dir: &Path) {
     *looked = Some((addresses, Instant::now()));
     let dir = dir.to_owned();
     std::thread::spawn(move || {
-        let _ = journal::failed("更换局域网 DNS 失败", kernel::follow_router(&dir));
+        let _ = journal::failed(
+            &tr!("更换局域网 DNS 失败", "Could not change the LAN DNS server"),
+            kernel::follow_router(&dir),
+        );
         let router = match networks::router() {
             Some(router) => {
                 UNKNOWN.store(0, Ordering::Relaxed);
@@ -81,7 +85,10 @@ pub fn follow(dir: &Path) {
             None if UNKNOWN.fetch_add(1, Ordering::Relaxed) + 1 >= UNKNOWN_LOOKS => String::new(),
             None => return,
         };
-        let _ = journal::failed("按网络切换失败", kernel::api().and_then(|api| turn(&dir, &api, &router)));
+        let _ = journal::failed(
+            &tr!("按网络切换失败", "Could not switch by network"),
+            kernel::api().and_then(|api| turn(&dir, &api, &router)),
+        );
     });
 }
 
@@ -126,7 +133,11 @@ fn turn(dir: &Path, api: &Api, router: &str) -> anyhow::Result<()> {
         }
         put(api, main, mode.as_deref(), member.as_deref())?;
         std::fs::remove_file(dir.join(FILE))?;
-        journal::info(&format!("离开网络「{}」，恢复原来的模式和线路", network.name));
+        journal::info(&tr!(
+            "离开网络「{}」，恢复原来的模式和线路",
+            "Left the network “{}”; back to the original mode and route",
+            network.name
+        ));
     }
     let Some(network) = wanted else { return Ok(()) };
     let before = now(api, main)?;
@@ -144,11 +155,11 @@ fn turn(dir: &Path, api: &Api, router: &str) -> anyhow::Result<()> {
     };
     let waits = member.is_none() && !network.outbound.is_empty();
     let done = if waits {
-        format!("，线路「{}」可用后再切换", network.outbound)
+        tr!("，线路「{}」可用后再切换", "; will switch once the route “{}” is available", network.outbound)
     } else {
-        "，已按设置切换".into()
+        tr!("，已按设置切换", "; switched as set")
     };
-    let what = format!("进入网络「{}」{done}", network.name);
+    let what = tr!("进入网络「{}」{done}", "Joined the network “{}”{done}", network.name);
     let change = Change { network, before: before.clone(), after };
     note(dir, &change)?;
     let changed = |new: Option<String>, old: &str| new.filter(|n| n != old);

@@ -4,6 +4,7 @@ use super::rule::{Reader, fields, unquote};
 use super::{Draft, Group, Rule};
 use crate::groups::Choice;
 use crate::parse;
+use crate::tr;
 use serde_json::json;
 use std::collections::{BTreeMap, HashMap};
 
@@ -57,11 +58,11 @@ pub fn read(text: &str) -> Draft {
     }
     for (section, count) in left_out {
         let why = if NEVER.contains(&section.as_str()) {
-            "需要解密 HTTPS 或运行脚本，云帆不做"
+            tr!("需要解密 HTTPS 或运行脚本，云帆不做", "needs HTTPS decryption or scripts, which Yunfan does not do")
         } else {
-            "保持云帆现在的设置"
+            tr!("保持云帆现在的设置", "Yunfan keeps its own settings")
         };
-        draft.skip(format!("[{section}] 的 {count} 行"), why);
+        draft.skip(tr!("[{section}] 的 {count} 行", "{count} lines of [{section}]"), why);
     }
     (draft.sets, draft.rest) = (reader.sets, reader.rest);
     draft
@@ -121,10 +122,18 @@ fn group(name: String, value: &str, draft: &mut Draft) {
         "select" => Choice::User,
         "url-test" => Choice::Delay,
         "fallback" | "load-balance" | "smart" => {
-            draft.skip(format!("策略组 {name} 的类型 {kind}"), "改为选延迟最低的节点");
+            draft.skip(
+                tr!("策略组 {name} 的类型 {kind}", "Policy group {name} of type {kind}"),
+                tr!("改为选延迟最低的节点", "now chooses the node with the lowest delay"),
+            );
             Choice::Delay
         }
-        _ => return draft.skip(format!("策略组 {name}"), format!("不支持 {kind} 类型")),
+        _ => {
+            return draft.skip(
+                tr!("策略组 {name}", "Policy group {name}"),
+                tr!("不支持 {kind} 类型", "type {kind} is not supported"),
+            );
+        }
     };
     let mut group = Group { name, choice, members: vec![], providers: vec![], all: false, filter: String::new() };
     for field in fields.iter().skip(1).filter(|f| !f.is_empty()) {
@@ -135,7 +144,10 @@ fn group(name: String, value: &str, draft: &mut Draft) {
                 group.providers.push(group.name.clone());
             }
             Some((key, _)) if key == "policy-path" => {
-                draft.skip(format!("策略组 {} 的 policy-path", group.name), "只能导入网址");
+                draft.skip(
+                    tr!("策略组 {} 的 policy-path", "The policy-path of policy group {}", group.name),
+                    tr!("只能导入网址", "only URLs can be imported"),
+                );
             }
             Some((key, value)) if key == "policy-regex-filter" => group.filter = value.to_owned(),
             Some((key, value)) if key == "include-all-proxies" => group.all = value == "true" || value == "1",

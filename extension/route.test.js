@@ -1,8 +1,11 @@
 // Run with `node --test extension`.
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { beforeEach, mock, test } from "node:test";
 import { exit, isPort, obstacle, saved, turnOff, turnOn } from "./route.js";
 
+const read = async (locale) => JSON.parse(await readFile(new URL(`_locales/${locale}/messages.json`, import.meta.url)));
+const messages = { en: await read("en"), zh: await read("zh_CN") };
 let state;
 
 /** A browser that notes what it is told. */
@@ -21,6 +24,7 @@ beforeEach(() => {
   };
   const replace = (list, { removeRuleIds, addRules }) => [...list.filter((r) => !removeRuleIds.includes(r.id)), ...addRules];
   globalThis.chrome = {
+    i18n: { getMessage: (key) => messages.en[key]?.message ?? "" },
     storage: {
       local: { get: async () => state.stored, set: async (part) => Object.assign(state.stored, part) },
       session: { get: async () => state.session, set: async (part) => Object.assign(state.session, part) },
@@ -56,6 +60,14 @@ beforeEach(() => {
   };
 });
 
+test("has the same texts in both languages, and all it asks for", async () => {
+  assert.deepEqual(Object.keys(messages.en), Object.keys(messages.zh));
+  const files = ["manifest.json", "popup.html", "popup.js", "guard.js", "route.js"];
+  const text = (await Promise.all(files.map((name) => readFile(new URL(name, import.meta.url), "utf8")))).join("\n");
+  const asked = [...text.matchAll(/(?:\bsay\("|data-text="|__MSG_)(\w+?)(?:"|__)/g)].map((found) => found[1]);
+  assert.deepEqual([...new Set(asked)].sort(), Object.keys(messages.en).sort());
+});
+
 test("sends all through the port, and calls too", async () => {
   await turnOn(7901);
   assert.equal(state.proxy.mode, "fixed_servers");
@@ -82,7 +94,7 @@ test("refuses what is no port", async () => {
 test("says who else has the proxy", async () => {
   assert.equal(await obstacle(), "");
   state.control = "controlled_by_other_extensions";
-  assert.match(await obstacle(), /另一个扩展/);
+  assert.match(await obstacle(), /Another extension/);
 });
 
 test("reads where it comes out", async () => {
@@ -111,7 +123,7 @@ test("opens pages only from the chosen country", async () => {
   // The exit moves: pages stop, and those that were tried come back with it.
   comesOutIn("JP");
   await state.onAlarm();
-  assert.deepEqual([isOpen(), state.badge], [false, "停"]);
+  assert.deepEqual([isOpen(), state.badge], [false, "Off"]);
   await state.onError({ tabId: 5, frameId: 0, error: "net::ERR_BLOCKED_BY_CLIENT" });
   await state.onError({ tabId: 6, frameId: 0, error: "net::ERR_TIMED_OUT" });
   await state.onError({ tabId: 7, frameId: 3, error: "net::ERR_BLOCKED_BY_CLIENT" });

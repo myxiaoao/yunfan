@@ -5,6 +5,7 @@ use crate::{journal, updates};
 use anyhow::bail;
 use core_lib::parse::Node;
 use core_lib::subscription::{self, Store, Subscription};
+use core_lib::tr;
 use serde_json::json;
 use std::path::Path;
 use std::sync::Mutex;
@@ -61,7 +62,7 @@ pub fn put_to_use(dir: &Path, make: impl FnOnce() -> anyhow::Result<Vec<String>>
             }
             Ok(())
         });
-        let _ = journal::failed("订阅没有改回去", back);
+        let _ = journal::failed(&tr!("订阅没有改回去", "The subscriptions could not be changed back"), back);
     })
 }
 
@@ -89,7 +90,9 @@ pub fn check(dir: &Path, nodes: &[Node]) -> anyhow::Result<()> {
     static CHECK: Mutex<()> = Mutex::new(());
     let _check = lock(&CHECK);
     match core_lib::kernel::refuses_all(&binary, nodes, &dir.join("check.json"))? {
-        Some(reason) => bail!("内核不接受其中的任何节点：{reason}"),
+        Some(reason) => {
+            bail!(tr!("内核不接受其中的任何节点：{reason}", "The kernel accepts none of the nodes: {reason}"))
+        }
         None => Ok(()),
     }
 }
@@ -102,11 +105,21 @@ pub fn update(dir: &Path, wanted: impl Fn(&Subscription) -> bool) -> anyhow::Res
         let downloads: Vec<_> =
             subscriptions.iter().map(|s| (s, scope.spawn(|| subscription::fetch(&s.url, &ways)))).collect();
         for (subscription, download) in downloads {
-            let result = download.join().unwrap_or_else(|_| Err(anyhow::anyhow!("解析失败")));
+            let result =
+                download.join().unwrap_or_else(|_| Err(anyhow::anyhow!(tr!("解析失败", "Could not parse it"))));
             let result = result.and_then(|new| check(dir, &new.nodes).map(|()| new));
             match &result {
-                Ok(new) => journal::info(&format!("订阅「{}」已更新，{} 个节点", subscription.name, new.nodes.len())),
-                Err(e) => journal::warn(&format!("订阅「{}」更新失败：{e:#}", subscription.name)),
+                Ok(new) => journal::info(&tr!(
+                    "订阅「{}」已更新，{} 个节点",
+                    "Subscription “{}” updated, {} nodes",
+                    subscription.name,
+                    new.nodes.len()
+                )),
+                Err(e) => journal::warn(&tr!(
+                    "订阅「{}」更新失败：{e:#}",
+                    "Could not update the subscription “{}”: {e:#}",
+                    subscription.name
+                )),
             }
             // The user may have given it another address meanwhile.
             edit(dir, &subscription.id, |s| {

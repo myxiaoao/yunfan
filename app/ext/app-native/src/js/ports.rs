@@ -4,6 +4,7 @@ use super::in_dir;
 use crate::{agent, kernel, relays, rules, subscriptions};
 use anyhow::Context as _;
 use core_lib::lan::Login;
+use core_lib::tr;
 use core_lib::{groups, ports};
 use nsh_core::prelude::*;
 use std::collections::HashMap;
@@ -82,7 +83,9 @@ impl Ports {
     /// one there is.
     pub async fn save(old: Option<u32>, port: Port, password: String) -> Result<(), String> {
         in_dir(move |dir| {
-            let number = u16::try_from(port.port).ok().context("端口应在 1024 到 65535 之间")?;
+            let number = u16::try_from(port.port)
+                .ok()
+                .context(tr!("端口应在 1024 到 65535 之间", "The port must be between 1024 and 65535"))?;
             kernel::check_port(dir, number)?;
             rules::change(dir, |t| {
                 let own = port.rules.iter().map(|r| core_lib::rules::make(t, &r.kind, &r.value, &r.target));

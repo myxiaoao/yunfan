@@ -2,6 +2,7 @@
 //! kernel goes by stays the one on the screen.
 
 use crate::rules::{self, FROM, GROUP, find, rules, rules_mut, target, write};
+use crate::tr;
 use anyhow::{Context, Result, bail};
 use serde_json::{Map, Value, json};
 
@@ -37,14 +38,14 @@ pub(crate) fn is_paused(template: &Value, name: &str) -> bool {
 /// Lets the rules of a group count, or not for now. They stay where they are.
 pub fn set_on(template: &mut Value, name: &str, on: bool) -> Result<()> {
     if !on && list(template).iter().all(|g| g.name != name) {
-        bail!("没有这个分组");
+        bail!(tr!("没有这个分组", "No such group"));
     }
     let mut paused = template[PAUSED].as_array().cloned().unwrap_or_default();
     paused.retain(|n| n != name);
     if !on {
         paused.push(json!(name));
     }
-    let template = template.as_object_mut().context("模板格式错误")?;
+    let template = template.as_object_mut().context(tr!("模板格式错误", "The template is damaged"))?;
     match paused.is_empty() {
         true => drop(template.shift_remove(PAUSED)),
         false => drop(template.insert(PAUSED.into(), Value::Array(paused))),
@@ -65,12 +66,15 @@ pub fn leave_out_paused(template: &mut Value) -> Result<()> {
 pub fn assign(template: &mut Value, key: &str, group: &str) -> Result<()> {
     let group = group.trim();
     if group.is_empty() {
-        bail!("请填写分组名称");
+        bail!(tr!("请填写分组名称", "Enter a name for the group"));
     }
     let index = find(template, key)?;
     let all = rules_mut(template)?;
     let runs = runs(all);
-    let own = runs.iter().find(|r| r.at.contains(&index)).context("这条规则不能分组")?;
+    let own = runs
+        .iter()
+        .find(|r| r.at.contains(&index))
+        .context(tr!("这条规则不能分组", "This rule cannot be in a group"))?;
     if own.name == group {
         return Ok(());
     }
@@ -96,15 +100,19 @@ pub fn assign(template: &mut Value, key: &str, group: &str) -> Result<()> {
 pub fn edit(template: &mut Value, name: &str, new_name: &str, detail: &str) -> Result<()> {
     let new_name = new_name.trim();
     if new_name.is_empty() {
-        bail!("请填写分组名称");
+        bail!(tr!("请填写分组名称", "Enter a name for the group"));
     }
     if new_name != name && list(template).iter().any(|g| g.name == new_name) {
-        bail!("已有同名分组：{new_name}");
+        bail!(tr!("已有同名分组：{new_name}", "There already is a group of this name: {new_name}"));
     }
     for rule in rules_mut(template)?.iter_mut().filter(|r| r[GROUP] == name) {
         write(rule, GROUP, new_name);
     }
-    let details = template.as_object_mut().context("模板格式错误")?.entry(DETAILS).or_insert_with(|| json!({}));
+    let details = template
+        .as_object_mut()
+        .context(tr!("模板格式错误", "The template is damaged"))?
+        .entry(DETAILS)
+        .or_insert_with(|| json!({}));
     if let Some(details) = details.as_object_mut() {
         details.shift_remove(name);
         details.insert(new_name.into(), json!(detail.trim()));
@@ -124,7 +132,7 @@ pub fn move_to(template: &mut Value, key: &str, to: usize) -> Result<()> {
     let index = find(template, key)?;
     let all = rules_mut(template)?;
     let mut runs = runs(all);
-    let at = runs.iter().position(|r| r.at.contains(&index)).context("没有这个分组")?;
+    let at = runs.iter().position(|r| r.at.contains(&index)).context(tr!("没有这个分组", "No such group"))?;
     // The places stay, and with them the kernel's own steps between: only who has them changes.
     let places: Vec<usize> = runs.iter().flat_map(|r| r.at.iter().copied()).collect();
     let own = runs.remove(at);
@@ -139,7 +147,7 @@ pub fn move_to(template: &mut Value, key: &str, to: usize) -> Result<()> {
 /// Removes a group with its rules.
 pub fn remove(template: &mut Value, name: &str) -> Result<()> {
     if list(template).iter().all(|g| g.name != name) {
-        bail!("没有这个分组");
+        bail!(tr!("没有这个分组", "No such group"));
     }
     rules_mut(template)?.retain(|r| r[GROUP] != name);
     set_on(template, name, true)?;

@@ -4,6 +4,7 @@
 
 use anyhow::{Context, Result, bail};
 use core_lib::agent::{Access, TOOLS, tool};
+use core_lib::tr;
 use serde_json::{Map, Value, json};
 use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -23,7 +24,9 @@ pub type Ask = fn(&str, Value) -> Result<Value>;
 
 pub fn run(port: u16, ask: Ask) -> Result<()> {
     let token = match std::env::var(TOKEN) {
-        Ok(token) if token.len() < MIN_TOKEN => bail!("{TOKEN} 至少要 {MIN_TOKEN} 个字符"),
+        Ok(token) if token.len() < MIN_TOKEN => {
+            bail!(tr!("{TOKEN} 至少要 {MIN_TOKEN} 个字符", "{TOKEN} needs at least {MIN_TOKEN} characters"))
+        }
         Ok(token) => token,
         Err(_) => {
             let token = new_token()?;
@@ -31,8 +34,12 @@ pub fn run(port: u16, ask: Ask) -> Result<()> {
             token
         }
     };
-    let listener = TcpListener::bind(("127.0.0.1", port)).with_context(|| format!("无法监听端口 {port}"))?;
-    println!("http://127.0.0.1:{port}/v1\n按 Control-C 停止");
+    let listener = TcpListener::bind(("127.0.0.1", port))
+        .with_context(|| tr!("无法监听端口 {port}", "Could not listen on port {port}"))?;
+    println!(
+        "{}",
+        tr!("http://127.0.0.1:{port}/v1\n按 Control-C 停止", "http://127.0.0.1:{port}/v1\nPress Control-C to stop")
+    );
     serve(&listener, &token, ask);
     Ok(())
 }
@@ -62,9 +69,10 @@ struct Request {
 fn answer(stream: TcpStream, token: &str, ask: Ask) -> Result<()> {
     stream.set_read_timeout(Some(PATIENCE))?;
     let (status, body) = match read(&stream) {
-        Ok(request) if request.authorization != format!("Bearer {token}") => {
-            ("401 Unauthorized", json!({ "error": "需要请求头 Authorization: Bearer <token>" }))
-        }
+        Ok(request) if request.authorization != format!("Bearer {token}") => (
+            "401 Unauthorized",
+            json!({ "error": tr!("需要请求头 Authorization: Bearer <token>", "The header Authorization: Bearer <token> is required") }),
+        ),
         Ok(request) => act(&request, ask),
         Err(error) => ("400 Bad Request", json!({ "error": format!("{error:#}") })),
     };
@@ -83,25 +91,29 @@ fn read(stream: &TcpStream) -> Result<Request> {
         let mut text = String::new();
         head.read_line(&mut text)?;
         if !text.ends_with('\n') {
-            bail!("请求不完整");
+            bail!(tr!("请求不完整", "Incomplete request"));
         }
         Ok(text.trim_end().to_owned())
     };
     let first = line()?;
     let mut words = first.split(' ');
-    let (Some(method), Some(path)) = (words.next(), words.next()) else { bail!("请求格式错误") };
+    let (Some(method), Some(path)) = (words.next(), words.next()) else {
+        bail!(tr!("请求格式错误", "Malformed request"))
+    };
     let (mut authorization, mut length) = (String::new(), 0);
     loop {
         let header = line()?;
         let Some((name, value)) = header.split_once(':') else { break };
         match name.to_lowercase().as_str() {
             "authorization" => authorization = value.trim().to_owned(),
-            "content-length" => length = value.trim().parse().context("Content-Length 格式错误")?,
+            "content-length" => {
+                length = value.trim().parse().context(tr!("Content-Length 格式错误", "Malformed Content-Length"))?
+            }
             _ => {}
         }
     }
     if length > MAX_BODY {
-        bail!("请求太大");
+        bail!(tr!("请求太大", "The request is too large"));
     }
     let url = Url::parse("http://localhost")?.join(path)?;
     let mut body = String::new();
@@ -111,7 +123,12 @@ fn read(stream: &TcpStream) -> Result<Request> {
 }
 
 fn act(request: &Request, ask: Ask) -> (&'static str, Value) {
-    let missing = || ("404 Not Found", json!({ "error": "没有这个地址。GET /v1 列出全部操作" }));
+    let missing = || {
+        (
+            "404 Not Found",
+            json!({ "error": tr!("没有这个地址。GET /v1 列出全部操作", "No such address. GET /v1 lists all operations") }),
+        )
+    };
     let Some(name) = request.url.path().strip_prefix("/v1") else { return missing() };
     let name = name.trim_matches('/').replace('-', "_");
     if name.is_empty() {
@@ -124,10 +141,10 @@ fn act(request: &Request, ask: Ask) -> (&'static str, Value) {
     let Some(tool) = tool(&name) else { return missing() };
     let arguments = match request.method.as_str() {
         "POST" if request.body.trim().is_empty() => Ok(json!({})),
-        "POST" => serde_json::from_str(&request.body).context("请求内容不是 JSON"),
+        "POST" => serde_json::from_str(&request.body).context(tr!("请求内容不是 JSON", "The request body is not JSON")),
         // Reading by an address alone changes nothing, whoever follows it.
         "GET" if tool.needs != Access::Control => Ok(from_query(&request.url, tool)),
-        _ => return ("405 Method Not Allowed", json!({ "error": "修改要用 POST" })),
+        _ => return ("405 Method Not Allowed", json!({ "error": tr!("修改要用 POST", "Use POST to make changes") })),
     };
     match arguments.and_then(|arguments| ask(tool.name, arguments)) {
         Ok(value) => ("200 OK", value),

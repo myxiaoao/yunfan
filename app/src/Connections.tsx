@@ -8,6 +8,7 @@ import { bytes, dateTime, duration, rate } from "./format";
 import { linesOf } from "./groups";
 import { DoneNotice } from "./DoneNotice";
 import { siteOf } from "./domains";
+import { clauses, counted, t } from "./i18n";
 import { disconnect, disconnectAll, snapshot, status } from "./kernel";
 import { showLog } from "./Logs";
 import { PageBar } from "./PageBar";
@@ -26,17 +27,80 @@ import { Table, type DataTableColumn, type DataTableContextMenu, type DataTableS
 
 /** Together no wider than the smallest window has room for, or the last one is cut. */
 const COLUMNS: DataTableColumn[] = [
-  { key: "host", title: "目标", width: 124, grow: 1, sortable: true },
-  { key: "process", title: "软件或设备", width: 84, grow: 1, sortable: true },
-  { key: "node", title: "节点", width: 96, grow: 1, sortable: true },
-  { key: "rule", title: "规则", width: 84, grow: 1, sortable: true },
-  { key: "download", title: "下载", width: 104, align: "end", sortable: true },
-  { key: "upload", title: "上传", width: 104, align: "end", sortable: true },
-  { key: "start", title: "时长", width: 76, align: "end", sortable: true },
+  {
+    key: "host",
+    get title() {
+      return t("connections.target");
+    },
+    width: 124,
+    grow: 1,
+    sortable: true,
+  },
+  {
+    key: "process",
+    get title() {
+      return t("connections.program");
+    },
+    width: 84,
+    grow: 1,
+    sortable: true,
+  },
+  {
+    key: "node",
+    get title() {
+      return t("connections.node");
+    },
+    width: 96,
+    grow: 1,
+    sortable: true,
+  },
+  {
+    key: "rule",
+    get title() {
+      return t("connections.rule");
+    },
+    width: 84,
+    grow: 1,
+    sortable: true,
+  },
+  {
+    key: "download",
+    get title() {
+      return t("connections.download");
+    },
+    width: 104,
+    align: "end",
+    sortable: true,
+  },
+  {
+    key: "upload",
+    get title() {
+      return t("connections.upload");
+    },
+    width: 104,
+    align: "end",
+    sortable: true,
+  },
+  {
+    key: "start",
+    get title() {
+      return t("connections.age");
+    },
+    width: 76,
+    align: "end",
+    sortable: true,
+  },
 ];
 
 /** Beside the program, where the window has room for it: among the details it always is. */
-const PORT: DataTableColumn = { key: "port", title: "本地端口", width: 96, sortable: true };
+const PORT: DataTableColumn = {
+  key: "port",
+  get title() {
+    return t("connections.port");
+  },
+  width: 96,
+  sortable: true,
+};
 /** The window's width that leaves the other columns what they need to be read. */
 const ROOM_FOR_PORT = 1200;
 const columns = () => (windowSize().width < ROOM_FOR_PORT ? COLUMNS : COLUMNS.toSpliced(2, 0, PORT));
@@ -50,10 +114,34 @@ const view = signal<Shown>("open");
 const showClosed = () => view() === "closed";
 
 const VIEWS: { value: Shown; label: string; testID: string }[] = [
-  { value: "open", label: "活动", testID: "show-open" },
-  { value: "closed", label: "已关闭", testID: "show-closed" },
-  { value: "traffic", label: "流量", testID: "show-traffic" },
-  { value: "devices", label: "设备", testID: "show-devices" },
+  {
+    value: "open",
+    get label() {
+      return t("connections.open");
+    },
+    testID: "show-open",
+  },
+  {
+    value: "closed",
+    get label() {
+      return t("connections.closed");
+    },
+    testID: "show-closed",
+  },
+  {
+    value: "traffic",
+    get label() {
+      return t("connections.traffic");
+    },
+    testID: "show-traffic",
+  },
+  {
+    value: "devices",
+    get label() {
+      return t("connections.devices");
+    },
+    testID: "show-devices",
+  },
 ];
 
 const node = (c: Connection) => targetName(c.chain[0] ?? "");
@@ -99,7 +187,14 @@ function ViewTabs() {
   // Few people let other devices in, and for the others the view would only be in the way.
   const hasDevices = () => settings().share !== "off" || !!devices()?.length || view() === "devices";
   const views = () => VIEWS.filter((v) => v.value !== "devices" || hasDevices());
-  return <Tabs accessibilityLabel="连接页内容" of={views()} value={view()} onChange={({ value }) => view.set(value)} />;
+  return (
+    <Tabs
+      accessibilityLabel={t("connections.views")}
+      of={views()}
+      value={view()}
+      onChange={({ value }) => view.set(value)}
+    />
+  );
 }
 
 export function Connections() {
@@ -153,16 +248,18 @@ function ConnectionTable() {
     start: duration(age(c)),
   });
   const nothing = () => {
-    if (search().trim()) return `没有符合「${search().trim()}」的连接`;
-    if (showClosed()) return closed() ? "还没有已关闭的连接" : "";
-    return status().kind === "running" ? "现在没有连接" : "启动内核后可以查看连接";
+    if (search().trim()) return t("connections.noMatch", { text: search().trim() });
+    if (showClosed()) return closed() ? t("connections.noneClosed") : "";
+    return status().kind === "running" ? t("connections.noneOpen") : t("connections.needsKernel");
   };
   const more = (): MenuItem[] =>
     showClosed()
-      ? [{ label: "清空已关闭的连接", disabled: !closed()?.length, onSelect: clearClosed }]
+      ? [{ label: t("connections.clearClosed"), disabled: !closed()?.length, onSelect: clearClosed }]
       : [
           {
-            label: search().trim() ? `断开搜索到的 ${shown().length} 个连接…` : "断开全部连接…",
+            label: search().trim()
+              ? t("connections.closeFound", { connections: counted("connection", shown().length) })
+              : t("connections.closeAll"),
             destructive: true,
             disabled: !shown().length,
             onSelect: () => void close(search().trim() ? shown().map((c) => c.id) : null),
@@ -178,19 +275,19 @@ function ConnectionTable() {
         <ViewTabs />
         <SearchField
           value={search()}
-          placeholder="搜索目标、软件、节点、规则或本地端口"
+          placeholder={t("connections.search")}
           onChange={({ value }) => search.set(value)}
         />
         <Label kind="detail" class="px-1 tabular-nums">
-          {`${shown().length} 个连接`}
+          {counted("connection", shown().length)}
         </Label>
-        <Dropdown testID="connections-more" accessibilityLabel="连接页的更多操作" items={more()} />
+        <Dropdown testID="connections-more" accessibilityLabel={t("connections.more")} items={more()} />
       </PageBar>
       <Above when={rulesProblem() !== ""}>
         <Problem text={rulesProblem()} />
       </Above>
       <Table
-        accessibilityLabel={showClosed() ? "已关闭的连接" : "活动的连接"}
+        accessibilityLabel={showClosed() ? t("connections.closedTable") : t("connections.openTable")}
         empty={nothing()}
         onClear={search().trim() ? () => search.set("") : undefined}
         columns={columns()}
@@ -202,7 +299,11 @@ function ConnectionTable() {
         onContextMenu={openMenu}
       />
       <DoneNotice />
-      <Dialog open={selected() !== null} accessibilityLabel="连接详情" onClose={() => selected.set(null)}>
+      <Dialog
+        open={selected() !== null}
+        accessibilityLabel={t("connections.details")}
+        onClose={() => selected.set(null)}
+      >
         <If when={selected()}>{(c) => <Details of={c()} onClose={() => selected.set(null)} />}</If>
       </Dialog>
     </View>
@@ -213,17 +314,17 @@ function Details(props: { of: Connection; onClose: () => void }) {
   // The connection as it was when it was pressed: the table goes on without it.
   const c = props.of;
   const facts: [string, string][] = [
-    ["目标", c.host],
-    ...(c.address ? [["目标 IP", c.address] as [string, string]] : []),
-    ["来源", [deviceAt(c.source), c.source].filter((p) => p !== "").join("，")],
-    ["协议", c.network.toUpperCase()],
-    ["软件", c.processPath || "未知"],
-    ["规则", c.rule],
+    [t("connections.target"), c.host],
+    ...(c.address ? [[t("connections.address"), c.address] as [string, string]] : []),
+    [t("connections.source"), clauses([deviceAt(c.source), c.source])],
+    [t("connections.protocol"), c.network.toUpperCase()],
+    [t("connections.app"), c.processPath || t("connections.unknown")],
+    [t("connections.rule"), c.rule],
     // The kernel lists the node first; people read the way the traffic goes.
-    ["线路", [...c.chain].reverse().map(targetName).join(" → ")],
-    ["建立时间", dateTime(opened(c))],
-    ["时长", duration(age(c))],
-    ["流量", `下载 ${bytes(c.downloadTotal)} · 上传 ${bytes(c.uploadTotal)}`],
+    [t("connections.way"), [...c.chain].reverse().map(targetName).join(" → ")],
+    [t("connections.started"), dateTime(opened(c))],
+    [t("connections.age"), duration(age(c))],
+    [t("connections.traffic"), t("connections.moved", { down: bytes(c.downloadTotal), up: bytes(c.uploadTotal) })],
   ];
   return (
     <>
@@ -249,7 +350,7 @@ function Details(props: { of: Connection; onClose: () => void }) {
           <Button
             testID="end-connection"
             variant="danger"
-            label="断开"
+            label={t("connections.end")}
             onPress={() => {
               void disconnect(c.id);
               props.onClose();
@@ -259,13 +360,13 @@ function Details(props: { of: Connection; onClose: () => void }) {
         <View class="flex-1" />
         <Button
           testID="connection-log"
-          label="查看日志"
+          label={t("connections.log")}
           onPress={() => {
             props.onClose();
             void openLog(c);
           }}
         />
-        <Button testID="close-details" label="关闭" onPress={props.onClose} />
+        <Button testID="close-details" label={t("common.close")} onPress={props.onClose} />
       </View>
     </>
   );
@@ -279,9 +380,11 @@ async function openLog(c: Connection) {
 /** Closes these, or all without any. */
 async function close(ids: string[] | null) {
   const goOn = await confirm({
-    title: ids ? `断开搜索到的 ${ids.length} 个连接？` : `断开全部 ${snapshot().connections.length} 个连接？`,
-    description: "正在进行的下载和远程登录会中断。多数软件会自动重新连接。",
-    action: ids ? "断开" : "全部断开",
+    title: ids
+      ? t("connections.askFound", { connections: counted("connection", ids.length) })
+      : t("connections.askAll", { connections: counted("connection", snapshot().connections.length) }),
+    description: t("connections.askDetail"),
+    action: ids ? t("connections.end") : t("connections.endAll"),
   });
   if (goOn) await (ids ? disconnectAll(ids) : disconnect());
 }
@@ -300,10 +403,10 @@ function subjects(c: Connection): Subject[] {
   const isAddress = host.includes(":") || /^[\d.]+$/.test(host);
   return [
     isAddress
-      ? { label: "这个 IP 改走", kind: "ip_cidr", value: host }
-      : { label: "这个网站改走", kind: "domain_suffix", value: host, site: siteOf(host) },
+      ? { label: t("connections.sendAddress"), kind: "ip_cidr", value: host }
+      : { label: t("connections.sendSite"), kind: "domain_suffix", value: host, site: siteOf(host) },
     // With the helpers of the app, which often are what connects.
-    ...(c.process ? [{ label: "这个软件改走", kind: "process_name", value: c.app || c.process }] : []),
+    ...(c.process ? [{ label: t("connections.sendApp"), kind: "process_name", value: c.app || c.process }] : []),
   ];
 }
 
@@ -322,8 +425,10 @@ function sendTo(subject: Subject, onDone?: () => void): MenuItem[] {
   return [
     ...ways(subject.value),
     { type: "separator" },
-    { label: "只改 1 小时", submenu: ways(subject.value, HOUR) },
-    ...(subject.site ? [{ label: `整个 ${subject.site} 改走`, submenu: ways(subject.site) }] : []),
+    { label: t("connections.oneHour"), submenu: ways(subject.value, HOUR) },
+    ...(subject.site
+      ? [{ label: t("connections.sendWholeSite", { site: subject.site }), submenu: ways(subject.site) }]
+      : []),
   ];
 }
 
@@ -331,7 +436,7 @@ function menu(c: Connection): MenuItem[] {
   return [
     ...subjects(c).map((s) => ({ label: s.label, submenu: sendTo(s) })),
     { type: "separator" },
-    { label: "查看日志", onSelect: () => void openLog(c) },
-    { label: "断开连接", disabled: c.end != null, onSelect: () => void disconnect(c.id) },
+    { label: t("connections.log"), onSelect: () => void openLog(c) },
+    { label: t("connections.endOne"), disabled: c.end != null, onSelect: () => void disconnect(c.id) },
   ];
 }

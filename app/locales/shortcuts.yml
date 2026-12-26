@@ -1,0 +1,33 @@
+_version: 2
+
+shortcuts.open:
+  en: "Open “%{page}”"
+  zh: "打开“%{page}”"
+
+shortcuts.or:
+  en: " or ⌘,"
+  zh: " 或 ⌘,"
+
+shortcuts.find:
+  en: "Find"
+  zh: "查找"
+
+shortcuts.move:
+  en: "Move within a set of options"
+  zh: "在一组选项中移动"
+
+shortcuts.arrows:
+  en: "Arrow keys"
+  zh: "方向键"
+
+shortcuts.dismiss:
+  en: "Close an editor, a dialog or a menu"
+  zh: "关闭编辑框、对话框或菜单"
+
+shortcuts.closeWindow:
+  en: "Close the window"
+  zh: "关闭窗口"
+
+shortcuts.title:
+  en: "Keyboard shortcuts"
+  zh: "键盘快捷键"

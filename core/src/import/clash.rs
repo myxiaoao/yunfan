@@ -4,12 +4,13 @@ use super::rule::Reader;
 use super::{Draft, Group, Rule};
 use crate::groups::Choice;
 use crate::parse;
+use crate::tr;
 use anyhow::{Context, Result, bail};
 use serde_json::Value;
 
 pub fn read(text: &str) -> Result<Draft> {
-    let not_one = "这不是 Clash 或 Surge 的配置";
-    let doc = parse::yaml(text).ok().context(not_one)?;
+    let not_one = tr!("这不是 Clash 或 Surge 的配置", "This is not a Clash or Surge config");
+    let doc = parse::yaml(text).ok().context(not_one.clone())?;
     if ["proxies", "proxy-groups", "proxy-providers", "rules"].iter().all(|key| doc.get(key).is_none()) {
         bail!(not_one);
     }
@@ -18,7 +19,9 @@ pub fn read(text: &str) -> Result<Draft> {
     for (name, provider) in entries(&doc["proxy-providers"]) {
         match address(provider) {
             Some(url) => draft.providers.push((name.clone(), url)),
-            None => draft.skip(format!("订阅 {name}"), "没有下载网址"),
+            None => {
+                draft.skip(tr!("订阅 {name}", "Subscription {name}"), tr!("没有下载网址", "it has no download URL"))
+            }
         }
     }
     for group in doc["proxy-groups"].as_array().into_iter().flatten() {
@@ -47,10 +50,18 @@ fn read_group(group: &Value, draft: &mut Draft) {
         "select" => Choice::User,
         "url-test" => Choice::Delay,
         "fallback" | "load-balance" | "smart" => {
-            draft.skip(format!("策略组 {name} 的类型 {kind}"), "改为选延迟最低的节点");
+            draft.skip(
+                tr!("策略组 {name} 的类型 {kind}", "Policy group {name} of type {kind}"),
+                tr!("改为选延迟最低的节点", "now chooses the node with the lowest delay"),
+            );
             Choice::Delay
         }
-        _ => return draft.skip(format!("策略组 {name}"), format!("不支持 {kind} 类型")),
+        _ => {
+            return draft.skip(
+                tr!("策略组 {name}", "Policy group {name}"),
+                tr!("不支持 {kind} 类型", "type {kind} is not supported"),
+            );
+        }
     };
     draft.groups.push(Group {
         name,

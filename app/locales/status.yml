@@ -1,0 +1,57 @@
+_version: 2
+
+status.restarting:
+  en: "Restarting"
+  zh: "正在重启"
+
+status.stopped:
+  en: "Not running"
+  zh: "未运行"
+
+status.starting:
+  en: "Starting"
+  zh: "正在启动"
+
+status.running:
+  en: "Running"
+  zh: "运行中"
+
+status.runningIn:
+  en: "Running · %{mode}"
+  zh: "运行中 · %{mode}"
+
+status.failed:
+  en: "Kernel error"
+  zh: "内核出错"
+
+status.direct:
+  en: "Apps go online directly until it has started"
+  zh: "启动完成前，软件直接上网"
+
+status.portOnly:
+  en: "Traffic is not captured; only the proxy port works"
+  zh: "没有接管流量，仅代理端口可用"
+
+status.refused:
+  en: "The policy group has no nodes; connections are refused"
+  zh: "策略组没有节点，连接会被拒绝"
+
+status.byRules:
+  en: "Only what rules name goes through nodes"
+  zh: "只有规则指定的流量走节点"
+
+status.noNode:
+  en: "No node in use; traffic goes out directly"
+  zh: "没有使用节点，流量直接出去"
+
+status.allDirect:
+  en: "Apps go online directly, without a node"
+  zh: "软件直接上网，不经过节点"
+
+status.trayDirect:
+  en: "%{status}; apps go online directly"
+  zh: "%{status}，软件直接上网"
+
+status.notCaptured:
+  en: "Traffic not captured"
+  zh: "没有接管流量"

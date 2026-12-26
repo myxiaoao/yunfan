@@ -1,5 +1,6 @@
 // The networks with a mode or a way of their own, as the window shows them.
 import { Networks, type Network } from "app-native";
+import { t } from "./i18n";
 import { change, changing } from "./settings";
 import { state } from "./state";
 import { confirm, confirmDiscard } from "./ui/dialog";
@@ -47,7 +48,11 @@ export async function leaveNetwork(): Promise<boolean> {
   const now = networkDraft();
   if (!now) return true;
   const isChanged = JSON.stringify(now) !== opened;
-  if (isChanged && !(await confirmDiscard(now.name ? `网络「${now.name}」` : "新网络"))) return false;
+  if (
+    isChanged &&
+    !(await confirmDiscard(now.name ? t("networks.network", { name: now.name }) : t("networks.newNetwork")))
+  )
+    return false;
   closeNetwork();
   return true;
 }
@@ -65,11 +70,9 @@ export async function saveNetwork() {
 export async function removeNetwork(of: Network) {
   const isCurrent = of.router === currentRouter();
   const goOn = await confirm({
-    title: `删除网络「${of.name}」？`,
-    description: isCurrent
-      ? "原来的模式和线路会立即恢复。"
-      : "以后要连上这个网络才能重新设置，也可以在设置的“备份”中恢复。",
-    action: "删除",
+    title: t("networks.askRemove", { name: of.name }),
+    description: isCurrent ? t("networks.askRemoveNow") : t("networks.askRemoveDetail"),
+    action: t("common.delete"),
   });
   // What was typed for it goes along.
   if (goOn && (await act(() => Networks.remove(of.router))) && networkDraft()?.router === of.router) closeNetwork();

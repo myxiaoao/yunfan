@@ -15,6 +15,7 @@ import {
   sharedExit,
 } from "./exits";
 import { delayText, rate } from "./format";
+import { clauses, counted, listed, t } from "./i18n";
 import {
   ALL,
   groups,
@@ -67,8 +68,20 @@ const SLOW_MS = 500;
 const FEW = 60;
 
 const ORDERS = [
-  { value: false, label: "默认顺序", testID: "order-default" },
-  { value: true, label: "按延迟", testID: "order-delay" },
+  {
+    value: false,
+    get label() {
+      return t("nodes.defaultOrder");
+    },
+    testID: "order-default",
+  },
+  {
+    value: true,
+    get label() {
+      return t("nodes.byDelay");
+    },
+    testID: "order-delay",
+  },
 ];
 
 /** The groups shown with their members. */
@@ -122,9 +135,9 @@ export function Nodes() {
   // One that is being edited would lose them again when that is saved.
   const lacking = () => alike().filter((g) => lacksNodes(g) && draft()?.old !== g.name);
   const more = (): MenuItem[] => [
-    { label: "新建策略组…", onSelect: () => void editPolicy(null) },
+    { label: t("nodes.newGroup"), onSelect: () => void editPolicy(null) },
     {
-      label: checkingExits() ? "正在检测出口和服务" : "检测出口和服务",
+      label: checkingExits() ? t("nodes.checking") : t("nodes.check"),
       disabled: checkingExits(),
       onSelect: () => void checkExits(),
     },
@@ -134,7 +147,7 @@ export function Nodes() {
       <PageBar>
         <If when={groups().length}>
           <Choices
-            accessibilityLabel="节点顺序"
+            accessibilityLabel={t("nodes.order")}
             of={ORDERS}
             value={byDelay()}
             onChange={({ value }) => {
@@ -142,9 +155,9 @@ export function Nodes() {
               byDelay.set(value);
             }}
           />
-          <SearchField value={search()} placeholder="搜索节点" onChange={({ value }) => search.set(value)} />
-          <Button testID="test-all" label="全部测速" busy={isTestingAll()} onPress={() => test(ALL)} />
-          <Dropdown testID="nodes-more" accessibilityLabel="节点页的更多操作" items={more()} />
+          <SearchField value={search()} placeholder={t("nodes.search")} onChange={({ value }) => search.set(value)} />
+          <Button testID="test-all" label={t("nodes.testAll")} busy={isTestingAll()} onPress={() => test(ALL)} />
+          <Dropdown testID="nodes-more" accessibilityLabel={t("nodes.more")} items={more()} />
         </If>
       </PageBar>
       <Page>
@@ -154,7 +167,7 @@ export function Nodes() {
           <Problem text={exitsProblem()} />
           <If when={checkingExits()}>
             <Label kind="note" class="px-1">
-              正在检测出口和服务，结果会陆续显示在节点上。
+              {t("nodes.checkingDetail")}
             </Label>
           </If>
           <If when={places().length}>
@@ -166,7 +179,7 @@ export function Nodes() {
           </If>
           <If when={!others().length && wanted()}>
             <Empty
-              text={search().trim() ? `没有符合「${search().trim()}」的节点` : "没有从这里出去的节点"}
+              text={search().trim() ? t("nodes.noMatch", { text: search().trim() }) : t("nodes.noneHere")}
               onClear={() => {
                 search.set("");
                 place.set("");
@@ -187,17 +200,15 @@ export function Nodes() {
                 showAlike.set(!showAlike());
               }}
             >
-              <Label kind="title">{`${alike().length} 个策略组使用默认线路`}</Label>
+              <Label kind="title">{t("nodes.alike", { groups: counted("policyGroup", alike().length) })}</Label>
               <Label kind="detail" class="flex-1 truncate">
-                {alike()
-                  .map((g) => g.name)
-                  .join("、")}
+                {listed(alike().map((g) => g.name))}
               </Label>
             </Disclosure>
             <If when={lacking().length}>
               <Button
                 testID="add-nodes-to-all"
-                label="全部加入节点…"
+                label={t("nodes.addAll")}
                 busy={isAddingToAll()}
                 disabled={savingPolicy()}
                 onPress={() => void addToAll(lacking().map((g) => g.name))}
@@ -212,7 +223,7 @@ export function Nodes() {
         </If>
         <If when={groups().length}>
           <Label kind="note" class="px-1">
-            切换节点或模式时，经过它的连接会断开，软件一般会自动重新连接。
+            {t("nodes.switching")}
           </Label>
         </If>
       </Page>
@@ -223,14 +234,14 @@ export function Nodes() {
 /** Says how much a choice here does, in a mode that leaves the rules out. */
 function ModeNotice() {
   const what = () => {
-    if (mode() === "direct") return "选择的节点暂时不起作用";
-    if (groups().some((g) => g.name === mainWay())) return `只有 ${mainWay()} 的选择起作用，其他策略组暂时不用`;
-    return `全部流量走${targetName(mainWay())}，策略组暂时不用`;
+    if (mode() === "direct") return t("nodes.unused");
+    if (groups().some((g) => g.name === mainWay())) return t("nodes.onlyMain", { group: mainWay() });
+    return t("nodes.allTo", { target: targetName(mainWay()) });
   };
   return (
     <If when={mode() !== "rule"}>
-      <Notice text={`现在是「${modeLabel()}」，${what()}。`}>
-        <Button testID="back-to-rules" label="改回按规则" onPress={() => void setMode("rule")} />
+      <Notice text={t("nodes.modeNote", { mode: modeLabel(), what: what() })}>
+        <Button testID="back-to-rules" label={t("nodes.backToRules")} onPress={() => void setMode("rule")} />
       </Notice>
     </If>
   );
@@ -240,7 +251,7 @@ function ModeNotice() {
 function Places() {
   const all = () => [{ country: "", count: 0 }, ...places()];
   return (
-    <Options accessibilityLabel="出口国家">
+    <Options accessibilityLabel={t("nodes.country")}>
       <Each of={all()} key={(p: { country: string; count: number }) => p.country}>
         {(p) => (
           <Option
@@ -251,7 +262,7 @@ function Places() {
               place.set(p().country);
             }}
           >
-            <Label>{p().country ? flaggedName(p().country) : "全部出口"}</Label>
+            <Label>{p().country ? flaggedName(p().country) : t("nodes.allExits")}</Label>
             <If when={p().count}>
               <Label kind="note" class="tabular-nums">
                 {String(p().count)}
@@ -267,7 +278,7 @@ function Places() {
 /** Before there is a group. What went wrong is told above. */
 function NoNodes() {
   return (
-    <If when={step()} else={<Empty text={status().kind === "failed" ? "" : "正在读取策略组"} />}>
+    <If when={step()} else={<Empty text={status().kind === "failed" ? "" : t("nodes.loading")} />}>
       <NextStep />
     </If>
   );
@@ -287,10 +298,9 @@ const isAddingToAll = signal(false);
 /** One change for all of them, as each would end all connections. */
 async function addToAll(names: string[]) {
   const goOn = await confirm({
-    title: `给 ${names.length} 个策略组加入全部节点？`,
-    description:
-      "每个策略组都能直接选节点，现在的选择不变。现有连接会断开一次。不想要时，可以在各自的“编辑策略组…”里关掉“包含节点”。",
-    action: "加入节点",
+    title: t("nodes.askAddAll", { groups: counted("policyGroup", names.length) }),
+    description: t("nodes.askAddAllDetail"),
+    action: t("nodes.addNodes"),
   });
   if (!goOn) return;
   isAddingToAll.set(true);
@@ -300,9 +310,9 @@ async function addToAll(names: string[]) {
 
 async function remove(name: string) {
   const goOn = await confirm({
-    title: `删除策略组「${name}」？`,
-    description: "其中的节点还在，只是少了这个策略组。之后可以在设置的“备份”中恢复。",
-    action: "删除",
+    title: t("nodes.askRemove", { name }),
+    description: t("nodes.askRemoveDetail"),
+    action: t("common.delete"),
   });
   if (goOn) await removePolicy(name);
 }
@@ -310,8 +320,8 @@ async function remove(name: string) {
 function GroupCard(props: { group: Group }) {
   const name = () => props.group.name;
   const automatic = () => {
-    if (props.group.bySpeed) return "（下载最快）";
-    return props.group.selectable ? "" : "（自动）";
+    if (props.group.bySpeed) return t("nodes.fastest");
+    return props.group.selectable ? "" : t("nodes.automatic");
   };
   /** What is chosen, and the node that comes to when it is another group. */
   const leadsTo = () => {
@@ -322,9 +332,9 @@ function GroupCard(props: { group: Group }) {
   cleanup(() => cards.delete(name()));
   const isOpen = () => wanted() !== "" || open().includes(name());
   const actions = (): MenuItem[] => [
-    { label: "编辑策略组…", onSelect: () => void editPolicy(name()) },
+    { label: t("nodes.editGroup"), onSelect: () => void editPolicy(name()) },
     { type: "separator" },
-    { label: "删除…", destructive: true, onSelect: () => void remove(name()) },
+    { label: t("common.remove"), destructive: true, onSelect: () => void remove(name()) },
   ];
   const flip = () => {
     glide();
@@ -392,19 +402,19 @@ function GroupCard(props: { group: Group }) {
             {leadsTo() + automatic()}
           </Label>
           <Label kind="note" class="tabular-nums">
-            {`${props.group.members.length} 项`}
+            {counted("item", props.group.members.length)}
           </Label>
         </Disclosure>
         <Button
           testID={`test-${name()}`}
-          label="测速"
-          accessibilityLabel={`${name()} 测速`}
+          label={t("nodes.test")}
+          accessibilityLabel={t("nodes.testOf", { name: name() })}
           busy={isTesting(name())}
           onPress={() => test(name())}
         />
         <Dropdown
           testID={`policy-more-${name()}`}
-          accessibilityLabel={`${name()} 的更多操作`}
+          accessibilityLabel={t("nodes.moreFor", { name: name() })}
           disabled={savingPolicy()}
           items={actions()}
         />
@@ -412,9 +422,9 @@ function GroupCard(props: { group: Group }) {
       <If when={isOpen()}>
         <View class="gap-2 px-3 pb-3">
           <If when={mode() === "rule" && name() === mainWay()}>
-            <Label kind="note">默认的线路：没有命中规则的流量都从这里走。</Label>
+            <Label kind="note">{t("nodes.isMain")}</Label>
           </If>
-          <Options cards accessibilityLabel={`${name()} 的线路`} disabled={!props.group.selectable}>
+          <Options cards accessibilityLabel={t("nodes.routeOf", { name: name() })} disabled={!props.group.selectable}>
             <Each of={others()} key={(m: Member) => m.name}>
               {(member) => memberCard(member, () => linesOf(member().name).source)}
             </Each>
@@ -428,7 +438,7 @@ function GroupCard(props: { group: Group }) {
                         {source().name}
                       </Label>
                       <Label kind="note" class="tabular-nums">
-                        {`${about().get(source().name)?.count ?? 0} 个`}
+                        {t("nodes.exits", { count: about().get(source().name)?.count ?? 0 })}
                       </Label>
                       <If when={shared()}>{(exit) => <Clipped kind="note" class="flex-1" text={exit()} />}</If>
                     </CardsTitle>
@@ -437,7 +447,7 @@ function GroupCard(props: { group: Group }) {
                         memberCard(
                           member,
                           () => (shared() ? "" : exitLine(member().name)),
-                          () => [source().name, shared()].filter((l) => l !== "").join("，"),
+                          () => clauses([source().name, shared()]),
                         )
                       }
                     </Each>
@@ -450,14 +460,14 @@ function GroupCard(props: { group: Group }) {
             <View class="flex-row items-center gap-3">
               <Button
                 testID={`add-nodes-${name()}`}
-                label="选具体节点"
-                accessibilityLabel={`${name()} 选具体节点`}
+                label={t("nodes.pick")}
+                accessibilityLabel={t("nodes.pickOf", { name: name() })}
                 busy={isAdding()}
                 disabled={savingPolicy()}
                 onPress={add}
               />
               <Label kind="note" class="flex-1">
-                在这里列出全部节点，现在的选择不变。现有连接会断开一次。
+                {t("nodes.pickDetail")}
               </Label>
             </View>
           </If>
@@ -465,7 +475,7 @@ function GroupCard(props: { group: Group }) {
             <View class="flex-row">
               <Button
                 testID={`all-${name()}`}
-                label={`显示全部 ${members().length} 个`}
+                label={t("nodes.showAll", { count: members().length })}
                 onPress={() => {
                   glide();
                   showAll.set(true);
@@ -492,7 +502,7 @@ function MemberCard(props: {
   /** Its name with that of its subscription, and what was found of its exit or where a group leads. */
   const detail = () =>
     [targetName(props.member.name), exitDetail(props.member.name) || props.note].filter((l) => l !== "").join("\n");
-  const actions = (): MenuItem[] => [{ label: "测速", onSelect: () => void testNode(props.member.name) }];
+  const actions = (): MenuItem[] => [{ label: t("nodes.test"), onSelect: () => void testNode(props.member.name) }];
   return (
     <Option
       card
@@ -513,7 +523,7 @@ function MemberCard(props: {
           <ChosenMark />
         </If>
         <If when={testing().includes(props.member.name)}>
-          <Label kind="note">测速中</Label>
+          <Label kind="note">{t("nodes.testing")}</Label>
         </If>
         <If when={props.member.delay != null && !testing().includes(props.member.name)}>
           <Label kind="note" tone={delayTone(props.member.delay ?? 0)} class="tabular-nums">
@@ -525,7 +535,7 @@ function MemberCard(props: {
       {/* There before it is known too, or the cards would grow under the pointer. */}
       <If when={props.speed != null}>
         <Label kind="note" class="tabular-nums">
-          {`下载 ${rate(props.speed ?? 0)}`}
+          {t("nodes.speed", { rate: rate(props.speed ?? 0) })}
         </Label>
       </If>
     </Option>

@@ -6,6 +6,7 @@ use crate::destination::Destination;
 use crate::hits;
 use crate::rules;
 use crate::slots::Slots;
+use crate::tr;
 use anyhow::{Context, Result, bail};
 use serde_json::Value;
 use std::io::Write;
@@ -54,15 +55,19 @@ pub fn find(api: &Api, config: &Value, slots: &Slots, port: u16, text: &str) -> 
         }
         None
     });
-    match outcome.context("内核没有回应，请重试")? {
+    match outcome.context(tr!("内核没有回应，请重试", "The kernel did not answer. Try again"))? {
         (Outcome::Final, _) => Ok(Found {
-            condition: rules::OTHERS.into(),
-            target: config["route"]["final"].as_str().context("配置缺少 route.final")?.into(),
+            condition: rules::others(),
+            target: config["route"]["final"]
+                .as_str()
+                .context(tr!("配置缺少 route.final", "The config has no route.final"))?
+                .into(),
         }),
         (Outcome::Rule(index), to) => {
             let rule = &config["route"]["rules"][index];
-            let target = rules::target(rule).context("规则已变化，请重试")?;
-            let own = slots.behind(rule, &to).context("规则已变化，请重试")?;
+            let target = rules::target(rule).context(tr!("规则已变化，请重试", "The rules have changed. Try again"))?;
+            let own =
+                slots.behind(rule, &to).context(tr!("规则已变化，请重试", "The rules have changed. Try again"))?;
             Ok(Found { condition: rules::describe(own), target })
         }
     }
@@ -91,7 +96,7 @@ fn host(text: &str) -> Result<String> {
     }
     let host = rules::domain(text);
     if host.is_empty() || host.contains(|c: char| c.is_whitespace() || c.is_control()) {
-        bail!("请填写网址、域名或 IP");
+        bail!(tr!("请填写网址、域名或 IP", "Enter a URL, a domain or an IP"));
     }
     Ok(host.to_owned())
 }

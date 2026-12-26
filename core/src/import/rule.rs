@@ -1,5 +1,6 @@
 //! Rules as Clash and Surge write them: `DOMAIN-SUFFIX,a.example,PROXY`.
 
+use crate::tr;
 use fancy_regex::Regex;
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -10,7 +11,9 @@ use std::sync::LazyLock;
 const COMMON: &str = "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo";
 
 /// Why the last rule stays out unless the user wants it.
-pub const REST_STAYS: &str = "“其他流量”保持现在的设置";
+pub fn rest_stays() -> String {
+    tr!("“其他流量”保持现在的设置", "“Other traffic” stays as it is")
+}
 
 /// Reads the rules of one file, and collects the sets they name.
 #[derive(Default)]
@@ -30,9 +33,11 @@ impl Reader {
         let kind = fields[0].to_uppercase();
         if matches!(kind.as_str(), "MATCH" | "FINAL") {
             self.rest = fields.get(1).map(|policy| unquote(policy).to_owned());
-            return Err(REST_STAYS.into());
+            return Err(rest_stays());
         }
-        let (Some(value), Some(policy)) = (fields.get(1), fields.get(2)) else { return Err("规则不完整".into()) };
+        let (Some(value), Some(policy)) = (fields.get(1), fields.get(2)) else {
+            return Err(tr!("规则不完整", "the rule is incomplete"));
+        };
         Ok((self.condition(&kind, unquote(value))?, unquote(policy).to_owned()))
     }
 
@@ -50,7 +55,7 @@ impl Reader {
             "RULE-SET" | "DOMAIN-SET" => {
                 let url = self.named.get(value).cloned().unwrap_or_else(|| value.to_owned());
                 if !url.starts_with("http") {
-                    return Err(format!("没有规则集「{value}」的网址"));
+                    return Err(tr!("没有规则集「{value}」的网址", "there is no URL for the rule set “{value}”"));
                 }
                 let name = if url == value { file_name(&url) } else { value.to_owned() };
                 Ok(self.set(&readable(&url)?, &name))
@@ -65,13 +70,13 @@ impl Reader {
                 part["invert"] = json!(part["invert"] != true);
                 Ok(part)
             }
-            _ => Err(format!("不支持 {kind} 规则")),
+            _ => Err(tr!("不支持 {kind} 规则", "{kind} rules are not supported")),
         }
     }
 
     /// `(DOMAIN,a.example)` inside another rule.
     fn part(&mut self, text: &str) -> Result<Value, String> {
-        let (kind, value) = inner(text).split_once(',').ok_or("规则不完整")?;
+        let (kind, value) = inner(text).split_once(',').ok_or(tr!("规则不完整", "the rule is incomplete"))?;
         self.condition(&kind.trim().to_uppercase(), unquote(value))
     }
 
@@ -86,7 +91,7 @@ impl Reader {
 /// A condition that needs no set and holds no other; `None` for the kinds that do.
 pub fn plain(kind: &str, value: &str) -> Result<Option<Value>, String> {
     if value.is_empty() {
-        return Err("规则不完整".into());
+        return Err(tr!("规则不完整", "the rule is incomplete"));
     }
     let field = match kind {
         "DOMAIN" | "HOST" => "domain",
@@ -106,8 +111,13 @@ pub fn plain(kind: &str, value: &str) -> Result<Option<Value>, String> {
             return Ok(Some(json!({ "network": [value.to_lowercase()] })));
         }
         "GEOSITE" | "GEOIP" | "RULE-SET" | "DOMAIN-SET" | "AND" | "OR" | "NOT" => return Ok(None),
-        "USER-AGENT" | "URL-REGEX" => return Err(format!("{kind} 需要解密 HTTPS，云帆不做")),
-        _ => return Err(format!("不支持 {kind} 规则")),
+        "USER-AGENT" | "URL-REGEX" => {
+            return Err(tr!(
+                "{kind} 需要解密 HTTPS，云帆不做",
+                "{kind} needs HTTPS decryption, which Yunfan does not do"
+            ));
+        }
+        _ => return Err(tr!("不支持 {kind} 规则", "{kind} rules are not supported")),
     };
     Ok(Some(json!({ field: [value] })))
 }
@@ -146,7 +156,7 @@ fn inner(text: &str) -> &str {
 
 fn network(value: &str) -> Result<String, String> {
     let (address, bits) = value.split_once('/').map_or((value, None), |(a, b)| (a, Some(b)));
-    let wrong = || format!("IP 格式错误：{value}");
+    let wrong = || tr!("IP 格式错误：{value}", "malformed IP: {value}");
     let address: IpAddr = address.parse().map_err(|_| wrong())?;
     let most = if address.is_ipv4() { 32 } else { 128 };
     let bits = bits.map_or(Ok(most), str::parse::<u8>).ok().filter(|b| *b <= most).ok_or_else(wrong)?;
@@ -156,7 +166,8 @@ fn network(value: &str) -> Result<String, String> {
 /// `443`, `8000-9000`, or several of them.
 fn ports(value: &str, field: &str) -> Result<Value, String> {
     let (mut single, mut ranges) = (vec![], vec![]);
-    let port = |text: &str| text.trim().parse::<u16>().map_err(|_| format!("端口格式错误：{value}"));
+    let port =
+        |text: &str| text.trim().parse::<u16>().map_err(|_| tr!("端口格式错误：{value}", "malformed port: {value}"));
     for part in value.split(['/', ',']) {
         match part.split_once('-') {
             Some((from, to)) => ranges.push(format!("{}:{}", port(from)?, port(to)?)),
@@ -192,7 +203,7 @@ pub fn readable(url: &str) -> Result<String, String> {
         return Ok(common(&found[1], &found[2]));
     }
     if url.split('?').next().is_some_and(|u| u.ends_with(".mrs")) {
-        return Err("mrs 格式的规则集只有 mihomo 能读".into());
+        return Err(tr!("mrs 格式的规则集只有 mihomo 能读", "only mihomo can read rule sets in the mrs format"));
     }
     Ok(url.to_owned())
 }

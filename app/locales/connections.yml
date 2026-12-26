@@ -1,0 +1,181 @@
+_version: 2
+
+connections.target:
+  en: "Destination"
+  zh: "目标"
+
+connections.program:
+  en: "App"
+  zh: "软件或设备"
+
+connections.node:
+  en: "Node"
+  zh: "节点"
+
+connections.rule:
+  en: "Rule"
+  zh: "规则"
+
+connections.download:
+  en: "Download"
+  zh: "下载"
+
+connections.upload:
+  en: "Upload"
+  zh: "上传"
+
+connections.age:
+  en: "Duration"
+  zh: "时长"
+
+connections.port:
+  en: "Local port"
+  zh: "本地端口"
+
+connections.open:
+  en: "Active"
+  zh: "活动"
+
+connections.closed:
+  en: "Closed"
+  zh: "已关闭"
+
+connections.traffic:
+  en: "Traffic"
+  zh: "流量"
+
+connections.devices:
+  en: "Devices"
+  zh: "设备"
+
+connections.views:
+  en: "Connections page views"
+  zh: "连接页内容"
+
+connections.noMatch:
+  en: "No connections match “%{text}”"
+  zh: "没有符合「%{text}」的连接"
+
+connections.noneClosed:
+  en: "No closed connections yet"
+  zh: "还没有已关闭的连接"
+
+connections.noneOpen:
+  en: "No connections right now"
+  zh: "现在没有连接"
+
+connections.needsKernel:
+  en: "Start the kernel to see connections"
+  zh: "启动内核后可以查看连接"
+
+connections.clearClosed:
+  en: "Clear Closed Connections"
+  zh: "清空已关闭的连接"
+
+connections.closeFound:
+  en: "Close %{connections} Found…"
+  zh: "断开搜索到的 %{connections}…"
+
+connections.closeAll:
+  en: "Close All Connections…"
+  zh: "断开全部连接…"
+
+connections.search:
+  en: "Search destinations, apps, nodes, rules or a local port"
+  zh: "搜索目标、软件、节点、规则或本地端口"
+
+connections.more:
+  en: "More actions for connections"
+  zh: "连接页的更多操作"
+
+connections.closedTable:
+  en: "Closed connections"
+  zh: "已关闭的连接"
+
+connections.openTable:
+  en: "Active connections"
+  zh: "活动的连接"
+
+connections.details:
+  en: "Connection details"
+  zh: "连接详情"
+
+connections.address:
+  en: "Destination IP"
+  zh: "目标 IP"
+
+connections.source:
+  en: "Source"
+  zh: "来源"
+
+connections.protocol:
+  en: "Protocol"
+  zh: "协议"
+
+connections.app:
+  en: "App"
+  zh: "软件"
+
+connections.unknown:
+  en: "Unknown"
+  zh: "未知"
+
+connections.way:
+  en: "Route"
+  zh: "线路"
+
+connections.started:
+  en: "Started"
+  zh: "建立时间"
+
+connections.moved:
+  en: "%{down} down · %{up} up"
+  zh: "下载 %{down} · 上传 %{up}"
+
+connections.end:
+  en: "Disconnect"
+  zh: "断开"
+
+connections.log:
+  en: "View Log"
+  zh: "查看日志"
+
+connections.askFound:
+  en: "Close the %{connections} found?"
+  zh: "断开搜索到的 %{connections}？"
+
+connections.askAll:
+  en: "Close all %{connections}?"
+  zh: "断开全部 %{connections}？"
+
+connections.askDetail:
+  en: "Downloads and remote logins in progress will be interrupted. Most apps reconnect by themselves."
+  zh: "正在进行的下载和远程登录会中断。多数软件会自动重新连接。"
+
+connections.endAll:
+  en: "Close All"
+  zh: "全部断开"
+
+connections.sendAddress:
+  en: "Route IP"
+  zh: "这个 IP 改走"
+
+connections.sendSite:
+  en: "Route Site"
+  zh: "这个网站改走"
+
+connections.sendApp:
+  en: "Route App"
+  zh: "这个软件改走"
+
+connections.oneHour:
+  en: "For 1 Hour Only"
+  zh: "只改 1 小时"
+
+connections.sendWholeSite:
+  en: "Route All of %{site}"
+  zh: "整个 %{site} 改走"
+
+connections.endOne:
+  en: "Disconnect"
+  zh: "断开连接"

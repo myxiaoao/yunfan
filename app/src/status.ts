@@ -1,5 +1,6 @@
 // Whether the traffic goes through a node, in words and in a tone: what the sidebar and the tray tell.
 import { currentNode, linesOf } from "./groups";
+import { t } from "./i18n";
 import { isRunning, mainWay, mode, modeLabel, proxyProblem, proxyTaken, restarting, status } from "./kernel";
 import { NOWHERE } from "./names";
 import { settings } from "./settings";
@@ -14,17 +15,17 @@ const usesNoNode = () => mode() !== "direct" && !isByRulesOnly() && currentNode(
 const isRefused = () => currentNode()?.name === NOWHERE;
 
 export function statusText(): string {
-  if (restarting() && ["stopped", "starting"].includes(status().kind)) return "正在重启";
+  if (restarting() && ["stopped", "starting"].includes(status().kind)) return t("status.restarting");
   switch (status().kind) {
     case "stopped":
-      return "未运行";
+      return t("status.stopped");
     case "starting":
-      return "正在启动";
+      return t("status.starting");
     case "running":
       // A mode that leaves the rules out is easy to forget.
-      return mode() === "rule" ? "运行中" : `运行中 · ${modeLabel()}`;
+      return mode() === "rule" ? t("status.running") : t("status.runningIn", { mode: modeLabel() });
     case "failed":
-      return "内核出错";
+      return t("status.failed");
   }
 }
 
@@ -39,22 +40,22 @@ export function statusTone(): LabelLook["tone"] {
 export function statusNote(): string {
   switch (status().kind) {
     case "starting":
-      return "启动完成前，软件直接上网";
+      return t("status.direct");
     case "running":
-      if (!takesTraffic()) return "没有接管流量，仅代理端口可用";
-      if (isRefused()) return "策略组没有节点，连接会被拒绝";
-      if (isByRulesOnly()) return "只有规则指定的流量走节点";
-      return usesNoNode() ? "没有使用节点，流量直接出去" : "";
+      if (!takesTraffic()) return t("status.portOnly");
+      if (isRefused()) return t("status.refused");
+      if (isByRulesOnly()) return t("status.byRules");
+      return usesNoNode() ? t("status.noNode") : "";
     default:
-      return "软件直接上网，不经过节点";
+      return t("status.allDirect");
   }
 }
 
 /** The same in one line, for the menu of the tray. */
 export function trayLine(): string {
-  if (!isRunning()) return `${statusText()}，软件直接上网`;
+  if (!isRunning()) return t("status.trayDirect", { status: statusText() });
   const node = currentNode();
-  return [statusText(), takesTraffic() ? (node ? linesOf(node.name).title : "") : "没有接管流量"]
+  return [statusText(), takesTraffic() ? (node ? linesOf(node.name).title : "") : t("status.notCaptured")]
     .filter((p) => p !== "")
     .join(" · ");
 }

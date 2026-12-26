@@ -1,0 +1,113 @@
+_version: 2
+
+networkCheck.good:
+  en: "The network is fine"
+  zh: "网络正常"
+
+networkCheck.goodDetail:
+  en: "The local network and the node both work. If only some sites fail to open, look up their route on the Rules page."
+  zh: "本地网络和节点都正常。如果只有个别网站打不开，可以在规则页查询它的走向。"
+
+networkCheck.offline:
+  en: "No network connection"
+  zh: "连不上网络"
+
+networkCheck.offlineDetail:
+  en: "Check Wi-Fi or the cable first, then the router."
+  zh: "先检查 Wi-Fi 或网线，再看路由器。"
+
+networkCheck.local:
+  en: "The local network is unstable"
+  zh: "本地网络不稳定"
+
+networkCheck.localDetail:
+  en: "The problem is before the node, so switching nodes does not help. Move closer to the router, or try another network."
+  zh: "问题出在到达节点之前，换节点没有用。可以靠近路由器，或换一个网络再试。"
+
+networkCheck.node:
+  en: "The node is unstable"
+  zh: "节点不稳定"
+
+networkCheck.nodeDetail:
+  en: "The local network is fine; the problem is the node. Try another one."
+  zh: "本地网络正常，问题在节点。可以换一个节点。"
+
+networkCheck.localGood:
+  en: "The local network is fine"
+  zh: "本地网络正常"
+
+networkCheck.directDetail:
+  en: "The mode is “All direct”, so traffic does not go through a node."
+  zh: "现在是“全部直连”，流量不经过节点。"
+
+networkCheck.noNode:
+  en: "No node in use"
+  zh: "没有使用节点"
+
+networkCheck.noNodeDetail:
+  en: "The local network is fine, but traffic goes out directly. Choose a node first."
+  zh: "本地网络正常，但流量正在直接出去。先选择一个节点。"
+
+networkCheck.noNodes:
+  en: "No nodes yet"
+  zh: "还没有节点"
+
+networkCheck.noNodesDetail:
+  en: "The local network is fine. Add a subscription or a node to use the proxy."
+  zh: "本地网络正常。添加订阅或节点后才能走代理。"
+
+networkCheck.notCaptured:
+  en: "Traffic is not captured"
+  zh: "没有接管流量"
+
+networkCheck.notCapturedDetail:
+  en: "The local network is fine, but neither the system proxy nor TUN mode is active, so most apps do not go through Yunfan."
+  zh: "本地网络正常，但系统代理和 TUN 模式都没有生效，多数软件不会经过云帆。"
+
+networkCheck.empty:
+  en: "No usable node"
+  zh: "没有可用的节点"
+
+networkCheck.emptyDetail:
+  en: "The local network is fine, but the policy group in use has no nodes, so connections are refused. Choose another route, or check how the group picks its nodes."
+  zh: "本地网络正常，但正在用的策略组里没有节点，连接会被拒绝。换一条线路，或检查这个策略组怎样挑选节点。"
+
+networkCheck.byRules:
+  en: "Traffic that matches no rule goes out directly; only what rules name goes through a node. Look up the route of a site on the Rules page."
+  zh: "没有命中规则的流量直接出去，只有规则指定的流量经过节点。可以在规则页查询一个网站的走向。"
+
+networkCheck.title:
+  en: "Check the network"
+  zh: "检查网络"
+
+networkCheck.checking:
+  en: "Testing the local network and the current node. This takes a few seconds."
+  zh: "分别测试本地网络和当前节点，大约需要几秒。"
+
+networkCheck.localLine:
+  en: "Local network"
+  zh: "本地网络"
+
+networkCheck.chooseNode:
+  en: "Choose Node"
+  zh: "选择节点"
+
+networkCheck.addSubscription:
+  en: "Add Subscription…"
+  zh: "添加订阅…"
+
+networkCheck.useProxy:
+  en: "Turn On System Proxy"
+  zh: "打开系统代理"
+
+networkCheck.again:
+  en: "Check Again"
+  zh: "重新检查"
+
+networkCheck.quality:
+  en: "Jitter %{jitter} ms · Lost %{lost}/%{asked}"
+  zh: "波动 %{jitter} ms · 丢失 %{lost}/%{asked}"
+
+networkCheck.noAnswer:
+  en: "No response"
+  zh: "没有响应"

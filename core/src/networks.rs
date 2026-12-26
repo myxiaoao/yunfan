@@ -5,6 +5,7 @@
 use crate::config::tag_prefix;
 use crate::devices::mac;
 use crate::ports::rename_node;
+use crate::tr;
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -37,13 +38,13 @@ pub fn list(template: &Value) -> Vec<Network> {
 pub fn save(template: &mut Value, network: &Network) -> Result<()> {
     let network = Network { name: network.name.trim().to_owned(), ..network.clone() };
     if network.name.is_empty() {
-        bail!("请填写网络名称");
+        bail!(tr!("请填写网络名称", "Enter a name for the network"));
     }
     if network.mode.is_empty() && network.outbound.is_empty() {
-        bail!("请选择模式或线路");
+        bail!(tr!("请选择模式或线路", "Choose a mode or a route"));
     }
     if !network.mode.is_empty() && !MODES.contains(&network.mode.as_str()) {
-        bail!("没有这个模式：{}", network.mode);
+        bail!(tr!("没有这个模式：{}", "No such mode: {}", network.mode));
     }
     let mut all = list(template);
     match all.iter_mut().find(|n| n.router == network.router) {
@@ -60,7 +61,7 @@ pub fn remove(template: &mut Value, router: &str) -> Result<()> {
 }
 
 fn write(template: &mut Value, all: &[Network]) -> Result<()> {
-    let template = template.as_object_mut().context("模板格式错误")?;
+    let template = template.as_object_mut().context(tr!("模板格式错误", "The template is damaged"))?;
     match all.is_empty() {
         true => drop(template.shift_remove(KEY)),
         false => drop(template.insert(KEY.into(), json!(all))),

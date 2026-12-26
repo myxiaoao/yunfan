@@ -2,6 +2,7 @@
 import { cleanup, Clipboard, resource, signal, View, type Resource } from "nsh";
 import type { MenuItem } from "nsh/desktop";
 import { Kernel, type LogLine } from "app-native";
+import { counted, t } from "./i18n";
 import { openPage } from "./navigation";
 import { PageBar } from "./PageBar";
 import { Button, IconButton } from "./ui/button";
@@ -18,10 +19,28 @@ const LIMIT = 1000;
 type Source = "recent" | "problems" | "app";
 
 const SOURCES: { value: Source; label: string; testID: string }[] = [
-  { value: "recent", label: "内核", testID: "log-all" },
+  {
+    value: "recent",
+    get label() {
+      return t("logs.kernel");
+    },
+    testID: "log-all",
+  },
   // Of the last week, where the others are of the last minutes.
-  { value: "problems", label: "警告和错误", testID: "log-problems" },
-  { value: "app", label: "云帆", testID: "log-app" },
+  {
+    value: "problems",
+    get label() {
+      return t("logs.problems");
+    },
+    testID: "log-problems",
+  },
+  {
+    value: "app",
+    get label() {
+      return t("logs.app");
+    },
+    testID: "log-app",
+  },
 ];
 
 const READ = { recent: Kernel.logs, problems: Kernel.problems, app: Kernel.journal };
@@ -60,9 +79,10 @@ export function Logs() {
   const shown = () => log() ?? [];
   const nothing = () => {
     if (!log()) return "";
-    return words() ? `没有符合「${words()}」的日志` : "没有日志";
+    return words() ? t("logs.noMatch", { text: words() }) : t("logs.none");
   };
-  const count = () => (shown().length < LIMIT ? `${shown().length} 行` : `最近 ${LIMIT} 行`);
+  const count = () =>
+    shown().length < LIMIT ? counted("line", shown().length) : t("logs.latest", { lines: counted("line", LIMIT) });
   /** The lines of the last minutes need no date. */
   const isToday = () => source() === "recent" && !words();
   const copy = async () => {
@@ -74,7 +94,7 @@ export function Logs() {
     <View class="flex-1">
       <PageBar>
         <Tabs
-          accessibilityLabel="日志范围"
+          accessibilityLabel={t("logs.sources")}
           of={SOURCES}
           value={source()}
           onChange={({ value }) => {
@@ -82,12 +102,16 @@ export function Logs() {
             paused.set(false);
           }}
         />
-        <SearchField value={search()} placeholder="搜索 7 天内的日志" onChange={({ value }) => search.set(value)} />
+        <SearchField value={search()} placeholder={t("logs.search")} onChange={({ value }) => search.set(value)} />
         <Label kind="detail" class="px-1 tabular-nums">
           {count()}
         </Label>
-        <Button testID="log-pause" label={paused() ? "继续" : "暂停"} onPress={() => paused.set(!paused())} />
-        <Button label={copied() ? "已复制" : "复制"} onPress={copy} />
+        <Button
+          testID="log-pause"
+          label={paused() ? t("logs.resume") : t("logs.pause")}
+          onPress={() => paused.set(!paused())}
+        />
+        <Button label={copied() ? t("common.copied") : t("logs.copy")} onPress={copy} />
       </PageBar>
       <List
         each={shown()}
@@ -113,7 +137,14 @@ export function Logs() {
               {line().message}
             </Label>
             <If when={line().id && !isFollowing()}>
-              <IconButton quiet small icon="route" label="只看这个连接" onPress={() => showLog(line().id)} />
+              <IconButton
+                testID="log-follow"
+                quiet
+                small
+                icon="route"
+                label={t("logs.follow")}
+                onPress={() => showLog(line().id)}
+              />
             </If>
           </View>
         )}
@@ -125,14 +156,14 @@ export function Logs() {
 /** What can be asked next about a line. */
 function menu(line: LogLine): MenuItem[] {
   return [
-    { label: "只看这个连接", disabled: !line.id, onSelect: () => showLog(line.id) },
+    { label: t("logs.follow"), disabled: !line.id, onSelect: () => showLog(line.id) },
     {
-      label: "看这一分钟的内核日志",
+      label: t("logs.minute"),
       disabled: !line.time,
       onSelect: () => showLog(`${line.date} ${line.time.slice(0, 5)}`),
     },
     { type: "separator" },
-    { label: "复制这一行", onSelect: () => void Clipboard.writeText(asText(line)) },
+    { label: t("logs.copyLine"), onSelect: () => void Clipboard.writeText(asText(line)) },
   ];
 }
 

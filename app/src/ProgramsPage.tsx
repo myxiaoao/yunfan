@@ -4,6 +4,7 @@ import { Traffic, type Rule } from "app-native";
 import { DoneNotice } from "./DoneNotice";
 import { bytes } from "./format";
 import { linesOf } from "./groups";
+import { counted, listed, t } from "./i18n";
 import { snapshot } from "./kernel";
 import { PageBar } from "./PageBar";
 import { addRule, isPaused, removeRule, rules, rulesProblem, saving, setTarget, targetName, targets } from "./rules";
@@ -55,16 +56,22 @@ export function ProgramsPage() {
   };
   const nothing = () => {
     if (!seen()) return "";
-    if (search().trim()) return `没有符合「${search().trim()}」的软件`;
-    return isBlind() ? "授权后，这里会列出上网的软件。" : "还没有软件通过云帆上网";
+    if (search().trim()) return t("programsPage.noMatch", { text: search().trim() });
+    return isBlind() ? t("programsPage.needsPermission") : t("programsPage.none");
   };
   return (
     <View class="flex-1">
       <PageBar>
         <ViewTabs />
-        <SearchField value={search()} placeholder="搜索软件" onChange={({ value }) => search.set(value)} />
+        <SearchField
+          value={search()}
+          placeholder={t("programsPage.search")}
+          onChange={({ value }) => search.set(value)}
+        />
         <Label kind="detail" class="px-1 tabular-nums">
-          {saving() ? "正在保存" : `最近 ${DAYS} 天 ${programs().length} 个`}
+          {saving()
+            ? t("common.saving")
+            : t("programsPage.recent", { programs: counted("program", DAYS), days: programs().length })}
         </Label>
       </PageBar>
       <Above when={areRulesOff() || isBlind() || rulesProblem() !== ""}>
@@ -90,23 +97,23 @@ function ProgramRow(props: { of: Program }) {
   /** Where its open connections go. */
   const ways = () => {
     const chains = snapshot().connections.filter((c) => (c.app || c.process) === name());
-    return [...new Set(chains.map((c) => linesOf(c.chain[0] ?? "").title))].join("、");
+    return listed([...new Set(chains.map((c) => linesOf(c.chain[0] ?? "").title))]);
   };
   const choices = () => [
-    { value: null as string | null, label: "按其他规则" },
+    { value: null as string | null, label: t("programsPage.byRules") },
     ...targets().map((t) => ({ value: t as string | null, label: targetName(t) })),
   ];
   return (
     <ListRow divided>
       <Clipped class="w-56" text={name()} />
-      <Clipped kind="note" class="flex-1" text={ways() ? `正在走 ${ways()}` : ""} />
+      <Clipped kind="note" class="flex-1" text={ways() ? t("programsPage.now", { ways: ways() }) : ""} />
       <Label kind="note" class="w-20 text-end tabular-nums">
         {props.of.moved ? bytes(props.of.moved) : ""}
       </Label>
       <View class="w-32 items-end">
         <Select
           testID={`program-${name()}`}
-          accessibilityLabel={`${name()} 的去向`}
+          accessibilityLabel={t("programsPage.routeOf", { name: name() })}
           quiet
           disabled={saving()}
           of={choices()}

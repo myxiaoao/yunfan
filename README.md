@@ -14,14 +14,14 @@ English · [简体中文](README.zh-CN.md)
 </div>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/nodes-dark.png">
-  <img src="docs/images/nodes-light.png" alt="The Nodes page: nodes listed by group, with their delay, exit country and the services that work">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/en/nodes-dark.png">
+  <img src="docs/images/en/nodes-light.png" alt="The Nodes page: nodes listed by group, with their delay, exit country and the services that work">
 </picture>
 
 > [!NOTE]
 > The first version has not been released yet, so the Homebrew commands and downloads below will not work until then. For now, you can [build from source](CONTRIBUTING.md#构建).
 
-Yunfan is for Mac users who have several subscriptions and need different apps and browsers to always exit in different regions. It does not provide any nodes: bring your own subscription or node links. The interface and the documents linked below are currently in Simplified Chinese only.
+Yunfan is for Mac users who have several subscriptions and need different apps and browsers to always exit in different regions. It does not provide any nodes: bring your own subscription or node links. The interface is in English and Simplified Chinese.
 
 ## Highlights
 
@@ -57,12 +57,12 @@ Yunfan is not notarized by Apple, so macOS refuses to open it by default. The co
 
 A window opens on first launch. Follow its buttons step by step:
 
-1. **下载并安装** (Download and install) the sing-box kernel.
-2. **添加订阅…** (Add subscription), or paste node links.
-3. **启动** (Start). By default, Yunfan uses the node with the lowest delay and connects directly to sites in mainland China.
-4. Choose **系统代理** (System proxy) or **TUN 模式** (TUN mode, which needs an administrator password).
+1. **Download and Install** the sing-box kernel.
+2. **Add Subscription…**, or paste node links.
+3. **Start**. By default, Yunfan uses the node with the lowest delay and connects directly to sites in mainland China.
+4. Choose **System Proxy** or **TUN Mode…**, which needs an administrator password.
 
-You are all set when the sidebar shows a green **运行中** (Running) and you can open sites that were unreachable before. Yunfan lives in the menu bar and has no Dock icon; open its window from there.
+You are all set when the sidebar shows a green **Running** and you can open sites that were unreachable before. Yunfan lives in the menu bar and has no Dock icon; open its window from there.
 
 See the [installation guide](docs/install.md) for detailed steps and how to uninstall.
 
@@ -70,18 +70,18 @@ See the [installation guide](docs/install.md) for detailed steps and how to unin
 
 | Connections | Rules |
 | --- | --- |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/connections-dark.png"><img src="docs/images/connections-light.png" alt="The Connections page"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/rules-dark.png"><img src="docs/images/rules-light.png" alt="The Rules page"></picture> |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/en/connections-dark.png"><img src="docs/images/en/connections-light.png" alt="The Connections page"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/en/rules-dark.png"><img src="docs/images/en/rules-light.png" alt="The Rules page"></picture> |
 
 The nodes and data in the screenshots are made up.
 
 ## Documentation
 
-All of these are in Simplified Chinese.
+The user guide is in English. The other documents are in Simplified Chinese.
 
 | Document | Contents |
 | --- | --- |
 | [Installation](docs/install.md) | Installing, updating, adding the kernel by hand, uninstalling |
-| [User guide](docs/guide.md) | Subscriptions, nodes, rules, ports, backups and common problems |
+| [User guide](docs/guide.en.md) | Subscriptions, nodes, rules, ports, backups and common problems |
 | [LAN devices](docs/lan.md) | Sharing the proxy, acting as a gateway, routing by device (experimental) |
 | [Command line and AI tools](docs/agent.md) | The `yunfan` command, MCP and HTTP |
 | [Browser extension](extension/README.md) | Keeping a browser profile on one route |

@@ -5,6 +5,7 @@
 //! `from`, what tells the config it was brought in from. `rule_groups` of the template says more about
 //! the groups by their names.
 
+use crate::tr;
 use crate::{groups, ports, rule_groups, rule_sets};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
@@ -14,7 +15,6 @@ pub const REJECT: &str = "REJECT";
 const GLOBAL: &str = "GLOBAL";
 /// The key of the last rule, which takes what no other matched.
 const FINAL: &str = "final";
-pub const OTHERS: &str = "其他流量";
 pub(crate) const NOTE: &str = "note";
 pub(crate) const GROUP: &str = "group";
 const UNTIL: &str = "until";
@@ -22,10 +22,18 @@ const UNTIL: &str = "until";
 pub(crate) const MARK: &str = "_id";
 pub(crate) const FROM: &str = "from";
 const APP: &str = ".app";
-/// The group of the rules that end.
-pub const PASSING: &str = "临时规则";
 /// The values of one rule that are named; an import can bring thousands.
 const SHOWN: usize = 30;
+/// What the last rule is called.
+pub fn others() -> String {
+    tr!("其他流量", "Other traffic")
+}
+
+/// The group of the rules that end.
+pub fn passing() -> String {
+    tr!("临时规则", "Temporary rules")
+}
+
 /// What a rule can be made of. `port` also takes a range.
 ///
 /// A program that ends in [`APP`] stands for all that is inside of that app.
@@ -77,7 +85,7 @@ pub fn list(template: &Value) -> Vec<Rule> {
     if let Some(target) = template["route"]["final"].as_str() {
         rules.push(Rule {
             key: FINAL.into(),
-            label: OTHERS.into(),
+            label: others(),
             value: String::new(),
             target: target.into(),
             note: String::new(),
@@ -145,12 +153,12 @@ pub fn add_until(template: &mut Value, kind: &str, value: &str, target: &str, no
     let rules = rules_mut(template)?;
     rules.retain(|r| until(r).is_none() || !has_condition(r, &rule));
     write(&mut rule, NOTE, note);
-    write(&mut rule, GROUP, PASSING);
+    write(&mut rule, GROUP, &passing());
     rule[UNTIL] = json!(end);
     set(&mut rule, target);
     rules.insert(first(rules), rule);
     // It has only this while to count.
-    rule_groups::set_on(template, PASSING, true)
+    rule_groups::set_on(template, &passing(), true)
 }
 
 /// Adds one for each value, in their order. With `end` they end then, and are in no group of the user's.
@@ -173,7 +181,8 @@ pub fn add_many(
 pub fn keep(template: &mut Value, key: &str) -> Result<()> {
     let index = find(template, key)?;
     let rule = rules_mut(template)?.remove(index);
-    let (kind, value, target) = parts_of(&rule).context("这条规则不能在这里修改")?;
+    let (kind, value, target) =
+        parts_of(&rule).context(tr!("这条规则不能在这里修改", "This rule cannot be changed here"))?;
     add(template, &kind, &value, &target, rule[NOTE].as_str().unwrap_or_default(), "")
 }
 
@@ -200,9 +209,11 @@ pub fn edit(template: &mut Value, key: &str, matching: Option<(&str, &str)>, not
     let rules = rules_mut(template)?;
     if let Some(mut rule) = matching {
         let old = &rules[index];
-        let target = target(old).filter(|_| simple(old).is_some()).context("这条规则不能在这里修改")?;
+        let target = target(old)
+            .filter(|_| simple(old).is_some())
+            .context(tr!("这条规则不能在这里修改", "This rule cannot be changed here"))?;
         if rules.iter().enumerate().any(|(i, r)| i != index && until(r) == until(old) && has_condition(r, &rule)) {
-            bail!("已有相同条件的规则");
+            bail!(tr!("已有相同条件的规则", "There already is a rule with this condition"));
         }
         // With another condition it is the user's own, which the next import leaves alone.
         if has_condition(old, &rule) {
@@ -235,15 +246,15 @@ fn condition(template: &Value, kind: &str, value: &str) -> Result<Value> {
     let value = value.trim();
     let value = if matches!(kind, "domain_suffix" | "domain") { domain(value) } else { value };
     if value.is_empty() {
-        bail!("请填写规则内容");
+        bail!(tr!("请填写规则内容", "Enter what to match"));
     }
     if !KINDS.contains(&kind) {
-        bail!("不支持的规则类型：{kind}");
+        bail!(tr!("不支持的规则类型：{kind}", "Unsupported kind of rule: {kind}"));
     }
     // The kernel's check lets this pass, and the kernel then ends over it.
     let mut sets = template["route"]["rule_set"].as_array().into_iter().flatten();
     if kind == "rule_set" && !sets.any(|s| s["tag"] == value) {
-        bail!("没有规则集「{value}」");
+        bail!(tr!("没有规则集「{value}」", "No rule set “{value}”"));
     }
     match (kind, value.strip_suffix(APP)) {
         ("port", _) => ports(value),
@@ -272,7 +283,10 @@ fn ports(text: &str) -> Result<Value> {
             .map(|(from, to)| json!({ "port_range": [format!("{from}:{to}")] })),
         None => port(text).map(|p| json!({ "port": [p] })),
     };
-    ports.context("端口应为 1 到 65535 的数字，或 8000-9000 这样的范围")
+    ports.context(tr!(
+        "端口应为 1 到 65535 的数字，或 8000-9000 这样的范围",
+        "The port must be a number from 1 to 65535, or a range such as 8000-9000"
+    ))
 }
 
 fn has_condition(rule: &Value, condition: &Value) -> bool {
@@ -347,7 +361,8 @@ pub(crate) fn main_way(config: &Value) -> Option<String> {
 
 /// Lets the kernel's mode decide before the rules: `direct` and `global` leave them out.
 pub fn add_modes(config: &mut Value) -> Result<()> {
-    let outbounds = config["outbounds"].as_array().context("模板缺少 outbounds")?;
+    let outbounds =
+        config["outbounds"].as_array().context(tr!("模板缺少 outbounds", "The template has no outbounds"))?;
     let direct = outbounds.iter().find(|o| o["type"] == "direct").and_then(|o| o["tag"].as_str().map(str::to_owned));
     let global = global(config);
     let rules = rules_mut(config)?;
@@ -386,7 +401,7 @@ pub fn remove(template: &mut Value, key: &str) -> Result<()> {
 /// Puts back a rule that was removed, where its key says it was.
 pub fn put_back(template: &mut Value, key: &str) -> Result<()> {
     let removed = key.split_once(':').and_then(|(i, rule)| Some((i.parse().ok()?, serde_json::from_str(rule).ok()?)));
-    let (index, rule): (usize, Value) = removed.context("无法撤销")?;
+    let (index, rule): (usize, Value) = removed.context(tr!("无法撤销", "Cannot undo this"))?;
     let rules = rules_mut(template)?;
     rules.insert(index.min(rules.len()), rule);
     Ok(())
@@ -395,7 +410,7 @@ pub fn put_back(template: &mut Value, key: &str) -> Result<()> {
 pub fn set_target(template: &mut Value, key: &str, target: &str) -> Result<()> {
     if key == FINAL {
         if target == REJECT {
-            bail!("其他流量不能设为拦截");
+            bail!(tr!("其他流量不能设为拦截", "Other traffic cannot be blocked"));
         }
         template["route"]["final"] = json!(target);
         return Ok(());
@@ -410,8 +425,12 @@ pub(crate) fn rules(template: &Value) -> &[Value] {
 }
 
 pub(crate) fn rules_mut(template: &mut Value) -> Result<&mut Vec<Value>> {
-    let route = template["route"].as_object_mut().context("模板缺少 route")?;
-    route.entry("rules").or_insert_with(|| json!([])).as_array_mut().context("模板的 route.rules 格式错误")
+    let route = template["route"].as_object_mut().context(tr!("模板缺少 route", "The template has no route"))?;
+    route
+        .entry("rules")
+        .or_insert_with(|| json!([]))
+        .as_array_mut()
+        .context(tr!("模板的 route.rules 格式错误", "The route.rules of the template is damaged"))
 }
 
 pub(crate) fn key(index: usize, rule: &Value) -> String {
@@ -420,7 +439,7 @@ pub(crate) fn key(index: usize, rule: &Value) -> String {
 
 pub(crate) fn find(template: &Value, wanted: &str) -> Result<usize> {
     let found = rules(template).iter().enumerate().position(|(i, r)| key(i, r) == wanted);
-    found.context("规则已变化，请重试")
+    found.context(tr!("规则已变化，请重试", "The rules have changed. Try again"))
 }
 
 pub(crate) fn target(rule: &Value) -> Option<String> {
@@ -464,8 +483,8 @@ pub fn describe(rule: &Value) -> String {
 /// What a rule matches: the kind in a word, and the value.
 fn parts(rule: &Value) -> (String, String) {
     match rule["clash_mode"].as_str() {
-        Some("global") => return ("全局模式".into(), String::new()),
-        Some("direct") => return ("直连模式".into(), String::new()),
+        Some("global") => return (tr!("全局模式", "Global mode"), String::new()),
+        Some("direct") => return (tr!("直连模式", "Direct mode"), String::new()),
         _ => {}
     }
     let rule = bare(rule);
@@ -473,9 +492,9 @@ fn parts(rule: &Value) -> (String, String) {
     match (fields().count(), fields().next()) {
         (1, Some((field, value))) if rule["invert"] != true => {
             let field = if value[0].as_str().and_then(app_of).is_some() { "process_name" } else { field };
-            (label(field).into(), values(field, value))
+            (label(field), values(field, value))
         }
-        _ => ("组合".into(), combined(&rule)),
+        _ => (tr!("组合", "Combination"), combined(&rule)),
     }
 }
 
@@ -483,14 +502,14 @@ fn parts(rule: &Value) -> (String, String) {
 fn combined(rule: &Value) -> String {
     let text = if rule["type"] == "logical" {
         let parts: Vec<String> = rule["rules"].as_array().into_iter().flatten().map(combined).collect();
-        parts.join(if rule["mode"] == "or" { " 或 " } else { " 且 " })
+        parts.join(&if rule["mode"] == "or" { tr!(" 或 ", " or ") } else { tr!(" 且 ", " and ") })
     } else {
         let fields = rule.as_object().into_iter().flatten().filter(|(name, _)| *name != "invert");
         let parts: Vec<String> =
             fields.map(|(name, value)| format!("{} {}", label(name), values(name, value))).collect();
-        parts.join(" 且 ")
+        parts.join(&tr!(" 且 ", " and "))
     };
-    if rule["invert"] == true { format!("非（{text}）") } else { text }
+    if rule["invert"] == true { tr!("非（{text}）", "not ({text})") } else { text }
 }
 
 /// The rule of a connection, `rule_set=cn => route(DIRECT)` as the kernel writes it, in the words of
@@ -498,14 +517,14 @@ fn combined(rule: &Value) -> String {
 pub fn explain(rule: &str) -> String {
     let condition = rule.split(" => ").next().unwrap_or(rule);
     if condition == FINAL {
-        return OTHERS.into();
+        return others();
     }
     if condition.contains("ip_is_private") && condition.contains("source_") {
-        return "设备的线路".into();
+        return tr!("设备的线路", "Route of the device");
     }
     // A port's own rule has the port before its condition.
     if let Some((port, own)) = condition.split_once(' ').filter(|(p, _)| p.starts_with("inbound=")) {
-        return format!("{}：{}", explain(port), explain(own));
+        return tr!("{}：{}", "{}: {}", explain(port), explain(own));
     }
     match condition.split_once('=') {
         Some((_, value)) if let Some(app) = app_of(value) => format!("{} {app}", label("process_name")),
@@ -516,20 +535,20 @@ pub fn explain(rule: &str) -> String {
     }
 }
 
-fn label(field: &str) -> &str {
+fn label(field: &str) -> String {
     match field {
-        "domain" => "完整域名",
-        "domain_suffix" => "域名",
-        "domain_keyword" => "域名包含",
-        "domain_regex" => "域名正则",
-        "ip_cidr" => "IP",
-        "port" | "port_range" => "端口",
-        "process_name" => "软件",
-        "process_path_regex" => "软件正则",
-        "rule_set" => "规则集",
-        "network" => "协议",
-        "inbound" => "代理端口",
-        other => other,
+        "domain" => tr!("完整域名", "Exact domain"),
+        "domain_suffix" => tr!("域名", "Domain"),
+        "domain_keyword" => tr!("域名包含", "Domain contains"),
+        "domain_regex" => tr!("域名正则", "Domain regex"),
+        "ip_cidr" => "IP".into(),
+        "port" | "port_range" => tr!("端口", "Port"),
+        "process_name" => tr!("软件", "App"),
+        "process_path_regex" => tr!("软件正则", "App regex"),
+        "rule_set" => tr!("规则集", "Rule set"),
+        "network" => tr!("协议", "Protocol"),
+        "inbound" => tr!("代理端口", "Proxy port"),
+        other => other.to_owned(),
     }
 }
 
@@ -537,8 +556,12 @@ fn values(field: &str, value: &Value) -> String {
     match value {
         Value::Array(items) => {
             let shown: Vec<_> = items.iter().take(SHOWN).map(|v| values(field, v)).collect();
-            let rest = if items.len() > SHOWN { format!(" 等 {} 个", items.len()) } else { String::new() };
-            shown.join("、") + &rest
+            let rest = if items.len() > SHOWN {
+                tr!(" 等 {} 个", " and more ({} in all)", items.len())
+            } else {
+                String::new()
+            };
+            shown.join(&tr!("、", ", ")) + &rest
         }
         Value::String(text) => plain(field, text),
         other => other.to_string(),

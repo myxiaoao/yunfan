@@ -1,0 +1,21 @@
+_version: 2
+
+networks.network:
+  en: "network “%{name}”"
+  zh: "网络「%{name}」"
+
+networks.newNetwork:
+  en: "the new network"
+  zh: "新网络"
+
+networks.askRemove:
+  en: "Delete the network “%{name}”?"
+  zh: "删除网络「%{name}」？"
+
+networks.askRemoveNow:
+  en: "The original mode and route come back right away. "
+  zh: "原来的模式和线路会立即恢复。"
+
+networks.askRemoveDetail:
+  en: "You have to be connected to this network to set it up again, or you can restore it from Backups in Settings."
+  zh: "以后要连上这个网络才能重新设置，也可以在设置的“备份”中恢复。"

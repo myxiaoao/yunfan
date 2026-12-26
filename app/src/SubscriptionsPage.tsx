@@ -3,6 +3,7 @@ import { signal, View, type Signal } from "nsh";
 import { Subscriptions, type Node, type Subscription } from "app-native";
 import type { MenuItem } from "nsh/desktop";
 import { bytes, date, dateTime } from "./format";
+import { clauses, counted, listed, t } from "./i18n";
 import { ImportSteps } from "./ImportRow";
 import { importing, importOwner, lookInto, report } from "./imports";
 import { isAdding, openSettings, setAdding } from "./navigation";
@@ -24,15 +25,47 @@ import { Select } from "./ui/select";
 import { Card as Frame, Meter, OpenForm } from "./ui/surface";
 
 const INTERVALS: { value: number | null; label: string }[] = [
-  { value: null, label: "手动更新" },
-  { value: 60, label: "每小时更新" },
-  { value: 360, label: "每 6 小时更新" },
-  { value: 1440, label: "每天更新" },
+  {
+    value: null,
+    get label() {
+      return t("subscriptionsPage.byHand");
+    },
+  },
+  {
+    value: 60,
+    get label() {
+      return t("subscriptionsPage.hourly");
+    },
+  },
+  {
+    value: 360,
+    get label() {
+      return t("subscriptionsPage.sixHourly");
+    },
+  },
+  {
+    value: 1440,
+    get label() {
+      return t("subscriptionsPage.daily");
+    },
+  },
 ];
 
 const SOURCES = [
-  { value: false, label: "订阅链接", testID: "by-url" },
-  { value: true, label: "节点链接", testID: "by-hand" },
+  {
+    value: false,
+    get label() {
+      return t("subscriptionsPage.link");
+    },
+    testID: "by-url",
+  },
+  {
+    value: true,
+    get label() {
+      return t("subscriptionsPage.nodeLinks");
+    },
+    testID: "by-hand",
+  },
 ];
 
 /** What was typed stays while other pages show. */
@@ -50,9 +83,19 @@ export function SubscriptionsPage() {
     <View class="flex-1">
       <PageBar narrow>
         <Label kind="detail" class="flex-1 truncate px-1 tabular-nums">
-          {subscriptions().length ? `${subscriptions().length} 个来源，共 ${nodes()} 个节点` : ""}
+          {subscriptions().length
+            ? t("subscriptionsPage.summary", {
+                sources: counted("source", subscriptions().length),
+                nodes: counted("node", nodes()),
+              })
+            : ""}
         </Label>
-        <Button testID="open-add-subscription" label="添加订阅…" expanded={isAdding()} onPress={flip} />
+        <Button
+          testID="open-add-subscription"
+          label={t("subscriptionsPage.create")}
+          expanded={isAdding()}
+          onPress={flip}
+        />
       </PageBar>
       <Page narrow>
         <If when={isAdding()}>
@@ -65,13 +108,13 @@ export function SubscriptionsPage() {
           <NextStep />
         </If>
         <If when={!subscriptions().length && !isAdding()}>
-          <Empty text="还没有节点。添加订阅链接，或直接粘贴节点链接。">
+          <Empty text={t("subscriptionsPage.none")}>
             <View class="flex-row gap-2">
-              <Button variant="primary" label="添加订阅…" onPress={flip} />
+              <Button variant="primary" label={t("subscriptionsPage.create")} onPress={flip} />
               <Button
                 testID="go-import"
-                label="从 Clash、Surge 导入…"
-                onPress={() => openSettings("tools", "导入和备份")}
+                label={t("subscriptionsPage.import")}
+                onPress={() => openSettings("tools", "settingsPage.data")}
               />
             </View>
           </Empty>
@@ -102,13 +145,18 @@ function AddForm() {
   };
   return (
     <View class="gap-2">
-      <Tabs accessibilityLabel="添加方式" of={SOURCES} value={byHand()} onChange={({ value }) => byHand.set(value)} />
+      <Tabs
+        accessibilityLabel={t("subscriptionsPage.how")}
+        of={SOURCES}
+        value={byHand()}
+        onChange={({ value }) => byHand.set(value)}
+      />
       <View class="flex-row items-start gap-2">
         <TextField
           testID="add-name"
           class="w-40"
-          accessibilityLabel="名称"
-          placeholder="名称"
+          accessibilityLabel={t("subscriptionsPage.name")}
+          placeholder={t("subscriptionsPage.name")}
           autoFocus
           value={name()}
           onChange={(e) => name.set(e.value)}
@@ -119,8 +167,8 @@ function AddForm() {
             <TextField
               testID="add-url"
               class="flex-1"
-              accessibilityLabel="订阅链接"
-              placeholder="https:// 开头的订阅链接"
+              accessibilityLabel={t("subscriptionsPage.link")}
+              placeholder={t("subscriptionsPage.linkPlaceholder")}
               value={url()}
               onChange={(e) => url.set(e.value)}
               onSubmit={add}
@@ -129,7 +177,7 @@ function AddForm() {
         >
           <LinksField value={links()} onChange={(value) => links.set(value)} />
         </If>
-        <Button testID="add" variant="primary" label="添加" busy={adding()} onPress={add} />
+        <Button testID="add" variant="primary" label={t("common.add")} busy={adding()} onPress={add} />
       </View>
     </View>
   );
@@ -142,8 +190,8 @@ function LinksField(props: { value: string; onChange: (value: string) => void })
       testID="node-links"
       multiline
       class="flex-1"
-      accessibilityLabel="节点链接"
-      placeholder="每行一个节点链接，例如 vless://…、ss://…、socks5://…"
+      accessibilityLabel={t("subscriptionsPage.nodeLinks")}
+      placeholder={t("subscriptionsPage.nodesPlaceholder")}
       value={props.value}
       onChange={(e) => props.onChange(e.value)}
     />
@@ -165,34 +213,34 @@ function Card(props: { of: Subscription }) {
   const run = (action: () => Promise<unknown>) => void act(id(), action);
   const remove = async () => {
     const goOn = await confirm({
-      title: `删除「${props.of.name}」？`,
-      description: `它的 ${props.of.nodes.length} 个节点会从策略组中移除。之后可以在设置的“备份”中恢复。`,
-      action: "删除",
+      title: t("subscriptionsPage.askRemove", { name: props.of.name }),
+      description: t("subscriptionsPage.askRemoveDetail", { nodes: counted("node", props.of.nodes.length) }),
+      action: t("common.delete"),
     });
     if (goOn) run(() => Subscriptions.remove(id()));
   };
   const removeNode = async (index: number, name: string) => {
     const goOn = await confirm({
-      title: `删除节点「${name}」？`,
-      description: "它的链接只在这里。之后可以在设置的“备份”中恢复。",
-      action: "删除",
+      title: t("subscriptionsPage.askRemoveNode", { name }),
+      description: t("subscriptionsPage.askRemoveNodeDetail"),
+      action: t("common.delete"),
     });
     if (goOn) run(() => Subscriptions.removeNode(id(), index, name));
   };
   const actions = (): MenuItem[] => [
-    { label: "编辑…", disabled: editing(), onSelect: () => flip(editing) },
+    { label: t("subscriptionsPage.edit"), disabled: editing(), onSelect: () => flip(editing) },
     ...(props.of.broughtIn
-      ? [{ label: "重新导入规则和策略组…", disabled: importing() !== null, onSelect: () => see(id()) }]
+      ? [{ label: t("subscriptionsPage.importAgain"), disabled: importing() !== null, onSelect: () => see(id()) }]
       : []),
     { type: "separator" },
-    { label: "删除…", destructive: true, onSelect: () => void remove() },
+    { label: t("common.remove"), destructive: true, onSelect: () => void remove() },
   ];
   return (
     <Frame class="gap-3 p-3">
       <View class="flex-row items-center gap-2">
         <Switch
           testID={`enable-${props.of.name}`}
-          accessibilityLabel={`启用 ${props.of.name}`}
+          accessibilityLabel={t("subscriptionsPage.enableOf", { name: props.of.name })}
           checked={props.of.enabled}
           disabled={working()}
           onChange={({ checked }) => run(() => Subscriptions.setEnabled(id(), checked))}
@@ -201,20 +249,20 @@ function Card(props: { of: Subscription }) {
           {props.of.name}
         </Label>
         <Label kind="detail" class="flex-1 truncate">
-          {props.of.manual ? "手动添加的节点" : props.of.host}
+          {props.of.manual ? t("subscriptionsPage.manual") : props.of.host}
         </Label>
         <If when={!props.of.manual}>
           <Button
             testID={`update-${props.of.name}`}
-            accessibilityLabel={`更新 ${props.of.name}`}
-            label="更新"
+            accessibilityLabel={t("subscriptionsPage.updateOf", { name: props.of.name })}
+            label={t("subscriptionsPage.update")}
             busy={working()}
             onPress={() => run(() => Subscriptions.update(id()))}
           />
         </If>
         <Dropdown
           testID={`subscription-more-${props.of.name}`}
-          accessibilityLabel={`${props.of.name} 的更多操作`}
+          accessibilityLabel={t("subscriptionsPage.moreFor", { name: props.of.name })}
           disabled={working()}
           items={actions()}
         />
@@ -229,7 +277,7 @@ function Card(props: { of: Subscription }) {
         <If when={props.of.total}>
           {(total) => (
             <Meter
-              accessibilityLabel={`${props.of.name} 已用的流量`}
+              accessibilityLabel={t("subscriptionsPage.usageOf", { name: props.of.name })}
               share={(props.of.used ?? 0) / total()}
               short={isNearlyUsed(props.of)}
             />
@@ -239,7 +287,12 @@ function Card(props: { of: Subscription }) {
       </View>
       <If when={props.of.error}>
         {(error) => (
-          <Problem text={`${props.of.nodes.length ? "更新失败，仍在使用上次的节点" : "下载失败"}：${error()}`} />
+          <Problem
+            text={t("common.because", {
+              what: props.of.nodes.length ? t("subscriptionsPage.failedKept") : t("subscriptionsPage.failed"),
+              why: error(),
+            })}
+          />
         )}
       </If>
       <Extras of={props.of} />
@@ -248,11 +301,11 @@ function Card(props: { of: Subscription }) {
           <Select
             testID={`interval-${props.of.name}`}
             align="start"
-            accessibilityLabel={`${props.of.name} 的更新间隔`}
+            accessibilityLabel={t("subscriptionsPage.intervalOf", { name: props.of.name })}
             disabled={working()}
             of={INTERVALS}
             value={props.of.interval ?? null}
-            other={`每 ${props.of.interval} 分钟更新`}
+            other={t("subscriptionsPage.everyMinutes", { minutes: props.of.interval ?? "" })}
             onChange={({ value }) => run(() => Subscriptions.setInterval(id(), value))}
           />
         </If>
@@ -260,8 +313,11 @@ function Card(props: { of: Subscription }) {
         <Button
           testID={`nodes-${props.of.name}`}
           variant="ghost"
-          accessibilityLabel={`${open() ? "收起" : "查看"} ${props.of.name} 的节点`}
-          label={open() ? "收起节点" : "查看节点"}
+          accessibilityLabel={t("subscriptionsPage.nodesOf", {
+            what: open() ? t("subscriptionsPage.hideNodes") : t("subscriptionsPage.showNodes"),
+            name: props.of.name,
+          })}
+          label={open() ? t("subscriptionsPage.hideNodes") : t("subscriptionsPage.showNodes")}
           expanded={open()}
           onPress={() => flip(open)}
         />
@@ -294,21 +350,24 @@ function see(id: string) {
 function Extras(props: { of: Subscription }) {
   const isShown = () => importOwner() === props.of.id && (report() !== null || importing() !== null);
   const what = () =>
-    [props.of.rules ? `${props.of.rules} 条规则` : "", props.of.groups ? `${props.of.groups} 个策略组` : ""]
-      .filter((p) => p !== "")
-      .join("、");
+    listed(
+      [
+        props.of.rules ? counted("rule", props.of.rules) : "",
+        props.of.groups ? counted("policyGroup", props.of.groups) : "",
+      ].filter((p) => p !== ""),
+    );
   const isLooking = () => importing() === "look" && importOwner() === props.of.id;
   return (
     <>
       <If when={(props.of.rules >= FEW_RULES || isLooking()) && !(isShown() && report())}>
         <View class="flex-row items-center gap-2">
           <Label kind="detail" class="flex-1">
-            {props.of.broughtIn ? "正在重新读取它的规则和策略组。" : `它自带的 ${what()}没有使用，云帆只取节点。`}
+            {props.of.broughtIn ? t("subscriptionsPage.reading") : t("subscriptionsPage.unusedParts", { what: what() })}
           </Label>
           <Button
             testID={`extras-${props.of.name}`}
             size="sm"
-            label="查看并导入…"
+            label={t("subscriptionsPage.review")}
             busy={isLooking()}
             disabled={importing() !== null}
             onPress={() => see(props.of.id)}
@@ -325,7 +384,7 @@ function Extras(props: { of: Subscription }) {
 function EditForm(props: { of: Subscription; onDone: () => void }) {
   onEscape(async () => {
     const isChanged = name() !== props.of.name || added() !== "";
-    if (!isChanged || (await confirmDiscard(`「${props.of.name}」`))) props.onDone();
+    if (!isChanged || (await confirmDiscard(t("subscriptionsPage.quoted", { name: props.of.name })))) props.onDone();
   });
   const name = signal(props.of.name);
   /** A new address, or links of more nodes. */
@@ -344,8 +403,8 @@ function EditForm(props: { of: Subscription; onDone: () => void }) {
       <TextField
         testID="edit-name"
         class="w-40"
-        accessibilityLabel="名称"
-        placeholder="名称"
+        accessibilityLabel={t("subscriptionsPage.name")}
+        placeholder={t("subscriptionsPage.name")}
         value={name()}
         onChange={(e) => name.set(e.value)}
       />
@@ -355,8 +414,8 @@ function EditForm(props: { of: Subscription; onDone: () => void }) {
           <TextField
             testID="edit-url"
             class="flex-1"
-            accessibilityLabel="订阅链接"
-            placeholder="新的订阅链接，留空则不修改"
+            accessibilityLabel={t("subscriptionsPage.link")}
+            placeholder={t("subscriptionsPage.newLink")}
             value={added()}
             onChange={(e) => added.set(e.value)}
             onSubmit={save}
@@ -365,8 +424,8 @@ function EditForm(props: { of: Subscription; onDone: () => void }) {
       >
         <LinksField value={added()} onChange={(value) => added.set(value)} />
       </If>
-      <Button testID="cancel-edit" label="取消" disabled={working()} onPress={props.onDone} />
-      <Button testID="save-edit" variant="primary" label="保存" busy={working()} onPress={save} />
+      <Button testID="cancel-edit" label={t("common.cancel")} disabled={working()} onPress={props.onDone} />
+      <Button testID="save-edit" variant="primary" label={t("common.save")} busy={working()} onPress={save} />
     </View>
   );
 }
@@ -385,10 +444,10 @@ function NodeRow(props: { of: Node; disabled: boolean; onRemove?: () => void }) 
         {(remove) => (
           <Button
             testID={`remove-node-${props.of.name}`}
-            accessibilityLabel={`删除节点 ${props.of.name}`}
+            accessibilityLabel={t("subscriptionsPage.removeNode", { name: props.of.name })}
             variant="ghost"
             size="sm"
-            label="删除…"
+            label={t("common.remove")}
             disabled={props.disabled}
             onPress={() => remove()()}
           />
@@ -402,16 +461,32 @@ function NodeRow(props: { of: Node; disabled: boolean; onRemove?: () => void }) 
 function allowance(s: Subscription): string {
   const parts: string[] = [];
   if (s.used != null) {
-    const left = s.total == null ? "" : ` / ${bytes(s.total)}，还剩 ${bytes(Math.max(0, s.total - s.used))}`;
-    parts.push(`已用 ${bytes(s.used)}${left}`);
+    const left =
+      s.total == null
+        ? ""
+        : t("subscriptionsPage.usedOf", { total: bytes(s.total), left: bytes(Math.max(0, s.total - s.used)) });
+    parts.push(t("subscriptionsPage.used", { used: bytes(s.used), left }));
   }
-  if (s.expire != null) parts.push(s.expire <= Date.now() ? `已在 ${date(s.expire)} 到期` : `${date(s.expire)} 到期`);
-  return parts.join("，");
+  if (s.expire != null)
+    parts.push(
+      s.expire <= Date.now()
+        ? t("subscriptionsPage.expired", { date: date(s.expire) })
+        : t("subscriptionsPage.expires", { date: date(s.expire) }),
+    );
+  return clauses(parts);
 }
 
 function details(s: Subscription): string {
   const unusable = s.nodes.filter((n) => n.issue != null).length;
-  const parts = [`${s.nodes.length} 个节点${unusable ? `（${unusable} 个不可用）` : ""}`];
-  if (!s.manual) parts.push(s.updated == null ? "从未更新成功" : `更新于 ${dateTime(s.updated)}`);
+  const parts = [
+    t("subscriptionsPage.nodes", {
+      nodes: counted("node", s.nodes.length),
+      unusable: unusable ? t("subscriptionsPage.unusable", { count: unusable }) : "",
+    }),
+  ];
+  if (!s.manual)
+    parts.push(
+      s.updated == null ? t("subscriptionsPage.never") : t("subscriptionsPage.updated", { time: dateTime(s.updated) }),
+    );
   return parts.join(" · ");
 }

@@ -1,0 +1,173 @@
+_version: 2
+
+nodes.defaultOrder:
+  en: "Default order"
+  zh: "默认顺序"
+
+nodes.byDelay:
+  en: "By delay"
+  zh: "按延迟"
+
+nodes.newGroup:
+  en: "New Policy Group…"
+  zh: "新建策略组…"
+
+nodes.checking:
+  en: "Checking Exits and Services"
+  zh: "正在检测出口和服务"
+
+nodes.check:
+  en: "Check Exits and Services"
+  zh: "检测出口和服务"
+
+nodes.order:
+  en: "Order of nodes"
+  zh: "节点顺序"
+
+nodes.search:
+  en: "Search nodes"
+  zh: "搜索节点"
+
+nodes.testAll:
+  en: "Test All"
+  zh: "全部测速"
+
+nodes.more:
+  en: "More actions for nodes"
+  zh: "节点页的更多操作"
+
+nodes.checkingDetail:
+  en: "Checking exits and services. Results appear on the nodes as they come in."
+  zh: "正在检测出口和服务，结果会陆续显示在节点上。"
+
+nodes.noMatch:
+  en: "No nodes match “%{text}”"
+  zh: "没有符合「%{text}」的节点"
+
+nodes.noneHere:
+  en: "No nodes exit here"
+  zh: "没有从这里出去的节点"
+
+nodes.alike:
+  en: "%{groups} on the default route"
+  zh: "%{groups}使用默认线路"
+
+nodes.addAll:
+  en: "Add All Nodes…"
+  zh: "全部加入节点…"
+
+nodes.switching:
+  en: "Switching nodes or modes closes the connections that go through them. Most apps reconnect by themselves."
+  zh: "切换节点或模式时，经过它的连接会断开，软件一般会自动重新连接。"
+
+nodes.unused:
+  en: "The chosen node has no effect right now"
+  zh: "选择的节点暂时不起作用"
+
+nodes.onlyMain:
+  en: "only the choice in %{group} counts and other policy groups are unused"
+  zh: "只有 %{group} 的选择起作用，其他策略组暂时不用"
+
+nodes.allTo:
+  en: "all traffic goes to %{target} and policy groups are unused"
+  zh: "全部流量走%{target}，策略组暂时不用"
+
+nodes.modeNote:
+  en: "The mode is “%{mode}”: %{what}."
+  zh: "现在是「%{mode}」，%{what}。"
+
+nodes.backToRules:
+  en: "Back to Rules"
+  zh: "改回按规则"
+
+nodes.country:
+  en: "Exit country"
+  zh: "出口国家"
+
+nodes.allExits:
+  en: "All exits"
+  zh: "全部出口"
+
+nodes.loading:
+  en: "Loading policy groups"
+  zh: "正在读取策略组"
+
+nodes.askAddAll:
+  en: "Add all nodes to %{groups}?"
+  zh: "给 %{groups}加入全部节点？"
+
+nodes.askAddAllDetail:
+  en: "You can then choose nodes directly in each group. The current choices stay. Existing connections close once. To undo it for a group, turn off “Include nodes” in its “Edit Policy Group…”."
+  zh: "每个策略组都能直接选节点，现在的选择不变。现有连接会断开一次。不想要时，可以在各自的“编辑策略组…”里关掉“包含节点”。"
+
+nodes.addNodes:
+  en: "Add Nodes"
+  zh: "加入节点"
+
+nodes.askRemove:
+  en: "Delete the policy group “%{name}”?"
+  zh: "删除策略组「%{name}」？"
+
+nodes.askRemoveDetail:
+  en: "Its nodes stay; only the group goes. You can restore it later from Backups in Settings."
+  zh: "其中的节点还在，只是少了这个策略组。之后可以在设置的“备份”中恢复。"
+
+nodes.fastest:
+  en: " (fastest download)"
+  zh: "（下载最快）"
+
+nodes.automatic:
+  en: " (automatic)"
+  zh: "（自动）"
+
+nodes.editGroup:
+  en: "Edit Policy Group…"
+  zh: "编辑策略组…"
+
+nodes.test:
+  en: "Test Delay"
+  zh: "测速"
+
+nodes.testOf:
+  en: "Test delay of %{name}"
+  zh: "%{name} 测速"
+
+nodes.moreFor:
+  en: "More actions for %{name}"
+  zh: "%{name} 的更多操作"
+
+nodes.isMain:
+  en: "The default route: traffic that matches no rule goes here."
+  zh: "默认的线路：没有命中规则的流量都从这里走。"
+
+nodes.routeOf:
+  en: "Route of %{name}"
+  zh: "%{name} 的线路"
+
+nodes.exits:
+  en: "%{count}"
+  zh: "%{count} 个"
+
+nodes.pick:
+  en: "Choose Specific Nodes"
+  zh: "选具体节点"
+
+nodes.pickOf:
+  en: "Choose specific nodes in %{name}"
+  zh: "%{name} 选具体节点"
+
+nodes.pickDetail:
+  en: "Lists all nodes here. The current choice stays. Existing connections close once."
+  zh: "在这里列出全部节点，现在的选择不变。现有连接会断开一次。"
+
+nodes.showAll:
+  en: "Show All %{count}"
+  zh: "显示全部 %{count} 个"
+
+nodes.testing:
+  en: "Testing"
+  zh: "测速中"
+
+nodes.speed:
+  en: "%{rate} download"
+  zh: "下载 %{rate}"

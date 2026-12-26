@@ -2,6 +2,7 @@
 
 use super::in_dir;
 use crate::{backups, journal, kernel, rules, services, subscriptions};
+use core_lib::tr;
 use nsh_core::prelude::*;
 
 /// A subscription and its nodes.
@@ -122,7 +123,8 @@ impl Subscriptions {
                     // The kernel goes on with the name it had.
                     let back = subscriptions::edit(dir, &id, |s| (s.name, s.url) = (old.clone(), old_url.clone()));
                     let back = back.and_then(|()| follow((&new, &new_url), (&old, &old_url)));
-                    let _ = journal::failed("订阅没有改回去", back);
+                    let _ =
+                        journal::failed(&tr!("订阅没有改回去", "The subscriptions could not be changed back"), back);
                 })?;
             }
             if url.is_some() {

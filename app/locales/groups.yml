@@ -1,0 +1,13 @@
+_version: 2
+
+groups.direct:
+  en: "Without a node"
+  zh: "不经过节点"
+
+groups.refused:
+  en: "Connections are refused"
+  zh: "连接会被拒绝"
+
+groups.now:
+  en: "Now: %{name}"
+  zh: "当前：%{name}"

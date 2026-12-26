@@ -3,6 +3,7 @@ import { batch, Storage } from "nsh";
 import { Rules, type Condition, type Rule, type RuleGroup, type Way } from "app-native";
 import { SERVICES } from "./common";
 import { duration } from "./format";
+import { counted, t } from "./i18n";
 import { isRunning, message, mode, refreshGroups } from "./kernel";
 import { targetName } from "./names";
 import { loadRuleSets } from "./rule-sets";
@@ -61,11 +62,11 @@ export const placeOf = (key: string) => allRuns().findIndex((run) => run.rules.s
 
 /** `5 条 · 全部拦截`, or how many there are when they go to different places. */
 export function summaryOf(run: Run): string {
-  const count = `${run.rules.length} 条`;
-  if (isPaused(run.name)) return `已停用 · ${count}`;
+  const count = counted("short", run.rules.length);
+  if (isPaused(run.name)) return t("rules.paused", { rules: count });
   const ways = new Set(run.rules.map((r) => r.target));
   if (ways.size !== 1) return count;
-  return `${count} · ${run.rules.length > 1 ? "全部" : ""}${targetName(run.rules[0]!.target)}`;
+  return `${count} · ${run.rules.length > 1 ? t("rules.all") : ""}${targetName(run.rules[0]!.target)}`;
 }
 
 /** How long the page tells of a change that needs no answer. */
@@ -162,30 +163,35 @@ export const valuesIn = (text: string) => text.split(/[\s,，、;；]+/).filter(
 /** Adds one for each value in the text, or with a name for a `set`, a new set of them with one rule. */
 export async function addRules({ condition, target, note = "", group = "", minutes }: NewRule, set: string) {
   const values = valuesIn(condition.value);
-  if (!values.length) return refuse("请至少填写一个");
+  if (!values.length) return refuse(t("rules.needsValue"));
   const added = await save(() => Rules.addMany(condition.kind, values, set, target, note, group, minutes ?? null));
   if (!added) return false;
   if (set.trim()) void loadRuleSets();
-  const what = set.trim() ? `规则集「${set.trim()}」，${values.length} 项` : `${values.length} 条规则`;
-  tell({ text: `已添加 ${what}，走 ${targetName(target)}` });
+  const to = targetName(target);
+  const name = set.trim();
+  const text = name
+    ? t("rules.addedSet", { name, items: counted("item", values.length), target: to })
+    : t("rules.addedMany", { rules: counted("rule", values.length), target: to });
+  tell({ text });
   return true;
 }
 
 export async function addRule({ condition, target, note = "", group = "", minutes }: NewRule): Promise<boolean> {
   const service = condition.kind === SERVICE && SERVICES.find((s) => s.label === condition.value);
-  if (condition.kind === SERVICE && !service) return refuse("请选择服务");
+  if (condition.kind === SERVICE && !service) return refuse(t("rules.needsService"));
   const added = await save(() => {
     if (service) return Rules.addForSets(service.sets, target, note || service.label, group, minutes ?? null);
     return minutes ? Rules.addFor(condition, target, note, minutes) : Rules.add(condition, target, note, group);
   });
   if (service) void loadRuleSets();
   const start = () => {
-    if (isRunning() && mode() !== "rule") return "，改回“按规则”后生效";
+    if (isRunning() && mode() !== "rule") return t("rules.afterMode");
     if (minutes) return "";
-    return isPaused(group) ? `，启用分组「${group}」后生效` : "，对新连接生效";
+    return isPaused(group) ? t("rules.afterGroup", { name: group }) : t("rules.now");
   };
-  const end = minutes ? `，${duration(minutes * 60_000)}后自动恢复` : "";
-  if (added) tell({ text: `已添加「${condition.value}」走 ${targetName(target)}${start()}${end}` });
+  const end = minutes ? t("rules.ends", { time: duration(minutes * 60_000) }) : "";
+  if (added)
+    tell({ text: t("rules.added", { value: condition.value, target: targetName(target), effect: start() + end }) });
   return added;
 }
 
@@ -202,7 +208,7 @@ export const moveRun = (key: string, to: number) => save(() => Rules.moveGroup(k
 /** Lets the rules of a group count, or not for now. */
 export async function setGroupOn(name: string, on: boolean) {
   if (await save(() => Rules.setGroupOn(name, on)))
-    tell({ text: `已${on ? "启用" : "停用"}分组「${name}」，对新连接生效` });
+    tell({ text: t(on ? "rules.groupOn" : "rules.groupOff", { name }) });
 }
 
 export const removeGroup = (name: string) => save(() => Rules.removeGroup(name));
@@ -214,12 +220,13 @@ export async function editGroup(name: string, newName: string, detail: string): 
 }
 
 export async function removeRule(rule: Rule) {
-  if (await save(() => Rules.remove(rule.key))) tell({ text: `已删除「${rule.value}」`, removed: rule.key });
+  if (await save(() => Rules.remove(rule.key)))
+    tell({ text: t("rules.removed", { value: rule.value }), removed: rule.key });
 }
 
 /** Tells of changes that an AI tool proposed and the user agreed to, on the page that has them. */
 export function tellOfAgent(count: number, undo: () => Promise<unknown>) {
-  tell({ text: `已应用 ${count} 处规则改动，对新连接生效`, undo });
+  tell({ text: t("rules.applied", { changes: counted("change", count) }), undo });
 }
 
 /** Takes back what is told of. */

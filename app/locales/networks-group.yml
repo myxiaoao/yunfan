@@ -1,0 +1,61 @@
+_version: 2
+
+networksGroup.same:
+  en: "No change"
+  zh: "不改变"
+
+networksGroup.about:
+  en: "Switches the mode or route when you connect to a network such as the office or home, and restores it when you leave."
+  zh: "连上公司、家里等网络时自动换模式或线路，离开后恢复。"
+
+networksGroup.noNetwork:
+  en: "%{about} There is no network now, or its router is unknown."
+  zh: "%{about}现在没有连接网络，或认不出路由器。"
+
+networksGroup.notSet:
+  en: "%{about} The current network is not set up yet."
+  zh: "%{about}当前网络还没有设置。"
+
+networksGroup.title:
+  en: "Different networks"
+  zh: "不同的网络"
+
+networksGroup.byNetwork:
+  en: "Switch by network"
+  zh: "按网络切换"
+
+networksGroup.add:
+  en: "Set Up Current Network…"
+  zh: "设置当前网络…"
+
+networksGroup.uses:
+  en: "%{group} uses %{target}"
+  zh: "%{group} 使用 %{target}"
+
+networksGroup.current:
+  en: "(current network)"
+  zh: "（当前网络）"
+
+networksGroup.moreFor:
+  en: "More actions for %{name}"
+  zh: "%{name} 的更多操作"
+
+networksGroup.name:
+  en: "Name"
+  zh: "名称"
+
+networksGroup.namePlaceholder:
+  en: "Such as Office"
+  zh: "例如 公司"
+
+networksGroup.mode:
+  en: "Mode"
+  zh: "模式"
+
+networksGroup.routeOf:
+  en: "Route of %{group}"
+  zh: "%{group} 的线路"
+
+networksGroup.noRoute:
+  en: "No matching route"
+  zh: "没有符合的线路"

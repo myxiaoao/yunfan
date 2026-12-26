@@ -3,9 +3,10 @@
 use crate::{backups, journal, kernel, rules, subscriptions, updates};
 use anyhow::{Context, bail};
 use core_lib::backup::Backup;
-use core_lib::import::{self, REST_STAYS, Report, Skipped, Wish};
+use core_lib::import::{self, Report, Skipped, Wish, rest_stays};
 use core_lib::rule_sets;
 use core_lib::subscription::{self, Store, Subscription};
+use core_lib::tr;
 use serde_json::json;
 use std::collections::HashMap;
 use std::path::Path;
@@ -24,7 +25,7 @@ pub fn look(dir: &Path, from: &str) -> anyhow::Result<Report> {
     let (_, mut report) = merged(backups::current(dir)?, from, &text, false)?;
     // What the user decides beside the list is not in it.
     if report.rest.is_some() {
-        report.skipped.retain(|s| s.why != REST_STAYS);
+        report.skipped.retain(|s| s.why != rest_stays());
     }
     *kernel::lock(&SEEN) = Some((from.to_owned(), text));
     Ok(report)
@@ -33,7 +34,7 @@ pub fn look(dir: &Path, from: &str) -> anyhow::Result<Report> {
 /// The same for what a subscription has besides its nodes. Its address stays here.
 pub fn look_into(dir: &Path, id: &str) -> anyhow::Result<Report> {
     let found = subscriptions::load(dir)?.into_iter().find(|s| s.id == id);
-    look(dir, &found.context("没有这个订阅")?.url)
+    look(dir, &found.context(tr!("没有这个订阅", "No such subscription"))?.url)
 }
 
 fn is_address(from: &str) -> bool {
@@ -42,19 +43,26 @@ fn is_address(from: &str) -> bool {
 
 /// Adds what was looked at last. With `takes_rest`, what no rule takes goes where that sends it.
 pub fn bring_in(dir: &Path, takes_rest: bool) -> anyhow::Result<Report> {
-    let (from, text) = kernel::lock(&SEEN).clone().context("请先选择要导入的配置")?;
+    let (from, text) =
+        kernel::lock(&SEEN).clone().context(tr!("请先选择要导入的配置", "Choose a config to import first"))?;
     let result = add(dir, &from, &text, takes_rest);
-    let report = journal::failed("导入失败", result)?;
-    journal::info(&format!("导入了「{}」：{} 个节点，{} 条规则", report.name, report.nodes, report.rules));
+    let report = journal::failed(&tr!("导入失败", "Import failed"), result)?;
+    journal::info(&tr!(
+        "导入了「{}」：{} 个节点，{} 条规则",
+        "Imported “{}”: nodes {}, rules {}",
+        report.name,
+        report.nodes,
+        report.rules
+    ));
     *kernel::lock(&SEEN) = None;
     Ok(report)
 }
 
 fn read(path: &Path) -> anyhow::Result<String> {
-    if std::fs::metadata(path).context("无法读取文件")?.len() > MAX_SIZE {
-        bail!("文件太大，不像是配置");
+    if std::fs::metadata(path).context(tr!("无法读取文件", "Could not read the file"))?.len() > MAX_SIZE {
+        bail!(tr!("文件太大，不像是配置", "The file is too large for a config"));
     }
-    std::fs::read_to_string(path).context("无法读取文件")
+    std::fs::read_to_string(path).context(tr!("无法读取文件", "Could not read the file"))
 }
 
 /// What there is with the config in it.
@@ -81,7 +89,7 @@ fn merged(now: Backup, from: &str, text: &str, takes_rest: bool) -> anyhow::Resu
 fn name_of(from: &str) -> String {
     let host = from.split_once("://").and_then(|(_, rest)| rest.split(['/', '?', ':']).next());
     let file = || Path::new(from).file_stem().map(|n| n.to_string_lossy().into_owned());
-    host.map(str::to_owned).or_else(file).unwrap_or_else(|| "导入".into())
+    host.map(str::to_owned).or_else(file).unwrap_or_else(|| tr!("导入", "Import"))
 }
 
 /// Downloads what it takes first, and then puts it into what there is by then: the user may change something
@@ -98,7 +106,10 @@ fn add(dir: &Path, from: &str, text: &str, takes_rest: bool) -> anyhow::Result<R
     }
     // Most sets cannot be reached without a node, and the first ones come with this.
     if !planned.sets.is_empty() && has_nodes {
-        let agent = kernel::downloader().context("配置中有规则集，要先启动内核才能下载")?;
+        let agent = kernel::downloader().context(tr!(
+            "配置中有规则集，要先启动内核才能下载",
+            "The config has rule sets. Start the kernel to download them"
+        ))?;
         rule_sets::update(&draft.template, dir, &planned.sets, &agent, &kernel::binary(dir))?;
     }
     let is_new = |s: &&Subscription| planned.subscriptions.contains(&s.name);
@@ -108,9 +119,13 @@ fn add(dir: &Path, from: &str, text: &str, takes_rest: bool) -> anyhow::Result<R
         let (mut all, mut report) = merged(now, from, text, takes_rest)?;
         if !report.sets.is_empty() && !has_nodes {
             rule_sets::put_off(&mut all.template, &report.sets);
-            let what = format!("{} 个规则集", report.sets.len());
+            let what = tr!("{} 个规则集", "Rule sets ({})", report.sets.len());
             report.skipped.push(Skipped {
-                what, why: "有节点后会自动下载，在那之前相关规则不起作用".into()
+                what,
+                why: tr!(
+                    "有节点后会自动下载，在那之前相关规则不起作用",
+                    "downloaded once there are nodes; until then their rules have no effect"
+                ),
             });
         } else {
             let sets = rule_sets::list(&all.template, dir).into_iter().filter(|s| report.sets.contains(&s.name));
@@ -119,17 +134,22 @@ fn add(dir: &Path, from: &str, text: &str, takes_rest: bool) -> anyhow::Result<R
                 let count = import::drop_sets(&mut all.template, std::slice::from_ref(&name))?;
                 report.rules -= count.min(report.rules);
                 report.sets.retain(|s| *s != name);
-                report
-                    .skipped
-                    .push(Skipped { what: format!("规则集 {name} 和它的 {count} 条规则"), why: error });
+                report.skipped.push(Skipped {
+                    what: tr!("规则集 {name} 和它的 {count} 条规则", "Rule set {name} and its rules ({count})"),
+                    why: error,
+                });
             }
         }
         for new in all.subscriptions.iter_mut().filter(|s| report.subscriptions.contains(&s.name)) {
             let Some(result) = fetched.remove(&new.url) else { continue };
             new.apply(result);
             if let Some(error) = &new.error {
-                let what = format!("订阅 {} 的节点", new.name);
-                report.skipped.push(Skipped { what, why: format!("{error}，稍后会重试") });
+                let what = tr!("订阅 {} 的节点", "Nodes of the subscription {}", new.name);
+                report
+                    .skipped
+                    .push(Skipped {
+                        what, why: tr!("{error}，稍后会重试", "{error}; will be tried again later")
+                    });
             }
         }
         Ok((all, report))

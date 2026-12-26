@@ -1,0 +1,89 @@
+_version: 2
+
+kernel.port:
+  en: "Port %{port}"
+  zh: "端口 %{port} "
+
+kernel.heldBy:
+  en: "%{port} is used by %{holder}. Quit it and retry, or choose another port."
+  zh: "%{port}被 %{holder} 占用。退出它后重试，或换一个端口。"
+
+kernel.held:
+  en: "%{port} is used by another app. Quit that app and retry, or choose another port."
+  zh: "%{port}被其他软件占用。退出那个软件后重试，或换一个端口。"
+
+kernel.restore:
+  en: "Restore an earlier backup in Settings → Data & Tools → Backups."
+  zh: "可以在“设置 → 数据和工具 → 备份”中恢复到之前的备份。"
+
+kernel.noTun:
+  en: "TUN could not be set up; another proxy or VPN app may be using it. Quit it and retry."
+  zh: "TUN 没有建立，可能是其他代理或 VPN 软件正在使用。退出它们后重试。"
+
+kernel.seeLog:
+  en: "See the log for what happened, or just retry."
+  zh: "可以在日志中查看经过，或直接重试。"
+
+kernel.goesDirect:
+  en: "Traffic now goes out directly, without a node. "
+  zh: "现在直接上网，不经过节点。"
+
+kernel.notStarted:
+  en: "The proxy did not start"
+  zh: "代理没有启动"
+
+kernel.dnsFailed:
+  en: "The system DNS could not be changed"
+  zh: "系统 DNS 没有改好"
+
+kernel.proxyFailed:
+  en: "The system proxy is not active"
+  zh: "系统代理没有生效"
+
+kernel.proxyTaken:
+  en: "The system proxy was changed"
+  zh: "系统代理被改掉了"
+
+kernel.proxyTakenDetail:
+  en: "Apps no longer go through Yunfan. Click to set it again."
+  zh: "软件现在不经过云帆。点击后可以重新设置。"
+
+kernel.stopped:
+  en: "Yunfan stopped the proxy"
+  zh: "云帆已停止代理"
+
+kernel.crashes:
+  en: "%{direct}The kernel keeps quitting: %{reason}"
+  zh: "%{direct}内核反复退出：%{reason}"
+
+kernel.notRestarted:
+  en: "%{direct}The kernel quit and could not restart: %{reason}"
+  zh: "%{direct}内核退出后无法重启：%{reason}"
+
+kernel.restarted:
+  en: "The kernel restarted by itself"
+  zh: "内核已自动重启"
+
+kernel.restartedDetail:
+  en: "It quit unexpectedly: %{reason}"
+  zh: "刚才异常退出：%{reason}"
+
+kernel.notClosed:
+  en: "The connection was not closed"
+  zh: "没有断开连接"
+
+kernel.modeFailed:
+  en: "The mode was not switched"
+  zh: "没有切换模式"
+
+kernel.notSwitched:
+  en: "%{group} did not switch to %{member}"
+  zh: "%{group} 没有切换到 %{member}"
+
+kernel.testFailed:
+  en: "The delay test did not finish"
+  zh: "测速没有完成"
+
+kernel.thePort:
+  en: "The port"
+  zh: "端口"

@@ -2,6 +2,7 @@
 import { cleanup, resource, signal, View, type JSX } from "nsh";
 import { Traffic, type Share } from "app-native";
 import { bytes } from "./format";
+import { t } from "./i18n";
 import { PageBar } from "./PageBar";
 import { targetName } from "./rules";
 import { Button } from "./ui/button";
@@ -16,9 +17,24 @@ const REFRESH_MS = 5000;
 /** The names shown one by one; the others are one line. */
 const NAMED = 10;
 const RANGES = [
-  { value: 1, label: "今天" },
-  { value: 7, label: "最近 7 天" },
-  { value: 30, label: "最近 30 天" },
+  {
+    value: 1,
+    get label() {
+      return t("trafficView.today");
+    },
+  },
+  {
+    value: 7,
+    get label() {
+      return t("trafficView.week");
+    },
+  },
+  {
+    value: 30,
+    get label() {
+      return t("trafficView.month");
+    },
+  },
 ];
 const range = signal(1);
 
@@ -31,9 +47,9 @@ export function TrafficView(props: { tabs: JSX.Element }) {
   cleanup(() => clearInterval(timer));
   const clear = async () => {
     const goOn = await confirm({
-      title: "清空流量统计？",
-      description: "全部日期的统计都会删除，不能恢复。",
-      action: "清空",
+      title: t("trafficView.askClear"),
+      description: t("trafficView.askClearDetail"),
+      action: t("trafficView.clear"),
     });
     if (!goOn) return;
     await Traffic.clear();
@@ -48,28 +64,36 @@ export function TrafficView(props: { tabs: JSX.Element }) {
         <View class="flex-1" />
         <Select
           testID="traffic-range"
-          accessibilityLabel="统计的时间"
+          accessibilityLabel={t("trafficView.span")}
           of={RANGES}
           value={range()}
           onChange={({ value }) => range.set(value)}
         />
-        <Button testID="clear-traffic" label="清空…" onPress={clear} />
+        <Button testID="clear-traffic" label={t("trafficView.clearAll")} onPress={clear} />
       </PageBar>
       <Page>
         <If when={summary() && !hasAny()}>
-          <Empty text="这段时间还没有流量，统计在云帆运行时进行。" />
+          <Empty text={t("trafficView.none")} />
         </If>
         <If when={hasAny()}>
           <View class="flex-row gap-3">
-            <Total title="下载" of={total().download} />
-            <Total title="上传" of={total().upload} />
+            <Total title={t("trafficView.download")} of={total().download} />
+            <Total title={t("trafficView.upload")} of={total().upload} />
           </View>
           <If when={range() > 1}>
-            <Bars title="按日期" of={[...(summary()?.days ?? [])].reverse()} name={(s) => s.name} />
+            <Bars title={t("trafficView.byDay")} of={[...(summary()?.days ?? [])].reverse()} name={(s) => s.name} />
           </If>
-          <Bars title="按节点" of={folded(summary()?.nodes ?? [])} name={(s) => targetName(s.name) || "未知"} />
-          <Bars title="按软件" of={folded(summary()?.programs ?? [])} name={(s) => s.name || "未知"} />
-          <Label kind="note">不到一秒的连接只计入总量，不计入节点和软件。数据保留 90 天，只存在这台电脑上。</Label>
+          <Bars
+            title={t("trafficView.byNode")}
+            of={folded(summary()?.nodes ?? [])}
+            name={(s) => targetName(s.name) || t("trafficView.unknown")}
+          />
+          <Bars
+            title={t("trafficView.byProgram")}
+            of={folded(summary()?.programs ?? [])}
+            name={(s) => s.name || t("trafficView.unknown")}
+          />
+          <Label kind="note">{t("trafficView.detail")}</Label>
         </If>
       </Page>
     </View>
@@ -92,7 +116,7 @@ function folded(shares: Share[]): Share[] {
   const total = (key: "upload" | "download") => others.reduce((all, s) => all + s[key], 0);
   return [
     ...shares.slice(0, NAMED),
-    { name: `其他 ${others.length} 个`, upload: total("upload"), download: total("download") },
+    { name: t("trafficView.others", { count: others.length }), upload: total("upload"), download: total("download") },
   ];
 }
 
@@ -109,7 +133,9 @@ function Bars(props: { title: string; of: Share[]; name: (share: Share) => strin
           <View
             class="flex-row items-center gap-3 py-1"
             accessibilityLabel={`${props.name(share())} ${bytes(sum(share()))}`}
-            tooltip={<Hint text={`下载 ${bytes(share().download)} · 上传 ${bytes(share().upload)}`} />}
+            tooltip={
+              <Hint text={t("trafficView.moved", { down: bytes(share().download), up: bytes(share().upload) })} />
+            }
           >
             <Label class="w-56 truncate">{props.name(share())}</Label>
             <Bar share={sum(share()) / most()} />

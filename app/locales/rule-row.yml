@@ -1,0 +1,61 @@
+_version: 2
+
+ruleRow.rest:
+  en: "Traffic that matches none of the above"
+  zh: "以上都没有命中的流量"
+
+ruleRow.all:
+  en: "All traffic; there are no other rules yet"
+  zh: "全部流量，还没有其他规则"
+
+ruleRow.left:
+  en: "%{time} left"
+  zh: "剩 %{time}"
+
+ruleRow.until:
+  en: "Deleted automatically at %{time}, which restores the rules from before."
+  zh: "%{time} 自动删除，恢复原来的规则。"
+
+ruleRow.hits:
+  en: "%{count}×"
+  zh: "%{count} 次"
+
+ruleRow.lastHit:
+  en: "Last match: %{time}"
+  zh: "最近一次命中：%{time}"
+
+ruleRow.routeOf:
+  en: "Route of %{label} %{value}"
+  zh: "%{label} %{value} 的去向"
+
+ruleRow.moreFor:
+  en: "More actions for %{label} %{value}"
+  zh: "%{label} %{value} 的更多操作"
+
+ruleRow.toTop:
+  en: "Move to Top of Group"
+  zh: "移到本组最前"
+
+ruleRow.toBottom:
+  en: "Move to Bottom of Group"
+  zh: "移到本组最后"
+
+ruleRow.keep:
+  en: "Keep Always"
+  zh: "改为一直有效"
+
+ruleRow.edit:
+  en: "Edit Condition and Note…"
+  zh: "修改条件和备注…"
+
+ruleRow.editNote:
+  en: "Edit Note…"
+  zh: "修改备注…"
+
+ruleRow.moveTo:
+  en: "Move to Group"
+  zh: "移到分组"
+
+ruleRow.newGroup:
+  en: "New Group…"
+  zh: "新分组…"

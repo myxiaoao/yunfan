@@ -2,6 +2,7 @@
 import { signal, View } from "nsh";
 import type { Condition } from "app-native";
 import { SERVICES } from "./common";
+import { t } from "./i18n";
 import { ruleSets } from "./rule-sets";
 import { RightsNotice } from "./RulesTabs";
 import { setRulesView } from "./navigation";
@@ -28,24 +29,107 @@ import { glide } from "./ui/motion";
 import { Combobox, Select } from "./ui/select";
 
 const KINDS = [
-  { value: "domain_suffix", label: "域名", hint: "example.com，包括它的子域名" },
-  { value: "domain", label: "完整域名", hint: "www.example.com，不包括子域名" },
-  { value: "domain_keyword", label: "域名包含", hint: "域名中的一段文字，例如 google" },
-  { value: "process_name", label: "软件", hint: "WeChat.app 包括它的辅助程序，也可以写进程名，例如 curl" },
-  { value: "ip_cidr", label: "IP", hint: "IP 或网段，例如 10.0.0.0/8" },
-  { value: "port", label: "端口", hint: "443，或 8000-9000 这样的范围" },
+  {
+    value: "domain_suffix",
+    get label() {
+      return t("rulePanels.domain");
+    },
+    get hint() {
+      return t("rulePanels.domainHint");
+    },
+  },
+  {
+    value: "domain",
+    get label() {
+      return t("rulePanels.fullDomain");
+    },
+    get hint() {
+      return t("rulePanels.fullDomainHint");
+    },
+  },
+  {
+    value: "domain_keyword",
+    get label() {
+      return t("rulePanels.keyword");
+    },
+    get hint() {
+      return t("rulePanels.keywordHint");
+    },
+  },
+  {
+    value: "process_name",
+    get label() {
+      return t("rulePanels.app");
+    },
+    get hint() {
+      return t("rulePanels.appHint");
+    },
+  },
+  {
+    value: "ip_cidr",
+    label: "IP",
+    get hint() {
+      return t("rulePanels.ipHint");
+    },
+  },
+  {
+    value: "port",
+    get label() {
+      return t("rulePanels.port");
+    },
+    get hint() {
+      return t("rulePanels.portHint");
+    },
+  },
 ];
-const COMMON = { value: SERVICE, label: "常用服务", hint: "" };
+const COMMON = {
+  value: SERVICE,
+  get label() {
+    return t("rulePanels.service");
+  },
+  hint: "",
+};
 /** Its value is one of the sets there are. */
-const RULE_SET = { value: "rule_set", label: "规则集", hint: "" };
+const RULE_SET = {
+  value: "rule_set",
+  get label() {
+    return t("rulePanels.ruleSet");
+  },
+  hint: "",
+};
 
 /** How long a new rule stays. */
 const TIMES: { value: number | null; label: string }[] = [
-  { value: null, label: "一直有效" },
-  { value: 60, label: "1 小时" },
-  { value: 8 * 60, label: "8 小时" },
-  { value: 24 * 60, label: "1 天" },
-  { value: 7 * 24 * 60, label: "7 天" },
+  {
+    value: null,
+    get label() {
+      return t("rulePanels.always");
+    },
+  },
+  {
+    value: 60,
+    get label() {
+      return t("rulePanels.hour");
+    },
+  },
+  {
+    value: 8 * 60,
+    get label() {
+      return t("rulePanels.hours");
+    },
+  },
+  {
+    value: 24 * 60,
+    get label() {
+      return t("rulePanels.day");
+    },
+  },
+  {
+    value: 7 * 24 * 60,
+    get label() {
+      return t("rulePanels.week");
+    },
+  },
 ];
 
 export type Panel = "add" | "lookup" | null;
@@ -130,7 +214,7 @@ export function ConditionFields(props: {
       <Select
         testID="rule-kind"
         align="start"
-        accessibilityLabel="匹配方式"
+        accessibilityLabel={t("rulePanels.kind")}
         of={kinds()}
         value={props.of.kind}
         other={props.of.kind}
@@ -141,10 +225,10 @@ export function ConditionFields(props: {
           testID="rule-service"
           fill
           align="start"
-          accessibilityLabel="服务"
+          accessibilityLabel={t("rulePanels.serviceName")}
           of={SERVICES.map((s) => ({ value: s.label, label: s.label }))}
           value={props.of.value}
-          other="选择服务"
+          other={t("rulePanels.chooseService")}
           onChange={({ value }) => props.onChange({ kind: props.of.kind, value })}
         />
       </If>
@@ -155,11 +239,11 @@ export function ConditionFields(props: {
             <TextField
               testID="rule-value"
               class="flex-1"
-              accessibilityLabel="规则内容"
+              accessibilityLabel={t("rulePanels.value")}
               autoFocus={!props.quiet}
               multiline={props.many}
               autoCorrect={false}
-              placeholder={props.many ? "每行一个，也可以用逗号或空格隔开" : kind()?.hint}
+              placeholder={props.many ? t("rulePanels.values") : kind()?.hint}
               value={props.of.value}
               onChange={({ value }) => props.onChange({ kind: props.of.kind, value })}
               onSubmit={props.onSubmit}
@@ -170,12 +254,12 @@ export function ConditionFields(props: {
             class="flex-1"
             testID="rule-set"
             inputTestID="rule-set-search"
-            accessibilityLabel="规则集"
-            placeholder="选择规则集，可以输入名称查找"
+            accessibilityLabel={t("rulePanels.ruleSet")}
+            placeholder={t("rulePanels.chooseSet")}
             items={ruleSets().map((s) => ({ value: s.name, title: s.name }))}
             value={props.of.value}
             onChange={({ value }) => props.onChange({ kind: props.of.kind, value })}
-            empty="没有这个规则集"
+            empty={t("rulePanels.noSet")}
           />
         </If>
       </If>
@@ -204,17 +288,17 @@ export function AddForm() {
   const add = async () => {
     const { condition, target, note, minutes, newGroup } = draft();
     const name = isNew() ? newGroup!.trim() : group();
-    if (isNew() && !name) return void refuse("请填写新分组的名称");
+    if (isNew() && !name) return void refuse(t("rulePanels.nameNeeded"));
     const rule = { condition, target, note, group: name, minutes };
     if (await (isMany() ? addRules(rule, draft().set) : addRule(rule)))
       // The next one goes beside it.
       draft.set({ ...draft(), condition: { ...condition, value: "" }, note: "", group: name, newGroup: null, set: "" });
   };
   const places = () => [
-    { value: "", label: "放在最前面" },
+    { value: "", label: t("rulePanels.first") },
     ...ruleGroups().map(({ name }) => ({ value: name, label: name })),
-    { value: NEW_GROUP, label: "新分组…" },
-    ...(ruleGroups().length ? [{ value: ALL_GROUPS, label: "管理分组…" }] : []),
+    { value: NEW_GROUP, label: t("rulePanels.newGroup") },
+    ...(ruleGroups().length ? [{ value: ALL_GROUPS, label: t("rulePanels.manageGroups") }] : []),
   ];
   const place = (value: string) => {
     if (value === ALL_GROUPS) return setRulesView("groups");
@@ -227,7 +311,7 @@ export function AddForm() {
         <ConditionFields services of={draft().condition} many={isMany()} onChange={match} onSubmit={add} />
         <Select
           testID="new-target"
-          accessibilityLabel="去向"
+          accessibilityLabel={t("rulePanels.goesTo")}
           disabled={saving()}
           of={targets().map((t) => ({ value: t, label: targetName(t) }))}
           value={draft().target}
@@ -239,15 +323,15 @@ export function AddForm() {
         <TextField
           testID="new-note"
           class="flex-1"
-          accessibilityLabel="备注"
-          placeholder="备注，可以留空"
+          accessibilityLabel={t("rulePanels.note")}
+          placeholder={t("rulePanels.notePlaceholder")}
           value={draft().note}
           onChange={({ value }) => draft.set({ ...draft(), note: value })}
           onSubmit={add}
         />
         <Select
           testID="new-time"
-          accessibilityLabel="有效期"
+          accessibilityLabel={t("rulePanels.lasts")}
           disabled={saving()}
           of={TIMES}
           value={draft().minutes}
@@ -257,7 +341,7 @@ export function AddForm() {
         <If when={draft().minutes === null}>
           <Select
             testID="new-group"
-            accessibilityLabel="分组"
+            accessibilityLabel={t("rulePanels.group")}
             disabled={saving()}
             of={places()}
             value={isNew() ? NEW_GROUP : group()}
@@ -268,21 +352,21 @@ export function AddForm() {
           <TextField
             testID="new-group-name"
             class="w-48"
-            accessibilityLabel="新分组的名称"
-            placeholder="新分组的名称"
+            accessibilityLabel={t("rulePanels.newGroupName")}
+            placeholder={t("rulePanels.newGroupName")}
             autoFocus
             value={draft().newGroup ?? ""}
             onChange={({ value }) => draft.set({ ...draft(), newGroup: value })}
             onSubmit={add}
           />
         </If>
-        <Button testID="add-rule" variant="primary" label="添加" busy={saving()} onPress={add} />
+        <Button testID="add-rule" variant="primary" label={t("common.add")} busy={saving()} onPress={add} />
       </View>
       <If when={canBeMany()}>
         <View class="flex-row items-center gap-2">
           <Button
             testID="add-many"
-            label={isMany() ? "只添加一个" : "添加多个"}
+            label={isMany() ? t("rulePanels.addOne") : t("rulePanels.addMany")}
             onPress={() => {
               glide();
               draft.set({ ...draft(), many: !draft().many });
@@ -292,8 +376,8 @@ export function AddForm() {
             <TextField
               testID="new-set-name"
               class="flex-1"
-              accessibilityLabel="规则集名称"
-              placeholder="规则集名称，可以留空；填写后合成一个规则集，只占一条规则"
+              accessibilityLabel={t("rulePanels.setName")}
+              placeholder={t("rulePanels.setNamePlaceholder")}
               value={draft().set}
               onChange={({ value }) => draft.set({ ...draft(), set: value })}
               onSubmit={add}
@@ -302,7 +386,7 @@ export function AddForm() {
         </View>
       </If>
       <If when={draft().condition.kind === SERVICE}>
-        <Label kind="note">第一次使用时会从 MetaCubeX 的规则库下载这个服务的规则集，现有连接会断开一次。</Label>
+        <Label kind="note">{t("rulePanels.serviceDetail")}</Label>
       </If>
       <If when={isAboutProgram(draft().condition)}>
         <RightsNotice />
@@ -320,19 +404,25 @@ export function Lookup() {
         <TextField
           testID="lookup"
           class="flex-1"
-          accessibilityLabel="要查询的地址"
-          placeholder="网址、域名或 IP，例如 github.com"
+          accessibilityLabel={t("rulePanels.lookup")}
+          placeholder={t("rulePanels.lookupPlaceholder")}
           autoFocus
           value={asked()}
           onChange={({ value }) => asked.set(value)}
           onSubmit={() => findWay(asked())}
         />
-        <Button testID="find-way" variant="primary" label="查询" busy={finding()} onPress={() => findWay(asked())} />
+        <Button
+          testID="find-way"
+          variant="primary"
+          label={t("rulePanels.find")}
+          busy={finding()}
+          onPress={() => findWay(asked())}
+        />
       </View>
       <If when={way()}>
         {(found) => (
           <Label testID="way" class="px-1 select-text" live>
-            {`命中「${found().condition}」，走 ${found().path.map(targetName).join(" → ")}`}
+            {t("rulePanels.found", { condition: found().condition, way: found().path.map(targetName).join(" → ") })}
           </Label>
         )}
       </If>

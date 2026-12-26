@@ -13,6 +13,7 @@ import {
   type Away,
   type Failure,
 } from "./health";
+import { listed, t } from "./i18n";
 import {
   advice,
   asksRouter,
@@ -42,7 +43,7 @@ export function PageBar(props: { narrow?: boolean; children?: JSX.Element }) {
         {(f) => (
           <View class="px-4 pb-3">
             <Notice tone="danger" text={f().what} detail={f().reason}>
-              <Button testID="dismiss-failed" label="关闭" onPress={dismissFailed} />
+              <Button testID="dismiss-failed" label={t("common.close")} onPress={dismissFailed} />
             </Notice>
           </View>
         )}
@@ -50,8 +51,8 @@ export function PageBar(props: { narrow?: boolean; children?: JSX.Element }) {
       <If when={takerProblem()}>
         {(text) => (
           <View class="px-4 pb-3">
-            <Notice tone="danger" text="设置没有生效" detail={text()}>
-              <Button testID="dismiss-problem" label="关闭" onPress={dismissProblem} />
+            <Notice tone="danger" text={t("pageBar.settingFailed")} detail={text()}>
+              <Button testID="dismiss-problem" label={t("common.close")} onPress={dismissProblem} />
             </Notice>
           </View>
         )}
@@ -59,10 +60,10 @@ export function PageBar(props: { narrow?: boolean; children?: JSX.Element }) {
       <If when={isSaidBelow() ? "" : proxyProblem()}>
         {(text) => (
           <View class="px-4 pb-3">
-            <Notice tone="danger" text="系统代理没有生效" detail={text()}>
+            <Notice tone="danger" text={t("pageBar.proxyFailed")} detail={text()}>
               <Button
                 testID="retry-proxy"
-                label="重试"
+                label={t("common.retry")}
                 busy={changing()}
                 onPress={() => void setSystemProxy(settings().systemProxy)}
               />
@@ -72,10 +73,10 @@ export function PageBar(props: { narrow?: boolean; children?: JSX.Element }) {
       </If>
       <If when={proxyTaken() && !settings().tun}>
         <View class="px-4 pb-3">
-          <Notice tone="danger" text="系统代理被其他软件或系统设置改掉了，软件现在不经过云帆。">
+          <Notice tone="danger" text={t("pageBar.proxyTaken")}>
             <Button
               testID="take-proxy-back"
-              label="重新设置"
+              label={t("pageBar.setAgain")}
               busy={changing()}
               onPress={() => void setSystemProxy(true)}
             />
@@ -84,11 +85,11 @@ export function PageBar(props: { narrow?: boolean; children?: JSX.Element }) {
       </If>
       <If when={asksRouter() && !keepsRouter() && !isSaidBelow()}>
         <View class="px-4 pb-3">
-          <Notice text="系统 DNS 是路由器，域名查询会绕过云帆。可以在 TUN 运行期间改用公共 DNS，停止后恢复。">
-            <Button testID="keep-router-dns" label="不再提醒" onPress={keepRouter} />
+          <Notice text={t("pageBar.asksRouter")}>
+            <Button testID="keep-router-dns" label={t("pageBar.dontRemind")} onPress={keepRouter} />
             <Button
               testID="use-public-dns"
-              label="改用公共 DNS"
+              label={t("pageBar.usePublicDns")}
               busy={changing()}
               onPress={() => void setPublicDns(true)}
             />
@@ -100,9 +101,9 @@ export function PageBar(props: { narrow?: boolean; children?: JSX.Element }) {
         <View class="px-4 pb-3">
           <Notice text={lost().map(lostText).join("")}>
             <If when={page() !== "nodes"}>
-              <Button testID="choose-other-node" label="选择节点" onPress={() => openPage("nodes")} />
+              <Button testID="choose-other-node" label={t("pageBar.chooseNode")} onPress={() => openPage("nodes")} />
             </If>
-            <Button testID="dismiss-lost" label="知道了" onPress={dismissLost} />
+            <Button testID="dismiss-lost" label={t("pageBar.gotIt")} onPress={dismissLost} />
           </Notice>
         </View>
       </If>
@@ -148,25 +149,28 @@ function KernelNotice(props: { reason: string }) {
   const changePort = () => openSettings(port() && port() !== settings().port ? "sharing" : "network");
   return (
     <View class="px-4 pb-3">
-      <Notice tone="danger" text={`内核没有运行。${advice(props.reason)}`} detail={props.reason}>
-        <If when={port() !== null} else={<Button testID="see-log" label="查看日志" onPress={() => openPage("logs")} />}>
-          <Button testID="change-port" label="修改端口" onPress={changePort} />
+      <Notice tone="danger" text={t("pageBar.notRunning", { advice: advice(props.reason) })} detail={props.reason}>
+        <If
+          when={port() !== null}
+          else={<Button testID="see-log" label={t("pageBar.seeLog")} onPress={() => openPage("logs")} />}
+        >
+          <Button testID="change-port" label={t("pageBar.changePort")} onPress={changePort} />
         </If>
-        <Button testID="retry" label="重试" onPress={toggle} />
+        <Button testID="retry" label={t("common.retry")} onPress={toggle} />
       </Notice>
     </View>
   );
 }
 
-const lostText = (l: Lost) => `${l.group} 选的节点 ${l.node} 已不在订阅里，现在改用 ${targetName(l.now)}。`;
+const lostText = (l: Lost) => t("pageBar.lost", { group: l.group, node: l.node, now: targetName(l.now) });
 
 /** Says which node was left without asking. */
 function AwayNotice(props: { of: Away }) {
-  const automatic = () => [...new Set(props.of.switches.map((s) => s.to))].join("、");
+  const automatic = () => listed([...new Set(props.of.switches.map((s) => s.to))]);
   return (
     <View class="px-4 pb-3">
-      <Notice text={`节点 ${props.of.node} 没有响应，已自动改用 ${automatic()}，恢复后会切回来。`}>
-        <Button testID="return-to-node" label="现在切回" onPress={() => returnTo(props.of.node)} />
+      <Notice text={t("pageBar.switched", { node: props.of.node, now: automatic() })}>
+        <Button testID="return-to-node" label={t("pageBar.returnNow")} onPress={() => returnTo(props.of.node)} />
       </Notice>
     </View>
   );
@@ -178,17 +182,22 @@ function NodeNotice(props: { of: Failure }) {
     <View class="px-4 pb-3">
       <Notice
         tone="danger"
-        text={`节点 ${props.of.node} 没有响应。`}
-        detail={failureProblem() ? `切换失败：${failureProblem()}` : undefined}
+        text={t("pageBar.failed", { node: props.of.node })}
+        detail={failureProblem() ? t("pageBar.switchFailed", { reason: failureProblem() }) : undefined}
       >
-        <Button testID="check-node" label="检查网络…" onPress={checkNetwork} />
+        <Button testID="check-node" label={t("pageBar.check")} onPress={checkNetwork} />
         <If when={props.of.substitute}>
           {(substitute) => (
-            <Button testID="leave-node" label={`切换到 ${substitute()}`} busy={leaving()} onPress={leave} />
+            <Button
+              testID="leave-node"
+              label={t("pageBar.switchTo", { name: substitute() })}
+              busy={leaving()}
+              onPress={leave}
+            />
           )}
         </If>
         <If when={!props.of.substitute && page() !== "nodes"}>
-          <Button testID="choose-other" label="选择节点" onPress={() => openPage("nodes")} />
+          <Button testID="choose-other" label={t("pageBar.chooseNode")} onPress={() => openPage("nodes")} />
         </If>
       </Notice>
     </View>

@@ -8,11 +8,11 @@ use core_lib::delay::{self, Quality, TestEntry};
 use core_lib::destination::Destination;
 use core_lib::groups::{self, Choice};
 use core_lib::hits::Follower;
-use core_lib::journal::WOKE;
 use core_lib::lan::Share;
 use core_lib::process::{Memory, Process, holder_of, memory_of, new_addresses, stop_leftover};
 use core_lib::slots::{self, Slots};
 use core_lib::subscription::{Store, now, write_private};
+use core_lib::tr;
 use core_lib::{health, lan, lookup, options, ports, rule_groups, rule_sets, rules, sleep, system_dns};
 use serde_json::{Value, json};
 use std::collections::{HashMap, VecDeque};
@@ -62,7 +62,7 @@ impl Running {
         if is_fresh || self.api.close(None).is_ok() {
             if !is_fresh {
                 let time = (slept - self.slept).as_secs();
-                journal::info(&format!("{WOKE}{time} 秒后重置了网络，之前的连接已断开"));
+                journal::info(&core_lib::journal::woke(time));
             }
             self.slept = slept;
         }
@@ -179,7 +179,7 @@ pub fn is_current(nodes: &Nodes) -> bool {
 
 /// The running kernel's API, for calls that should not hold the lock.
 pub fn api() -> anyhow::Result<Api> {
-    kernel().as_ref().map(|r| r.api.clone()).context("内核未运行")
+    kernel().as_ref().map(|r| r.api.clone()).context(tr!("内核未运行", "The kernel is not running"))
 }
 
 /// The groups. The user has nothing to choose in one that goes by speed, though the kernel would let them.
@@ -273,7 +273,7 @@ fn follow_network(dir: &Path) {
     if !MOVING.swap(true, Ordering::Relaxed) {
         let dir = dir.to_owned();
         std::thread::spawn(move || {
-            let _ = journal::failed("更换局域网地址失败", apply(&dir));
+            let _ = journal::failed(&tr!("更换局域网地址失败", "Could not change the LAN address"), apply(&dir));
             MOVING.store(false, Ordering::Relaxed);
         });
     }
@@ -301,11 +301,11 @@ pub fn poll(dir: &Path, only_alive: bool) -> Result<Option<Snapshot>, String> {
     if CHANGING.load(Ordering::Relaxed) > 0 {
         return Ok(None);
     }
-    let Some(running) = guard.as_mut() else { return Err("内核已停止".into()) };
+    let Some(running) = guard.as_mut() else { return Err(tr!("内核已停止", "The kernel stopped")) };
     if let Some(reason) = running.process.exited() {
         *guard = None;
         relays::close();
-        journal::warn(&format!("内核意外停止：{reason}"));
+        journal::warn(&tr!("内核意外停止：{reason}", "The kernel stopped unexpectedly: {reason}"));
         return Err(reason);
     }
     running.wake(sleep::total());
@@ -326,12 +326,19 @@ pub fn poll(dir: &Path, only_alive: bool) -> Result<Option<Snapshot>, String> {
     if lock(&TIDIED).is_none_or(|at| at.elapsed() > TIDY_EVERY) {
         *lock(&TIDIED) = Some(Instant::now());
         let dir = dir.to_owned();
-        std::thread::spawn(move || journal::failed("清理日志失败", core_lib::log::expire(&dir)));
+        std::thread::spawn(move || {
+            journal::failed(&tr!("清理日志失败", "Could not tidy the logs"), core_lib::log::expire(&dir))
+        });
     }
     if lock(&NEXT_END).take_if(|end| *end <= now()).is_some() {
         let dir = dir.to_owned();
         std::thread::spawn(move || {
-            if journal::failed("清除到期的规则失败", crate::rules::expire(&dir)).is_err() {
+            if journal::failed(
+                &tr!("清除到期的规则失败", "Could not remove rules that ended"),
+                crate::rules::expire(&dir),
+            )
+            .is_err()
+            {
                 lock(&NEXT_END).get_or_insert(now() + EXPIRE_AGAIN);
             }
         });
@@ -378,7 +385,7 @@ pub fn run(dir: &Path) -> anyhow::Result<()> {
     }
     std::fs::create_dir_all(dir)?;
     if settings::load(dir)?.tun && !settings::is_authorized(dir) {
-        bail!("TUN 需要先在设置中授权内核");
+        bail!(tr!("TUN 需要先在设置中授权内核", "Authorize the kernel in Settings before you use TUN"));
     }
     stop_leftover(&binary(dir), dir)?;
     own_cache(dir)?;
@@ -389,7 +396,11 @@ pub fn run(dir: &Path) -> anyhow::Result<()> {
     let start = Instant::now();
     spawn(dir, api, test)?;
     let version = core_lib::update::installed(&binary(dir)).unwrap_or_default();
-    journal::info(&format!("内核 {version} 已启动，用时 {:.1} 秒", start.elapsed().as_secs_f32()));
+    journal::info(&tr!(
+        "内核 {version} 已启动，用时 {:.1} 秒",
+        "Kernel {version} started in {:.1} s",
+        start.elapsed().as_secs_f32()
+    ));
     Ok(())
 }
 
@@ -402,7 +413,7 @@ fn spawn(dir: &Path, api: Api, test: TestEntry) -> anyhow::Result<()> {
         let mut kernel = kernel();
         // Whoever stops it says so first, and then looks here.
         if !is_wanted() {
-            bail!("已停止");
+            bail!(tr!("已停止", "Stopped"));
         }
         // Kept before it is ready, so quitting meanwhile stops it.
         *kernel = Some(Running { id, process, api: api.clone(), test, monitor: None, slept: sleep::total() });
@@ -421,7 +432,7 @@ fn name_holder(error: anyhow::Error) -> anyhow::Error {
     let place = text.split_once(": bind: address already in use").map(|(before, _)| before);
     let port = place.and_then(|p| p.rsplit(':').next()?.parse().ok());
     match port.and_then(holder_of) {
-        Some(name) => anyhow::anyhow!("{text}（占用端口的是 {name}）"),
+        Some(name) => anyhow::anyhow!(tr!("{text}（占用端口的是 {name}）", "{text} (the port is used by {name})")),
         None => error,
     }
 }
@@ -467,7 +478,7 @@ fn load_anew(dir: &Path) -> anyhow::Result<()> {
             relays::open(&active().ports);
             return Ok(());
         }
-        journal::info("配置有变化，内核重新加载");
+        journal::info(&tr!("配置有变化，内核重新加载", "The config changed; the kernel reloads it"));
         take_over(dir, &api)
     });
     result.or_else(|error| {
@@ -483,8 +494,8 @@ fn load_anew(dir: &Path) -> anyhow::Result<()> {
             }
             bring_back(dir, api, test)
         });
-        let _ = journal::failed("没有回到原来的配置", back);
-        journal::failed("重新加载失败", Err(error))
+        let _ = journal::failed(&tr!("没有回到原来的配置", "Could not go back to the config before"), back);
+        journal::failed(&tr!("重新加载失败", "Reload failed"), Err(error))
     })
 }
 
@@ -511,7 +522,7 @@ fn bring_back(dir: &Path, api: Api, test: TestEntry) -> anyhow::Result<()> {
         return Ok(());
     }
     spawn(dir, api, test)?;
-    journal::info("内核用原来的配置重新启动了");
+    journal::info(&tr!("内核用原来的配置重新启动了", "The kernel started again with the config before"));
     Ok(())
 }
 
@@ -603,7 +614,7 @@ fn wait_until_ready(api: &Api, news: Option<(&Path, u64)>) -> anyhow::Result<()>
         let is_ready = api.is_ready();
         let told = news.and_then(|(dir, from)| core_lib::log::reloaded(dir, from));
         let mut guard = kernel();
-        let Some(running) = guard.as_mut() else { bail!("已停止") };
+        let Some(running) = guard.as_mut() else { bail!(tr!("已停止", "Stopped")) };
         if let Some(reason) = running.process.exited() {
             *guard = None;
             bail!(reason);
@@ -620,7 +631,7 @@ fn wait_until_ready(api: &Api, news: Option<(&Path, u64)>) -> anyhow::Result<()>
         }
         if start.elapsed() > START_TIMEOUT {
             *guard = None;
-            bail!("内核启动超时");
+            bail!(tr!("内核启动超时", "The kernel took too long to start"));
         }
         drop(guard);
         std::thread::sleep(Duration::from_millis(100));
@@ -657,7 +668,7 @@ pub fn explain(connection: &Connection) -> String {
     to.process_path = path.rsplit_once(" (").map_or(path.as_str(), |(path, _)| path).to_owned();
     match active().slots.explain(&connection.rule, &to) {
         Some(Some(rule)) => rules::describe(rule),
-        Some(None) => "已修改的规则".into(),
+        Some(None) => tr!("已修改的规则", "A rule changed since"),
         None => rules::explain(&connection.rule),
     }
 }
@@ -678,7 +689,8 @@ pub fn test_delays(dir: &Path, group: Option<&str>) -> anyhow::Result<()> {
         None => (0..nodes.len()).collect(),
         Some(name) => {
             let groups = api()?.groups()?;
-            let group = groups.iter().find(|g| g.name == name).context("没有这个策略组")?;
+            let group =
+                groups.iter().find(|g| g.name == name).context(tr!("没有这个策略组", "No such policy group"))?;
             let behind: Vec<&str> = group.members.iter().map(|m| node_behind(&groups, m)).collect();
             (0..nodes.len()).filter(|i| behind.contains(&nodes[*i].as_str())).collect()
         }
@@ -702,7 +714,7 @@ pub fn note_failure(node: &str) {
     let mut down = lock(&DOWN);
     if !down.contains_key(node) {
         down.insert(node.to_owned(), SystemTime::now());
-        journal::warn(&format!("节点 {node} 连续几次没有响应"));
+        journal::warn(&tr!("节点 {node} 连续几次没有响应", "Node {node} missed several tests in a row"));
     }
 }
 
@@ -710,7 +722,10 @@ pub fn note_failure(node: &str) {
 fn note_answer(node: &str) {
     if let Some(since) = lock(&DOWN).remove(node) {
         let minutes = since.elapsed().unwrap_or_default().as_secs().div_ceil(60);
-        journal::info(&format!("节点 {node} 又有响应了，距发现故障约 {minutes} 分钟"));
+        journal::info(&tr!(
+            "节点 {node} 又有响应了，距发现故障约 {minutes} 分钟",
+            "Node {node} answers again, about {minutes} min after the failure was noticed"
+        ));
     }
 }
 
@@ -752,7 +767,11 @@ pub fn failing_nodes(dir: &Path, is_seen: bool) -> anyhow::Result<Option<Vec<Str
     }
     let dead: Vec<_> = left.iter().filter(|(_, node)| failing.iter().any(|f| f == node)).collect();
     if !dead.is_empty() {
-        journal::info(&format!("断开了留在失效节点上的 {} 个连接", dead.len()));
+        journal::info(&tr!(
+            "断开了留在失效节点上的 {} 个连接",
+            "Closed {} connections left on a node that failed",
+            dead.len()
+        ));
         let api = api()?;
         // One may have ended by itself meanwhile.
         dead.iter().for_each(|(id, _)| drop(api.close(Some(id))));
@@ -797,7 +816,10 @@ fn note_lost(chosen: Vec<(String, String)>) {
     let groups = groups().unwrap_or_default();
     for (group, node) in gone {
         let Some(now) = groups.iter().find(|g| g.name == group).map(|g| g.now.clone()) else { continue };
-        journal::warn(&format!("{group} 选的节点 {node} 已不在订阅里，改用 {now}"));
+        journal::warn(&tr!(
+            "{group} 选的节点 {node} 已不在订阅里，改用 {now}",
+            "{node}, chosen in {group}, is no longer in the subscription; using {now}"
+        ));
         lock(&LOST).push(Lost { group, node, now });
     }
 }
@@ -827,11 +849,14 @@ fn leave_each(
         // Its last test may be from before the node failed.
         api.retest(&automatic)?;
         if node_behind(&api.groups()?, &automatic) == node {
-            bail!("{automatic} 中没有其他可用的节点");
+            bail!(tr!("{automatic} 中没有其他可用的节点", "{automatic} has no other usable node"));
         }
         let from = api.groups()?.into_iter().find(|g| g.name == group).map(|g| g.now).unwrap_or_default();
         api.select(&group, &automatic)?;
-        journal::warn(&format!("{node} 没有响应，{group} 改用 {automatic}"));
+        journal::warn(&tr!(
+            "{node} 没有响应，{group} 改用 {automatic}",
+            "{node} does not respond; {group} now uses {automatic}"
+        ));
         switches.push(Switch { group, from, to: automatic });
     }
     Ok(())
@@ -843,14 +868,14 @@ pub fn come_back(switches: Vec<Switch>) -> anyhow::Result<()> {
     let groups = api.groups()?;
     let is_as_left = |s: &Switch| groups.iter().any(|g| g.name == s.group && g.now == s.to);
     switches.iter().filter(|s| is_as_left(s)).try_for_each(|s| {
-        journal::info(&format!("{} 切回 {}", s.group, s.from));
+        journal::info(&tr!("{} 切回 {}", "{} switched back to {}", s.group, s.from));
         api.select(&s.group, &s.from)
     })
 }
 
 /// Where nodes are tested, and the nodes by their index there.
 pub fn test_entry() -> anyhow::Result<(TestEntry, Nodes)> {
-    let entry = kernel().as_ref().map(|r| r.test.clone()).context("内核未运行")?;
+    let entry = kernel().as_ref().map(|r| r.test.clone()).context(tr!("内核未运行", "The kernel is not running"))?;
     Ok((entry, active().nodes.clone()))
 }
 
@@ -858,7 +883,7 @@ pub fn test_entry() -> anyhow::Result<(TestEntry, Nodes)> {
 pub fn set_mode(mode: &str) -> anyhow::Result<()> {
     let api = api()?;
     api.set_mode(mode)?;
-    journal::info(&format!("模式改为 {mode}"));
+    journal::info(&tr!("模式改为 {mode}", "Mode changed to {mode}"));
     api.close(None)
 }
 
@@ -879,7 +904,7 @@ pub fn check_network(dir: &Path, node: &str) -> anyhow::Result<(Quality, Option<
 /// Whether a node answers, as a delay test asks it.
 pub fn answers(dir: &Path, node: &str) -> anyhow::Result<bool> {
     let (entry, nodes) = test_entry()?;
-    let index = nodes.iter().position(|n| n == node).context("没有这个节点")?;
+    let index = nodes.iter().position(|n| n == node).context(tr!("没有这个节点", "No such node"))?;
     let url = options::read_test(&load_template(dir)?).url;
     let does = Mutex::new(false);
     delay::measure_all(&entry, &url, &[index], |_, delay| {
@@ -917,7 +942,7 @@ pub fn lookup(dir: &Path, text: &str) -> anyhow::Result<(String, Vec<String>)> {
 pub fn compare(dir: &Path, address: &str) -> anyhow::Result<(String, Option<u32>, Option<u32>)> {
     let host = rules::domain(address.trim());
     if host.is_empty() || host.contains(char::is_whitespace) {
-        bail!("请填写网址或域名");
+        bail!(tr!("请填写网址或域名", "Enter a URL or a domain"));
     }
     let (entry, nodes) = test_entry()?;
     let groups = api()?.groups()?;
@@ -925,7 +950,7 @@ pub fn compare(dir: &Path, address: &str) -> anyhow::Result<(String, Option<u32>
     let index = |node: &str| nodes.iter().position(|n| n == node);
     let general = main_way("global");
     let node = way.last().and_then(|n| index(n)).or_else(|| index(node_behind(&groups, &general)));
-    let node = node.context("没有可以比较的节点")?;
+    let node = node.context(tr!("没有可以比较的节点", "There is no node to compare with"))?;
     // The direct way comes after the nodes in the config.
     let (direct, through) = std::thread::scope(|scope| {
         let direct = scope.spawn(|| delay::first_answer(&entry, nodes.len(), host));
@@ -952,7 +977,7 @@ pub fn clean_up(dir: &Path) -> anyhow::Result<()> {
 
 /// The port programs connect to, from the template's `mixed` inbound.
 pub fn port(dir: &Path) -> anyhow::Result<u16> {
-    options::port(&load_template(dir)?).context("模板中没有 mixed 入站")
+    options::port(&load_template(dir)?).context(tr!("模板中没有 mixed 入站", "The template has no mixed inbound"))
 }
 
 /// Refuses a port the kernel could not take, before it ends over it.
@@ -960,19 +985,24 @@ pub fn check_port(dir: &Path, wanted: u16) -> anyhow::Result<()> {
     let template = load_template(dir)?;
     let is_own = options::port(&template) == Some(wanted) || ports::list(&template).iter().any(|p| p.port == wanted);
     if !is_own && TcpListener::bind(("127.0.0.1", wanted)).is_err() {
-        bail!("端口 {wanted} 已被 {} 占用", holder_of(wanted).as_deref().unwrap_or("其他软件"));
+        bail!(tr!(
+            "端口 {wanted} 已被 {} 占用",
+            "Port {wanted} is used by {}",
+            holder_of(wanted).unwrap_or_else(|| tr!("其他软件", "another app"))
+        ));
     }
     Ok(())
 }
 
 /// Downloads through the running kernel, the way the template has for them.
 pub fn downloader() -> anyhow::Result<ureq::Agent> {
-    let entry = kernel().as_ref().map(|r| r.test.clone()).context("启动内核后才能更新")?;
+    let entry =
+        kernel().as_ref().map(|r| r.test.clone()).context(tr!("启动内核后才能更新", "Start the kernel to update"))?;
     // Without nodes the kernel has no entry for tests, and nothing to go through.
     if !has_nodes() {
         return Ok(ureq::Agent::new_with_defaults());
     }
-    delay::downloader(&entry).context("无法通过内核下载")
+    delay::downloader(&entry).context(tr!("无法通过内核下载", "Could not download through the kernel"))
 }
 
 pub fn binary(dir: &Path) -> PathBuf {
@@ -993,7 +1023,7 @@ pub fn stop() {
     relays::close();
     let running = kernel().take();
     if running.is_some() {
-        journal::info("内核已停止");
+        journal::info(&tr!("内核已停止", "The kernel stopped"));
     }
     drop(running);
 }
@@ -1009,9 +1039,11 @@ pub fn terminate() {
 /// the local network and mainland China.
 pub fn load_template(dir: &Path) -> anyhow::Result<Value> {
     Ok(match std::fs::read(dir.join(TEMPLATE_FILE)) {
-        Ok(bytes) => serde_json::from_slice(&bytes).context("template.json 格式错误")?,
+        Ok(bytes) => {
+            serde_json::from_slice(&bytes).context(tr!("template.json 格式错误", "template.json is damaged"))?
+        }
         Err(e) if e.kind() == ErrorKind::NotFound => serde_json::from_str(include_str!("template.json"))?,
-        Err(e) => return Err(e).context("无法读取 template.json"),
+        Err(e) => return Err(e).context(tr!("无法读取 template.json", "Could not read template.json")),
     })
 }
 

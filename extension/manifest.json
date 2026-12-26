@@ -1,13 +1,14 @@
 {
   "manifest_version": 3,
-  "name": "云帆 · 固定线路",
-  "version": "1.1.0",
-  "description": "让这个浏览器 Profile 只走云帆里指定的端口和线路。",
+  "default_locale": "en",
+  "name": "__MSG_name__",
+  "version": "1.2.0",
+  "description": "__MSG_description__",
   "minimum_chrome_version": "116",
   "permissions": ["proxy", "privacy", "storage", "alarms", "declarativeNetRequest", "webNavigation"],
   "host_permissions": ["https://www.cloudflare.com/cdn-cgi/trace"],
   "background": { "service_worker": "background.js", "type": "module" },
-  "action": { "default_title": "云帆 · 固定线路", "default_popup": "popup.html" },
+  "action": { "default_title": "__MSG_name__", "default_popup": "popup.html" },
   "incognito": "spanning",
   "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" }
 }

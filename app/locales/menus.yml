@@ -1,0 +1,197 @@
+_version: 2
+
+menus.closes:
+  en: "Switching closes existing connections"
+  zh: "切换后现有连接会断开"
+
+menus.more:
+  en: "Choose the other %{count} in the window"
+  zh: "其余 %{count} 个在窗口中选择"
+
+menus.alike:
+  en: "Policy Groups on the Default Route"
+  zh: "使用默认线路的策略组"
+
+menus.passwordIn:
+  en: "%{user}:password@"
+  zh: "%{user}:密码@"
+
+menus.download:
+  en: "Download Kernel…"
+  zh: "下载内核…"
+
+menus.stop:
+  en: "Stop Kernel"
+  zh: "停止内核"
+
+menus.start:
+  en: "Start Kernel"
+  zh: "启动内核"
+
+menus.restart:
+  en: "Restart Kernel"
+  zh: "重启内核"
+
+menus.mode:
+  en: "Mode: %{mode}"
+  zh: "模式：%{mode}"
+
+menus.switchNode:
+  en: "Switch Node"
+  zh: "切换节点"
+
+menus.tun:
+  en: "TUN Mode"
+  zh: "TUN 模式"
+
+menus.systemProxy:
+  en: "System Proxy"
+  zh: "系统代理"
+
+menus.checkNetwork:
+  en: "Check Network…"
+  zh: "检查网络…"
+
+menus.copyCommand:
+  en: "Copy Terminal Proxy Command"
+  zh: "复制终端代理命令"
+
+menus.restartApp:
+  en: "Restart Yunfan"
+  zh: "重启云帆"
+
+menus.askQuit:
+  en: "Quit Yunfan?"
+  zh: "退出云帆？"
+
+menus.askQuitDetail:
+  en: "The proxy stops and apps go online directly. To only close the window, press ⌘W; the proxy keeps running."
+  zh: "代理会停止，软件将直接上网。只想关掉窗口，请按 ⌘W，代理会继续运行。"
+
+menus.quitNow:
+  en: "Quit"
+  zh: "退出"
+
+menus.notInstalled:
+  en: "not installed"
+  zh: "未安装"
+
+menus.app:
+  en: "Yunfan"
+  zh: "云帆"
+
+menus.about:
+  en: "About Yunfan"
+  zh: "关于云帆"
+
+menus.settings:
+  en: "Settings…"
+  zh: "设置…"
+
+menus.hide:
+  en: "Hide Yunfan"
+  zh: "隐藏云帆"
+
+menus.hideOthers:
+  en: "Hide Others"
+  zh: "隐藏其他"
+
+menus.showAll:
+  en: "Show All"
+  zh: "全部显示"
+
+menus.quit:
+  en: "Quit Yunfan"
+  zh: "退出云帆"
+
+menus.edit:
+  en: "Edit"
+  zh: "编辑"
+
+menus.redo:
+  en: "Redo"
+  zh: "重做"
+
+menus.cut:
+  en: "Cut"
+  zh: "剪切"
+
+menus.copy:
+  en: "Copy"
+  zh: "拷贝"
+
+menus.paste:
+  en: "Paste"
+  zh: "粘贴"
+
+menus.selectAll:
+  en: "Select All"
+  zh: "全选"
+
+menus.find:
+  en: "Find"
+  zh: "查找"
+
+menus.view:
+  en: "View"
+  zh: "显示"
+
+menus.appearance:
+  en: "Appearance"
+  zh: "外观"
+
+menus.fullScreen:
+  en: "Enter Full Screen"
+  zh: "进入全屏幕"
+
+menus.go:
+  en: "Go"
+  zh: "前往"
+
+menus.proxy:
+  en: "Proxy"
+  zh: "代理"
+
+menus.window:
+  en: "Window"
+  zh: "窗口"
+
+menus.minimize:
+  en: "Minimize"
+  zh: "最小化"
+
+menus.zoom:
+  en: "Zoom"
+  zh: "缩放"
+
+menus.closeWindow:
+  en: "Close Window"
+  zh: "关闭窗口"
+
+menus.help:
+  en: "Help"
+  zh: "帮助"
+
+menus.shortcuts:
+  en: "Keyboard Shortcuts…"
+  zh: "键盘快捷键…"
+
+menus.log:
+  en: "View Log"
+  zh: "查看日志"
+
+menus.guide:
+  en: "User Guide"
+  zh: "使用指南"
+
+menus.reportIssue:
+  en: "Report a Problem…"
+  zh: "报告问题…"
+
+menus.report:
+  en: "Yunfan %{version}, sing-box %{kernel}\n\nWhat happened:\n\nHow to reproduce:\n"
+  zh: "云帆 %{version}，sing-box %{kernel}\n\n发生了什么：\n\n怎样重现：\n"
+
+menus.guideFile:
+  en: "guide.en.md"
+  zh: "guide.md"

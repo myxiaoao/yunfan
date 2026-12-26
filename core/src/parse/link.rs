@@ -1,6 +1,7 @@
 //! Share links (`vless://…`). Each becomes a Clash proxy, so the conversion rules live in one place.
 
 use super::{Node, clash, decode_base64};
+use crate::tr;
 use percent_encoding::percent_decode_str;
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -18,9 +19,9 @@ fn node(link: &str) -> Node {
         "vless" | "trojan" | "anytls" | "tuic" | "hysteria2" | "hy2" => standard(link, &scheme),
         "socks" | "socks5" => plain(link, &scheme),
         "http" | "https" if is_proxy(link) => plain(link, &scheme),
-        _ => return broken(link, &scheme, format!("不支持 {scheme} 协议")),
+        _ => return broken(link, &scheme, tr!("不支持 {scheme} 协议", "the protocol {scheme} is not supported")),
     };
-    proxy.map(|p| clash::node(&p)).unwrap_or_else(|| broken(link, &scheme, "链接格式错误".into()))
+    proxy.map(|p| clash::node(&p)).unwrap_or_else(|| broken(link, &scheme, tr!("链接格式错误", "malformed link")))
 }
 
 /// Never quotes the link itself: it holds the credentials.

@@ -1,0 +1,73 @@
+_version: 2
+
+sidebar.pages:
+  en: "Pages"
+  zh: "页面"
+
+sidebar.switchNode:
+  en: "Switch node, now %{node}"
+  zh: "切换节点，当前 %{node}"
+
+sidebar.proxy:
+  en: "Proxy"
+  zh: "代理"
+
+sidebar.needsKernel:
+  en: "Download the proxy kernel first"
+  zh: "需要先下载代理内核"
+
+sidebar.speeds:
+  en: "View connections, %{down} down, %{up} up"
+  zh: "查看连接，下载 %{down}，上传 %{up}"
+
+sidebar.down:
+  en: "Download speed"
+  zh: "下载速度"
+
+sidebar.up:
+  en: "Upload speed"
+  zh: "上传速度"
+
+sidebar.systemProxy:
+  en: "System proxy"
+  zh: "系统代理"
+
+sidebar.tun:
+  en: "TUN mode"
+  zh: "TUN 模式"
+
+sidebar.mode:
+  en: "Mode"
+  zh: "模式"
+
+sidebar.check:
+  en: "Check Network…"
+  zh: "检查网络…"
+
+sidebar.kernel:
+  en: "Kernel"
+  zh: "内核"
+
+sidebar.restartKernel:
+  en: "Restart the kernel; existing connections close"
+  zh: "重启内核，现有连接会断开"
+
+sidebar.app:
+  en: "Yunfan"
+  zh: "云帆"
+
+sidebar.restartApp:
+  en: "Restart Yunfan and the kernel"
+  zh: "重启云帆，内核会一起重启"
+
+sidebar.memory:
+  en: "%{size}"
+  zh: "内存 %{size}"
+
+sidebar.sharedMemory:
+  en: "Includes what is shared with other programs, so it really uses less. The kernel runs as root, and this is all the system tells about it."
+  zh: "包括和其他软件共用的部分，实际占用更少。内核以 root 身份运行，系统只提供这个数字。"
+
+sidebar.ownMemory:
+  en: "The memory it really uses, as “Memory” in Activity Monitor."
+  zh: "实际占用的内存，同“活动监视器”里的“内存”。"

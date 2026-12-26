@@ -3,6 +3,8 @@
 use super::{in_dir, run};
 use crate::{kernel, lan, rules, settings, updates};
 use anyhow::Context as _;
+use core_lib::language::Choice;
+use core_lib::tr;
 use nsh_core::prelude::*;
 
 /// How the delay of nodes is tested.
@@ -123,6 +125,8 @@ pub struct SettingsState {
     pub font: String,
     /// `system`, `light` or `dark`.
     pub appearance: String,
+    /// `system`, `en` or `zh`.
+    pub language: String,
     /// The port programs connect to, when the config has one.
     pub port: Option<u32>,
     /// Minutes between the downloads of the rule sets; `null` downloads by hand only.
@@ -165,6 +169,7 @@ impl Settings {
                 bypass: settings.bypass,
                 font: settings.font,
                 appearance: settings.appearance,
+                language: settings.language.as_str().into(),
                 port: kernel::port(dir).ok().map(u32::from),
                 rule_set_minutes: settings.rule_set_minutes.map(|m| m as u32),
                 auto_switch: settings.auto_switch,
@@ -245,10 +250,23 @@ impl Settings {
         in_dir(move |dir| settings::change(dir, |s| s.appearance = appearance)).await
     }
 
+    /// The language of what the app and its log say.
+    pub async fn set_language(language: String) -> Result<(), String> {
+        in_dir(move |dir| {
+            let choice = Choice::of(&language).context(tr!("没有这个选项", "No such option"))?;
+            settings::change(dir, |s| s.language = choice)?;
+            choice.apply();
+            Ok(())
+        })
+        .await
+    }
+
     /// Sets the port programs connect to. `sync_proxy` lets the system's proxy follow.
     pub async fn set_port(port: u32) -> Result<(), String> {
         in_dir(move |dir| {
-            let port = u16::try_from(port).ok().context("端口应在 1024 到 65535 之间")?;
+            let port = u16::try_from(port)
+                .ok()
+                .context(tr!("端口应在 1024 到 65535 之间", "The port must be between 1024 and 65535"))?;
             kernel::check_port(dir, port)?;
             rules::change(dir, |t| core_lib::options::set_port(t, port))
         })
@@ -268,7 +286,7 @@ impl Settings {
     /// Lets other programs ask the app: `off`, `read`, or `control` to change nodes, mode and rules.
     pub async fn set_agent(access: String) -> Result<(), String> {
         in_dir(move |dir| {
-            let access = serde_json::from_value(access.into()).context("没有这个选项")?;
+            let access = serde_json::from_value(access.into()).context(tr!("没有这个选项", "No such option"))?;
             settings::change(dir, |s| s.agent = access)
         })
         .await

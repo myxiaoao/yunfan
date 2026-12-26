@@ -138,7 +138,7 @@ fn a_paused_group_keeps_its_rules_and_does_not_count() {
     assert_eq!(last(&t), "");
     // A rule for a while would be over before anyone noticed.
     rules::add_until(&mut t, "domain", "x.example", "DIRECT", "", 5).unwrap();
-    set_on(&mut t, rules::PASSING, false).unwrap();
+    set_on(&mut t, &rules::passing(), false).unwrap();
     rules::add_until(&mut t, "domain", "y.example", "DIRECT", "", 5).unwrap();
     assert!(counting(&t).contains("x.example"));
 }

@@ -1,0 +1,13 @@
+_version: 2
+
+target.direct:
+  en: "Direct"
+  zh: "直连"
+
+target.reject:
+  en: "Block"
+  zh: "拦截"
+
+target.none:
+  en: "No node"
+  zh: "没有节点"

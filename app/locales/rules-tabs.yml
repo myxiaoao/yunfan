@@ -1,0 +1,37 @@
+_version: 2
+
+rulesTabs.rules:
+  en: "Rules"
+  zh: "规则"
+
+rulesTabs.groups:
+  en: "Groups"
+  zh: "分组"
+
+rulesTabs.programs:
+  en: "Apps"
+  zh: "软件"
+
+rulesTabs.sets:
+  en: "Rule sets"
+  zh: "规则集"
+
+rulesTabs.views:
+  en: "Rules page views"
+  zh: "规则页内容"
+
+rulesTabs.unused:
+  en: "The mode is “%{mode}”, so rules have no effect right now."
+  zh: "现在是「%{mode}」，规则暂时不生效。"
+
+rulesTabs.backToRules:
+  en: "Back to Rules"
+  zh: "改回按规则"
+
+rulesTabs.noPermission:
+  en: "The kernel does not run as root and cannot see which app a connection belongs to, so rules by app have no effect."
+  zh: "内核没有 root 权限，看不到连接属于哪个软件，按软件的规则不会生效。"
+
+rulesTabs.permission:
+  en: "Kernel Permission…"
+  zh: "内核权限…"

@@ -1,0 +1,61 @@
+_version: 2
+
+devicesView.none:
+  en: "No device uses this Mac’s proxy yet. Set up other devices as described in Settings → Ports & Sharing."
+  zh: "还没有设备使用这台电脑的代理。按“设置 → 端口和共享”里的说明设置其他设备。"
+
+devicesView.notShared:
+  en: "Once this Mac is open to LAN devices, they show up here, and each can have its own route."
+  zh: "开放给局域网设备后，可以在这里看到它们，并单独指定线路。"
+
+devicesView.settings:
+  en: "LAN Settings"
+  zh: "局域网设置"
+
+devicesView.effect:
+  en: "Changing the route closes the device’s connections."
+  zh: "改动线路后，现有连接会断开。"
+
+devicesView.closed:
+  en: "This Mac is not open to LAN devices right now, so the routes below have no effect."
+  zh: "现在没有对局域网设备开放，下面的线路暂时不起作用。"
+
+devicesView.lastSeen:
+  en: "Last seen %{time}"
+  zh: "上次 %{time}"
+
+devicesView.offline:
+  en: "Offline"
+  zh: "不在线"
+
+devicesView.byRules:
+  en: "By rules"
+  zh: "按规则"
+
+devicesView.rename:
+  en: "Rename…"
+  zh: "改名…"
+
+devicesView.forget:
+  en: "Forget This Device"
+  zh: "忘记这个设备"
+
+devicesView.route:
+  en: "Route of %{name}"
+  zh: "%{name} 的线路"
+
+devicesView.moreFor:
+  en: "More actions for %{name}"
+  zh: "%{name} 的更多操作"
+
+devicesView.nameOf:
+  en: "Name of “%{name}”"
+  zh: "「%{name}」的名称"
+
+devicesView.name:
+  en: "Device name"
+  zh: "设备名称"
+
+devicesView.namePlaceholder:
+  en: "Name, such as Living room TV"
+  zh: "名称，例如 客厅电视"

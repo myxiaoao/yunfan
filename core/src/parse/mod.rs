@@ -5,6 +5,7 @@ mod link;
 mod singbox;
 
 use crate::subscription::Extras;
+use crate::tr;
 use anyhow::{Result, bail};
 use base64::Engine;
 use base64::alphabet;
@@ -36,10 +37,10 @@ pub fn parse(body: &str) -> Result<Vec<Node>> {
     } else if let Some(text) = decode_base64(body).filter(|t| t.contains("://")) {
         link::parse(&text)
     } else {
-        bail!("无法识别的订阅格式");
+        bail!(tr!("无法识别的订阅格式", "Unknown subscription format"));
     };
     if nodes.is_empty() {
-        bail!("订阅中没有节点");
+        bail!(tr!("订阅中没有节点", "The subscription has no nodes"));
     }
     Ok(nodes)
 }

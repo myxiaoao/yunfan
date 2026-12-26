@@ -2,6 +2,7 @@
 import { appInfo, cleanup, Storage } from "nsh";
 import { Updates, type AppRelease } from "app-native";
 import { bytes } from "./format";
+import { clauses, t } from "./i18n";
 import { message, refreshGroups } from "./kernel";
 import { notify } from "./notify";
 import { state } from "./state";
@@ -38,9 +39,9 @@ export async function check(quiet = false) {
     const state = await Updates.check();
     setVersion(state.installed);
     setAvailable(state.newer ? state.latest : "");
-    if (!state.newer && !quiet) setUpdateNote("已是最新版本");
+    if (!state.newer && !quiet) setUpdateNote(t("updates.latest"));
   } catch (e) {
-    if (!quiet) setUpdateNote(`检查更新失败：${message(e)}`);
+    if (!quiet) setUpdateNote(t("updates.checkFailed", { reason: message(e) }));
   } finally {
     setUpdating("");
   }
@@ -48,9 +49,9 @@ export async function check(quiet = false) {
 
 export async function install() {
   if (updating()) return;
-  const done = isMissing() ? "安装完成" : "更新完成";
+  const done = isMissing() ? t("updates.installed") : t("updates.updated");
   setUpdating("install");
-  setUpdateNote("正在连接 GitHub");
+  setUpdateNote(t("updates.connecting"));
   const timer = setInterval(() => {
     const now = Updates.progress();
     if (now) setUpdateNote(progressText(now.done, now.total));
@@ -70,11 +71,13 @@ export async function install() {
 }
 
 const progressText = (done: number, total: number) =>
-  done === total ? "正在检查文件" : `已下载 ${bytes(done)}${total ? ` / ${bytes(total)}` : ""}`;
+  done === total
+    ? t("updates.verifying")
+    : t("updates.progress", { done: bytes(done), total: total ? ` / ${bytes(total)}` : "" });
 
 /** Where GitHub cannot be reached there is a way without this app. */
 const problemText = (reason: string) =>
-  reason.includes("连不上") ? `没有下载成功。可以先用其他代理软件打开系统代理，再试一次。（${reason}）` : reason;
+  /连不上|not reach/.test(reason) ? t("updates.unreachable", { reason }) : reason;
 
 /** Looks for a new version of the app. It cannot replace itself, so this only tells. */
 export async function checkApp() {
@@ -90,8 +93,8 @@ export function keepChecking() {
     // A new user is asked to install one, and needs no news of it.
     if (!isMissing()) await check(true);
     await checkApp();
-    await tell("kernel", isMissing() ? "" : available(), "sing-box 有新版本", "点击后可以安装");
-    await tell("app", appRelease()?.version ?? "", "云帆有新版本", "点击后查看怎样更新");
+    await tell("kernel", isMissing() ? "" : available(), t("updates.kernel"), t("updates.kernelHow"));
+    await tell("app", appRelease()?.version ?? "", t("updates.app"), t("updates.appHow"));
   };
   const first = setTimeout(look, FIRST_CHECK_MS);
   const timer = setInterval(look, CHECK_MS);
@@ -107,6 +110,6 @@ async function tell(what: "kernel" | "app", version: string, title: string, how:
   const stored = await Storage.getItem(TOLD).catch(() => null);
   const told = stored ? (JSON.parse(stored) as Record<string, string>) : {};
   if (told[what] === version) return;
-  notify(title, `${version}，${how}`, `${what}-update`);
+  notify(title, clauses([version, how]), `${what}-update`);
   await Storage.setItem(TOLD, JSON.stringify({ ...told, [what]: version })).catch(() => {});
 }

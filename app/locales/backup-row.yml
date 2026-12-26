@@ -1,0 +1,77 @@
+_version: 2
+
+backupRow.replaces:
+  en: "This replaces all rules, policy groups, ports and subscriptions, and settings such as the appearance and automatic start. What you have now is backed up first. The TUN, system proxy and sharing switches stay as they are."
+  zh: "全部规则、策略组、端口、订阅，以及外观、自动启动等设置都会换成当时的，现在的内容会先另存一份备份。TUN、系统代理和共享的开关不变。"
+
+backupRow.fileType:
+  en: "Yunfan backup"
+  zh: "云帆备份"
+
+backupRow.askRestore:
+  en: "Restore to %{time}?"
+  zh: "恢复到 %{time}？"
+
+backupRow.askRestoreDetail:
+  en: "%{replaces} Subscriptions and rules added after that time are lost unless you restore again."
+  zh: "%{replaces}那之后加的订阅和规则不会保留，除非再恢复回来。"
+
+backupRow.restore:
+  en: "Restore"
+  zh: "恢复"
+
+backupRow.restored:
+  en: "Restored to %{time}. What was there before is backed up too."
+  zh: "已恢复到 %{time}。恢复前的内容也留了备份。"
+
+backupRow.askFile:
+  en: "Replace what you have with this file?"
+  zh: "用这个文件替换现在的内容？"
+
+backupRow.askFileDetail:
+  en: "%{replaces} Only use files you exported yourself: a file from someone else could send your traffic to their nodes."
+  zh: "%{replaces}只使用自己导出的文件，别人的文件可能把流量引到他的节点。"
+
+backupRow.replace:
+  en: "Replace"
+  zh: "替换"
+
+backupRow.restoredFile:
+  en: "Restored. What was there before is backed up too."
+  zh: "已恢复。之前的内容也留了备份。"
+
+backupRow.fileName:
+  en: "Yunfan backup %{date}.json"
+  zh: "云帆备份 %{date}.json"
+
+backupRow.exported:
+  en: "Exported. The file contains subscription links and passwords, so do not share it."
+  zh: "已导出。文件里有订阅链接和密码，不要发给别人。"
+
+backupRow.entry:
+  en: "%{time}  %{rules}, %{subscriptions}"
+  zh: "%{time}  %{rules}，%{subscriptions}"
+
+backupRow.title:
+  en: "Backups"
+  zh: "备份"
+
+backupRow.detail:
+  en: "Made automatically before each change to rules or subscriptions. Exported files contain subscription links and passwords, unencrypted."
+  zh: "每次修改规则或订阅前自动备份。导出的文件里有订阅链接和密码，没有加密。"
+
+backupRow.none:
+  en: "Backups are made automatically before rules or subscriptions change. There are none yet."
+  zh: "修改规则或订阅前会自动备份，现在还没有。"
+
+backupRow.restoreTo:
+  en: "Restore…"
+  zh: "恢复到…"
+
+backupRow.fromFile:
+  en: "From File…"
+  zh: "从文件恢复…"
+
+backupRow.export:
+  en: "Export…"
+  zh: "导出…"

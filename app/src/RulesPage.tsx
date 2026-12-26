@@ -6,6 +6,7 @@ import type { Rule } from "app-native";
 import { DoneNotice } from "./DoneNotice";
 import { dateTime } from "./format";
 import { groupActions, GroupsPage } from "./GroupsPage";
+import { counted, t } from "./i18n";
 import { rulesView } from "./navigation";
 import { PageBar } from "./PageBar";
 import { ProgramsPage } from "./ProgramsPage";
@@ -102,9 +103,9 @@ function RuleList() {
   const titles = () => items().flatMap((item, i) => (item.run ? [i] : []));
   const count = () => runs().reduce((sum, run) => sum + run.rules.length, rest().length);
   const nothing = () => {
-    if (wanted()) return `没有符合「${search().trim()}」的规则`;
-    if (onlyGroup() !== null) return `分组「${onlyGroup()}」里没有规则`;
-    return onlyIdle() ? "所有规则都命中过" : "还没有规则";
+    if (wanted()) return t("rulesPage.noMatch", { text: search().trim() });
+    if (onlyGroup() !== null) return t("rulesPage.noneInGroup", { name: onlyGroup()! });
+    return onlyIdle() ? t("rulesPage.allHit") : t("rulesPage.none");
   };
   const flip = (next: Panel) => {
     glide();
@@ -112,25 +113,40 @@ function RuleList() {
   };
   const more = (): MenuItem[] => [
     {
-      label: collapsed().length ? "全部展开" : "全部收起",
+      label: collapsed().length ? t("rulesPage.expandAll") : t("rulesPage.collapseAll"),
       disabled: !ruleGroups().length || !!only() || !!wanted(),
       onSelect: () => collapse(collapsed().length ? [] : runs().map((r) => r.name)),
     },
     { type: "separator" },
-    { label: "只看没命中过的规则", checked: onlyIdle(), onSelect: () => only.set(onlyIdle() ? null : "idle") },
-    { label: "重新开始统计命中…", onSelect: () => void askToClearHits() },
+    { label: t("rulesPage.onlyUnused"), checked: onlyIdle(), onSelect: () => only.set(onlyIdle() ? null : "idle") },
+    { label: t("rulesPage.restartCount"), onSelect: () => void askToClearHits() },
   ];
   return (
     <View class="flex-1">
       <PageBar>
         <ViewTabs />
-        <SearchField value={search()} placeholder="搜索规则、备注或分组" onChange={({ value }) => search.set(value)} />
+        <SearchField value={search()} placeholder={t("rulesPage.search")} onChange={({ value }) => search.set(value)} />
         <Label kind="detail" class="px-1 tabular-nums">
-          {saving() ? "正在保存" : `${count()} 条${windowSize().width >= ROOM_FOR_ORDER ? "，从上往下匹配" : ""}`}
+          {saving()
+            ? t("common.saving")
+            : t("rulesPage.count", {
+                rules: counted("short", count()),
+                order: windowSize().width >= ROOM_FOR_ORDER ? t("rulesPage.order") : "",
+              })}
         </Label>
-        <Button testID="open-lookup" label="查询走向…" expanded={panel() === "lookup"} onPress={() => flip("lookup")} />
-        <Button testID="open-add" label="添加规则…" expanded={panel() === "add"} onPress={() => flip("add")} />
-        <Dropdown testID="rules-more" accessibilityLabel="规则页的更多操作" items={more()} />
+        <Button
+          testID="open-lookup"
+          label={t("rulesPage.lookup")}
+          expanded={panel() === "lookup"}
+          onPress={() => flip("lookup")}
+        />
+        <Button
+          testID="open-add"
+          label={t("rulesPage.create")}
+          expanded={panel() === "add"}
+          onPress={() => flip("add")}
+        />
+        <Dropdown testID="rules-more" accessibilityLabel={t("rulesPage.more")} items={more()} />
       </PageBar>
       <Above when={panel() !== null || !!only() || areRulesOff() || rulesProblem() !== ""}>
         <ModeNotice />
@@ -146,15 +162,15 @@ function RuleList() {
         </If>
         <If when={onlyIdle()}>
           <Notice
-            text={`从 ${dateTime(hitsSince())} 起没有命中过的规则`}
-            detail="统计时间短的话，平时少用的规则也会在这里，删除前先核对。"
+            text={t("rulesPage.unusedSince", { time: dateTime(hitsSince()) })}
+            detail={t("rulesPage.unusedDetail")}
           >
-            <Button testID="show-all-rules" label="显示全部" onPress={() => only.set(null)} />
+            <Button testID="show-all-rules" label={t("rulesPage.showAll")} onPress={() => only.set(null)} />
           </Notice>
         </If>
         <If when={onlyGroup() !== null}>
-          <Notice text={`只显示分组「${onlyGroup()}」的规则`}>
-            <Button testID="show-all-rules" label="显示全部" onPress={() => only.set(null)} />
+          <Notice text={t("rulesPage.onlyGroup", { name: onlyGroup()! })}>
+            <Button testID="show-all-rules" label={t("rulesPage.showAll")} onPress={() => only.set(null)} />
           </Notice>
         </If>
         <Problem text={rulesProblem()} />
@@ -187,9 +203,9 @@ function RuleList() {
 
 async function askToClearHits() {
   const goOn = await confirm({
-    title: "重新开始统计命中次数？",
-    description: "现在的次数会清零，不能恢复。规则不受影响。",
-    action: "清零",
+    title: t("rulesPage.askRestart"),
+    description: t("rulesPage.askRestartDetail"),
+    action: t("rulesPage.reset"),
   });
   if (goOn) await clearHits();
 }
@@ -225,7 +241,7 @@ function GroupTitle(props: { of: Run; open: boolean }) {
         <ListTitle menu={name() && !saving() ? groupActions(props.of) : undefined}>
           <Disclosure testID={`rules-${name()}`} expanded={props.open} onPress={flip}>
             <Label kind="heading" tone={isOff() ? "muted" : undefined}>
-              {name() || "未分组"}
+              {name() || t("common.ungrouped")}
             </Label>
             <Clipped kind="note" class="flex-1" text={detail()} />
             <Label kind="note" class="tabular-nums">
@@ -236,7 +252,7 @@ function GroupTitle(props: { of: Run; open: boolean }) {
             <Button
               testID={`resume-${name()}`}
               size="sm"
-              label="启用"
+              label={t("common.enable")}
               disabled={saving()}
               onPress={() => void setGroupOn(name(), true)}
             />
@@ -244,7 +260,7 @@ function GroupTitle(props: { of: Run; open: boolean }) {
           <If when={name()}>
             <Dropdown
               testID={`group-more-${name()}`}
-              accessibilityLabel={`${name()} 的更多操作`}
+              accessibilityLabel={t("rulesPage.moreFor", { name: name() })}
               disabled={saving()}
               items={groupActions(props.of)}
             />

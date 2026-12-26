@@ -1,4 +1,5 @@
 use super::Node;
+use crate::tr;
 use serde_json::Value;
 
 /// Only proxy protocols are taken from a subscription. Groups are the user's own, and types such
@@ -44,9 +45,12 @@ pub fn parse(doc: &Value) -> Vec<Node> {
                 name: o["tag"].as_str().unwrap_or(protocol).to_owned(),
                 protocol: protocol.to_owned(),
                 outbound: if o.get("detour").is_some() {
-                    Err("暂不支持链式代理".into())
+                    Err(tr!("暂不支持链式代理", "proxy chains are not supported yet"))
                 } else if let Some(key) = file_key(o) {
-                    Err(format!("不支持读取本机文件的节点（{key}）"))
+                    Err(tr!(
+                        "不支持读取本机文件的节点（{key}）",
+                        "nodes that read files of this Mac are not supported ({key})"
+                    ))
                 } else {
                     Ok(outbound)
                 },

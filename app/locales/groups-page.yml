@@ -1,0 +1,69 @@
+_version: 2
+
+groupsPage.askRemove:
+  en: "Delete the group “%{name}” and its %{rules}?"
+  zh: "删除分组「%{name}」和其中的 %{rules}？"
+
+groupsPage.askRemoveDetail:
+  en: "You can restore it later from Backups in Settings."
+  zh: "之后可以在设置的“备份”中恢复。"
+
+groupsPage.toTop:
+  en: "Move to Top"
+  zh: "移到最前"
+
+groupsPage.toBottom:
+  en: "Move to Bottom"
+  zh: "移到最后"
+
+groupsPage.rename:
+  en: "Edit Name and Description…"
+  zh: "修改名称和说明…"
+
+groupsPage.addRule:
+  en: "Add a Rule Here…"
+  zh: "在这里添加规则…"
+
+groupsPage.enable:
+  en: "Enable Group"
+  zh: "启用分组"
+
+groupsPage.disable:
+  en: "Disable Group"
+  zh: "停用分组"
+
+groupsPage.remove:
+  en: "Delete Group and Rules…"
+  zh: "删除分组和规则…"
+
+groupsPage.summary:
+  en: "%{groups}. Those further up match first; drag to reorder."
+  zh: "%{groups}，排在前面的先匹配，可以拖动"
+
+groupsPage.create:
+  en: "New Group…"
+  zh: "新分组…"
+
+groupsPage.none:
+  en: "No groups yet. Create one when adding a rule, or move a rule to a new group from its “…” menu."
+  zh: "还没有分组。添加规则时可以新建，也可以在规则的“…”里把它移到新分组。"
+
+groupsPage.viewOf:
+  en: "View rules of %{name}"
+  zh: "查看 %{name} 的规则"
+
+groupsPage.view:
+  en: "View"
+  zh: "查看"
+
+groupsPage.editOf:
+  en: "Edit %{name}"
+  zh: "修改 %{name}"
+
+groupsPage.enableOf:
+  en: "Enable %{name}"
+  zh: "启用 %{name}"
+
+groupsPage.moreFor:
+  en: "More actions for %{name}"
+  zh: "%{name} 的更多操作"

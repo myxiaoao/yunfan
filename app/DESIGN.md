@@ -120,6 +120,14 @@
 - 按钮、标题、标签、短状态和短错误不加句号；完整的说明加句号。
 - 确认框的标题写清对象，例如“删除规则集「cn」？”；正文只写后果和怎么恢复；按钮写动作。
 
+### 英文
+
+- 每条文字都有中文和英文，写在 `locales/`，键名说明用途。整句放在一条里，用参数填空，不用几段拼成一句；带数量的名词用 `counted`。
+- 固定叫法：Direct、Block、node、policy group、rule、rule set、subscription、kernel、app、menu bar、By rules、Global、All direct。分组是 group，线路是 route，出口是 exit。
+- 按钮和菜单项用 Title Case，其他只有首字母大写。弯引号“”和省略号…，和中文一样只在还要继续操作时加。
+- 英文通常长一倍。工具栏上的按钮用一两个词，改完在 760pt 宽的窗口里看一遍，用 `scripts/screenshots.py` 的办法截图。
+- 语言的名称总用它自己的写法：中文、English。
+
 ## 与指南不同的地方
 
 - **设置没有用独立窗口。** 设置项不多，常和节点、规则来回对照，留在主窗口更顺手。

@@ -1,5 +1,6 @@
 // What lists of groups leave out, so what there is to choose stays in sight.
 import type { Group, Member } from "app-native";
+import { t } from "./i18n";
 import { groups, mainWay } from "./kernel";
 import { NOWHERE, targetName } from "./names";
 import { subscriptions } from "./subscriptions";
@@ -50,10 +51,10 @@ export function shortList(group: Group, limit: number): Member[] {
 
 /** A member in two lines: its name, and the subscription it is from or the node it leads to. */
 export function linesOf(name: string): { title: string; source: string } {
-  if (name === "DIRECT") return { title: targetName(name), source: "不经过节点" };
-  if (name === NOWHERE) return { title: targetName(name), source: "连接会被拒绝" };
+  if (name === "DIRECT") return { title: targetName(name), source: t("groups.direct") };
+  if (name === NOWHERE) return { title: targetName(name), source: t("groups.refused") };
   const node = nodeBehind(name);
-  if (node !== name) return { title: name, source: `当前：${linesOf(node).title}` };
+  if (node !== name) return { title: name, source: t("groups.now", { name: linesOf(node).title }) };
   const at = name.indexOf(NODE_MARK);
   return at < 0 ? { title: name, source: "" } : { title: name.slice(at + NODE_MARK.length), source: name.slice(0, at) };
 }

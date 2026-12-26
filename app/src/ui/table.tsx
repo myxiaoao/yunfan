@@ -1,6 +1,7 @@
 // Rows to compare, with columns to sort by.
 import { split } from "nsh";
 import { Button, DataTable, type DataTableColumn, type DataTableProps, type DataTableSort } from "nsh/base";
+import { t } from "../i18n";
 import { FOCUS_RING } from "./button";
 import { Icon } from "./icon";
 import { Label } from "./label";
@@ -52,12 +53,12 @@ function SortTitle(props: {
     if (direction() === "descending") return null;
     return { key: props.column.key, direction: direction() ? "descending" : "ascending" };
   };
-  const state = () => (direction() ? `，${direction() === "ascending" ? "升序" : "降序"}` : "");
+  const state = () => (direction() ? (direction() === "ascending" ? t("ui.ascending") : t("ui.descending")) : "");
   return (
     <Button
       disabled={!props.column.sortable}
       testID={`sort-${props.column.key}`}
-      accessibilityLabel={`按${props.column.title}排序${state()}`}
+      accessibilityLabel={t("ui.sortBy", { column: props.column.title ?? "", state: state() })}
       onPress={() => props.onChange(next())}
       class={`h-full flex-1 flex-row items-center gap-1 px-4 hover:bg-muted active:bg-secondary-active ${TINT} ${props.column.align === "end" ? "justify-end" : ""} ${FOCUS_RING}`}
     >

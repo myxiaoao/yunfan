@@ -1,0 +1,25 @@
+_version: 2
+
+page.nodes:
+  en: "Nodes"
+  zh: "节点"
+
+page.subscriptions:
+  en: "Subscriptions"
+  zh: "订阅"
+
+page.rules:
+  en: "Rules"
+  zh: "规则"
+
+page.connections:
+  en: "Connections"
+  zh: "连接"
+
+page.logs:
+  en: "Logs"
+  zh: "日志"
+
+page.settings:
+  en: "Settings"
+  zh: "设置"

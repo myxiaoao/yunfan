@@ -1,5 +1,6 @@
 // Well-known services that a rule can be about, and the sets of rules that know their addresses.
 import type { SetSource } from "app-native";
+import { t } from "./i18n";
 
 const FROM = "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo";
 const domains = (name: string): SetSource => ({ name, url: `${FROM}/geosite/${name}.srs` });
@@ -10,7 +11,12 @@ const addresses = (name: string): SetSource => ({ name: `${name}-ip`, url: `${FR
 const DIRECT = { direct: true };
 
 export const SERVICES: { label: string; sets: SetSource[]; direct?: boolean }[] = [
-  { label: "AI（ChatGPT、Claude、Gemini 等）", sets: [{ ...domains("category-ai-!cn"), name: "ai" }] },
+  {
+    get label() {
+      return t("common.ai");
+    },
+    sets: [{ ...domains("category-ai-!cn"), name: "ai" }],
+  },
   { label: "YouTube", sets: [domains("youtube")] },
   { label: "Netflix", sets: [domains("netflix"), addresses("netflix")] },
   { label: "Disney+", sets: [domains("disney")] },
@@ -18,14 +24,28 @@ export const SERVICES: { label: string; sets: SetSource[]; direct?: boolean }[] 
   { label: "TikTok", sets: [domains("tiktok")] },
   { label: "Telegram", sets: [domains("telegram"), addresses("telegram")] },
   { label: "Discord", sets: [domains("discord")] },
-  { label: "X（Twitter）", sets: [domains("twitter")] },
+  { label: "X (Twitter)", sets: [domains("twitter")] },
   { label: "Google", sets: [domains("google")] },
   { label: "GitHub", sets: [domains("github")] },
   { label: "Steam", sets: [domains("steam")] },
-  { label: "iCloud（直连）", sets: [domains("icloud")], ...DIRECT },
-  { label: "苹果国内服务，如 App Store（直连）", sets: [{ ...domains("apple@cn"), name: "apple-cn" }], ...DIRECT },
   {
-    label: "微软国内服务，如国内版必应（直连）",
+    get label() {
+      return t("common.icloud");
+    },
+    sets: [domains("icloud")],
+    ...DIRECT,
+  },
+  {
+    get label() {
+      return t("common.apple");
+    },
+    sets: [{ ...domains("apple@cn"), name: "apple-cn" }],
+    ...DIRECT,
+  },
+  {
+    get label() {
+      return t("common.microsoft");
+    },
     sets: [{ ...domains("microsoft@cn"), name: "microsoft-cn" }],
     ...DIRECT,
   },

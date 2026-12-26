@@ -1,0 +1,17 @@
+_version: 2
+
+format.timeout:
+  en: "Timeout"
+  zh: "超时"
+
+format.seconds:
+  en: "%{n} s"
+  zh: "%{n} 秒"
+
+format.minutes:
+  en: "%{n} min"
+  zh: "%{n} 分钟"
+
+format.hours:
+  en: "%{n} h"
+  zh: "%{n} 小时"

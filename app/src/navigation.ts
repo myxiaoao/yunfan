@@ -1,5 +1,6 @@
 // Which page the window shows.
 import type { ViewRef } from "nsh";
+import { t, type TranslationKey } from "./i18n";
 import { openRules } from "./rules";
 import { read } from "./settings";
 import { state } from "./state";
@@ -9,12 +10,48 @@ export type Page = "nodes" | "connections" | "rules" | "subscriptions" | "logs" 
 
 /** In their order: what says where the traffic goes, what became of it, and the settings. */
 export const PAGES: { value: Page; label: string; icon: IconName }[] = [
-  { value: "nodes", label: "节点", icon: "anchor" },
-  { value: "subscriptions", label: "订阅", icon: "rss" },
-  { value: "rules", label: "规则", icon: "route" },
-  { value: "connections", label: "连接", icon: "arrowLeftRight" },
-  { value: "logs", label: "日志", icon: "scrollText" },
-  { value: "settings", label: "设置", icon: "shipWheel" },
+  {
+    value: "nodes",
+    get label() {
+      return t("page.nodes");
+    },
+    icon: "anchor",
+  },
+  {
+    value: "subscriptions",
+    get label() {
+      return t("page.subscriptions");
+    },
+    icon: "rss",
+  },
+  {
+    value: "rules",
+    get label() {
+      return t("page.rules");
+    },
+    icon: "route",
+  },
+  {
+    value: "connections",
+    get label() {
+      return t("page.connections");
+    },
+    icon: "arrowLeftRight",
+  },
+  {
+    value: "logs",
+    get label() {
+      return t("page.logs");
+    },
+    icon: "scrollText",
+  },
+  {
+    value: "settings",
+    get label() {
+      return t("page.settings");
+    },
+    icon: "shipWheel",
+  },
 ];
 
 const [page, setPage] = state<Page>("nodes");
@@ -27,8 +64,8 @@ export type SettingsSection = "network" | "sharing" | "kernel" | "general" | "to
 const [settingsSection, setSettingsSection] = state<SettingsSection>("network");
 /** What is looked for among the settings; the kinds do not matter while it is not empty. */
 const [settingsSearch, setSettingsSearch] = state("");
-/** The groups of settings in the page by their titles, to scroll to one. */
-export const settingsGroups = new Map<string, ViewRef>();
+/** The groups of settings in the page by what their titles are, to scroll to one. */
+export const settingsGroups = new Map<TranslationKey, ViewRef>();
 /** Whether the subscriptions page shows the form for a new one. */
 const [isAdding, setAdding] = state(false);
 /** Whether the window lists the keys it knows. */
@@ -54,9 +91,9 @@ export function openPage(next: Page) {
   setPage(next);
 }
 
-/** Shows one kind of settings, and in it the group with this title: a notice that sends people there is to
+/** Shows one kind of settings, and in it the group of this title: a notice that sends people there is to
  * end where the setting is. */
-export function openSettings(section: SettingsSection, group = "") {
+export function openSettings(section: SettingsSection, group?: TranslationKey) {
   setSettingsSearch("");
   setSettingsSection(section);
   openPage("settings");
@@ -74,7 +111,7 @@ export function addSubscription() {
 export function openNews(id: string) {
   if (id.startsWith("subscription-")) return openPage("subscriptions");
   if (id === "kernel-update") return openSettings("kernel");
-  if (id === "app-update") return openSettings("general", "关于");
+  if (id === "app-update") return openSettings("general", "settingsPage.about");
   if (id === "settings") return openSettings("network");
   if (id === "rule-sets") {
     setRulesView("sets");

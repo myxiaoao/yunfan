@@ -4,6 +4,7 @@ use crate::journal;
 use crate::kernel::{self, CONFIG_FILE, binary};
 use crate::settings::{authorize_file, is_authorized};
 use anyhow::{Context, bail};
+use core_lib::tr;
 use core_lib::update::{self, AppRelease, Release, Ways};
 use std::fs;
 use std::path::Path;
@@ -38,7 +39,8 @@ pub fn install(dir: &Path) -> anyhow::Result<()> {
     let result = latest().and_then(|release| replace(dir, &folder, &release));
     let result = clear(dir).and(result);
     *kernel::lock(&PROGRESS) = None;
-    journal::failed("安装内核失败", result).inspect(|()| journal::info("已安装新的内核"))
+    journal::failed(&tr!("安装内核失败", "Installing the kernel failed"), result)
+        .inspect(|()| journal::info(&tr!("已安装新的内核", "Installed the new kernel")))
 }
 
 const FOLDER: &str = "update";
@@ -53,8 +55,12 @@ pub fn clear(dir: &Path) -> anyhow::Result<()> {
 
 fn clear_folder(folder: &Path, current: &Path) -> anyhow::Result<()> {
     if folder.join(OLD).exists() {
-        fs::rename(folder.join(OLD), current).context("没有换回原来的内核")?;
-        journal::warn("上次更新没有完成，已换回原来的内核");
+        fs::rename(folder.join(OLD), current)
+            .context(tr!("没有换回原来的内核", "Could not put the old kernel back"))?;
+        journal::warn(&tr!(
+            "上次更新没有完成，已换回原来的内核",
+            "The last update did not finish; the old kernel is back"
+        ));
     }
     let _ = fs::remove_dir_all(folder);
     Ok(())
@@ -64,13 +70,16 @@ fn replace(dir: &Path, folder: &Path, release: &Release) -> anyhow::Result<()> {
     let current = binary(dir);
     let new = update::download(release, folder, &ways(), |done, of| *kernel::lock(&PROGRESS) = Some((done, of)))?;
     if !current.exists() {
-        return fs::rename(&new, &current).context("无法安装内核");
+        return fs::rename(&new, &current).context(tr!("无法安装内核", "Could not install the kernel"));
     }
     let config = dir.join(CONFIG_FILE);
     if config.exists()
         && let Some(error) = core_lib::kernel::check(&new, &config)?
     {
-        bail!("新内核不接受当前配置，没有更新：{error}");
+        bail!(tr!(
+            "新内核不接受当前配置，没有更新：{error}",
+            "The new kernel does not accept the current config, so it was not updated: {error}"
+        ));
     }
     if is_authorized(dir) {
         authorize_file(&new)?;
@@ -84,14 +93,17 @@ fn put(dir: &Path, folder: &Path, new: &Path, current: &Path) -> anyhow::Result<
     let runs = kernel::api().is_ok();
     kernel::stop();
     let old = folder.join(OLD);
-    fs::rename(current, &old).context("无法替换内核")?;
+    fs::rename(current, &old).context(tr!("无法替换内核", "Could not replace the kernel"))?;
     let result = fs::rename(new, current).map_err(Into::into).and_then(|()| start_if(runs, dir));
     if let Err(error) = result {
         fs::rename(&old, current)?;
         start_if(runs, dir)?;
-        bail!("新内核无法启动，已换回原来的版本：{error:#}");
+        bail!(tr!(
+            "新内核无法启动，已换回原来的版本：{error:#}",
+            "The new kernel did not start, so the old one is back: {error:#}"
+        ));
     }
-    fs::remove_file(&old).context("没有删除原来的内核")
+    fs::remove_file(&old).context(tr!("没有删除原来的内核", "Could not delete the old kernel"))
 }
 
 fn start_if(runs: bool, dir: &Path) -> anyhow::Result<()> {

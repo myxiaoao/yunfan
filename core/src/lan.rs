@@ -2,6 +2,7 @@
 
 use crate::config;
 use crate::options;
+use crate::tr;
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -40,8 +41,8 @@ impl Login {
             if password.is_empty() { before.map(|l| l.password).unwrap_or_default() } else { password.into() };
         match user {
             "" => Ok(None),
-            _ if password.is_empty() => bail!("请填写密码"),
-            _ if user.contains(':') => bail!("用户名不能有冒号"),
+            _ if password.is_empty() => bail!(tr!("请填写密码", "Enter a password")),
+            _ if user.contains(':') => bail!(tr!("用户名不能有冒号", "The user name cannot contain a colon")),
             _ => Ok(Some(Login { user: user.into(), password })),
         }
     }
@@ -66,7 +67,7 @@ pub fn share(template: &mut Value, share: Share, addresses: &[Ipv4Addr], login: 
 /// have the same port on `127.0.0.1`.
 pub(crate) fn open(config: &mut Value) -> Result<bool> {
     let Some(wanted) = config.as_object_mut().and_then(|c| c.shift_remove(KEY)) else { return Ok(false) };
-    let port = options::port(config).context("模板中没有 mixed 入站")?;
+    let port = options::port(config).context(tr!("模板中没有 mixed 入站", "The template has no mixed inbound"))?;
     let is_gateway = wanted["gateway"] == true;
     let addresses: Vec<&str> = wanted["addresses"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
     let mut inbounds = config["inbounds"].as_array().cloned().unwrap_or_default();

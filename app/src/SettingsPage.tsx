@@ -3,6 +3,7 @@ import { appInfo, openUrl, resource, View } from "nsh";
 import { Settings as Native } from "app-native";
 import { AgentRow } from "./AgentRow";
 import { BackupRow } from "./BackupRow";
+import { t } from "./i18n";
 import { ImportRow } from "./ImportRow";
 import { groups, isRunning } from "./kernel";
 import { LanGroup } from "./LanGroup";
@@ -15,6 +16,7 @@ import { ProblemOf, Setting, Settings, Switch } from "./SettingRow";
 import { Bypass, DelayTestForm, KernelForm, PortRow, TerminalRow } from "./SettingsForms";
 import {
   APPEARANCES,
+  LANGUAGES,
   authorize,
   changing,
   openAtLogin,
@@ -24,6 +26,7 @@ import {
   setAutoSwitch,
   setBlockIpv6,
   setFont,
+  setLanguage,
   setOpenAtLogin,
   setPublicDns,
   setSystemProxy,
@@ -31,9 +34,10 @@ import {
   setTun,
   settings,
   type Appearance,
+  type Language,
 } from "./settings";
 import { matches } from "./search";
-import { PLACES, type Place } from "./setting-places";
+import { PLACES, wordsOf, type Place } from "./setting-places";
 import { Button, Tile } from "./ui/button";
 import { Choices, Tabs } from "./ui/choice";
 import { confirm } from "./ui/dialog";
@@ -46,11 +50,41 @@ import { Card, Item, Row } from "./ui/surface";
 import { appRelease, available, check, install, installed, isMissing, updateNote, updating } from "./updates";
 
 const SECTIONS: { value: SettingsSection; label: string; testID: string }[] = [
-  { value: "network", label: "网络", testID: "settings-network" },
-  { value: "sharing", label: "端口和共享", testID: "settings-sharing" },
-  { value: "kernel", label: "内核和节点", testID: "settings-kernel" },
-  { value: "general", label: "通用", testID: "settings-general" },
-  { value: "tools", label: "数据和工具", testID: "settings-tools" },
+  {
+    value: "network",
+    get label() {
+      return t("settingsPage.network");
+    },
+    testID: "settings-network",
+  },
+  {
+    value: "sharing",
+    get label() {
+      return t("settingsPage.sharing");
+    },
+    testID: "settings-sharing",
+  },
+  {
+    value: "kernel",
+    get label() {
+      return t("settingsPage.kernel");
+    },
+    testID: "settings-kernel",
+  },
+  {
+    value: "general",
+    get label() {
+      return t("settingsPage.general");
+    },
+    testID: "settings-general",
+  },
+  {
+    value: "tools",
+    get label() {
+      return t("settingsPage.tools");
+    },
+    testID: "settings-tools",
+  },
 ];
 
 export function SettingsPage() {
@@ -58,14 +92,14 @@ export function SettingsPage() {
     <View class="flex-1">
       <PageBar narrow>
         <Tabs
-          accessibilityLabel="设置分类"
+          accessibilityLabel={t("settingsPage.sections")}
           of={SECTIONS}
           value={settingsSection()}
           onChange={({ value }) => openSettings(value)}
         />
         <SearchField
           value={settingsSearch()}
-          placeholder="搜索设置"
+          placeholder={t("settingsPage.search")}
           onChange={({ value }) => setSettingsSearch(value)}
         />
       </PageBar>
@@ -96,24 +130,29 @@ export function SettingsPage() {
 
 /** The settings that have what is looked for, each a way to its place. */
 function Found() {
-  const found = () => PLACES.filter((p) => matches(`${p.name} ${p.words} ${p.group}`, settingsSearch()));
+  const found = () => PLACES.filter((p) => matches(wordsOf(p), settingsSearch()));
   const sectionOf = (place: Place) => SECTIONS.find((s) => s.value === place.section)?.label ?? "";
   return (
     <If
       when={found().length}
-      else={<Empty text={`没有符合「${settingsSearch().trim()}」的设置`} onClear={() => setSettingsSearch("")} />}
+      else={
+        <Empty
+          text={t("settingsPage.noMatch", { text: settingsSearch().trim() })}
+          onClear={() => setSettingsSearch("")}
+        />
+      }
     >
       <Card class="px-3 py-1.5">
         <Each of={found()} key={(p: Place) => p.name}>
           {(place) => (
             <Tile
               testID={`found-${place().name}`}
-              accessibilityLabel={`${place().name}，在${sectionOf(place())}`}
+              accessibilityLabel={t("settingsPage.placeIn", { name: t(place().name), section: sectionOf(place()) })}
               class="min-h-8 flex-row items-center gap-3"
               onPress={() => openSettings(place().section, place().group)}
             >
-              <Label class="flex-1">{place().name}</Label>
-              <Label kind="note">{`${sectionOf(place())} · ${place().group}`}</Label>
+              <Label class="flex-1">{t(place().name)}</Label>
+              <Label kind="note">{`${sectionOf(place())} · ${t(place().group)}`}</Label>
               <Icon name="chevronRight" />
             </Tile>
           )}
@@ -125,35 +164,50 @@ function Found() {
 
 function Network() {
   /** What the two below are for. */
-  const waits = () => (settings().tun ? "" : "打开 TUN 模式后生效。");
+  const waits = () => (settings().tun ? "" : t("settingsPage.needsTun"));
   return (
     <>
-      <Settings title="整台电脑">
+      <Settings title="settingsPage.wholeMac">
         <Setting
           of="tun"
-          title="TUN 模式"
-          detail={`接管所有软件的流量，不用逐个设置。${settings().authorized ? "" : "第一次开启需要管理员密码。"}开关时连接会断开。`}
+          title={t("settingsPage.tun")}
+          detail={t("settingsPage.tunDetail", { password: settings().authorized ? "" : t("settingsPage.tunPassword") })}
         >
-          <Switch id="tun" label="TUN 模式" on={settings().tun} onChange={setTun} />
+          <Switch id="tun" label={t("settingsPage.tun")} on={settings().tun} onChange={setTun} />
         </Setting>
         <Setting
           of="block-ipv6"
-          title="拦截 IPv6"
-          detail={`防止软件用 IPv6 绕过云帆。要直接访问 IPv6 网站时关闭，改动时连接会断开。${waits()}`}
+          title={t("settingsPage.blockIpv6")}
+          detail={t("settingsPage.blockIpv6Detail", { waits: waits() })}
         >
-          <Switch id="block-ipv6" label="TUN 拦截 IPv6" on={settings().blockIpv6} onChange={setBlockIpv6} />
+          <Switch
+            id="block-ipv6"
+            label={t("settingsPage.blockIpv6Label")}
+            on={settings().blockIpv6}
+            onChange={setBlockIpv6}
+          />
         </Setting>
         <Setting
           of="public-dns"
-          title="使用公共 DNS"
-          detail={`防止域名查询从路由器绕过云帆：运行时把系统 DNS 改为 223.5.5.5，停止后恢复。公司内网的域名可能打不开。${waits()}`}
+          title={t("settingsPage.publicDns")}
+          detail={t("settingsPage.publicDnsDetail", { waits: waits() })}
         >
-          <Switch id="public-dns" label="TUN 使用公共 DNS" on={settings().publicDns} onChange={setPublicDns} />
+          <Switch
+            id="public-dns"
+            label={t("settingsPage.publicDnsLabel")}
+            on={settings().publicDns}
+            onChange={setPublicDns}
+          />
         </Setting>
       </Settings>
-      <Settings title="遵循代理设置的软件">
-        <Setting of="system-proxy" title="系统代理" detail="不需要管理员权限，多数软件都遵循。内核停止时自动关闭。">
-          <Switch id="system-proxy" label="系统代理" on={settings().systemProxy} onChange={setSystemProxy} />
+      <Settings title="settingsPage.followers">
+        <Setting of="system-proxy" title={t("settingsPage.systemProxy")} detail={t("settingsPage.systemProxyDetail")}>
+          <Switch
+            id="system-proxy"
+            label={t("settingsPage.systemProxy")}
+            on={settings().systemProxy}
+            onChange={setSystemProxy}
+          />
         </Setting>
         <Bypass />
         <PortRow />
@@ -174,14 +228,15 @@ function AutoSwitch() {
   return (
     <Setting
       of="auto-switch"
-      title="节点故障时自动切换"
-      detail={
-        isWithout()
-          ? "现在不会切换：手动选择的策略组里，没有选择方式为“延迟最低”的策略组。先在“节点”页新建一个，再把它加进正在用的策略组。"
-          : "节点没有响应时，改用同一策略组里“延迟最低”的策略组，恢复后切回。切换时连接会断开。"
-      }
+      title={t("settingsPage.autoSwitch")}
+      detail={isWithout() ? t("settingsPage.autoSwitchNone") : t("settingsPage.autoSwitchDetail")}
     >
-      <Switch id="auto-switch" label="节点故障时自动切换" on={settings().autoSwitch} onChange={setAutoSwitch} />
+      <Switch
+        id="auto-switch"
+        label={t("settingsPage.autoSwitch")}
+        on={settings().autoSwitch}
+        onChange={setAutoSwitch}
+      />
     </Setting>
   );
 }
@@ -189,16 +244,24 @@ function AutoSwitch() {
 /** The app's own version. It cannot replace itself, so it says how that is done. */
 function AboutRow() {
   const detail = () =>
-    appRelease()
-      ? `${appRelease()!.version} 已发布。用 Homebrew 安装的，在终端运行 brew upgrade --cask yunfan；手动安装的，下载后替换。`
-      : "每天检查一次新版本。";
+    appRelease() ? t("settingsPage.release", { version: appRelease()!.version }) : t("settingsPage.releaseNone");
   return (
     <Item>
-      <Row title={`云帆 ${appInfo().version ?? ""}`} subtitle={<Verse />} detail={detail()}>
+      <Row
+        title={t("settingsPage.version", { version: appInfo().version ?? "" })}
+        subtitle={<Verse />}
+        detail={detail()}
+      >
         <If when={appRelease()}>
-          {(release) => <Button testID="see-release" label="查看新版本" onPress={() => void openUrl(release().url)} />}
+          {(release) => (
+            <Button
+              testID="see-release"
+              label={t("settingsPage.seeRelease")}
+              onPress={() => void openUrl(release().url)}
+            />
+          )}
         </If>
-        <Button testID="report-issue" label="报告问题…" onPress={reportIssue} />
+        <Button testID="report-issue" label={t("settingsPage.report")} onPress={reportIssue} />
       </Row>
     </Item>
   );
@@ -207,31 +270,54 @@ function AboutRow() {
 function General() {
   return (
     <>
-      <Settings title="启动">
-        <Setting of="open-at-login" title="登录时打开云帆" detail="只显示菜单栏图标。">
-          <Switch id="open-at-login" label="登录时打开云帆" on={openAtLogin()} onChange={setOpenAtLogin} />
+      <Settings title="settingsPage.startup">
+        <Setting of="open-at-login" title={t("settingsPage.openAtLogin")} detail={t("settingsPage.openAtLoginDetail")}>
+          <Switch
+            id="open-at-login"
+            label={t("settingsPage.openAtLogin")}
+            on={openAtLogin()}
+            onChange={setOpenAtLogin}
+          />
         </Setting>
-        <Setting of="auto-start" title="打开云帆时启动内核" detail="和上面一项一起打开，登录后就自动开始代理。">
-          <Switch id="auto-start" label="打开云帆时启动内核" on={settings().autoStart} onChange={setAutoStart} />
+        <Setting of="auto-start" title={t("settingsPage.autoStart")} detail={t("settingsPage.autoStartDetail")}>
+          <Switch
+            id="auto-start"
+            label={t("settingsPage.autoStart")}
+            on={settings().autoStart}
+            onChange={setAutoStart}
+          />
         </Setting>
       </Settings>
-      <Settings title="显示">
-        <Setting of="appearance" title="外观">
+      <Settings title="settingsPage.display">
+        <Setting of="appearance" title={t("settingsPage.appearance")}>
           <Choices
-            accessibilityLabel="外观"
+            accessibilityLabel={t("settingsPage.appearance")}
             of={APPEARANCES}
             value={settings().appearance as Appearance}
             onChange={({ value }) => void setAppearance(value)}
           />
         </Setting>
-        <Setting of="font" title="字体">
+        <Setting of="language" title={t("settingsPage.language")}>
+          <Choices
+            accessibilityLabel={t("settingsPage.language")}
+            of={LANGUAGES}
+            value={settings().language as Language}
+            onChange={({ value }) => void setLanguage(value)}
+          />
+        </Setting>
+        <Setting of="font" title={t("settingsPage.font")}>
           <FontField />
         </Setting>
-        <Setting of="tray-speed" title="菜单栏显示网速">
-          <Switch id="tray-speed" label="菜单栏显示网速" on={settings().traySpeed} onChange={setTraySpeed} />
+        <Setting of="tray-speed" title={t("settingsPage.traySpeed")}>
+          <Switch
+            id="tray-speed"
+            label={t("settingsPage.traySpeed")}
+            on={settings().traySpeed}
+            onChange={setTraySpeed}
+          />
         </Setting>
       </Settings>
-      <Settings title="关于">
+      <Settings title="settingsPage.about">
         <AboutRow />
       </Settings>
     </>
@@ -241,10 +327,10 @@ function General() {
 function Tools() {
   return (
     <>
-      <Settings title="AI 工具">
+      <Settings title="settingsPage.aiTools">
         <AgentRow />
       </Settings>
-      <Settings title="导入和备份">
+      <Settings title="settingsPage.data">
         <ImportRow />
         <BackupRow />
       </Settings>
@@ -254,51 +340,65 @@ function Tools() {
 
 function KernelSettings() {
   const state = () => {
-    if (isMissing()) return "代理由它完成，从它的 GitHub 发布页下载并校验，约 30 MB。";
-    if (!available()) return "每天自动检查更新。";
-    const password = settings().authorized ? "，并需要再输入一次管理员密码" : "";
-    return `可以更新到 ${available()}。更新时连接会断开几秒${password}。`;
+    if (isMissing()) return t("settingsPage.kernelDetail");
+    if (!available()) return t("settingsPage.updatesDaily");
+    const password = settings().authorized ? t("settingsPage.updatePassword") : "";
+    return t("settingsPage.updateDetail", { version: available(), password });
   };
   return (
     <>
-      <Settings title="内核">
+      <Settings title="settingsPage.kernelGroup">
         <Item>
-          <Row title={isMissing() ? "sing-box 未安装" : `sing-box ${installed()}`} detail={updateNote() || state()}>
+          <Row
+            title={isMissing() ? t("settingsPage.notInstalled") : `sing-box ${installed()}`}
+            detail={updateNote() || state()}
+          >
             <If when={isMissing() || available() !== ""}>
               <Button
                 testID="install-update"
-                label={isMissing() ? "下载并安装" : `更新到 ${available()}`}
+                label={isMissing() ? t("settingsPage.install") : t("settingsPage.updateTo", { version: available() })}
                 busy={updating() !== ""}
                 onPress={install}
               />
             </If>
             <If when={!isMissing() && available() === ""}>
-              <Button testID="check-update" label="检查更新" busy={updating() !== ""} onPress={() => void check()} />
+              <Button
+                testID="check-update"
+                label={t("settingsPage.checkUpdates")}
+                busy={updating() !== ""}
+                onPress={() => void check()}
+              />
             </If>
           </Row>
         </Item>
         <Setting
           of="authorize"
-          title="内核权限"
-          detail={
-            settings().authorized
-              ? "已授权，关闭 TUN 也不会收回。本机管理员账户下的任何程序都能以 root 身份运行这个内核。"
-              : "TUN 模式和按软件分流需要。授权后，本机管理员账户下的任何程序都能以 root 身份运行这个内核，可以随时撤销。"
-          }
+          title={t("settingsPage.permission")}
+          detail={settings().authorized ? t("settingsPage.permissionGiven") : t("settingsPage.permissionDetail")}
         >
           <If when={settings().authorized}>
-            <Button testID="revoke" label="撤销授权…" disabled={changing()} onPress={() => void askToRevoke()} />
+            <Button
+              testID="revoke"
+              label={t("settingsPage.revoke")}
+              disabled={changing()}
+              onPress={() => void askToRevoke()}
+            />
           </If>
           <If when={!settings().authorized}>
-            <Button testID="authorize" label="授权…" disabled={changing() || isMissing()} onPress={authorize} />
+            <Button
+              testID="authorize"
+              label={t("settingsPage.authorize")}
+              disabled={changing() || isMissing()}
+              onPress={authorize}
+            />
           </If>
         </Setting>
       </Settings>
-      <Settings title="节点">
+      <Settings title="settingsPage.nodes">
         <AutoSwitch />
         <DelayTestForm />
       </Settings>
-      <Settings title="高级">
+      <Settings title="settingsPage.advanced">
         <KernelForm />
       </Settings>
     </>
@@ -307,9 +407,9 @@ function KernelSettings() {
 
 async function askToRevoke() {
   const goOn = await confirm({
-    title: "撤销内核的 root 权限？",
-    description: "TUN 模式会关闭，按软件的规则不再生效，现有连接会断开。接下来要输入管理员密码。",
-    action: "撤销授权",
+    title: t("settingsPage.askRevoke"),
+    description: t("settingsPage.askRevokeDetail"),
+    action: t("settingsPage.revokeNow"),
   });
   if (goOn) await revoke();
 }
@@ -317,13 +417,13 @@ async function askToRevoke() {
 /** The poem the app is named after. */
 function Verse() {
   return (
-    <View class="flex-row items-baseline">
-      <Label kind="detail">长风破浪会有时，</Label>
-      {/* The system's font leaves no room after a comma at the end. */}
-      <Label class="ps-1">直挂云帆济沧海。</Label>
-      <Label kind="note" class="ps-2">
-        李白《行路难》
+    <View class="flex-row flex-wrap items-baseline">
+      <Label kind="detail" class="pe-1">
+        {t("settingsPage.poem1")}
       </Label>
+      {/* The system's font leaves no room after a comma at the end. */}
+      <Label class="pe-2">{t("settingsPage.poem2")}</Label>
+      <Label kind="note">{t("settingsPage.poet")}</Label>
     </View>
   );
 }
@@ -335,12 +435,15 @@ function FontField() {
     <Combobox
       testID="font"
       inputTestID="font-search"
-      accessibilityLabel="字体"
-      items={[{ value: "", title: "系统默认" }, ...(families() ?? []).map((f) => ({ value: f, title: f }))]}
+      accessibilityLabel={t("settingsPage.font")}
+      items={[
+        { value: "", title: t("settingsPage.systemFont") },
+        ...(families() ?? []).map((f) => ({ value: f, title: f })),
+      ]}
       value={settings().font}
       onChange={({ value }) => void setFont(value)}
       disabled={changing()}
-      empty="没有这个字体"
+      empty={t("settingsPage.noFont")}
     />
   );
 }

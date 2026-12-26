@@ -1,0 +1,273 @@
+_version: 2
+
+settingsPage.network:
+  en: "Network"
+  zh: "网络"
+
+settingsPage.sharing:
+  en: "Ports & Sharing"
+  zh: "端口和共享"
+
+settingsPage.kernel:
+  en: "Kernel & Nodes"
+  zh: "内核和节点"
+
+settingsPage.general:
+  en: "General"
+  zh: "通用"
+
+settingsPage.tools:
+  en: "Data & Tools"
+  zh: "数据和工具"
+
+settingsPage.sections:
+  en: "Settings sections"
+  zh: "设置分类"
+
+settingsPage.search:
+  en: "Search"
+  zh: "搜索设置"
+
+settingsPage.noMatch:
+  en: "No settings match “%{text}”"
+  zh: "没有符合「%{text}」的设置"
+
+settingsPage.placeIn:
+  en: "%{name}, in %{section}"
+  zh: "%{name}，在%{section}"
+
+settingsPage.needsTun:
+  en: " Takes effect once TUN mode is on."
+  zh: "打开 TUN 模式后生效。"
+
+settingsPage.wholeMac:
+  en: "The whole Mac"
+  zh: "整台电脑"
+
+settingsPage.tun:
+  en: "TUN mode"
+  zh: "TUN 模式"
+
+settingsPage.tunDetail:
+  en: "Takes over the traffic of all apps, with nothing to set up in each.%{password} Turning it on or off closes connections."
+  zh: "接管所有软件的流量，不用逐个设置。%{password}开关时连接会断开。"
+
+settingsPage.tunPassword:
+  en: " The first time needs an administrator password."
+  zh: "第一次开启需要管理员密码。"
+
+settingsPage.blockIpv6:
+  en: "Block IPv6"
+  zh: "拦截 IPv6"
+
+settingsPage.blockIpv6Detail:
+  en: "Keeps apps from going around Yunfan over IPv6. Turn it off to reach IPv6 sites directly. Changing it closes connections.%{waits}"
+  zh: "防止软件用 IPv6 绕过云帆。要直接访问 IPv6 网站时关闭，改动时连接会断开。%{waits}"
+
+settingsPage.blockIpv6Label:
+  en: "Block IPv6 with TUN"
+  zh: "TUN 拦截 IPv6"
+
+settingsPage.publicDns:
+  en: "Use public DNS"
+  zh: "使用公共 DNS"
+
+settingsPage.publicDnsDetail:
+  en: "Keeps name lookups from going around Yunfan through the router: while running, the system’s DNS server is 223.5.5.5, and the old one comes back afterwards. Company-internal domains may not open.%{waits}"
+  zh: "防止域名查询从路由器绕过云帆：运行时把系统 DNS 改为 223.5.5.5，停止后恢复。公司内网的域名可能打不开。%{waits}"
+
+settingsPage.publicDnsLabel:
+  en: "Use public DNS with TUN"
+  zh: "TUN 使用公共 DNS"
+
+settingsPage.followers:
+  en: "Apps that follow proxy settings"
+  zh: "遵循代理设置的软件"
+
+settingsPage.systemProxy:
+  en: "System proxy"
+  zh: "系统代理"
+
+settingsPage.systemProxyDetail:
+  en: "Needs no administrator password, and most apps follow it. Turned off when the kernel stops."
+  zh: "不需要管理员权限，多数软件都遵循。内核停止时自动关闭。"
+
+settingsPage.autoSwitch:
+  en: "Switch automatically when a node fails"
+  zh: "节点故障时自动切换"
+
+settingsPage.autoSwitchNone:
+  en: "It cannot switch yet: none of the policy groups you choose in contains a “Lowest delay” group. Create one on the Nodes page and add it to the policy group in use."
+  zh: "现在不会切换：手动选择的策略组里，没有选择方式为“延迟最低”的策略组。先在“节点”页新建一个，再把它加进正在用的策略组。"
+
+settingsPage.autoSwitchDetail:
+  en: "When a node does not respond, uses the “Lowest delay” group in the same policy group, and switches back once the node recovers. Switching closes connections."
+  zh: "节点没有响应时，改用同一策略组里“延迟最低”的策略组，恢复后切回。切换时连接会断开。"
+
+settingsPage.release:
+  en: "%{version} is out. If you installed with Homebrew, run brew upgrade --cask yunfan in the terminal; otherwise download it and replace the app."
+  zh: "%{version} 已发布。用 Homebrew 安装的，在终端运行 brew upgrade --cask yunfan；手动安装的，下载后替换。"
+
+settingsPage.releaseNone:
+  en: "Checks for a new version once a day."
+  zh: "每天检查一次新版本。"
+
+settingsPage.version:
+  en: "Yunfan %{version}"
+  zh: "云帆 %{version}"
+
+settingsPage.seeRelease:
+  en: "View New Version"
+  zh: "查看新版本"
+
+settingsPage.report:
+  en: "Report a Problem…"
+  zh: "报告问题…"
+
+settingsPage.startup:
+  en: "Startup"
+  zh: "启动"
+
+settingsPage.openAtLogin:
+  en: "Open Yunfan at login"
+  zh: "登录时打开云帆"
+
+settingsPage.openAtLoginDetail:
+  en: "Only shows the menu bar icon."
+  zh: "只显示菜单栏图标。"
+
+settingsPage.autoStart:
+  en: "Start the kernel when Yunfan opens"
+  zh: "打开云帆时启动内核"
+
+settingsPage.autoStartDetail:
+  en: "Together with the option above, the proxy starts by itself after you log in."
+  zh: "和上面一项一起打开，登录后就自动开始代理。"
+
+settingsPage.display:
+  en: "Display"
+  zh: "显示"
+
+settingsPage.appearance:
+  en: "Appearance"
+  zh: "外观"
+
+settingsPage.font:
+  en: "Font"
+  zh: "字体"
+
+settingsPage.traySpeed:
+  en: "Show speed in the menu bar"
+  zh: "菜单栏显示网速"
+
+settingsPage.about:
+  en: "About"
+  zh: "关于"
+
+settingsPage.aiTools:
+  en: "AI tools"
+  zh: "AI 工具"
+
+settingsPage.data:
+  en: "Import and backups"
+  zh: "导入和备份"
+
+settingsPage.kernelDetail:
+  en: "Does the proxying. Downloaded from its GitHub releases and verified, about 30 MB."
+  zh: "代理由它完成，从它的 GitHub 发布页下载并校验，约 30 MB。"
+
+settingsPage.updatesDaily:
+  en: "Checks for updates every day."
+  zh: "每天自动检查更新。"
+
+settingsPage.updatePassword:
+  en: ", and the administrator password is needed once more"
+  zh: "，并需要再输入一次管理员密码"
+
+settingsPage.updateDetail:
+  en: "%{version} is available. Updating closes connections for a few seconds%{password}."
+  zh: "可以更新到 %{version}。更新时连接会断开几秒%{password}。"
+
+settingsPage.kernelGroup:
+  en: "Kernel"
+  zh: "内核"
+
+settingsPage.notInstalled:
+  en: "sing-box is not installed"
+  zh: "sing-box 未安装"
+
+settingsPage.install:
+  en: "Download and Install"
+  zh: "下载并安装"
+
+settingsPage.updateTo:
+  en: "Update to %{version}"
+  zh: "更新到 %{version}"
+
+settingsPage.checkUpdates:
+  en: "Check for Updates"
+  zh: "检查更新"
+
+settingsPage.permission:
+  en: "Kernel permission"
+  zh: "内核权限"
+
+settingsPage.permissionGiven:
+  en: "Authorized. Turning TUN off does not take it back. Any program under an administrator account of this Mac can run this kernel as root."
+  zh: "已授权，关闭 TUN 也不会收回。本机管理员账户下的任何程序都能以 root 身份运行这个内核。"
+
+settingsPage.permissionDetail:
+  en: "Needed for TUN mode and rules by app. Once authorized, any program under an administrator account of this Mac can run this kernel as root. You can revoke it at any time."
+  zh: "TUN 模式和按软件分流需要。授权后，本机管理员账户下的任何程序都能以 root 身份运行这个内核，可以随时撤销。"
+
+settingsPage.revoke:
+  en: "Revoke…"
+  zh: "撤销授权…"
+
+settingsPage.authorize:
+  en: "Authorize…"
+  zh: "授权…"
+
+settingsPage.nodes:
+  en: "Nodes"
+  zh: "节点"
+
+settingsPage.advanced:
+  en: "Advanced"
+  zh: "高级"
+
+settingsPage.askRevoke:
+  en: "Revoke the kernel’s root permission?"
+  zh: "撤销内核的 root 权限？"
+
+settingsPage.askRevokeDetail:
+  en: "TUN mode is turned off, rules by app stop working, and existing connections close. macOS asks for the administrator password next."
+  zh: "TUN 模式会关闭，按软件的规则不再生效，现有连接会断开。接下来要输入管理员密码。"
+
+settingsPage.revokeNow:
+  en: "Revoke"
+  zh: "撤销授权"
+
+settingsPage.poem1:
+  en: "A time will come to ride the wind and cleave the waves;"
+  zh: "长风破浪会有时，"
+
+settingsPage.poem2:
+  en: "I will hoist my cloud-white sail and cross the boundless sea."
+  zh: "直挂云帆济沧海。"
+
+settingsPage.poet:
+  en: "Li Bai, “The Hard Road”"
+  zh: "李白《行路难》"
+
+settingsPage.systemFont:
+  en: "System default"
+  zh: "系统默认"
+
+settingsPage.noFont:
+  en: "No such font"
+  zh: "没有这个字体"
+
+settingsPage.language:
+  en: "Language"
+  zh: "语言"

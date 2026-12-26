@@ -1,7 +1,9 @@
 // The settings as the window shows them.
 import { setColorScheme, setTheme } from "nsh";
 import { Application, focusedWindow } from "nsh/desktop";
+import { setLocale } from "nsh/i18n";
 import { Kernel, Settings, type DelayTest, type KernelOptions, type SettingsState } from "app-native";
+import { t } from "./i18n";
 import { message, refreshGroups, restart, syncDns, syncProxy, toggle } from "./kernel";
 import theme from "../theme.json";
 import { notify } from "./notify";
@@ -18,6 +20,7 @@ const [settings, setSettings] = state<SettingsState>({
   bypass: [],
   font: "",
   appearance: "system",
+  language: "system",
   port: null,
   ruleSetMinutes: null,
   autoSwitch: false,
@@ -32,9 +35,53 @@ const [settings, setSettings] = state<SettingsState>({
 /** What the window looks like: as the system does, or always the same. */
 export type Appearance = Parameters<typeof setColorScheme>[0];
 export const APPEARANCES: { value: Appearance; label: string; testID: string }[] = [
-  { value: "system", label: "跟随系统", testID: "appearance-system" },
-  { value: "light", label: "浅色", testID: "appearance-light" },
-  { value: "dark", label: "深色", testID: "appearance-dark" },
+  {
+    value: "system",
+    get label() {
+      return t("settings.system");
+    },
+    testID: "appearance-system",
+  },
+  {
+    value: "light",
+    get label() {
+      return t("settings.light");
+    },
+    testID: "appearance-light",
+  },
+  {
+    value: "dark",
+    get label() {
+      return t("settings.dark");
+    },
+    testID: "appearance-dark",
+  },
+];
+/** The language of the window: the system's, or always the same. */
+export type Language = "system" | "zh" | "en";
+/** Each by its own name, so that people find theirs in a window they cannot read. */
+export const LANGUAGES: { value: Language; label: string; testID: string }[] = [
+  {
+    value: "system",
+    get label() {
+      return t("settings.system");
+    },
+    testID: "language-system",
+  },
+  {
+    value: "zh",
+    get label() {
+      return t("settings.chinese");
+    },
+    testID: "language-zh",
+  },
+  {
+    value: "en",
+    get label() {
+      return t("settings.english");
+    },
+    testID: "language-en",
+  },
 ];
 /** Whether the system opens the app at login. The user may change it in the system's settings. */
 const [openAtLogin, setShownOpenAtLogin] = state(false);
@@ -59,6 +106,7 @@ export type Subject =
   | "tray-speed"
   | "font"
   | "appearance"
+  | "language"
   | "authorize"
   | "agent";
 /** What other programs may ask of the app. */
@@ -168,11 +216,13 @@ export const setTraySpeed = (on: boolean) => change("tray-speed", () => Settings
 export const setOpenAtLogin = (on: boolean) => change("open-at-login", () => Application.setLaunchAtLogin(on));
 export const setFont = (family: string) => change("font", () => Settings.setFont(family));
 export const setAppearance = (appearance: Appearance) => change("appearance", () => Settings.setAppearance(appearance));
+export const setLanguage = (language: Language) => change("language", () => Settings.setLanguage(language));
 
 export async function read() {
   const next = await Settings.get();
   if (next.font !== settings().font) useFont(next.font);
   if (next.appearance !== settings().appearance) setColorScheme(next.appearance as Appearance);
+  if (next.language !== settings().language) setLocale(next.language === "system" ? null : next.language);
   setSettings(next);
   setShownOpenAtLogin(await Application.launchAtLogin());
 }
@@ -185,7 +235,7 @@ function useFont(family: string) {
 export const reportProblem = (of: Subject, text: string) => setSettingsProblem({ of, text });
 export const dismissProblem = () => setSettingsProblem(null);
 /** What the user answers the system's question for the password with. */
-const CANCELLED = "已取消";
+const CANCELLED = /^(已取消|Cancelled)/;
 
 /** Whether the change was made. */
 export async function change(of: Subject, action: () => Promise<unknown>): Promise<boolean> {
@@ -199,7 +249,7 @@ export async function change(of: Subject, action: () => Promise<unknown>): Promi
     const text = message(e);
     setSettingsProblem({ of, text });
     // From the tray there is no page to say it.
-    if (!focusedWindow() && !text.startsWith(CANCELLED)) notify("设置没有生效", text, "settings");
+    if (!focusedWindow() && !CANCELLED.test(text)) notify(t("settings.failed"), text, "settings");
     return false;
   } finally {
     await read().catch(() => {});

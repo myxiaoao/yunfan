@@ -1,4 +1,5 @@
 use super::Node;
+use crate::tr;
 use serde_json::{Map, Value, json};
 
 type Convert<T> = Result<T, String>;
@@ -15,18 +16,21 @@ pub fn node(p: &Value) -> Node {
 
 fn outbound(p: &Value, protocol: &str) -> Convert<Value> {
     if text(p, "dialer-proxy").is_some() {
-        return Err("暂不支持链式代理".into());
+        return Err(tr!("暂不支持链式代理", "proxy chains are not supported yet"));
     }
     let mut o = Map::new();
     let kind = match protocol {
         "ss" => "shadowsocks",
         "socks5" => "socks",
         "vmess" | "vless" | "trojan" | "hysteria2" | "tuic" | "anytls" | "http" => protocol,
-        other => return Err(format!("不支持 {other} 协议")),
+        other => return Err(tr!("不支持 {other} 协议", "the protocol {other} is not supported")),
     };
     o.insert("type".into(), json!(kind));
     o.insert("server".into(), json!(need(p, "server")?));
-    o.insert("server_port".into(), json!(number(p, "port").filter(|n| (1..=65535).contains(n)).ok_or("端口无效")?));
+    o.insert(
+        "server_port".into(),
+        json!(number(p, "port").filter(|n| (1..=65535).contains(n)).ok_or(tr!("端口无效", "invalid port"))?),
+    );
 
     match protocol {
         "ss" => shadowsocks(p, &mut o)?,
@@ -84,7 +88,7 @@ fn shadowsocks(p: &Value, o: &mut Map<String, Value>) -> Convert<()> {
             let tls = if flag(opts, "tls") { ";tls" } else { "" };
             ("v2ray-plugin", format!("mode={mode};host={host};path={path}{tls}"))
         }
-        other => return Err(format!("不支持 {other} 插件")),
+        other => return Err(tr!("不支持 {other} 插件", "the plugin {other} is not supported")),
     };
     o.insert("plugin".into(), json!(name));
     o.insert("plugin_opts".into(), json!(options));
@@ -93,12 +97,14 @@ fn shadowsocks(p: &Value, o: &mut Map<String, Value>) -> Convert<()> {
 
 fn vless(p: &Value, o: &mut Map<String, Value>) -> Convert<()> {
     if text(p, "encryption").is_some_and(|e| e != "none") {
-        return Err("不支持 VLESS Encryption".into());
+        return Err(tr!("不支持 VLESS Encryption", "VLESS Encryption is not supported"));
     }
     o.insert("uuid".into(), json!(need(p, "uuid")?));
     // The ending only lets UDP to port 443 through, which the kernel always does.
     match text(p, "flow").map(|f| f.trim_end_matches("-udp443").to_owned()) {
-        Some(flow) if flow != "xtls-rprx-vision" => return Err(format!("不支持 flow {flow}")),
+        Some(flow) if flow != "xtls-rprx-vision" => {
+            return Err(tr!("不支持 flow {flow}", "flow {flow} is not supported"));
+        }
         flow => put(o, "flow", flow),
     }
     Ok(())
@@ -126,7 +132,7 @@ fn hysteria2(p: &Value, o: &mut Map<String, Value>) -> Convert<()> {
 
 fn tuic(p: &Value, o: &mut Map<String, Value>) -> Convert<()> {
     if text(p, "token").is_some() {
-        return Err("不支持 TUIC v4".into());
+        return Err(tr!("不支持 TUIC v4", "TUIC v4 is not supported"));
     }
     o.insert("uuid".into(), json!(need(p, "uuid")?));
     put(o, "password", text(p, "password"));
@@ -144,10 +150,10 @@ fn tls(p: &Value, protocol: &str) -> Convert<Option<Value>> {
     }
     // Dropping either of these silently would weaken the connection the provider asked for.
     if text(p, "fingerprint").is_some() {
-        return Err("暂不支持证书指纹校验".into());
+        return Err(tr!("暂不支持证书指纹校验", "certificate fingerprints are not supported yet"));
     }
     if flag(&p["ech-opts"], "enable") {
-        return Err("暂不支持 ECH".into());
+        return Err(tr!("暂不支持 ECH", "ECH is not supported yet"));
     }
     let mut t = Map::new();
     t.insert("enabled".into(), json!(true));
@@ -206,7 +212,7 @@ fn transport(p: &Value) -> Convert<Option<Value>> {
             put(&mut t, "host", opts.get("host").cloned().or_else(|| header(opts, "Host").map(Value::from)));
             put(&mut t, "path", text(opts, "path").or_else(|| text(&opts["path"], 0)));
         }
-        other => return Err(format!("不支持 {other} 传输")),
+        other => return Err(tr!("不支持 {other} 传输", "the transport {other} is not supported")),
     }
     Ok(Some(Value::Object(t)))
 }
@@ -250,7 +256,7 @@ fn text(v: &Value, key: impl serde_json::value::Index) -> Option<String> {
 }
 
 fn need(v: &Value, key: &str) -> Convert<String> {
-    text(v, key).ok_or_else(|| format!("缺少 {key}"))
+    text(v, key).ok_or_else(|| tr!("缺少 {key}", "{key} is missing"))
 }
 
 fn number(v: &Value, key: &str) -> Option<u64> {

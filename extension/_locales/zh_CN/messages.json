@@ -1,0 +1,68 @@
+{
+  "name": {
+    "message": "云帆 · 固定线路"
+  },
+  "description": {
+    "message": "让这个浏览器 Profile 只走云帆里指定的端口和线路。"
+  },
+  "language": {
+    "message": "zh-CN"
+  },
+  "title": {
+    "message": "固定线路"
+  },
+  "titleDetail": {
+    "message": "这个浏览器 Profile 的网页只走下面的端口。"
+  },
+  "port": {
+    "message": "端口"
+  },
+  "guardDetail": {
+    "message": "每次打开浏览器和之后每分钟检查出口，国家不对就停止打开网页。"
+  },
+  "check": {
+    "message": "检查线路"
+  },
+  "help": {
+    "message": "端口在云帆的“设置 → 端口和共享 → 固定线路的端口”中添加。端口没有打开时，网页会打不开，不会改走其他线路。"
+  },
+  "unknown": {
+    "message": "未知地区"
+  },
+  "checking": {
+    "message": "正在检查…"
+  },
+  "held": {
+    "message": "网页已停止打开。"
+  },
+  "noPort": {
+    "message": "端口 $1 不通。$2请确认云帆在运行，并且添加了这个端口。"
+  },
+  "noNetwork": {
+    "message": "网络不通。"
+  },
+  "wrong": {
+    "message": "出口现在是$1，不是$2，网页已停止打开。"
+  },
+  "exit": {
+    "message": "出口 $1，$2"
+  },
+  "only": {
+    "message": "只从$1打开网页"
+  },
+  "badPort": {
+    "message": "端口应在 1024 到 65535 之间"
+  },
+  "otherExtension": {
+    "message": "另一个扩展正在控制代理，请先停用它。"
+  },
+  "managed": {
+    "message": "这个浏览器的代理由管理员设置，不能修改。"
+  },
+  "noExit": {
+    "message": "没有得到出口地址"
+  },
+  "badge": {
+    "message": "停"
+  }
+}

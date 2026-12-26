@@ -1,0 +1,17 @@
+_version: 2
+
+app.tooltip:
+  en: "Yunfan · %{status}"
+  zh: "云帆 · %{status}"
+
+app.show:
+  en: "Show Window"
+  zh: "显示窗口"
+
+app.quit:
+  en: "Quit Yunfan"
+  zh: "退出云帆"
+
+app.name:
+  en: "Yunfan"
+  zh: "云帆"

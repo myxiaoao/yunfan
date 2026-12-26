@@ -1,20 +1,21 @@
 // Making and changing policy groups.
 import { Policies, Rules, type Policy } from "app-native";
+import { t } from "./i18n";
 import { message, refreshGroups } from "./kernel";
 import { state } from "./state";
 import { confirmDiscard } from "./ui/dialog";
 
 const words = (names: string, codes: string) => `(?:${names}|(?<![a-z])(?:${codes})(?![a-z]))`;
 /** What the nodes of a place are called. */
-export const REGIONS: { label: string; pattern: string }[] = [
-  { label: "香港", pattern: words("香港|🇭🇰|hong ?kong", "hk") },
-  { label: "台湾", pattern: words("台湾|臺灣|🇹🇼|taiwan", "tw") },
-  { label: "日本", pattern: words("日本|东京|大阪|🇯🇵|japan|tokyo|osaka", "jp") },
-  { label: "新加坡", pattern: words("新加坡|狮城|🇸🇬|singapore", "sg") },
-  { label: "美国", pattern: words("美国|洛杉矶|硅谷|🇺🇸|united states|los angeles", "us|usa") },
-  { label: "韩国", pattern: words("韩国|首尔|🇰🇷|korea|seoul", "kr") },
-  { label: "英国", pattern: words("英国|伦敦|🇬🇧|britain|london", "uk|gb") },
-  { label: "德国", pattern: words("德国|法兰克福|🇩🇪|germany|frankfurt", "de") },
+export const REGIONS: { country: string; pattern: string }[] = [
+  { country: "HK", pattern: words("香港|🇭🇰|hong ?kong", "hk") },
+  { country: "TW", pattern: words("台湾|臺灣|🇹🇼|taiwan", "tw") },
+  { country: "JP", pattern: words("日本|东京|大阪|🇯🇵|japan|tokyo|osaka", "jp") },
+  { country: "SG", pattern: words("新加坡|狮城|🇸🇬|singapore", "sg") },
+  { country: "US", pattern: words("美国|洛杉矶|硅谷|🇺🇸|united states|los angeles", "us|usa") },
+  { country: "KR", pattern: words("韩国|首尔|🇰🇷|korea|seoul", "kr") },
+  { country: "GB", pattern: words("英国|伦敦|🇬🇧|britain|london", "uk|gb") },
+  { country: "DE", pattern: words("德国|法兰克福|🇩🇪|germany|frankfurt", "de") },
 ];
 const ANY_CASE = "(?i)";
 
@@ -29,7 +30,7 @@ export interface Draft {
   choice: Choice;
   members: string[];
   hasNodes: boolean;
-  /** The labels of places. A node of any of them, or one that `keyword` finds, is in. */
+  /** Places, as two letters each. A node of any of them, or one that `keyword` finds, is in. */
   regions: string[];
   keyword: string;
   subscriptions: string[];
@@ -59,7 +60,7 @@ export { candidates, draft, policyProblem, savingPolicy };
 
 /** The filter of a draft as the kernel's config has it. */
 export function patternOf(of: Pick<Draft, "regions" | "keyword">): string {
-  const places = REGIONS.filter((r) => of.regions.includes(r.label)).map((r) => r.pattern);
+  const places = REGIONS.filter((r) => of.regions.includes(r.country)).map((r) => r.pattern);
   const all = [...places, of.keyword.trim()].filter((p) => p !== "").join("|");
   return all && !all.startsWith("(?i)") ? ANY_CASE + all : all;
 }
@@ -68,9 +69,9 @@ export function patternOf(of: Pick<Draft, "regions" | "keyword">): string {
 export function partsOf(pattern: string): Pick<Draft, "regions" | "keyword"> {
   let rest = pattern.startsWith(ANY_CASE) ? pattern.slice(ANY_CASE.length) : pattern;
   const regions: string[] = [];
-  for (const { label, pattern: place } of REGIONS) {
+  for (const { country, pattern: place } of REGIONS) {
     if (rest !== place && !rest.startsWith(`${place}|`)) continue;
-    regions.push(label);
+    regions.push(country);
     rest = rest.slice(place.length + 1);
   }
   // One that minds the case is the user's own, and stays as it is.
@@ -119,7 +120,8 @@ export const closeDraft = () => setDraft(null);
 export async function leaveDraft(): Promise<boolean> {
   const now = draft();
   const isChanged = now && JSON.stringify(now) !== opened;
-  if (isChanged && !(await confirmDiscard(now.old ? `策略组「${now.old}」` : "新策略组"))) return false;
+  if (isChanged && !(await confirmDiscard(now.old ? t("policies.group", { name: now.old }) : t("policies.newGroup"))))
+    return false;
   closeDraft();
   return true;
 }

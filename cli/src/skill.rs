@@ -1,6 +1,7 @@
 //! What tells an AI tool how to use the command well.
 
 use anyhow::{Context, Result, bail};
+use core_lib::tr;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -12,12 +13,15 @@ const TOOLS: [&str; 2] = [".claude", ".codex"];
 pub fn install(home: &Path) -> Result<Vec<PathBuf>> {
     let folders: Vec<PathBuf> = TOOLS.iter().map(|t| home.join(t)).filter(|t| t.is_dir()).collect();
     if folders.is_empty() {
-        bail!("没有找到 Claude Code 或 Codex。用 yunfan skill 查看内容，自己放到需要的位置");
+        bail!(tr!(
+            "没有找到 Claude Code 或 Codex。用 yunfan skill 查看内容，自己放到需要的位置",
+            "Claude Code and Codex were not found. See the text with yunfan skill and put it where you need it"
+        ));
     }
     let mut places = vec![];
     for folder in folders {
         let place = folder.join("skills/yunfan/SKILL.md");
-        fs::create_dir_all(place.parent().context("没有目录")?)?;
+        fs::create_dir_all(place.parent().context(tr!("没有目录", "There is no folder"))?)?;
         fs::write(&place, TEXT)?;
         places.push(place);
     }

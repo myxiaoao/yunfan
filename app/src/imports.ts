@@ -1,6 +1,7 @@
 // Bringing in the config of another program: first a look at what it adds, then the import.
 import { Imports, type ImportReport } from "app-native";
 import { loadExits } from "./exits";
+import { counted, listed, t } from "./i18n";
 import { isRunning, message, refreshGroups } from "./kernel";
 import { reloadRules } from "./rules";
 import { state } from "./state";
@@ -73,12 +74,12 @@ async function run(what: "look" | "add", action: () => Promise<ImportReport>): P
 /** `12 个节点、3 个策略组、45 条规则`: what there is of each. */
 export function summaryOf(r: ImportReport): string {
   const counts = [
-    [r.nodes, "个节点"],
-    [r.subscriptions.length, "个订阅"],
-    [r.groups.length, "个策略组"],
-    [r.sets, "个规则集"],
-    [r.rules, "条规则"],
+    ["node", r.nodes],
+    ["subscription", r.subscriptions.length],
+    ["policyGroup", r.groups.length],
+    ["ruleSet", r.sets],
+    ["rule", r.rules],
   ] as const;
-  const some = counts.filter(([count]) => count > 0).map(([count, unit]) => `${count} ${unit}`);
-  return some.join("、") || "没有新内容";
+  const some = counts.filter(([, count]) => count > 0).map(([noun, count]) => counted(noun, count));
+  return listed(some) || t("imports.nothingNew");
 }

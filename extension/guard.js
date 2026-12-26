@@ -2,7 +2,7 @@
 //
 // A rule that stays blocks everything, and one that the browser forgets as it closes lets it through
 // again. So a browser that starts, or a check that never ran, opens nothing.
-import { exit, mark, saved } from "./route.js";
+import { exit, mark, saved, say } from "./route.js";
 
 const ALARM = "exit";
 /** The shortest time a browser takes for something that repeats is half of this. */
@@ -60,7 +60,7 @@ export async function check() {
   await chrome.alarms.create(ALARM, { periodInMinutes: EVERY_MINUTES });
   const isRight = found?.country === country;
   await setPass(isRight);
-  await mark(isRight ? "" : "停");
+  await mark(isRight ? "" : say("badge"));
   if (isRight) await reopen();
   return found && { ...found, isWrong: !isRight };
 }

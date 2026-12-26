@@ -15,11 +15,12 @@ pub mod subscriptions;
 pub mod traffic;
 
 use crate::journal;
+use core_lib::tr;
 use nsh_core::prelude::*;
 use std::path::{Path, PathBuf};
 
 async fn in_dir<R: Send + 'static>(f: impl FnOnce(&Path) -> anyhow::Result<R> + Send + 'static) -> Result<R, String> {
-    let dir: PathBuf = nsh_core::data_dir().ok_or("没有数据目录")?;
+    let dir: PathBuf = nsh_core::data_dir().ok_or(tr!("没有数据目录", "There is no data folder"))?;
     journal::open(&dir);
     attempt(move || f(&dir)).await
 }

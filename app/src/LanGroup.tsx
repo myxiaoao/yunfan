@@ -1,5 +1,6 @@
 // The setting that lets other devices of the network use the proxy.
 import { signal, View } from "nsh";
+import { t } from "./i18n";
 import { ProblemOf, Settings } from "./SettingRow";
 import { changing, setShare, setShareLogin, settings, type Share } from "./settings";
 import { Button } from "./ui/button";
@@ -11,12 +12,27 @@ import { Select } from "./ui/select";
 import { Item, Row } from "./ui/surface";
 
 const SHARES: { value: Share; label: string }[] = [
-  { value: "off", label: "关闭" },
-  { value: "proxy", label: "共享代理端口" },
-  { value: "gateway", label: "作为网关（实验）" },
+  {
+    value: "off",
+    get label() {
+      return t("lanGroup.off");
+    },
+  },
+  {
+    value: "proxy",
+    get label() {
+      return t("lanGroup.proxy");
+    },
+  },
+  {
+    value: "gateway",
+    get label() {
+      return t("lanGroup.gateway");
+    },
+  },
 ];
-const TRUSTED = "只在可信的网络开启。";
-const FOR_ALL = `同一网络的任何设备都能使用，${TRUSTED}`;
+const trusted = () => t("lanGroup.trusted");
+const forAll = () => t("lanGroup.forAll", { trusted: trusted() });
 
 /** What is typed as the name and the password, while they are put in. */
 const login = signal<{ user: string; password: string } | null>(null);
@@ -26,7 +42,7 @@ function LoginFields(props: { onDone: () => void }) {
   const now = () => login() ?? { user: "", password: "" };
   onEscape(async () => {
     const isChanged = now().user !== settings().shareUser || now().password !== "";
-    if (!isChanged || (await confirmDiscard("代理密码"))) props.onDone();
+    if (!isChanged || (await confirmDiscard(t("lanGroup.theLogin")))) props.onDone();
   });
   const save = async () => {
     if (await setShareLogin(now().user, now().password)) props.onDone();
@@ -37,8 +53,8 @@ function LoginFields(props: { onDone: () => void }) {
         <TextField
           testID="login-user"
           class="flex-1"
-          accessibilityLabel="用户名"
-          placeholder="用户名"
+          accessibilityLabel={t("lanGroup.user")}
+          placeholder={t("lanGroup.user")}
           autoFocus
           value={now().user}
           onChange={({ value }) => login.set({ ...now(), user: value })}
@@ -48,13 +64,13 @@ function LoginFields(props: { onDone: () => void }) {
           testID="login-password"
           class="flex-1"
           masked
-          accessibilityLabel="密码"
-          placeholder={settings().shareUser ? "密码，留空不修改" : "密码"}
+          accessibilityLabel={t("lanGroup.password")}
+          placeholder={settings().shareUser ? t("lanGroup.passwordKeep") : t("lanGroup.password")}
           value={now().password}
           onChange={({ value }) => login.set({ ...now(), password: value })}
           onSubmit={save}
         />
-        <Button testID="save-login" variant="primary" label="保存" busy={changing()} onPress={save} />
+        <Button testID="save-login" variant="primary" label={t("common.save")} busy={changing()} onPress={save} />
       </View>
       <ProblemOf subject="share" />
     </View>
@@ -63,9 +79,9 @@ function LoginFields(props: { onDone: () => void }) {
 
 async function removeLogin() {
   const goOn = await confirm({
-    title: "移除代理密码？",
-    description: "同一网络的任何设备都能使用这台电脑的代理。",
-    action: "移除",
+    title: t("lanGroup.askRemove"),
+    description: t("lanGroup.askRemoveDetail"),
+    action: t("lanGroup.remove"),
   });
   if (goOn) await setShareLogin("", "");
 }
@@ -78,21 +94,21 @@ export function LanGroup() {
   const share = () => settings().share as Share;
   const isGateway = () => share() === "gateway" && settings().tun;
   const detail = () => {
-    if (share() === "off") return `让手机、电视、游戏机使用这台电脑的代理。开启后，${FOR_ALL}`;
-    const address = settings().addresses.join(" 或 ");
-    if (!address) return "这台电脑没有连接局域网，连接后自动开放。";
-    if (isGateway())
-      return `在其他设备上手动设置 IP，把网关和 DNS 都设为 ${address}，它们的全部流量按这里的规则走。电脑睡眠或内核停止时，它们会断网。${FOR_ALL}`;
-    const off = share() === "gateway" ? "TUN 模式已关闭，暂时不能作为网关。" : "";
-    return `${off}在其他设备上把 HTTP 或 SOCKS5 代理设为 ${address}，端口 ${settings().port}。${settings().shareUser ? `需要用户名和密码，${TRUSTED}` : FOR_ALL}`;
+    if (share() === "off") return t("lanGroup.offDetail", { forAll: forAll() });
+    const address = settings().addresses.join(t("lanGroup.or"));
+    if (!address) return t("lanGroup.noNetwork");
+    if (isGateway()) return t("lanGroup.gatewayDetail", { address, forAll: forAll() });
+    const off = share() === "gateway" ? t("lanGroup.gatewayNeedsTun") : "";
+    const login = settings().shareUser ? t("lanGroup.needsLogin", { trusted: trusted() }) : forAll();
+    return t("lanGroup.proxyDetail", { off, address, port: settings().port ?? "", login });
   };
   return (
-    <Settings title="给其他设备">
+    <Settings title="lanGroup.title">
       <Item>
-        <Row title="局域网设备" detail={detail()}>
+        <Row title={t("lanGroup.devices")} detail={detail()}>
           <Select
             testID="share"
-            accessibilityLabel="局域网设备"
+            accessibilityLabel={t("lanGroup.devices")}
             disabled={changing()}
             of={SHARES}
             value={share()}
@@ -100,8 +116,13 @@ export function LanGroup() {
           />
         </Row>
         <If when={isGateway() && !settings().forwarding}>
-          <Row title="系统没有转发流量" detail="电脑重启后系统会关闭转发，其他设备暂时不能上网。">
-            <Button testID="forward" label="重新开启…" busy={changing()} onPress={() => void setShare("gateway")} />
+          <Row title={t("lanGroup.notForwarding")} detail={t("lanGroup.notForwardingDetail")}>
+            <Button
+              testID="forward"
+              label={t("lanGroup.forwardAgain")}
+              busy={changing()}
+              onPress={() => void setShare("gateway")}
+            />
           </Row>
         </If>
         <If when={!isTyping()}>
@@ -111,17 +132,26 @@ export function LanGroup() {
       <If when={share() !== "off"}>
         <Item>
           <Row
-            title="代理密码"
+            title={t("lanGroup.login")}
             detail={
-              settings().shareUser
-                ? `用户名 ${settings().shareUser}。这台电脑自己的软件不需要密码，用网关的设备也不会被询问。`
-                : "没有密码。可以要求其他设备使用代理时填写用户名和密码。"
+              settings().shareUser ? t("lanGroup.loginOf", { user: settings().shareUser }) : t("lanGroup.noLogin")
             }
           >
             <If when={settings().shareUser}>
-              <Button testID="clear-login" label="移除密码…" disabled={changing()} onPress={() => void removeLogin()} />
+              <Button
+                testID="clear-login"
+                label={t("lanGroup.removeLogin")}
+                disabled={changing()}
+                onPress={() => void removeLogin()}
+              />
             </If>
-            <Button testID="edit-login" label="修改…" expanded={isTyping()} disabled={changing()} onPress={flip} />
+            <Button
+              testID="edit-login"
+              label={t("common.edit")}
+              expanded={isTyping()}
+              disabled={changing()}
+              onPress={flip}
+            />
           </Row>
           <If when={isTyping()}>
             <LoginFields onDone={flip} />

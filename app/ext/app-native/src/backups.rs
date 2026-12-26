@@ -4,6 +4,7 @@ use crate::kernel::{STORE_FILE, TEMPLATE_FILE, load_template};
 use crate::{journal, settings, subscriptions};
 use core_lib::backup::{self, Backup};
 use core_lib::subscription::now;
+use core_lib::tr;
 use std::path::{Path, PathBuf};
 
 pub fn current(dir: &Path) -> anyhow::Result<Backup> {
@@ -35,7 +36,7 @@ pub fn set_aside(dir: &Path) -> anyhow::Result<Vec<(PathBuf, PathBuf)>> {
     for (name, _) in is_broken.into_iter().filter(|(_, is_broken)| *is_broken) {
         let (from, to) = (dir.join(name), dir.join(format!("{name}.broken-{}", now())));
         std::fs::rename(&from, &to).inspect_err(|_| put_back(&moved))?;
-        journal::warn(&format!("{name} 已损坏，移到 {}", to.display()));
+        journal::warn(&tr!("{name} 已损坏，移到 {}", "{name} is damaged; moved to {}", to.display()));
         moved.push((from, to));
     }
     Ok(moved)

@@ -1,0 +1,73 @@
+_version: 2
+
+trafficView.today:
+  en: "Today"
+  zh: "今天"
+
+trafficView.week:
+  en: "Last 7 days"
+  zh: "最近 7 天"
+
+trafficView.month:
+  en: "Last 30 days"
+  zh: "最近 30 天"
+
+trafficView.askClear:
+  en: "Clear traffic statistics?"
+  zh: "清空流量统计？"
+
+trafficView.askClearDetail:
+  en: "The statistics of all days are deleted for good."
+  zh: "全部日期的统计都会删除，不能恢复。"
+
+trafficView.clear:
+  en: "Clear"
+  zh: "清空"
+
+trafficView.span:
+  en: "Period"
+  zh: "统计的时间"
+
+trafficView.clearAll:
+  en: "Clear…"
+  zh: "清空…"
+
+trafficView.none:
+  en: "No traffic in this period yet. It is counted while Yunfan runs."
+  zh: "这段时间还没有流量，统计在云帆运行时进行。"
+
+trafficView.download:
+  en: "Download"
+  zh: "下载"
+
+trafficView.upload:
+  en: "Upload"
+  zh: "上传"
+
+trafficView.byDay:
+  en: "By day"
+  zh: "按日期"
+
+trafficView.byNode:
+  en: "By node"
+  zh: "按节点"
+
+trafficView.unknown:
+  en: "Unknown"
+  zh: "未知"
+
+trafficView.byProgram:
+  en: "By app"
+  zh: "按软件"
+
+trafficView.detail:
+  en: "Connections shorter than a second only count towards the total, not towards nodes and apps. Kept for 90 days, on this Mac only."
+  zh: "不到一秒的连接只计入总量，不计入节点和软件。数据保留 90 天，只存在这台电脑上。"
+
+trafficView.others:
+  en: "%{count} others"
+  zh: "其他 %{count} 个"
+
+trafficView.moved:
+  en: "%{down} down · %{up} up"
+  zh: "下载 %{down} · 上传 %{up}"

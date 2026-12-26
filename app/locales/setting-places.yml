@@ -1,0 +1,13 @@
+_version: 2
+
+settingPlaces.extension:
+  en: "Browser extension"
+  zh: "浏览器扩展"
+
+settingPlaces.kernelVersion:
+  en: "Kernel version"
+  zh: "内核版本"
+
+settingPlaces.version:
+  en: "Version and reporting problems"
+  zh: "版本和报告问题"

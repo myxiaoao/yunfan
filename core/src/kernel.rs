@@ -4,6 +4,7 @@ use crate::config::{self, Built, Skipped};
 use crate::delay::TestEntry;
 use crate::parse::Node;
 use crate::subscription::{Store, Subscription, write_private};
+use crate::tr;
 use anyhow::{Context, Result, bail};
 use fancy_regex::Regex;
 use serde_json::{Value, json};
@@ -90,7 +91,7 @@ pub fn write_config(
         let Some(error) = check(binary, &candidate)? else { break Ok(built) };
         match failed_outbound(&error).and_then(|i| Some((built.nodes.get(i)?, &built.config["outbounds"][i]))) {
             Some((_, outbound)) => drop(refused(binary, |known| known.insert(what_is(outbound), error))),
-            None => break Err(anyhow::anyhow!("配置无效：{error}")),
+            None => break Err(anyhow::anyhow!(tr!("配置无效：{error}", "Invalid config: {error}"))),
         }
     };
     match result {
@@ -111,7 +112,7 @@ pub fn check(binary: &Path, config: &Path) -> Result<Option<String>> {
         .args(["check", "--disable-color", "-c"])
         .arg(config)
         .output()
-        .context("无法运行 sing-box")?;
+        .context(tr!("无法运行 sing-box", "Could not run sing-box"))?;
     if output.status.success() {
         return Ok(None);
     }
@@ -121,7 +122,8 @@ pub fn check(binary: &Path, config: &Path) -> Result<Option<String>> {
 /// Why the kernel ended, from what it wrote.
 pub(crate) fn fatal(stderr: &[u8]) -> String {
     let stderr = String::from_utf8_lossy(stderr);
-    let line = stderr.lines().rfind(|l| l.contains("FATAL")).or(stderr.lines().last()).unwrap_or("未知错误");
+    let line = stderr.lines().rfind(|l| l.contains("FATAL")).or(stderr.lines().last());
+    let Some(line) = line else { return tr!("未知错误", "Unknown error") };
     line.split_once("] ").map_or(line, |(_, message)| message).to_owned()
 }
 

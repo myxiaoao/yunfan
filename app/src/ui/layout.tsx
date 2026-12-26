@@ -1,5 +1,6 @@
 // What pages are laid out with.
 import { Scroll, View, type JSX } from "nsh";
+import { t } from "../i18n";
 import { Button } from "./button";
 import { Label } from "./label";
 
@@ -60,7 +61,7 @@ export function Empty(props: { text: string; onClear?: () => void; children?: JS
         {props.text}
       </Label>
       <If when={props.onClear}>
-        {(clear) => <Button testID="clear-search" label="清除搜索" onPress={() => clear()()} />}
+        {(clear) => <Button testID="clear-search" label={t("ui.clearSearch")} onPress={() => clear()()} />}
       </If>
       {props.children}
     </View>

@@ -21,6 +21,7 @@ use crate::rule_groups;
 use crate::rule_sets;
 use crate::rules;
 use crate::subscription::Subscription;
+use crate::tr;
 use anyhow::{Context, Result, bail};
 use fancy_regex::Regex;
 use serde::Deserialize;
@@ -72,13 +73,14 @@ pub fn build(template: &Value, subscriptions: &[Subscription], skipped: &[Skippe
     let mut outbounds: Vec<Value> = entries.iter().map(|e| e.outbound.clone()).collect();
     let mut needs_block = false;
 
-    let own = config["outbounds"].as_array().context("模板缺少 outbounds")?.clone();
+    let own =
+        config["outbounds"].as_array().context(tr!("模板缺少 outbounds", "The template has no outbounds"))?.clone();
     for mut group in own {
         groups::strip(&mut group);
         if let Some(selection) = group.as_object_mut().and_then(|g| g.shift_remove("nodes")) {
             let tag = group["tag"].as_str().unwrap_or_default().to_owned();
             let mut members = group["outbounds"].as_array().cloned().unwrap_or_default();
-            members.extend(select(&selection, &entries).with_context(|| format!("策略组 {tag}"))?);
+            members.extend(select(&selection, &entries).with_context(|| tr!("策略组 {tag}", "Policy group {tag}"))?);
             if members.is_empty() {
                 needs_block = true;
                 members.push(json!(EMPTY_GROUP));
@@ -100,7 +102,10 @@ pub fn build(template: &Value, subscriptions: &[Subscription], skipped: &[Skippe
     devices::open(&mut config, is_shared)?;
     // The kernel's own check does not see this, and it would end over it.
     if let Some(name) = rule_sets::missing(&config) {
-        bail!("有规则在使用「{name}」，但没有这个规则集。先重新添加它，或删除这条规则");
+        bail!(tr!(
+            "有规则在使用「{name}」，但没有这个规则集。先重新添加它，或删除这条规则",
+            "A rule uses “{name}”, but there is no such rule set. Add it again, or delete the rule"
+        ));
     }
     Ok(Built { config, nodes: entries.into_iter().map(|e| e.tag).collect() })
 }

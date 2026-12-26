@@ -1,5 +1,6 @@
 // The local ports with a way of their own, beside the one all programs share.
 import { Ports, type Port, type PortRule } from "app-native";
+import { t } from "./i18n";
 import { loadRuleSets } from "./rule-sets";
 import { change, changing } from "./settings";
 import { state } from "./state";
@@ -88,7 +89,8 @@ export async function leavePort(): Promise<boolean> {
   const now = portDraft();
   if (!now) return true;
   const isChanged = JSON.stringify(now) !== opened;
-  if (isChanged && !(await confirmDiscard(now.old ? `端口 ${now.old}` : "新端口"))) return false;
+  if (isChanged && !(await confirmDiscard(now.old ? t("ports.port", { port: now.old }) : t("ports.newPort"))))
+    return false;
   closePort();
   return true;
 }

@@ -13,12 +13,13 @@ mod rule;
 mod surge;
 
 pub use merge::{Report, Wish, drop_sets, merge};
-pub use rule::REST_STAYS;
 pub(crate) use rule::readable;
+pub use rule::rest_stays;
 pub(crate) use surge::is_surge;
 
 use crate::groups::Choice;
 use crate::parse::Node;
+use crate::tr;
 use anyhow::{Result, bail};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -81,7 +82,7 @@ pub fn read(text: &str) -> Result<Draft> {
     let text = text.trim_start_matches('\u{feff}');
     let draft = if surge::is_surge(text) { surge::read(text) } else { clash::read(text)? };
     if draft.nodes.is_empty() && draft.providers.is_empty() && draft.groups.is_empty() && draft.rules.is_empty() {
-        bail!("没有找到可以导入的节点、策略组或规则");
+        bail!(tr!("没有找到可以导入的节点、策略组或规则", "No nodes, policy groups or rules to import were found"));
     }
     Ok(draft)
 }

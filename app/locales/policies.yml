@@ -1,0 +1,9 @@
+_version: 2
+
+policies.group:
+  en: "policy group “%{name}”"
+  zh: "策略组「%{name}」"
+
+policies.newGroup:
+  en: "the new policy group"
+  zh: "新策略组"

@@ -2,6 +2,7 @@
 //! in the same words.
 
 use super::rule::{fields, plain, unquote, wildcard};
+use crate::tr;
 use anyhow::{Result, anyhow, bail};
 use serde_json::{Map, Value, json};
 use std::net::IpAddr;
@@ -30,7 +31,7 @@ const WORDS: [&str; 8] = [
 pub fn to_source(text: &str) -> Result<Value> {
     let rules = grouped(text.lines().filter_map(entry).filter_map(|line| condition(line).ok()));
     if rules.is_empty() {
-        bail!("没有找到可以使用的规则");
+        bail!(tr!("没有找到可以使用的规则", "No usable rules found"));
     }
     Ok(json!({ "version": 3, "rules": rules }))
 }
@@ -41,20 +42,23 @@ pub fn to_rules(text: &str) -> Result<Vec<Value>> {
     let (mut plain, mut others) = (vec![], vec![]);
     for (i, line) in text.lines().enumerate() {
         let Some(line) = entry(line) else { continue };
-        let wrong = |why: String| anyhow!("第 {} 行：{why}", i + 1);
+        let wrong = |why: String| anyhow!(tr!("第 {} 行：{why}", "Line {}: {why}", i + 1));
         if line.starts_with('{') {
-            others.push(serde_json::from_str(line).map_err(|_| wrong("JSON 格式错误".into()))?);
+            others.push(serde_json::from_str(line).map_err(|_| wrong(tr!("JSON 格式错误", "Malformed JSON")))?);
             continue;
         }
         let rest = parts(line).get(2).copied().filter(|r| !r.eq_ignore_ascii_case("no-resolve"));
         if let Some(rest) = rest {
-            return Err(wrong(format!("多了「{rest}」，每行只写一个条件")));
+            return Err(wrong(tr!(
+                "多了「{rest}」，每行只写一个条件",
+                "“{rest}” is too much; write one condition per line"
+            )));
         }
         plain.push(condition(line).map_err(wrong)?);
     }
     let rules: Vec<Value> = grouped(plain.into_iter()).into_iter().chain(others).collect();
     if rules.is_empty() {
-        bail!("请至少填写一行");
+        bail!(tr!("请至少填写一行", "Enter at least one line"));
     }
     Ok(rules)
 }
@@ -130,7 +134,7 @@ fn condition(line: &str) -> Result<Value, String> {
         _ if line.split('/').next().is_some_and(|a| a.parse::<IpAddr>().is_ok()) => plain("IP-CIDR", line)?,
         _ => domain(line),
     };
-    found.filter(is_plain).ok_or_else(|| format!("无法识别「{line}」"))
+    found.filter(is_plain).ok_or_else(|| tr!("无法识别「{line}」", "Cannot make sense of “{line}”"))
 }
 
 /// The kind, the value, and what else there is. A pattern may have commas of its own.

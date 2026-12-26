@@ -4,6 +4,7 @@ use crate::journal;
 use crate::kernel::lock;
 use core_lib::ports::{self, Port};
 use core_lib::relay::Relay;
+use core_lib::tr;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::net::TcpListener;
@@ -71,7 +72,10 @@ pub fn open(ports: &[Port]) {
     }
     let mut before = lock(&TAKEN);
     for port in taken.iter().filter(|p| !before.contains(p)) {
-        journal::warn(&format!("端口 {port} 被其他软件占用，没有打开"));
+        journal::warn(&tr!(
+            "端口 {port} 被其他软件占用，没有打开",
+            "Port {port} is used by another app and was not opened"
+        ));
     }
     *before = taken;
 }

@@ -1,0 +1,105 @@
+_version: 2
+
+importRow.fileType:
+  en: "Config files"
+  zh: "配置文件"
+
+importRow.title:
+  en: "Import from another app"
+  zh: "从其他软件导入"
+
+importRow.detail:
+  en: "Clash, mihomo or Surge configs, and the rules in Surge modules. Only adds; your own rules and policy groups are not changed."
+  zh: "Clash、mihomo 或 Surge 的配置，以及 Surge 模块里的规则。只添加，不改动你自己的规则和策略组。"
+
+importRow.chooseFile:
+  en: "Choose File…"
+  zh: "选择文件…"
+
+importRow.fromAddress:
+  en: "From URL…"
+  zh: "从网址…"
+
+importRow.address:
+  en: "Config URL"
+  zh: "配置的网址"
+
+importRow.addressPlaceholder:
+  en: "URL starting with https://"
+  zh: "https:// 开头的网址"
+
+importRow.look:
+  en: "Preview"
+  zh: "查看内容"
+
+importRow.backedUp:
+  en: "What was there before the import is backed up. Restore it in Settings → Data & Tools → Backups."
+  zh: "导入前的内容留了备份，可以在“设置 → 数据和工具 → 备份”中恢复。"
+
+importRow.asSubscription:
+  en: "The nodes become a subscription that updates by itself."
+  zh: "节点会成为一个订阅，之后自动更新。"
+
+importRow.byName:
+  en: "Some policy groups pick nodes by their current names. Import again if the provider renames them."
+  zh: "有的策略组按现在的名称挑选节点，服务商改名后要重新导入。"
+
+importRow.notUpdated:
+  en: "These nodes do not update by themselves. If you have a subscription link, add it on the Subscriptions page."
+  zh: "这些节点不会自动更新，有订阅链接的请在“订阅”页添加。"
+
+importRow.rulesGo:
+  en: "The rules go into the group “%{group}”, after your own rules."
+  zh: "规则会放在“%{group}”分组，排在你自己的规则后面。"
+
+importRow.replacesLast:
+  en: "Rules imported from here before are replaced."
+  zh: "上次从这里导入的规则会被替换。"
+
+importRow.known:
+  en: "%{rules} you already have will be skipped."
+  zh: "%{rules}已经有了，不再添加。"
+
+importRow.restTo:
+  en: "Send other traffic to “%{target}”"
+  zh: "其他流量改走「%{target}」"
+
+importRow.restDetail:
+  en: "Traffic that matches no rule takes the same route as in the original config."
+  zh: "没有命中任何规则的流量，和原来的配置走同一条线路。"
+
+importRow.restKeeps:
+  en: "Apply this config to other traffic too"
+  zh: "其他流量也按这份配置"
+
+importRow.needsKernel:
+  en: "Start the kernel first"
+  zh: "需要先启动内核"
+
+importRow.needsKernelDetail:
+  en: "Rule sets are downloaded through the kernel."
+  zh: "规则集要通过内核下载。"
+
+importRow.skipped:
+  en: "%{items} not carried over"
+  zh: "%{items}没有照搬"
+
+importRow.showSkipped:
+  en: "Show all %{items}"
+  zh: "显示全部 %{items}"
+
+importRow.import:
+  en: "Import"
+  zh: "导入"
+
+importRow.viewRules:
+  en: "View Rules"
+  zh: "查看规则"
+
+importRow.added:
+  en: "Added from “%{name}”: %{what}"
+  zh: "已从「%{name}」添加 %{what}"
+
+importRow.willAdd:
+  en: "To add from “%{name}”: %{what}"
+  zh: "将从「%{name}」添加 %{what}"

@@ -4,6 +4,7 @@ use crate::kernel::{self, binary, load_template, lock};
 use crate::{journal, rules};
 use anyhow::bail;
 use core_lib::rule_sets::{self, RuleSet};
+use core_lib::tr;
 use serde_json::Value;
 use std::path::Path;
 use std::sync::Mutex;
@@ -77,8 +78,10 @@ pub fn update(dir: &Path, wanted: impl Fn(&RuleSet) -> bool) -> anyhow::Result<b
     }
     let failed = list(dir)?.into_iter().filter(|s| names.contains(&s.name));
     let failed: Vec<_> = failed.filter_map(|s| Some((s.name, s.state.error?))).collect();
-    journal::info(&format!("更新了 {} 个规则集", names.len() - failed.len()));
-    failed.iter().for_each(|(name, error)| journal::warn(&format!("规则集「{name}」更新失败：{error}")));
+    journal::info(&tr!("更新了 {} 个规则集", "Updated rule sets: {}", names.len() - failed.len()));
+    failed.iter().for_each(|(name, error)| {
+        journal::warn(&tr!("规则集「{name}」更新失败：{error}", "Could not update the rule set “{name}”: {error}"))
+    });
     Ok(true)
 }
 

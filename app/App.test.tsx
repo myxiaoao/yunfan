@@ -28,11 +28,15 @@ import type {
   TrafficSummary,
   UpdateState,
 } from "app-native";
-import { expect, open, test } from "nsh/test";
+import { expect, open as openApp, test } from "nsh/test";
 import { siteOf } from "./src/domains";
 import { matches } from "./src/search";
+import { t } from "./src/i18n";
 import { PLACES } from "./src/setting-places";
 import theme from "./theme.json";
+
+/** In Chinese, but for the tests of the other language. */
+const open: typeof openApp = (entry, options) => openApp(entry, { locale: "zh-CN", ...options });
 
 const connection: Connection = {
   id: "c1",
@@ -112,6 +116,7 @@ function backend() {
       bypass: ["localhost"],
       font: "",
       appearance: "system",
+      language: "system",
       port: 7890,
       ruleSetMinutes: 1440,
       autoSwitch: false,
@@ -411,6 +416,9 @@ function backend() {
     "Settings.fonts": () => ["Menlo", "Songti SC"],
     "Settings.setFont": (family: string) => {
       state.settings.font = family;
+    },
+    "Settings.setLanguage": (language: string) => {
+      state.settings.language = language;
     },
     "Settings.setAppearance": (appearance: string) => {
       state.settings.appearance = appearance;
@@ -1014,7 +1022,7 @@ test("finds a setting by what people call it, and goes to its place", async () =
   await app.type("id:search", "mtu");
   await app.waitFor("text:内核和节点 · 高级");
   expect(app.shows("id:tun")).toBe(false);
-  await app.press("id:found-DNS、嗅探和 TUN");
+  await app.press("id:found-settingsForms.kernel");
   await app.waitFor("id:edit-kernel");
   await app.type("id:search", "nothing like it");
   await app.waitFor("text:没有符合「nothing like it」的设置");
@@ -1022,9 +1030,9 @@ test("finds a setting by what people call it, and goes to its place", async () =
   await app.waitFor("id:edit-kernel");
   // Each place is one that is there.
   for (const place of PLACES) {
-    await app.type("id:search", place.name);
+    await app.type("id:search", t(place.name, { locale: "zh" }));
     await app.press(`id:found-${place.name}`);
-    expect(app.texts()).toContain(place.group);
+    expect(app.texts()).toContain(t(place.group, { locale: "zh" }));
   }
 });
 
@@ -2122,7 +2130,7 @@ test("makes, changes and removes policy groups", async () => {
   await app.waitFor("text:请填写策略组名称");
   await app.type("id:policy-name", "香港");
   await app.press("id:policy-by-delay");
-  await app.press("id:region-香港");
+  await app.press("id:region-HK");
   await app.waitFor("text:现在有 1 个节点：A / HK");
   await app.type("id:policy-keyword", "IPLC");
   await app.press("id:include-DIRECT");
@@ -2152,7 +2160,7 @@ test("makes, changes and removes policy groups", async () => {
   await choose("香港", "编辑策略组…");
   await app.waitFor("id:policy-keyword");
   await app.clear("id:policy-keyword");
-  await app.press("id:region-香港");
+  await app.press("id:region-HK");
   await app.press("id:save-policy");
   await app.waitUntil(() => state.policies.at(-1)!.name === "香港" && state.policies.at(-1)!.nodes!.pattern === "");
 
@@ -2380,6 +2388,99 @@ test("says when a node could not be chosen", async () => {
   expect(app.texts()).toContain("内核没有回应");
   await app.press("id:dismiss-failed");
   await app.waitUntil(() => !app.texts().includes("内核没有回应"));
+});
+
+const CHINESE = /[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef]/;
+
+test("speaks English on every page, and in its menus", async () => {
+  const { state, options } = backend();
+  // In the app these come from Rust, in the language in use.
+  state.rules = state.rules.map((rule) => ({ ...rule, label: "Domain" }));
+  let menus: Menu[] = [];
+  const desktop = {
+    ...options.modules["nsh/desktop"],
+    "Menu.setApplicationMenu": (items: Menu[]) => {
+      menus = items;
+    },
+  };
+  const modules = { ...options.modules, "nsh/desktop": desktop };
+  const app = await open("./App.tsx", { ...options, locale: "en-US", modules });
+  await app.reopen();
+  // What the kernel and the user name stays as it is; none of that is Chinese here but for one language.
+  const left = () => app.texts().filter((text) => CHINESE.test(text) && text !== "中文");
+  const look = async (...presses: string[]) => {
+    for (const id of presses) await app.press(`id:${id}`);
+    await app.wait(300);
+    expect(left()).toEqual([]);
+  };
+  await look();
+  await look("toggle");
+  await app.waitFor("text:Running");
+  await look("check-network");
+  await look("close-check");
+  await look("page-connections");
+  await look("show-closed");
+  await look("show-traffic");
+  await look("page-subscriptions", "open-add-subscription");
+  await look("page-logs", "log-problems");
+  await look("page-rules", "open-add");
+  await look("open-lookup");
+  await look("page-settings");
+  for (const section of ["network", "sharing", "kernel", "general", "tools"]) await look(`settings-${section}`);
+  const labels = (items: Menu[]): string[] => items.flatMap((i) => [i.label ?? "", ...labels(i.submenu ?? [])]);
+  expect(labels(menus).filter((label) => CHINESE.test(label))).toEqual([]);
+});
+
+test("knows what the kernel says in either language", async () => {
+  const at = "FATAL[0000] listen tcp 127.0.0.1:7890: bind: address already in use";
+  for (const [locale, reason, advice] of [
+    [
+      "en-US",
+      `${at} (the port is used by Other)`,
+      "Port 7890 is used by Other. Quit it and retry, or choose another port.",
+    ],
+    ["zh-CN", `${at}（占用端口的是 Other）`, "端口 7890 被 Other 占用。退出它后重试，或换一个端口。"],
+    ["en-US", "template.json is damaged", "Restore an earlier backup in Settings → Data & Tools → Backups."],
+  ] as const) {
+    const { options } = backend();
+    const native = {
+      ...options.modules["app-native"],
+      "Kernel.start": () => {
+        throw new Error(reason);
+      },
+    };
+    const app = await open("./src/Preview.tsx", {
+      ...options,
+      locale,
+      modules: { ...options.modules, "app-native": native },
+    });
+    await app.press("id:toggle");
+    await app.waitUntil(() => app.texts().some((text) => text.includes(advice)));
+  }
+});
+
+test("changes the language at once, and finds settings by their names in both", async () => {
+  const { state, options } = backend();
+  const app = await open("./src/Preview.tsx", { ...options, locale: "ja-JP" });
+  // A language without words of its own gets English.
+  await app.waitFor("text:Settings");
+  await app.press("id:page-settings");
+  await app.press("id:settings-general");
+  await app.press("id:language-zh");
+  await app.waitFor("text:设置");
+  expect(state.settings.language).toBe("zh");
+  expect(app.texts()).toContain("登录时打开云帆");
+  await app.type("id:search", "system proxy");
+  await app.waitFor("text:系统代理");
+  await app.press("id:found-settingsPage.systemProxy");
+  await app.press("id:settings-general");
+  await app.press("id:language-en");
+  await app.waitFor("text:Open Yunfan at login");
+  await app.type("id:search", "开机");
+  await app.waitFor("id:found-settingsPage.openAtLogin");
+  await app.clear("id:search");
+  await app.press("id:language-system");
+  await app.waitFor("text:Match system");
 });
 
 test("sets every color for the dark appearance that the light one has", () => {

@@ -4,6 +4,7 @@ use crate::journal;
 use crate::kernel::{self, lock};
 use core_lib::api::{Api, Group};
 use core_lib::speed;
+use core_lib::tr;
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Mutex;
@@ -94,7 +95,11 @@ fn choose(dir: &Path, api: &Api, groups: &[Group]) -> anyhow::Result<()> {
         if let Some(best) = speed::choose(&now, &speeds).filter(|b| *b != group.now) {
             api.select(&group.name, best)?;
             let speed = of(best).unwrap_or_default() as f64 / (1 << 20) as f64;
-            journal::info(&format!("{} 按下载速度改用 {best}（{speed:.1} MB/s）", group.name));
+            journal::info(&tr!(
+                "{} 按下载速度改用 {best}（{speed:.1} MB/s）",
+                "{} now uses {best} by download speed ({speed:.1} MB/s)",
+                group.name
+            ));
         }
     }
     Ok(())

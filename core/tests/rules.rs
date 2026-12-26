@@ -231,7 +231,7 @@ fn some_rules_end() {
     rules::add_until(&mut t, "domain_suffix", "a.example", "PROXY", "", 150).unwrap();
     let proxy = |until| ("PROXY".to_owned(), until);
     assert_eq!(shown(&t), [proxy(Some(150)), ("REJECT".into(), Some(200)), ("DIRECT".into(), None), proxy(None)]);
-    assert_eq!((list(&t)[0].group.as_str(), rules::next_end(&t)), (rules::PASSING, Some(150)));
+    assert_eq!((list(&t)[0].group.as_str(), rules::next_end(&t)), (rules::passing().as_str(), Some(150)));
     // The kernel hears nothing of it.
     let config = core_lib::config::build(&t, &[], &[]).unwrap().config;
     assert!(!config.to_string().contains("until"));

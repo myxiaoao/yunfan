@@ -3,6 +3,7 @@ import { View } from "nsh";
 import type { MenuItem } from "nsh/desktop";
 import type { Rule } from "app-native";
 import { count, dateTime, duration } from "./format";
+import { language, t } from "./i18n";
 import { startEditingRule, startNewGroup } from "./RuleEditors";
 import {
   assignRule,
@@ -34,13 +35,13 @@ export function RuleRow(props: { of: Rule; still?: boolean }) {
       .map((t) => ({ value: t, label: targetName(t) }));
   return (
     <ListRow nested divided={isFinal()} menu={saving() || isFinal() ? undefined : actions(props.of, props.still)}>
-      <Label kind="note" class="w-14">
+      <Label kind="note" class={language() === "zh" ? "w-14" : "w-24"}>
         {props.of.label}
       </Label>
       <Clipped
         class="flex-1"
         tone={isOff() ? "muted" : undefined}
-        text={props.of.value || (rules().length > 1 ? "以上都没有命中的流量" : "全部流量，还没有其他规则")}
+        text={props.of.value || (rules().length > 1 ? t("ruleRow.rest") : t("ruleRow.all"))}
       />
       <If when={props.of.note}>{(note) => <Clipped kind="note" class="flex-1" text={note()} />}</If>
       <If when={props.of.until}>
@@ -48,8 +49,8 @@ export function RuleRow(props: { of: Rule; still?: boolean }) {
           <Clipped
             kind="note"
             class="tabular-nums"
-            text={`剩 ${duration(until() - Date.now())}`}
-            detail={`${dateTime(until())} 自动删除，恢复原来的规则。`}
+            text={t("ruleRow.left", { time: duration(until() - Date.now()) })}
+            detail={t("ruleRow.until", { time: dateTime(until()) })}
           />
         )}
       </If>
@@ -59,15 +60,15 @@ export function RuleRow(props: { of: Rule; still?: boolean }) {
           <Clipped
             kind="note"
             class="tabular-nums"
-            text={`${count(props.of.hits)} 次`}
-            detail={`最近一次命中：${dateTime(props.of.lastHit ?? 0)}`}
+            text={t("ruleRow.hits", { count: count(props.of.hits) })}
+            detail={t("ruleRow.lastHit", { time: dateTime(props.of.lastHit ?? 0) })}
           />
         </If>
       </View>
       <View class="w-28 items-end">
         <Select
           testID={`target-${props.of.value}`}
-          accessibilityLabel={`${props.of.label} ${props.of.value} 的去向`}
+          accessibilityLabel={t("ruleRow.routeOf", { label: props.of.label, value: props.of.value })}
           quiet
           muted={isOff()}
           disabled={saving()}
@@ -79,7 +80,7 @@ export function RuleRow(props: { of: Rule; still?: boolean }) {
       </View>
       <Dropdown
         testID={`more-${props.of.value}`}
-        accessibilityLabel={`${props.of.label} ${props.of.value} 的更多操作`}
+        accessibilityLabel={t("ruleRow.moreFor", { label: props.of.label, value: props.of.value })}
         disabled={saving() || isFinal()}
         items={actions(props.of, props.still)}
       />
@@ -98,32 +99,32 @@ function actions(rule: Rule, still = false): MenuItem[] {
   while (isBeside(last + 1)) last++;
   const move = (before: number) => void moveRule(rule.key, all[before]?.key ?? null);
   const moves: MenuItem[] = [
-    { label: "移到本组最前", disabled: at === first, onSelect: () => move(first) },
-    { label: "上移", disabled: at === first, onSelect: () => move(at - 1) },
-    { label: "下移", disabled: at === last, onSelect: () => move(at + 2) },
-    { label: "移到本组最后", disabled: at === last, onSelect: () => move(last + 1) },
+    { label: t("ruleRow.toTop"), disabled: at === first, onSelect: () => move(first) },
+    { label: t("common.moveUp"), disabled: at === first, onSelect: () => move(at - 1) },
+    { label: t("common.moveDown"), disabled: at === last, onSelect: () => move(at + 2) },
+    { label: t("ruleRow.toBottom"), disabled: at === last, onSelect: () => move(last + 1) },
     { type: "separator" },
   ];
   const others = ruleGroups().filter((g) => g.name !== rule.group);
   if (rule.until != null) {
     return [
-      { label: "改为一直有效", onSelect: () => void keepRule(rule.key) },
+      { label: t("ruleRow.keep"), onSelect: () => void keepRule(rule.key) },
       { type: "separator" },
-      { label: "删除", destructive: true, onSelect: () => void removeRule(rule) },
+      { label: t("common.delete"), destructive: true, onSelect: () => void removeRule(rule) },
     ];
   }
   return [
-    { label: rule.simple ? "修改条件和备注…" : "修改备注…", onSelect: () => startEditingRule(rule) },
+    { label: rule.simple ? t("ruleRow.edit") : t("ruleRow.editNote"), onSelect: () => startEditingRule(rule) },
     {
-      label: "移到分组",
+      label: t("ruleRow.moveTo"),
       submenu: [
         ...others.map((g) => ({ label: g.name, onSelect: () => void assignRule(rule.key, g.name) })),
         ...(others.length ? [{ type: "separator" as const }] : []),
-        { label: "新分组…", onSelect: () => startNewGroup(rule) },
+        { label: t("ruleRow.newGroup"), onSelect: () => startNewGroup(rule) },
       ],
     },
     { type: "separator" },
     ...(still ? [] : moves),
-    { label: "删除", destructive: true, onSelect: () => void removeRule(rule) },
+    { label: t("common.delete"), destructive: true, onSelect: () => void removeRule(rule) },
   ];
 }

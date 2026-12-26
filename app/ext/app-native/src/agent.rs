@@ -9,6 +9,7 @@ use core_lib::changes::{self, Change};
 use core_lib::health::verdict;
 use core_lib::log::Search;
 use core_lib::rule_sets;
+use core_lib::tr;
 use core_lib::traffic::{Moved, date};
 use serde_json::{Value, json};
 use std::os::unix::fs::PermissionsExt;
@@ -100,7 +101,7 @@ fn act(dir: &Path, tool: &str, arguments: &Value) -> anyhow::Result<Value> {
             };
             add_rule(dir, &rule, is_dry)
         }
-        _ => bail!("没有这个操作：{tool}"),
+        _ => bail!(tr!("没有这个操作：{tool}", "No such operation: {tool}")),
     }
 }
 
@@ -176,7 +177,10 @@ fn list_sets(dir: &Path, address: &str) -> anyhow::Result<Value> {
 
 fn usage(dir: &Path, days: u64, search: &str, limit: usize) -> anyhow::Result<Value> {
     if !settings::load(dir)?.agent_usage {
-        bail!("没有允许查看访问汇总。请在云帆的“设置 → 数据和工具 → 允许查看访问汇总”中开启");
+        bail!(tr!(
+            "没有允许查看访问汇总。请在云帆的“设置 → 数据和工具 → 允许查看访问汇总”中开启",
+            "The visit summary is not allowed. Turn it on in Yunfan under “Settings → Data & Tools → Allow the visit summary”"
+        ));
     }
     let days = days.clamp(1, 7) as u32;
     let found = core_lib::usage::read(dir, &date(days - 1))?;
@@ -260,7 +264,7 @@ pub fn decide(dir: &Path, id: u64, agrees: bool) -> anyhow::Result<()> {
     let wanted = {
         let mut proposal = lock(&PROPOSAL);
         let p = proposal.as_mut().filter(|p| p.id == id && matches!(p.state, State::Waiting));
-        let p = p.context("这份改动已经被替换或处理过了")?;
+        let p = p.context(tr!("这份改动已经被替换或处理过了", "These changes were already replaced or handled"))?;
         if !agrees {
             p.state = State::Declined;
             return Ok(());
@@ -282,7 +286,10 @@ fn make(dir: &Path, wanted: &[Change], seen: &Value) -> anyhow::Result<()> {
         if now == seen {
             Ok(())
         } else {
-            Err(anyhow!("规则在这之后改过，这份改动已失效，请让 AI 工具重新提出"))
+            Err(anyhow!(tr!(
+                "规则在这之后改过，这份改动已失效，请让 AI 工具重新提出",
+                "The rules were changed since, so these changes are void. Ask the AI tool to propose them again"
+            )))
         }
     };
     let mut template = kernel::load_template(dir)?;
@@ -305,7 +312,7 @@ fn make(dir: &Path, wanted: &[Change], seen: &Value) -> anyhow::Result<()> {
         Ok(())
     })?;
     *lock(&UNDO) = kept;
-    let what = format!("应用了 AI 工具建议的 {} 处规则改动", wanted.len());
+    let what = tr!("应用了 AI 工具建议的 {} 处规则改动", "Applied rule changes an AI tool proposed ({})", wanted.len());
     journal::info(&what);
     lock(&DONE).push(what);
     Ok(())
@@ -313,16 +320,19 @@ fn make(dir: &Path, wanted: &[Change], seen: &Value) -> anyhow::Result<()> {
 
 /// Takes the last ones back, unless something else was changed since.
 pub fn undo(dir: &Path) -> anyhow::Result<()> {
-    let (before, after) = lock(&UNDO).clone().context("没有可以撤销的改动")?;
+    let (before, after) = lock(&UNDO).clone().context(tr!("没有可以撤销的改动", "There are no changes to undo"))?;
     rules::change(dir, |t| {
         if *t != after {
-            bail!("之后又改过规则，不能直接撤销。可以在“设置 → 数据和工具 → 备份”中恢复");
+            bail!(tr!(
+                "之后又改过规则，不能直接撤销。可以在“设置 → 数据和工具 → 备份”中恢复",
+                "The rules were changed since, so this cannot be undone directly. Restore a backup in “Settings → Data & Tools → Backups”"
+            ));
         }
         *t = before;
         Ok(())
     })?;
     *lock(&UNDO) = None;
-    journal::info("撤销了 AI 工具建议的规则改动");
+    journal::info(&tr!("撤销了 AI 工具建议的规则改动", "Undid the rule changes an AI tool proposed"));
     Ok(())
 }
 
@@ -369,16 +379,22 @@ fn count(goes: impl Fn(&core_lib::api::Connection) -> bool) -> anyhow::Result<us
 fn select(group: &str, member: &str, is_dry: bool) -> anyhow::Result<Value> {
     let api = kernel::api()?;
     let groups = kernel::groups()?;
-    let found = groups.iter().find(|g| g.name == group).with_context(|| format!("没有策略组「{group}」"))?;
+    let found = groups
+        .iter()
+        .find(|g| g.name == group)
+        .with_context(|| tr!("没有策略组「{group}」", "No policy group “{group}”"))?;
     if !found.selectable {
-        bail!("「{group}」是自动选择的，不能指定");
+        bail!(tr!("「{group}」是自动选择的，不能指定", "“{group}” chooses by itself"));
     }
     if !found.members.iter().any(|m| m == member) {
-        bail!("「{group}」中没有「{member}」，可以用 nodes 查看完整名称");
+        bail!(tr!(
+            "「{group}」中没有「{member}」，可以用 nodes 查看完整名称",
+            "“{group}” has no “{member}”. Use nodes to see full names"
+        ));
     }
     let plan = Plan {
         changed: found.now != member,
-        what: format!("{group} 切换到 {member}"),
+        what: tr!("{group} 切换到 {member}", "{group} switched to {member}"),
         details: json!({
             "group": group, "from": found.now, "to": member, "path": path(&groups, member),
             // Those that already go that way by another group stay.
@@ -390,13 +406,13 @@ fn select(group: &str, member: &str, is_dry: bool) -> anyhow::Result<Value> {
 
 fn set_mode(mode: &str, is_dry: bool) -> anyhow::Result<Value> {
     if !["rule", "global", "direct"].contains(&mode) {
-        bail!("模式只能是 rule、global 或 direct");
+        bail!(tr!("模式只能是 rule、global 或 direct", "The mode must be rule, global or direct"));
     }
     let api = kernel::api()?;
     let (groups, from) = (kernel::groups()?, api.mode()?);
     let plan = Plan {
         changed: from != mode,
-        what: format!("模式改为 {mode}"),
+        what: tr!("模式改为 {mode}", "Mode changed to {mode}"),
         details: json!({
             "from": from, "to": mode, "path": main_path(&groups, mode),
             "closes_connections": if from == mode { 0 } else { count(|_| true)? },
@@ -421,7 +437,11 @@ fn add_rule(dir: &Path, rule: &NewRule, is_dry: bool) -> anyhow::Result<Value> {
     let before = kernel::load_template(dir)?;
     let targets = core_lib::rules::targets(&before);
     if !targets.iter().any(|t| t == target) {
-        bail!("没有「{target}」，可以用的有：{}", targets.join("、"));
+        bail!(tr!(
+            "没有「{target}」，可以用的有：{}",
+            "No “{target}”. You can use: {}",
+            targets.join(&tr!("、", ", "))
+        ));
     }
     let until = minutes.map(rules::end_after).transpose()?;
     let add = |t: &mut Value| match until {
@@ -436,9 +456,10 @@ fn add_rule(dir: &Path, rule: &NewRule, is_dry: bool) -> anyhow::Result<Value> {
     let groups = kernel::api().and_then(|a| a.groups()).unwrap_or_default();
     let plan = Plan {
         changed: before != after,
-        what: format!(
+        what: tr!(
             "添加规则「{value}」走 {target}{}",
-            minutes.map(|m| format!("，{m} 分钟后到期")).unwrap_or_default()
+            "Add the rule “{value}” to {target}{}",
+            minutes.map(|m| tr!("，{m} 分钟后到期", ", ends after {m} min")).unwrap_or_default()
         ),
         details: json!({
             "rule": new.map(|r| format!("{} {}", r.label, r.value)), "to": target, "until": until,
@@ -471,7 +492,7 @@ impl Plan {
         }
         if self.changed {
             change()?;
-            journal::info(&format!("命令行或 AI 工具：{}", self.what));
+            journal::info(&tr!("命令行或 AI 工具：{}", "Command line or AI tool: {}", self.what));
             lock(&DONE).push(self.what.clone());
         }
         reply["done"] = json!(self.what);
@@ -483,18 +504,19 @@ impl Plan {
 pub fn bundled(path: &str) -> anyhow::Result<PathBuf> {
     let app = std::env::current_exe()?;
     let there = app.parent().and_then(Path::parent).map(|contents| contents.join(path));
-    there.filter(|t| t.exists()).context("这个版本没有附带这个文件")
+    there.filter(|t| t.exists()).context(tr!("这个版本没有附带这个文件", "This version does not come with this file"))
 }
 
 /// Shows the browser extension in the Finder, from where the user gives it to a browser.
 pub fn show_extension() -> anyhow::Result<()> {
     let shown = Command::new("/usr/bin/open").arg("-R").arg(bundled("Resources/extension")?).status()?;
-    if shown.success() { Ok(()) } else { bail!("无法打开访达") }
+    if shown.success() { Ok(()) } else { bail!(tr!("无法打开访达", "Could not open Finder")) }
 }
 
 /// Puts the command where terminals look for commands, and gives its place there.
 pub fn install() -> anyhow::Result<PathBuf> {
-    let (tool, home) = (bundled("Helpers/yunfan")?, std::env::var_os("HOME").context("没有 HOME")?);
+    let (tool, home) =
+        (bundled("Helpers/yunfan")?, std::env::var_os("HOME").context(tr!("没有 HOME", "HOME is not set"))?);
     link(&tool, &PathBuf::from(home).join(".local/bin"))
 }
 
@@ -503,7 +525,9 @@ fn link(tool: &Path, folder: &Path) -> anyhow::Result<PathBuf> {
     std::fs::create_dir_all(folder)?;
     match std::fs::symlink_metadata(&place) {
         Ok(there) if there.is_symlink() => std::fs::remove_file(&place)?,
-        Ok(_) => bail!("{} 已经存在，不是云帆创建的", place.display()),
+        Ok(_) => {
+            bail!(tr!("{} 已经存在，不是云帆创建的", "{} already exists and was not made by Yunfan", place.display()))
+        }
         Err(_) => {}
     }
     std::os::unix::fs::symlink(tool, &place)?;

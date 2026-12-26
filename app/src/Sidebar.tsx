@@ -5,6 +5,7 @@ import type { Member } from "app-native";
 import { exitDetail, exitPlace } from "./exits";
 import { bytes, delayText, rate } from "./format";
 import { currentNode, linesOf } from "./groups";
+import { language, t } from "./i18n";
 import {
   groups,
   isRunning,
@@ -54,7 +55,7 @@ export function Sidebar() {
     <SideBar compact={isCompact()}>
       <NavTabs
         compact={isCompact()}
-        accessibilityLabel="页面"
+        accessibilityLabel={t("sidebar.pages")}
         of={PAGES.map((p) => ({ ...p, testID: `page-${p.value}`, attention: attentionOn(p.value) }))}
         value={page()}
         onChange={({ value }) => openPage(value)}
@@ -69,7 +70,7 @@ export function Sidebar() {
             {(node) => (
               <Tile
                 testID="side-node"
-                accessibilityLabel={`切换节点，当前 ${nodeDetail(node())}`}
+                accessibilityLabel={t("sidebar.switchNode", { node: nodeDetail(node()) })}
                 class="w-full"
                 onPress={openChoice}
               >
@@ -92,7 +93,7 @@ function Power() {
   return (
     <Switch
       testID="toggle"
-      accessibilityLabel="代理"
+      accessibilityLabel={t("sidebar.proxy")}
       checked={isRunning() || status().kind === "starting" || restarting()}
       disabled={status().kind === "starting" || restarting() || isMissing()}
       onChange={toggle}
@@ -103,7 +104,7 @@ function Power() {
 /** It stands at the end of the window, so what comes and goes in it would move the switches above: each
  * line has its place also while the kernel does not run. */
 function State() {
-  const note = () => (isMissing() ? "需要先下载代理内核" : statusNote());
+  const note = () => (isMissing() ? t("sidebar.needsKernel") : statusNote());
   return (
     <View class="mt-auto gap-1">
       <Card solid class="gap-3 px-2.5 py-3">
@@ -127,28 +128,36 @@ function State() {
             <If when={!isMissing()}>
               <Tile
                 testID="side-speed"
-                accessibilityLabel={`查看连接，下载 ${rate(snapshot().downloadRate)}，上传 ${rate(snapshot().uploadRate)}`}
+                accessibilityLabel={t("sidebar.speeds", {
+                  down: rate(snapshot().downloadRate),
+                  up: rate(snapshot().uploadRate),
+                })}
                 class="mt-auto flex-row gap-1"
                 onPress={() => openPage("connections")}
               >
-                <Speed icon="arrowDown" of={snapshot().downloadRate} label="下载速度" />
-                <Speed icon="arrowUp" of={snapshot().uploadRate} label="上传速度" />
+                <Speed icon="arrowDown" of={snapshot().downloadRate} label={t("sidebar.down")} />
+                <Speed icon="arrowUp" of={snapshot().uploadRate} label={t("sidebar.up")} />
               </Tile>
             </If>
           </View>
         </View>
         <If when={!isMissing()}>
           <View class="gap-3 border-t border-border pt-3">
-            <Taker id="side-system-proxy" label="系统代理" on={settings().systemProxy} onChange={setSystemProxy} />
-            <Taker id="side-tun" label="TUN 模式" on={settings().tun} onChange={setTun} />
+            <Taker
+              id="side-system-proxy"
+              label={t("sidebar.systemProxy")}
+              on={settings().systemProxy}
+              onChange={setSystemProxy}
+            />
+            <Taker id="side-tun" label={t("sidebar.tun")} on={settings().tun} onChange={setTun} />
             <View class="flex-row items-center gap-2">
-              <Label class="flex-1">模式</Label>
+              <Label class="flex-1">{t("sidebar.mode")}</Label>
               {/* As wide as the longest needs, whatever it says. */}
-              <View class="w-25">
+              <View class={language() === "zh" ? "w-25" : "w-23"}>
                 <Select
                   testID="mode"
                   fill
-                  accessibilityLabel="模式"
+                  accessibilityLabel={t("sidebar.mode")}
                   of={MODES.map((m) => ({ value: m.mode, label: m.label }))}
                   // Only a kernel that runs knows its mode.
                   value={isRunning() ? mode() : ""}
@@ -160,7 +169,7 @@ function State() {
               <IconButton
                 testID="check-network"
                 icon="activity"
-                label="检查网络…"
+                label={t("sidebar.check")}
                 disabled={!isRunning()}
                 onPress={checkNetwork}
               />
@@ -187,24 +196,24 @@ function Programs() {
   return (
     <View class="mx-px px-2.5">
       <If when={!isMissing()}>
-        <Program name="内核" memory={memory()?.kernel} withShared={memory()?.kernelWithShared}>
+        <Program name={t("sidebar.kernel")} memory={memory()?.kernel} withShared={memory()?.kernelWithShared}>
           <IconButton
             quiet
             testID="restart-kernel"
             icon="restart"
-            label="重启内核，现有连接会断开"
+            label={t("sidebar.restartKernel")}
             busy={restarting()}
             disabled={!isRunning()}
             onPress={() => void restart()}
           />
         </Program>
       </If>
-      <Program name="云帆" memory={memory()?.app}>
+      <Program name={t("sidebar.app")} memory={memory()?.app}>
         <IconButton
           quiet
           testID="restart-app"
           icon="restart"
-          label="重启云帆，内核会一起重启"
+          label={t("sidebar.restartApp")}
           onPress={() => void restartApp()}
         />
       </Program>
@@ -214,11 +223,9 @@ function Programs() {
 
 /** With `withShared` the memory is that at most, as the system does not tell what is the program's alone. */
 function Program(props: { name: string; memory?: number | null; withShared?: boolean; children?: JSX.Element }) {
-  const used = () => (props.memory ? `内存${props.withShared ? " ≤" : ""} ${bytes(props.memory)}` : "–");
-  const about = () =>
-    props.withShared
-      ? "包括和其他软件共用的部分，实际占用更少。内核以 root 身份运行，系统只提供这个数字。"
-      : "实际占用的内存，同“活动监视器”里的“内存”。";
+  const used = () =>
+    props.memory ? t("sidebar.memory", { size: `${props.withShared ? "≤ " : ""}${bytes(props.memory)}` }) : "–";
+  const about = () => (props.withShared ? t("sidebar.sharedMemory") : t("sidebar.ownMemory"));
   return (
     <View class="flex-row items-center gap-1">
       <Label kind="note" class="flex-1">
@@ -258,7 +265,7 @@ function CurrentNode() {
       {(found) => (
         <Tile
           testID="side-node"
-          accessibilityLabel={`切换节点，当前 ${nodeDetail(found())}`}
+          accessibilityLabel={t("sidebar.switchNode", { node: nodeDetail(found()) })}
           class="gap-1"
           onPress={openChoice}
         >

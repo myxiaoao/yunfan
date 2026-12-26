@@ -11,6 +11,7 @@ use crate::kernel;
 use crate::ports;
 use crate::rules;
 use crate::subscription::{RETRY_SECONDS, now, write_private};
+use crate::tr;
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -117,12 +118,15 @@ pub fn add(template: &mut Value, name: &str, url: &str) -> Result<()> {
 /// Has one that is downloaded come from another address. The rules that name it stay as they are.
 pub fn set_url(template: &mut Value, name: &str, url: &str) -> Result<()> {
     if url.trim().is_empty() {
-        bail!("请填写网址");
+        bail!(tr!("请填写网址", "Enter a URL"));
     }
     let new = remote(name, url)?;
     let sets = template.pointer_mut("/route/rule_set").and_then(Value::as_array_mut);
     let mut downloaded = sets.into_iter().flatten().filter(|s| s["type"] == "remote");
-    let set = downloaded.find(|s| s["tag"] == name).and_then(Value::as_object_mut).context("没有这个规则集")?;
+    let set = downloaded
+        .find(|s| s["tag"] == name)
+        .and_then(Value::as_object_mut)
+        .context(tr!("没有这个规则集", "No such rule set"))?;
     // What else somebody wrote about it is not about its address.
     for key in ["url", "format", FOREIGN] {
         match new.get(key) {
@@ -137,7 +141,7 @@ fn remote(name: &str, url: &str) -> Result<Value> {
     let url = url.trim();
     let url = if url.is_empty() { COMMON.replace("{name}", name) } else { url.to_owned() };
     if !url.starts_with("https://") && !url.starts_with("http://") {
-        bail!("网址应以 http:// 或 https:// 开头");
+        bail!(tr!("网址应以 http:// 或 https:// 开头", "The URL must start with http:// or https://"));
     }
     let url = readable(&url).map_err(anyhow::Error::msg)?;
     let path = url.split('?').next().unwrap_or(&url);
@@ -158,7 +162,7 @@ pub fn lines(kind: &str, values: &[String]) -> Result<String> {
         "domain_keyword" => Ok(format!("DOMAIN-KEYWORD,{value}")),
         "ip_cidr" => Ok(value.clone()),
         "port" => Ok(format!("DST-PORT,{value}")),
-        _ => bail!("这种条件不能做成规则集"),
+        _ => bail!(tr!("这种条件不能做成规则集", "Such a condition cannot be in a rule set")),
     };
     Ok(values.iter().map(line).collect::<Result<Vec<_>>>()?.join("\n"))
 }
@@ -176,7 +180,7 @@ pub fn edit(template: &mut Value, name: &str, text: &str) -> Result<()> {
     let rules = list::to_rules(text)?;
     let sets = template.pointer_mut("/route/rule_set").and_then(Value::as_array_mut);
     let mut own = sets.into_iter().flatten().filter(|s| own_rules(s).is_some());
-    let set = own.find(|s| s["tag"] == name).context("没有这个规则集")?;
+    let set = own.find(|s| s["tag"] == name).context(tr!("没有这个规则集", "No such rule set"))?;
     set["rules"] = json!(rules);
     set[TEXT] = json!(text);
     Ok(())
@@ -202,18 +206,20 @@ fn text_of(set: &Value) -> Option<String> {
 
 fn check_name(template: &Value, name: &str) -> Result<()> {
     if name.is_empty() || name.contains(char::is_whitespace) {
-        bail!("请填写规则集名称，不能有空格");
+        bail!(tr!("请填写规则集名称，不能有空格", "Enter a name for the rule set, without spaces"));
     }
     if template["route"]["rule_set"].as_array().into_iter().flatten().any(|s| s["tag"] == name) {
-        bail!("已有同名规则集：{name}");
+        bail!(tr!("已有同名规则集：{name}", "There already is a rule set of this name: {name}"));
     }
     Ok(())
 }
 
 fn push(template: &mut Value, set: Value) -> Result<()> {
-    let route = template["route"].as_object_mut().context("模板缺少 route")?;
+    let route = template["route"].as_object_mut().context(tr!("模板缺少 route", "The template has no route"))?;
     let sets = route.entry("rule_set").or_insert_with(|| json!([]));
-    sets.as_array_mut().context("模板的 route.rule_set 格式错误")?.push(set);
+    sets.as_array_mut()
+        .context(tr!("模板的 route.rule_set 格式错误", "The route.rule_set of the template is damaged"))?
+        .push(set);
     Ok(())
 }
 
@@ -262,17 +268,25 @@ pub fn uses(template: &Value, name: &str) -> usize {
 pub fn remove(template: &mut Value, name: &str) -> Result<()> {
     let count = [&template["route"]["rules"], &template["dns"]["rules"]].map(|rules| count(rules, name));
     if count[0] > 0 {
-        bail!("还有 {} 条规则在使用「{name}」，删除这些规则后才能删除", count[0]);
+        bail!(tr!(
+            "还有 {} 条规则在使用「{name}」，删除这些规则后才能删除",
+            "Rules still use “{name}” ({}). Delete them before you delete it",
+            count[0]
+        ));
     }
     let mut ports = ports::list(template).into_iter();
     if let Some(port) = ports.find(|p| p.rules.iter().any(|r| names_set(r, name))) {
-        bail!("端口 {} 的规则在使用「{name}」，不能删除", port.port);
+        bail!(tr!(
+            "端口 {} 的规则在使用「{name}」，不能删除",
+            "Rules of port {} use “{name}”, so it cannot be deleted",
+            port.port
+        ));
     }
     if count[1] > 0 {
-        bail!("DNS 分流在使用「{name}」，不能删除");
+        bail!(tr!("DNS 分流在使用「{name}」，不能删除", "DNS rules use “{name}”, so it cannot be deleted"));
     }
-    let sets = template["route"]["rule_set"].as_array_mut().context("没有这个规则集")?;
-    let index = sets.iter().position(|s| s["tag"] == name).context("没有这个规则集")?;
+    let sets = template["route"]["rule_set"].as_array_mut().context(tr!("没有这个规则集", "No such rule set"))?;
+    let index = sets.iter().position(|s| s["tag"] == name).context(tr!("没有这个规则集", "No such rule set"))?;
     sets.remove(index);
     Ok(())
 }
@@ -382,7 +396,8 @@ fn download(
         return Ok(etag);
     }
     let new_etag = response.headers().get("etag").and_then(|h| h.to_str().ok()).map(str::to_owned);
-    let mut bytes = response.body_mut().with_config().limit(MAX_SIZE).read_to_vec().context("下载失败")?;
+    let mut bytes =
+        response.body_mut().with_config().limit(MAX_SIZE).read_to_vec().context(tr!("下载失败", "Download failed"))?;
     // An address without an ending can have a set of the kernel's own behind it.
     let is_foreign = set.get(FOREIGN).is_some();
     let format = if is_foreign && bytes.starts_with(BINARY) { "binary" } else { format(set) };
@@ -393,8 +408,9 @@ fn download(
     // Another name than `write_private` uses for its own.
     let new = path.with_extension("new");
     write_private(&new, &bytes)?;
-    let result =
-        check(binary, &new, format).context("下载的不是有效的规则集").and_then(|()| Ok(fs::rename(&new, path)?));
+    let result = check(binary, &new, format)
+        .context(tr!("下载的不是有效的规则集", "What was downloaded is not a valid rule set"))
+        .and_then(|()| Ok(fs::rename(&new, path)?));
     if result.is_err() {
         let _ = fs::remove_file(&new);
     }
@@ -410,9 +426,14 @@ fn ask(agent: &ureq::Agent, url: &str, etag: Option<&str>) -> Result<ureq::http:
         }
         match request.call() {
             Err(ureq::Error::StatusCode(429 | 500..)) if let Some(wait) = waits.next() => std::thread::sleep(*wait),
-            Err(ureq::Error::StatusCode(404)) => bail!("没有找到这个规则集，请检查名称或网址"),
-            Err(ureq::Error::StatusCode(429)) => bail!("服务器限制了下载次数，稍后会自动重试"),
-            result => return result.context("下载失败"),
+            Err(ureq::Error::StatusCode(404)) => {
+                bail!(tr!("没有找到这个规则集，请检查名称或网址", "This rule set was not found. Check the name or URL"))
+            }
+            Err(ureq::Error::StatusCode(429)) => bail!(tr!(
+                "服务器限制了下载次数，稍后会自动重试",
+                "The server limits downloads. It will be tried again later"
+            )),
+            result => return result.context(tr!("下载失败", "Download failed")),
         }
     }
 }
@@ -425,7 +446,7 @@ pub(crate) fn check(binary: &Path, file: &Path, format: &str) -> Result<()> {
         "source" => command.args(["rule-set", "match", "--disable-color"]).arg(file).arg("a.example"),
         _ => command.args(["rule-set", "decompile", "--disable-color", "-o", "/dev/null"]).arg(file),
     };
-    let output = command.output().context("无法运行 sing-box")?;
+    let output = command.output().context(tr!("无法运行 sing-box", "Could not run sing-box"))?;
     if !output.status.success() {
         bail!(kernel::fatal(&output.stderr));
     }

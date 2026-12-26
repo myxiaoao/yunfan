@@ -1,7 +1,13 @@
 // What the window calls the ways the kernel has names of its own for.
-const NAMES: Record<string, string> = { DIRECT: "直连", REJECT: "拦截", "NO-NODE": "没有节点" };
+import { t, type TranslationKey } from "./i18n";
+
+const NAMES: Record<string, TranslationKey> = {
+  DIRECT: "target.direct",
+  REJECT: "target.reject",
+  "NO-NODE": "target.none",
+};
 
 /** What a group without any node holds: it refuses connections. */
 export const NOWHERE = "NO-NODE";
 
-export const targetName = (target: string) => NAMES[target] ?? target;
+export const targetName = (target: string) => (NAMES[target] ? t(NAMES[target]) : target);

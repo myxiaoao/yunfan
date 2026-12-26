@@ -2,6 +2,7 @@
 import { View } from "nsh";
 import type { MenuItem } from "nsh/desktop";
 import { DoneNotice } from "./DoneNotice";
+import { counted, t } from "./i18n";
 import { PageBar } from "./PageBar";
 import { EditGroupRow, isEdited, startEditingGroup } from "./RuleEditors";
 import { addGroup, addTo, seeGroup } from "./RulePanels";
@@ -36,9 +37,9 @@ async function remove(name: string) {
   // All of it goes, also what a search leaves out of sight.
   const count = rules().filter((r) => r.group === name && !isRest(r)).length;
   const goOn = await confirm({
-    title: `删除分组「${name}」和其中的 ${count} 条规则？`,
-    description: "之后可以在设置的“备份”中恢复。",
-    action: "删除",
+    title: t("groupsPage.askRemove", { name, rules: counted("rule", count) }),
+    description: t("groupsPage.askRemoveDetail"),
+    action: t("common.delete"),
   });
   if (goOn) await removeGroup(name);
 }
@@ -53,20 +54,23 @@ export function groupActions(run: Run): MenuItem[] {
   const last = allRuns().length - 1;
   const move = (to: number) => void moveRun(keyOf(run), to);
   const moves: MenuItem[] = [
-    { label: "移到最前", disabled: at <= 0, onSelect: () => move(0) },
-    { label: "上移", disabled: at <= 0, onSelect: () => move(at - 1) },
-    { label: "下移", disabled: at >= last, onSelect: () => move(at + 1) },
-    { label: "移到最后", disabled: at >= last, onSelect: () => move(last) },
+    { label: t("groupsPage.toTop"), disabled: at <= 0, onSelect: () => move(0) },
+    { label: t("common.moveUp"), disabled: at <= 0, onSelect: () => move(at - 1) },
+    { label: t("common.moveDown"), disabled: at >= last, onSelect: () => move(at + 1) },
+    { label: t("groupsPage.toBottom"), disabled: at >= last, onSelect: () => move(last) },
   ];
   if (!name) return moves;
   return [
-    { label: "修改名称和说明…", onSelect: () => startEditingGroup(name, detailOf(name)) },
-    { label: "在这里添加规则…", onSelect: () => addTo(name) },
-    { label: isPaused(name) ? "启用分组" : "停用分组", onSelect: () => void setGroupOn(name, isPaused(name)) },
+    { label: t("groupsPage.rename"), onSelect: () => startEditingGroup(name, detailOf(name)) },
+    { label: t("groupsPage.addRule"), onSelect: () => addTo(name) },
+    {
+      label: isPaused(name) ? t("groupsPage.enable") : t("groupsPage.disable"),
+      onSelect: () => void setGroupOn(name, isPaused(name)),
+    },
     { type: "separator" },
     ...moves,
     { type: "separator" },
-    { label: "删除分组和规则…", destructive: true, onSelect: () => void remove(name) },
+    { label: t("groupsPage.remove"), destructive: true, onSelect: () => void remove(name) },
   ];
 }
 
@@ -84,9 +88,11 @@ export function GroupsPage() {
       <PageBar>
         <ViewTabs />
         <Label kind="detail" class="flex-1 truncate px-1 tabular-nums">
-          {saving() ? "正在保存" : `${ruleGroups().length} 个分组，排在前面的先匹配，可以拖动`}
+          {saving()
+            ? t("common.saving")
+            : t("groupsPage.summary", { groups: counted("ruleGroup", ruleGroups().length) })}
         </Label>
-        <Button testID="new-group" label="新分组…" onPress={addGroup} />
+        <Button testID="new-group" label={t("groupsPage.create")} onPress={addGroup} />
       </PageBar>
       <Above when={areRulesOff() || rulesProblem() !== ""}>
         <ModeNotice />
@@ -96,7 +102,7 @@ export function GroupsPage() {
         each={ruleGroups().length ? allRuns() : []}
         estimatedItemSize={40}
         keyExtractor={keyOf}
-        empty={<Empty text="还没有分组。添加规则时可以新建，也可以在规则的“…”里把它移到新分组。" />}
+        empty={<Empty text={t("groupsPage.none")} />}
       >
         {(run: () => Run, index: () => number) => (
           <If
@@ -118,7 +124,7 @@ function GroupRow(props: { of: Run; onMove: (key: string, isAfter: boolean) => v
     <MovableRow
       id={keyOf(props.of)}
       testID={`row-${keyOf(props.of)}`}
-      name={name() || "未分组"}
+      name={name() || t("common.ungrouped")}
       still={saving()}
       menu={saving() ? undefined : groupActions(props.of)}
       onMove={props.onMove}
@@ -127,7 +133,7 @@ function GroupRow(props: { of: Run; onMove: (key: string, isAfter: boolean) => v
         kind="heading"
         tone={!name() || isPaused(name()) ? "muted" : undefined}
         class="w-48"
-        text={name() || "未分组"}
+        text={name() || t("common.ungrouped")}
       />
       <Clipped kind="note" class="flex-1" text={detailOf(name())} />
       <Label kind="note" class="tabular-nums">
@@ -137,21 +143,21 @@ function GroupRow(props: { of: Run; onMove: (key: string, isAfter: boolean) => v
         <Button
           testID={`see-${name()}`}
           variant="ghost"
-          accessibilityLabel={`查看 ${name()} 的规则`}
-          label="查看"
+          accessibilityLabel={t("groupsPage.viewOf", { name: name() })}
+          label={t("groupsPage.view")}
           onPress={() => seeGroup(name())}
         />
         <Button
           testID={`edit-${name()}`}
           variant="ghost"
-          accessibilityLabel={`修改 ${name()}`}
-          label="修改…"
+          accessibilityLabel={t("groupsPage.editOf", { name: name() })}
+          label={t("common.edit")}
           disabled={saving()}
           onPress={() => startEditingGroup(name(), detailOf(name()))}
         />
         <Switch
           testID={`on-${name()}`}
-          accessibilityLabel={`启用 ${name()}`}
+          accessibilityLabel={t("groupsPage.enableOf", { name: name() })}
           checked={!isPaused(name())}
           disabled={saving()}
           onChange={({ checked }) => void setGroupOn(name(), checked)}
@@ -159,7 +165,7 @@ function GroupRow(props: { of: Run; onMove: (key: string, isAfter: boolean) => v
       </If>
       <Dropdown
         testID={`group-more-${name()}`}
-        accessibilityLabel={`${name() || "未分组"} 的更多操作`}
+        accessibilityLabel={t("groupsPage.moreFor", { name: name() || t("common.ungrouped") })}
         disabled={saving()}
         items={groupActions(props.of)}
       />

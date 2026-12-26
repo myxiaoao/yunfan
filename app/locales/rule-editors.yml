@@ -1,0 +1,69 @@
+_version: 2
+
+ruleEditors.rule:
+  en: "rule “%{title}”"
+  zh: "规则「%{title}」"
+
+ruleEditors.ruleSet:
+  en: "rule set “%{name}”"
+  zh: "规则集「%{name}」"
+
+ruleEditors.group:
+  en: "group “%{name}”"
+  zh: "分组「%{name}」"
+
+ruleEditors.newGroupOf:
+  en: "the new group"
+  zh: "新分组"
+
+ruleEditors.note:
+  en: "Note"
+  zh: "备注"
+
+ruleEditors.notePlaceholder:
+  en: "Note, such as Office server"
+  zh: "备注，例如 公司服务器"
+
+ruleEditors.newGroup:
+  en: "Name of the new group"
+  zh: "新分组的名称"
+
+ruleEditors.newGroupPlaceholder:
+  en: "Name of the new group, such as My servers"
+  zh: "新分组的名称，例如 自己的服务器"
+
+ruleEditors.create:
+  en: "Create"
+  zh: "创建"
+
+ruleEditors.groupName:
+  en: "Group name"
+  zh: "分组名称"
+
+ruleEditors.groupDetail:
+  en: "Group description"
+  zh: "分组说明"
+
+ruleEditors.groupDetailPlaceholder:
+  en: "Description, optional"
+  zh: "说明，可以留空"
+
+ruleEditors.setAddress:
+  en: "Rule set URL"
+  zh: "规则集网址"
+
+ruleEditors.setAddressDetail:
+  en: "The new URL is downloaded first and replaces the old one only if that works. Rules that use the set stay the same. Existing connections close once."
+  zh: "先下载新网址的内容，成功后才替换。使用它的规则不变，现有连接会断开一次。"
+
+ruleEditors.setLines:
+  en: "Rule set entries"
+  zh: "规则集内容"
+
+ruleEditors.setLinesPlaceholder:
+  en: "One per line, such as +.example.com"
+  zh: "每行一条，例如 +.example.com"
+
+ruleEditors.setLinesDetail:
+  en: "One per line. example.com matches only that domain, +.example.com includes its subdomains, and 10.0.0.0/8 matches IPs. DOMAIN-KEYWORD,ads, DST-PORT,443 and PROCESS-NAME,curl work too. Lines that start with # are comments."
+  zh: "每行一条。example.com 只匹配这个域名，+.example.com 包含它的子域名，10.0.0.0/8 匹配 IP。也可以写 DOMAIN-KEYWORD,ads、DST-PORT,443 或 PROCESS-NAME,curl。以 # 开头的行是备注。"

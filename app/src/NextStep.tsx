@@ -1,5 +1,6 @@
 // The step a new user is at, with the button that takes it.
 import { View, type JSX } from "nsh";
+import { t } from "./i18n";
 import { groups, isRunning, toggle } from "./kernel";
 import { addSubscription } from "./navigation";
 import { changing, setSystemProxy, setTun } from "./settings";
@@ -15,12 +16,12 @@ export function NextStep() {
   return (
     <>
       <If when={step() === "install"}>
-        <Place text="先下载代理内核 sing-box，约 30 MB。流量由它转发。">
+        <Place text={t("nextStep.kernel")}>
           <View class="items-center gap-2">
             <Button
               testID="step-install"
               variant="primary"
-              label="下载并安装"
+              label={t("nextStep.install")}
               busy={updating() === "install"}
               onPress={install}
             />
@@ -33,24 +34,34 @@ export function NextStep() {
         </Place>
       </If>
       <If when={step() === "subscribe"}>
-        <Place text="还没有节点。添加服务商给的订阅链接，或粘贴节点链接。">
-          <Button testID="step-subscribe" variant="primary" label="添加订阅…" onPress={addSubscription} />
+        <Place text={t("nextStep.nodes")}>
+          <Button
+            testID="step-subscribe"
+            variant="primary"
+            label={t("nextStep.addSubscription")}
+            onPress={addSubscription}
+          />
         </Place>
       </If>
       <If when={step() === "start"}>
-        <Place text="启动内核后可以查看和切换节点。">
-          <Button testID="start" variant="primary" label="启动" onPress={toggle} />
+        <Place text={t("nextStep.start")}>
+          <Button testID="start" variant="primary" label={t("common.start")} onPress={toggle} />
         </Place>
       </If>
       <If when={step() === "take"}>
-        <Place text="还差一步：选择哪些软件走代理。系统代理对多数软件有效；TUN 模式接管整台电脑，需要管理员密码。">
+        <Place text={t("nextStep.capture")}>
           <View class="flex-row gap-2">
-            <Button testID="step-ports" label="只用代理端口" disabled={changing()} onPress={finishSteps} />
-            <Button testID="step-tun" label="TUN 模式…" disabled={changing()} onPress={() => void setTun(true)} />
+            <Button testID="step-ports" label={t("nextStep.portOnly")} disabled={changing()} onPress={finishSteps} />
+            <Button
+              testID="step-tun"
+              label={t("nextStep.tun")}
+              disabled={changing()}
+              onPress={() => void setTun(true)}
+            />
             <Button
               testID="step-system-proxy"
               variant="primary"
-              label="系统代理"
+              label={t("nextStep.systemProxy")}
               disabled={changing()}
               onPress={() => void setSystemProxy(true)}
             />

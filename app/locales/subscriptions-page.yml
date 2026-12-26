@@ -1,0 +1,193 @@
+_version: 2
+
+subscriptionsPage.byHand:
+  en: "Update manually"
+  zh: "手动更新"
+
+subscriptionsPage.hourly:
+  en: "Update hourly"
+  zh: "每小时更新"
+
+subscriptionsPage.sixHourly:
+  en: "Update every 6 hours"
+  zh: "每 6 小时更新"
+
+subscriptionsPage.daily:
+  en: "Update daily"
+  zh: "每天更新"
+
+subscriptionsPage.link:
+  en: "Subscription link"
+  zh: "订阅链接"
+
+subscriptionsPage.nodeLinks:
+  en: "Node links"
+  zh: "节点链接"
+
+subscriptionsPage.summary:
+  en: "%{nodes} from %{sources}"
+  zh: "%{sources}，共 %{nodes}"
+
+subscriptionsPage.create:
+  en: "Add Subscription…"
+  zh: "添加订阅…"
+
+subscriptionsPage.none:
+  en: "No nodes yet. Add a subscription link, or paste node links."
+  zh: "还没有节点。添加订阅链接，或直接粘贴节点链接。"
+
+subscriptionsPage.import:
+  en: "Import From Clash or Surge…"
+  zh: "从 Clash、Surge 导入…"
+
+subscriptionsPage.importTools:
+  en: "Import and backups"
+  zh: "导入和备份"
+
+subscriptionsPage.how:
+  en: "How to add"
+  zh: "添加方式"
+
+subscriptionsPage.name:
+  en: "Name"
+  zh: "名称"
+
+subscriptionsPage.linkPlaceholder:
+  en: "Subscription link starting with https://"
+  zh: "https:// 开头的订阅链接"
+
+subscriptionsPage.nodesPlaceholder:
+  en: "One node link per line, such as vless://…, ss://… or socks5://…"
+  zh: "每行一个节点链接，例如 vless://…、ss://…、socks5://…"
+
+subscriptionsPage.askRemove:
+  en: "Delete “%{name}”?"
+  zh: "删除「%{name}」？"
+
+subscriptionsPage.askRemoveDetail:
+  en: "Its %{nodes} will be removed from the policy groups. You can restore it later from Backups in Settings."
+  zh: "它的 %{nodes}会从策略组中移除。之后可以在设置的“备份”中恢复。"
+
+subscriptionsPage.askRemoveNode:
+  en: "Delete the node “%{name}”?"
+  zh: "删除节点「%{name}」？"
+
+subscriptionsPage.askRemoveNodeDetail:
+  en: "Its link is only stored here. You can restore it later from Backups in Settings."
+  zh: "它的链接只在这里。之后可以在设置的“备份”中恢复。"
+
+subscriptionsPage.edit:
+  en: "Edit…"
+  zh: "编辑…"
+
+subscriptionsPage.importAgain:
+  en: "Import Rules and Policy Groups Again…"
+  zh: "重新导入规则和策略组…"
+
+subscriptionsPage.enableOf:
+  en: "Enable %{name}"
+  zh: "启用 %{name}"
+
+subscriptionsPage.manual:
+  en: "Nodes added by hand"
+  zh: "手动添加的节点"
+
+subscriptionsPage.updateOf:
+  en: "Update %{name}"
+  zh: "更新 %{name}"
+
+subscriptionsPage.update:
+  en: "Update"
+  zh: "更新"
+
+subscriptionsPage.moreFor:
+  en: "More actions for %{name}"
+  zh: "%{name} 的更多操作"
+
+subscriptionsPage.usageOf:
+  en: "Traffic used of %{name}"
+  zh: "%{name} 已用的流量"
+
+subscriptionsPage.failedKept:
+  en: "Update failed; the nodes from last time are still in use"
+  zh: "更新失败，仍在使用上次的节点"
+
+subscriptionsPage.failed:
+  en: "Download failed"
+  zh: "下载失败"
+
+subscriptionsPage.intervalOf:
+  en: "Update interval of %{name}"
+  zh: "%{name} 的更新间隔"
+
+subscriptionsPage.everyMinutes:
+  en: "Update every %{minutes} minutes"
+  zh: "每 %{minutes} 分钟更新"
+
+subscriptionsPage.nodesOf:
+  en: "%{what}: %{name}"
+  zh: "%{what}：%{name}"
+
+subscriptionsPage.hideNodes:
+  en: "Hide nodes"
+  zh: "收起节点"
+
+subscriptionsPage.showNodes:
+  en: "Show nodes"
+  zh: "查看节点"
+
+subscriptionsPage.reading:
+  en: "Reading its rules and policy groups again."
+  zh: "正在重新读取它的规则和策略组。"
+
+subscriptionsPage.unusedParts:
+  en: "It comes with %{what}, which are not used: Yunfan only takes the nodes."
+  zh: "它自带的 %{what}没有使用，云帆只取节点。"
+
+subscriptionsPage.review:
+  en: "Review and Import…"
+  zh: "查看并导入…"
+
+subscriptionsPage.newLink:
+  en: "New subscription link; leave empty to keep the current one"
+  zh: "新的订阅链接，留空则不修改"
+
+subscriptionsPage.removeNode:
+  en: "Delete the node %{name}"
+  zh: "删除节点 %{name}"
+
+subscriptionsPage.usedOf:
+  en: " of %{total}, %{left} left"
+  zh: " / %{total}，还剩 %{left}"
+
+subscriptionsPage.used:
+  en: "%{used} used%{left}"
+  zh: "已用 %{used}%{left}"
+
+subscriptionsPage.expired:
+  en: "Expired on %{date}"
+  zh: "已在 %{date} 到期"
+
+subscriptionsPage.expires:
+  en: "Expires on %{date}"
+  zh: "%{date} 到期"
+
+subscriptionsPage.nodes:
+  en: "%{nodes}%{unusable}"
+  zh: "%{nodes}%{unusable}"
+
+subscriptionsPage.unusable:
+  en: " (%{count} unusable)"
+  zh: "（%{count} 个不可用）"
+
+subscriptionsPage.never:
+  en: "Never updated successfully"
+  zh: "从未更新成功"
+
+subscriptionsPage.updated:
+  en: "Updated %{time}"
+  zh: "更新于 %{time}"
+
+subscriptionsPage.quoted:
+  en: "“%{name}”"
+  zh: "「%{name}」"

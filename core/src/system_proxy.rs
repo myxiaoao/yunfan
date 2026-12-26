@@ -1,5 +1,6 @@
 //! The system's own proxy settings, which programs follow without a TUN.
 
+use crate::tr;
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -86,7 +87,10 @@ pub(crate) fn take(
     // The tool takes its time, and there are many.
     let read = std::thread::scope(|scope| {
         let asked: Vec<_> = services.iter().map(|s| scope.spawn(|| read(run, s))).collect();
-        asked.into_iter().map(|a| a.join().unwrap_or_else(|_| bail!("无法读取系统代理"))).collect::<Result<Vec<_>>>()
+        asked
+            .into_iter()
+            .map(|a| a.join().unwrap_or_else(|_| bail!(tr!("无法读取系统代理", "Could not read the system proxy"))))
+            .collect::<Result<Vec<_>>>()
     })?;
     for (name, mut now) in services.iter().zip(read) {
         // Left by an earlier run, it is no setting of the user's.
@@ -194,11 +198,12 @@ fn parse_bypass(text: &str) -> Vec<String> {
 pub(crate) type Tool<'a> = &'a (dyn Fn(&[&str]) -> Result<String> + Sync);
 
 pub(crate) fn run(args: &[&str]) -> Result<String> {
-    let output = Command::new(TOOL).args(args).output().context("无法运行 networksetup")?;
+    let output =
+        Command::new(TOOL).args(args).output().context(tr!("无法运行 networksetup", "Could not run networksetup"))?;
     let text = String::from_utf8_lossy(&output.stdout).into_owned();
     // It tells some errors on its output, with a success.
     if !output.status.success() || text.starts_with("** Error") {
-        bail!("修改系统的网络设置失败：{}", text.trim());
+        bail!(tr!("修改系统的网络设置失败：{}", "Could not change the network settings of macOS: {}", text.trim()));
     }
     Ok(text)
 }

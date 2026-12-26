@@ -1,28 +1,29 @@
 // The keys the window knows, asked for from the menu bar.
 import { View } from "nsh";
+import { t } from "./i18n";
 import { PAGES, setShortcutsShown, shortcutsShown } from "./navigation";
 import { Button } from "./ui/button";
 import { Dialog } from "./ui/dialog";
 import { Label } from "./ui/label";
 
-const KEYS = [
+const keys = () => [
   ...PAGES.map((p, i) => ({
-    what: `打开“${p.label}”`,
-    keys: `⌘${i + 1}${p.value === "settings" ? " 或 ⌘," : ""}`,
+    what: t("shortcuts.open", { page: p.label }),
+    keys: `⌘${i + 1}${p.value === "settings" ? t("shortcuts.or") : ""}`,
   })),
-  { what: "查找", keys: "⌘F" },
-  { what: "在一组选项中移动", keys: "方向键" },
-  { what: "关闭编辑框、对话框或菜单", keys: "Esc" },
-  { what: "关闭窗口", keys: "⌘W" },
+  { what: t("shortcuts.find"), keys: "⌘F" },
+  { what: t("shortcuts.move"), keys: t("shortcuts.arrows") },
+  { what: t("shortcuts.dismiss"), keys: "Esc" },
+  { what: t("shortcuts.closeWindow"), keys: "⌘W" },
 ];
 
 export function Shortcuts() {
   const close = () => setShortcutsShown(false);
   return (
-    <Dialog open={shortcutsShown()} accessibilityLabel="键盘快捷键" onClose={close}>
-      <Label kind="title">键盘快捷键</Label>
+    <Dialog open={shortcutsShown()} accessibilityLabel={t("shortcuts.title")} onClose={close}>
+      <Label kind="title">{t("shortcuts.title")}</Label>
       <View class="gap-2">
-        <Each of={KEYS}>
+        <Each of={keys()}>
           {(key) => (
             <View class="flex-row gap-3">
               <Label class="flex-1">{key().what}</Label>
@@ -32,7 +33,7 @@ export function Shortcuts() {
         </Each>
       </View>
       <View class="flex-row justify-end">
-        <Button testID="close-shortcuts" label="关闭" onPress={close} />
+        <Button testID="close-shortcuts" label={t("common.close")} onPress={close} />
       </View>
     </Dialog>
   );

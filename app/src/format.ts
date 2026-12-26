@@ -1,3 +1,4 @@
+import { language, t } from "./i18n";
 export function bytes(n: number): string {
   if (n < 1000) return `${n} B`;
   let value = n;
@@ -21,7 +22,7 @@ export function shortRate(n: number): string {
 }
 
 /** What a delay test gave: 0 is a node that did not answer. */
-export const delayText = (ms: number) => (ms ? `${ms} ms` : "超时");
+export const delayText = (ms: number) => (ms ? `${ms} ms` : t("format.timeout"));
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -35,13 +36,16 @@ export function dateTime(ms: number): string {
   return `${date(ms)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+/** `1.2 万`, or `12.0K` where people count by thousands. */
+const many = (n: number) => (language() === "zh" ? `${(n / 10_000).toFixed(1)} 万` : `${(n / 1000).toFixed(1)}K`);
+
 /** A count in few letters: `123`, `1.2 万`. */
-export const count = (n: number) => (n < 10_000 ? String(n) : `${(n / 10_000).toFixed(1)} 万`);
+export const count = (n: number) => (n < 10_000 ? String(n) : many(n));
 
 /** A length of time: `5 秒`, `3 分钟`, `2 小时`. */
 export function duration(ms: number): string {
   const seconds = Math.max(0, Math.round(ms / 1000));
-  if (seconds < 60) return `${seconds} 秒`;
+  if (seconds < 60) return t("format.seconds", { n: seconds });
   const minutes = Math.floor(seconds / 60);
-  return minutes < 60 ? `${minutes} 分钟` : `${Math.floor(minutes / 60)} 小时`;
+  return minutes < 60 ? t("format.minutes", { n: minutes }) : t("format.hours", { n: Math.floor(minutes / 60) });
 }

@@ -2,6 +2,7 @@
 // while other pages show.
 import { signal, View, type JSX } from "nsh";
 import type { Condition, Rule } from "app-native";
+import { t } from "./i18n";
 import { ConditionFields, followGroup, isAboutProgram } from "./RulePanels";
 import { RightsNotice } from "./RulesTabs";
 import { changingSets, editRuleSet, setRuleSetUrl } from "./rule-sets";
@@ -44,9 +45,9 @@ async function close(): Promise<boolean> {
 }
 
 function nameOf(it: Editing): string {
-  if (it.what === "rule") return `规则「${it.title}」`;
-  if (it.what === "set" || it.what === "set-url") return `规则集「${it.id}」`;
-  return it.what === "group" ? `分组「${it.id}」` : "新分组";
+  if (it.what === "rule") return t("ruleEditors.rule", { title: it.title });
+  if (it.what === "set" || it.what === "set-url") return t("ruleEditors.ruleSet", { name: it.id });
+  return it.what === "group" ? t("ruleEditors.group", { name: it.id }) : t("ruleEditors.newGroupOf");
 }
 
 export const startEditingRule = (rule: Rule) =>
@@ -84,7 +85,7 @@ async function finish(save: Promise<boolean>) {
 function Actions(props: { label: string; onSave: () => void }) {
   return (
     <>
-      <Button testID="cancel-edit" label="取消" onPress={() => editing.set(null)} />
+      <Button testID="cancel-edit" label={t("common.cancel")} onPress={() => editing.set(null)} />
       <Button
         testID="save-edit"
         variant="primary"
@@ -119,13 +120,13 @@ export function EditRuleRow() {
         <TextField
           testID="edit-note"
           class="flex-1"
-          accessibilityLabel="备注"
-          placeholder="备注，例如 公司服务器"
+          accessibilityLabel={t("ruleEditors.note")}
+          placeholder={t("ruleEditors.notePlaceholder")}
           value={current("rule")?.note ?? ""}
           onChange={({ value }) => change({ note: value })}
           onSubmit={save}
         />
-        <Actions label="保存" onSave={save} />
+        <Actions label={t("common.save")} onSave={save} />
       </View>
       <If when={isAboutProgram(current("rule")?.condition)}>
         <RightsNotice />
@@ -145,14 +146,14 @@ export function NewGroupRow() {
         <TextField
           testID="group-name"
           class="flex-1"
-          accessibilityLabel="新分组的名称"
+          accessibilityLabel={t("ruleEditors.newGroup")}
           autoFocus
-          placeholder="新分组的名称，例如 自己的服务器"
+          placeholder={t("ruleEditors.newGroupPlaceholder")}
           value={current("new-group")?.name ?? ""}
           onChange={({ value }) => change({ name: value })}
           onSubmit={save}
         />
-        <Actions label="创建" onSave={save} />
+        <Actions label={t("ruleEditors.create")} onSave={save} />
       </View>
     </Editor>
   );
@@ -172,9 +173,9 @@ export function EditGroupRow() {
         <TextField
           testID="group-name"
           class="w-56"
-          accessibilityLabel="分组名称"
+          accessibilityLabel={t("ruleEditors.groupName")}
           autoFocus
-          placeholder="分组名称"
+          placeholder={t("ruleEditors.groupName")}
           value={current("group")?.name ?? ""}
           onChange={({ value }) => change({ name: value })}
           onSubmit={save}
@@ -182,13 +183,13 @@ export function EditGroupRow() {
         <TextField
           testID="group-detail"
           class="flex-1"
-          accessibilityLabel="分组说明"
-          placeholder="说明，可以留空"
+          accessibilityLabel={t("ruleEditors.groupDetail")}
+          placeholder={t("ruleEditors.groupDetailPlaceholder")}
           value={current("group")?.detail ?? ""}
           onChange={({ value }) => change({ detail: value })}
           onSubmit={save}
         />
-        <Actions label="保存" onSave={save} />
+        <Actions label={t("common.save")} onSave={save} />
       </View>
     </Editor>
   );
@@ -205,7 +206,7 @@ export function EditSetRow() {
       <SetText autoFocus value={current("set")?.text ?? ""} onChange={(text) => change({ text })} />
       <View class="flex-row items-center gap-2">
         <SetTextNote />
-        <Actions label="保存" onSave={save} />
+        <Actions label={t("common.save")} onSave={save} />
       </View>
     </Editor>
   );
@@ -223,16 +224,16 @@ export function EditSetUrlRow() {
         <TextField
           testID="edit-set-url"
           class="flex-1"
-          accessibilityLabel="规则集网址"
+          accessibilityLabel={t("ruleEditors.setAddress")}
           autoFocus
           autoCorrect={false}
           value={current("set-url")?.url ?? ""}
           onChange={({ value }) => change({ url: value })}
           onSubmit={save}
         />
-        <Actions label="保存" onSave={save} />
+        <Actions label={t("common.save")} onSave={save} />
       </View>
-      <Label kind="note">先下载新网址的内容，成功后才替换。使用它的规则不变，现有连接会断开一次。</Label>
+      <Label kind="note">{t("ruleEditors.setAddressDetail")}</Label>
     </Editor>
   );
 }
@@ -246,8 +247,8 @@ export function SetText(props: { value: string; autoFocus?: boolean; onChange: (
       autoCorrect={false}
       autoFocus={props.autoFocus}
       class="max-h-72"
-      accessibilityLabel="规则集内容"
-      placeholder="每行一条，例如 +.example.com"
+      accessibilityLabel={t("ruleEditors.setLines")}
+      placeholder={t("ruleEditors.setLinesPlaceholder")}
       value={props.value}
       onChange={({ value }) => props.onChange(value)}
     />
@@ -257,8 +258,7 @@ export function SetText(props: { value: string; autoFocus?: boolean; onChange: (
 export function SetTextNote() {
   return (
     <Label kind="note" class="flex-1">
-      每行一条。example.com 只匹配这个域名，+.example.com 包含它的子域名，10.0.0.0/8 匹配 IP。也可以写
-      DOMAIN-KEYWORD,ads、DST-PORT,443 或 PROCESS-NAME,curl。以 # 开头的行是备注。
+      {t("ruleEditors.setLinesDetail")}
     </Label>
   );
 }

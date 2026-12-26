@@ -1,0 +1,9 @@
+_version: 2
+
+ports.port:
+  en: "port %{port}"
+  zh: "端口 %{port}"
+
+ports.newPort:
+  en: "the new port"
+  zh: "新端口"

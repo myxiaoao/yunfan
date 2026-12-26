@@ -3,6 +3,7 @@
 //! speed in it. The app gives NSH one icon and never another, or NSH would put that in the place of this.
 
 use block2::RcBlock;
+use core_lib::tr;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Bool};
 use objc2::{AnyThread, MainThreadMarker, Message};
@@ -29,7 +30,8 @@ pub fn show(is_running: bool, speed: Option<[String; 2]>) {
     let Some(mtm) = MainThreadMarker::new() else { return };
     let windows = NSApplication::sharedApplication(mtm).windows();
     if let Some(button) = windows.iter().find_map(|w| button_in(&*w.contentView()?)) {
-        let told = speed.as_ref().map(|[up, down]| NSString::from_str(&format!("上传 {up}，下载 {down}")));
+        let told =
+            speed.as_ref().map(|[up, down]| NSString::from_str(&tr!("上传 {up}，下载 {down}", "{up} up, {down} down")));
         let lines = speed.map(|[up, down]| [format!("↑{up}"), format!("↓{down}")]);
         button.setImage(Some(&draw(if is_running { ICON } else { ICON_OFF }, lines)));
         // A picture says nothing to VoiceOver. The name of the button is NSH's.

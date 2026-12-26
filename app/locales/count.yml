@@ -1,0 +1,121 @@
+_version: 2
+
+count.node.one:
+  en: "%{n} node"
+  zh: "%{n} 个节点"
+
+count.node.other:
+  en: "%{n} nodes"
+  zh: "%{n} 个节点"
+
+count.rule.one:
+  en: "%{n} rule"
+  zh: "%{n} 条规则"
+
+count.rule.other:
+  en: "%{n} rules"
+  zh: "%{n} 条规则"
+
+count.short.one:
+  en: "%{n} rule"
+  zh: "%{n} 条"
+
+count.short.other:
+  en: "%{n} rules"
+  zh: "%{n} 条"
+
+count.connection.one:
+  en: "%{n} connection"
+  zh: "%{n} 个连接"
+
+count.connection.other:
+  en: "%{n} connections"
+  zh: "%{n} 个连接"
+
+count.policyGroup.one:
+  en: "%{n} policy group"
+  zh: "%{n} 个策略组"
+
+count.policyGroup.other:
+  en: "%{n} policy groups"
+  zh: "%{n} 个策略组"
+
+count.ruleGroup.one:
+  en: "%{n} group"
+  zh: "%{n} 个分组"
+
+count.ruleGroup.other:
+  en: "%{n} groups"
+  zh: "%{n} 个分组"
+
+count.ruleSet.one:
+  en: "%{n} rule set"
+  zh: "%{n} 个规则集"
+
+count.ruleSet.other:
+  en: "%{n} rule sets"
+  zh: "%{n} 个规则集"
+
+count.subscription.one:
+  en: "%{n} subscription"
+  zh: "%{n} 个订阅"
+
+count.subscription.other:
+  en: "%{n} subscriptions"
+  zh: "%{n} 个订阅"
+
+count.device.one:
+  en: "%{n} device"
+  zh: "%{n} 个设备"
+
+count.device.other:
+  en: "%{n} devices"
+  zh: "%{n} 个设备"
+
+count.line.one:
+  en: "%{n} line"
+  zh: "%{n} 行"
+
+count.line.other:
+  en: "%{n} lines"
+  zh: "%{n} 行"
+
+count.change.one:
+  en: "%{n} change"
+  zh: "%{n} 处改动"
+
+count.change.other:
+  en: "%{n} changes"
+  zh: "%{n} 处改动"
+
+count.program.one:
+  en: "%{n} app"
+  zh: "%{n} 个"
+
+count.program.other:
+  en: "%{n} apps"
+  zh: "%{n} 个"
+
+count.source.one:
+  en: "%{n} source"
+  zh: "%{n} 个来源"
+
+count.source.other:
+  en: "%{n} sources"
+  zh: "%{n} 个来源"
+
+count.item.one:
+  en: "%{n} item"
+  zh: "%{n} 项"
+
+count.item.other:
+  en: "%{n} items"
+  zh: "%{n} 项"
+
+count.entry.one:
+  en: "%{n} entry"
+  zh: "%{n} 条"
+
+count.entry.other:
+  en: "%{n} entries"
+  zh: "%{n} 条"

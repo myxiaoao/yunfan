@@ -1,0 +1,177 @@
+_version: 2
+
+rulePanels.domain:
+  en: "Domain"
+  zh: "域名"
+
+rulePanels.domainHint:
+  en: "example.com and its subdomains"
+  zh: "example.com，包括它的子域名"
+
+rulePanels.fullDomain:
+  en: "Exact domain"
+  zh: "完整域名"
+
+rulePanels.fullDomainHint:
+  en: "www.example.com, without subdomains"
+  zh: "www.example.com，不包括子域名"
+
+rulePanels.keyword:
+  en: "Domain contains"
+  zh: "域名包含"
+
+rulePanels.keywordHint:
+  en: "Part of a domain, such as google"
+  zh: "域名中的一段文字，例如 google"
+
+rulePanels.app:
+  en: "App"
+  zh: "软件"
+
+rulePanels.appHint:
+  en: "WeChat.app includes its helpers; a process name such as curl works too"
+  zh: "WeChat.app 包括它的辅助程序，也可以写进程名，例如 curl"
+
+rulePanels.ipHint:
+  en: "An IP or range, such as 10.0.0.0/8"
+  zh: "IP 或网段，例如 10.0.0.0/8"
+
+rulePanels.port:
+  en: "Port"
+  zh: "端口"
+
+rulePanels.portHint:
+  en: "443, or a range such as 8000-9000"
+  zh: "443，或 8000-9000 这样的范围"
+
+rulePanels.service:
+  en: "Common service"
+  zh: "常用服务"
+
+rulePanels.ruleSet:
+  en: "Rule set"
+  zh: "规则集"
+
+rulePanels.always:
+  en: "Always"
+  zh: "一直有效"
+
+rulePanels.hour:
+  en: "1 hour"
+  zh: "1 小时"
+
+rulePanels.hours:
+  en: "8 hours"
+  zh: "8 小时"
+
+rulePanels.day:
+  en: "1 day"
+  zh: "1 天"
+
+rulePanels.week:
+  en: "7 days"
+  zh: "7 天"
+
+rulePanels.kind:
+  en: "Match by"
+  zh: "匹配方式"
+
+rulePanels.serviceName:
+  en: "Service"
+  zh: "服务"
+
+rulePanels.chooseService:
+  en: "Choose a service"
+  zh: "选择服务"
+
+rulePanels.value:
+  en: "What to match"
+  zh: "规则内容"
+
+rulePanels.values:
+  en: "One per line; commas and spaces separate them too"
+  zh: "每行一个，也可以用逗号或空格隔开"
+
+rulePanels.chooseSet:
+  en: "Choose a rule set, or type to find one"
+  zh: "选择规则集，可以输入名称查找"
+
+rulePanels.noSet:
+  en: "No such rule set"
+  zh: "没有这个规则集"
+
+rulePanels.nameNeeded:
+  en: "Enter a name for the new group"
+  zh: "请填写新分组的名称"
+
+rulePanels.first:
+  en: "At the front"
+  zh: "放在最前面"
+
+rulePanels.newGroup:
+  en: "New Group…"
+  zh: "新分组…"
+
+rulePanels.manageGroups:
+  en: "Manage Groups…"
+  zh: "管理分组…"
+
+rulePanels.goesTo:
+  en: "Goes to"
+  zh: "去向"
+
+rulePanels.note:
+  en: "Note"
+  zh: "备注"
+
+rulePanels.notePlaceholder:
+  en: "Note, optional"
+  zh: "备注，可以留空"
+
+rulePanels.lasts:
+  en: "Valid for"
+  zh: "有效期"
+
+rulePanels.group:
+  en: "Group"
+  zh: "分组"
+
+rulePanels.newGroupName:
+  en: "Name of the new group"
+  zh: "新分组的名称"
+
+rulePanels.addOne:
+  en: "Add Only One"
+  zh: "只添加一个"
+
+rulePanels.addMany:
+  en: "Add Several"
+  zh: "添加多个"
+
+rulePanels.setName:
+  en: "Rule set name"
+  zh: "规则集名称"
+
+rulePanels.setNamePlaceholder:
+  en: "Rule set name, optional. With a name they become one rule set, which takes a single rule."
+  zh: "规则集名称，可以留空；填写后合成一个规则集，只占一条规则"
+
+rulePanels.serviceDetail:
+  en: "The first time, the rule set of this service is downloaded from MetaCubeX’s collection, and existing connections close once."
+  zh: "第一次使用时会从 MetaCubeX 的规则库下载这个服务的规则集，现有连接会断开一次。"
+
+rulePanels.lookup:
+  en: "Address to look up"
+  zh: "要查询的地址"
+
+rulePanels.lookupPlaceholder:
+  en: "URL, domain or IP, such as github.com"
+  zh: "网址、域名或 IP，例如 github.com"
+
+rulePanels.find:
+  en: "Look Up"
+  zh: "查询"
+
+rulePanels.found:
+  en: "Matches “%{condition}”, goes to %{way}"
+  zh: "命中「%{condition}」，走 %{way}"

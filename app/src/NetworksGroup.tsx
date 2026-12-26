@@ -2,6 +2,7 @@
 import { cleanup, View } from "nsh";
 import type { MenuItem } from "nsh/desktop";
 import type { Network } from "app-native";
+import { clauses, t } from "./i18n";
 import { groups, message, MODES } from "./kernel";
 import {
   changeNetwork,
@@ -29,7 +30,7 @@ import { Combobox, Select } from "./ui/select";
 import { Item, Row } from "./ui/surface";
 
 const REFRESH_MS = 5000;
-const SAME = "不改变";
+const same = () => t("networksGroup.same");
 
 export function NetworksGroup() {
   const load = () => loadNetworks().catch((e) => reportProblem("networks", message(e)));
@@ -39,17 +40,17 @@ export function NetworksGroup() {
   const router = () => currentRouter();
   const isNew = () => networkDraft() !== null && !isKnown(networkDraft()!.router);
   const detail = () => {
-    const about = "连上公司、家里等网络时自动换模式或线路，离开后恢复。";
-    if (!router()) return `${about}现在没有连接网络，或认不出路由器。`;
-    return isKnown(router()!) ? about : `${about}当前网络还没有设置。`;
+    const about = t("networksGroup.about");
+    if (!router()) return t("networksGroup.noNetwork", { about });
+    return isKnown(router()!) ? about : t("networksGroup.notSet", { about });
   };
   return (
-    <Settings title="不同的网络">
+    <Settings title="networksGroup.title">
       <Item>
-        <Row title="按网络切换" detail={detail()}>
+        <Row title={t("networksGroup.byNetwork")} detail={detail()}>
           <Button
             testID="add-network"
-            label="设置当前网络…"
+            label={t("networksGroup.add")}
             expanded={isNew()}
             disabled={changing() || (!isNew() && (!router() || isKnown(router()!)))}
             onPress={() => void (isNew() ? leaveNetwork() : newNetwork())}
@@ -72,19 +73,24 @@ export function NetworksGroup() {
 function NetworkRow(props: { of: Network }) {
   const detail = () => {
     const mode = MODES.find((m) => m.mode === props.of.mode)?.label;
-    const way = props.of.target ? `${mainGroup()} 使用 ${targetName(props.of.target)}` : "";
-    return [mode, way].filter((p) => p).join("，");
+    const way = props.of.target
+      ? t("networksGroup.uses", { group: mainGroup(), target: targetName(props.of.target) })
+      : "";
+    return clauses([mode ?? "", way ?? ""]);
   };
   const actions = (): MenuItem[] => [
-    { label: "修改…", onSelect: () => void editNetwork(props.of) },
-    { label: "删除…", destructive: true, onSelect: () => void removeNetwork(props.of) },
+    { label: t("common.edit"), onSelect: () => void editNetwork(props.of) },
+    { label: t("common.remove"), destructive: true, onSelect: () => void removeNetwork(props.of) },
   ];
   return (
     <Item>
-      <Row title={props.of.name + (props.of.router === currentRouter() ? "（当前网络）" : "")} detail={detail()}>
+      <Row
+        title={props.of.name + (props.of.router === currentRouter() ? t("networksGroup.current") : "")}
+        detail={detail()}
+      >
         <Dropdown
           testID={`network-more-${props.of.name}`}
-          accessibilityLabel={`${props.of.name} 的更多操作`}
+          accessibilityLabel={t("networksGroup.moreFor", { name: props.of.name })}
           disabled={changing()}
           items={actions()}
         />
@@ -103,17 +109,17 @@ function NetworkFields() {
     const own = groups().find((g) => g.name === mainGroup())?.members ?? [];
     // One that is chosen stays in the list when the kernel does not run.
     const names = [...new Set([...own.map((m) => m.name), ...(now().target ? [now().target] : [])])];
-    return [{ value: "", title: SAME }, ...names.map((name) => ({ value: name, title: targetName(name) }))];
+    return [{ value: "", title: same() }, ...names.map((name) => ({ value: name, title: targetName(name) }))];
   };
   return (
     <View class="gap-4 pt-1">
       <View class="flex-row gap-3">
         <View class="flex-1">
-          <Field title="名称">
+          <Field title={t("networksGroup.name")}>
             <TextField
               testID="network-name"
-              accessibilityLabel="名称"
-              placeholder="例如 公司"
+              accessibilityLabel={t("networksGroup.name")}
+              placeholder={t("networksGroup.namePlaceholder")}
               autoFocus
               value={now().name}
               onChange={({ value }) => changeNetwork({ name: value })}
@@ -121,24 +127,24 @@ function NetworkFields() {
             />
           </Field>
         </View>
-        <Field title="模式">
+        <Field title={t("networksGroup.mode")}>
           <Select
             testID="network-mode"
-            accessibilityLabel="模式"
-            of={[{ value: "", label: SAME }, ...MODES.map((m) => ({ value: m.mode as string, label: m.label }))]}
+            accessibilityLabel={t("networksGroup.mode")}
+            of={[{ value: "", label: same() }, ...MODES.map((m) => ({ value: m.mode as string, label: m.label }))]}
             value={now().mode}
             onChange={({ value }) => changeNetwork({ mode: value })}
           />
         </Field>
-        <Field title={`${mainGroup()} 的线路`}>
+        <Field title={t("networksGroup.routeOf", { group: mainGroup() })}>
           <Combobox
             testID="network-target"
             inputTestID="network-target-search"
-            accessibilityLabel={`${mainGroup()} 的线路`}
+            accessibilityLabel={t("networksGroup.routeOf", { group: mainGroup() })}
             items={members()}
             value={now().target}
             onChange={({ value }) => changeNetwork({ target: value })}
-            empty="没有符合的线路"
+            empty={t("networksGroup.noRoute")}
           />
         </Field>
       </View>
@@ -146,8 +152,14 @@ function NetworkFields() {
         <View class="flex-1">
           <ProblemOf subject="networks" />
         </View>
-        <Button testID="cancel-network" label="取消" disabled={changing()} onPress={closeNetwork} />
-        <Button testID="save-network" variant="primary" label="保存" busy={changing()} onPress={saveNetwork} />
+        <Button testID="cancel-network" label={t("common.cancel")} disabled={changing()} onPress={closeNetwork} />
+        <Button
+          testID="save-network"
+          variant="primary"
+          label={t("common.save")}
+          busy={changing()}
+          onPress={saveNetwork}
+        />
       </View>
     </View>
   );

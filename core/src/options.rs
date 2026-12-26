@@ -2,6 +2,7 @@
 
 use crate::delay;
 use crate::ports;
+use crate::tr;
 use anyhow::{Context, Result, bail};
 use serde_json::{Map, Value, json};
 use std::net::IpAddr;
@@ -45,10 +46,13 @@ pub fn port(template: &Value) -> Option<u16> {
 pub fn set_port(template: &mut Value, port: u16) -> Result<()> {
     check_port(port)?;
     if ports::list(template).iter().any(|p| p.port == port) {
-        bail!("端口 {port} 已经有固定的线路");
+        bail!(tr!("端口 {port} 已经有固定的线路", "Port {port} already has a fixed route"));
     }
     let inbounds = template["inbounds"].as_array_mut().into_iter().flatten();
-    let mixed = inbounds.into_iter().find(|i| i["type"] == "mixed").context("模板中没有 mixed 入站")?;
+    let mixed = inbounds
+        .into_iter()
+        .find(|i| i["type"] == "mixed")
+        .context(tr!("模板中没有 mixed 入站", "The template has no mixed inbound"))?;
     mixed["listen_port"] = json!(port);
     Ok(())
 }
@@ -56,7 +60,7 @@ pub fn set_port(template: &mut Value, port: u16) -> Result<()> {
 pub(crate) fn check_port(port: u16) -> Result<()> {
     // The system keeps those below for its own services.
     if port < 1024 {
-        bail!("端口应在 1024 到 65535 之间");
+        bail!(tr!("端口应在 1024 到 65535 之间", "The port must be between 1024 and 65535"));
     }
     Ok(())
 }
@@ -75,14 +79,17 @@ pub fn read_test(template: &Value) -> Test {
 pub fn write_test(template: &mut Value, test: &Test) -> Result<()> {
     let url = test.url.trim();
     if !matches!(Url::parse(url).as_ref().map(Url::scheme), Ok("http" | "https")) {
-        bail!("测速网址应以 http:// 或 https:// 开头");
+        bail!(tr!("测速网址应以 http:// 或 https:// 开头", "The test URL must start with http:// or https://"));
     }
     // The kernel stops testing a group nobody uses for 30 minutes, and refuses a longer interval.
     if !(30..=1800).contains(&test.interval) {
-        bail!("测速间隔应在 30 到 1800 秒之间");
+        bail!(tr!("测速间隔应在 30 到 1800 秒之间", "The test interval must be between 30 and 1800 seconds"));
     }
     if test.tolerance > 5000 {
-        bail!("切换容差应在 0 到 5000 毫秒之间");
+        bail!(tr!(
+            "切换容差应在 0 到 5000 毫秒之间",
+            "The switching tolerance must be between 0 and 5000 milliseconds"
+        ));
     }
     let outbounds = template["outbounds"].as_array_mut().into_iter().flatten();
     for group in outbounds.filter(|o| o["type"] == "urltest") {
@@ -139,7 +146,9 @@ pub fn write(template: &mut Value, options: &Options) -> Result<()> {
     set_real_ip(template, &direct, &options.real_ip)?;
 
     let sniffs = rules(template).iter().any(|r| r["action"] == "sniff");
-    let rules = template["route"]["rules"].as_array_mut().context("模板缺少 route.rules")?;
+    let rules = template["route"]["rules"]
+        .as_array_mut()
+        .context(tr!("模板缺少 route.rules", "The template has no route.rules"))?;
     if options.sniff && !sniffs {
         rules.insert(0, json!({ "action": "sniff" }));
     } else if !options.sniff {
@@ -149,10 +158,10 @@ pub fn write(template: &mut Value, options: &Options) -> Result<()> {
     let tun = template["inbounds"].as_array_mut().into_iter().flatten().find(|i| i["type"] == "tun");
     if let (Some(tun), Some(wanted)) = (tun, &options.tun) {
         if !matches!(wanted.stack.as_str(), "system" | "gvisor" | "mixed") {
-            bail!("不支持的 TUN 协议栈：{}", wanted.stack);
+            bail!(tr!("不支持的 TUN 协议栈：{}", "Unsupported TUN stack: {}", wanted.stack));
         }
         if !(576..=65535).contains(&wanted.mtu) {
-            bail!("MTU 应在 576 到 65535 之间");
+            bail!(tr!("MTU 应在 576 到 65535 之间", "The MTU must be between 576 and 65535"));
         }
         tun["stack"] = json!(wanted.stack);
         tun["mtu"] = json!(wanted.mtu);
@@ -168,12 +177,21 @@ fn rules(template: &Value) -> &[Value] {
 fn direct_tag(template: &Value) -> Result<&Value> {
     let resolver = &template["route"]["default_domain_resolver"];
     let tag = if resolver.is_object() { &resolver["server"] } else { resolver };
-    if tag.is_string() { Ok(tag) } else { bail!("模板缺少 route.default_domain_resolver") }
+    if tag.is_string() {
+        Ok(tag)
+    } else {
+        bail!(tr!("模板缺少 route.default_domain_resolver", "The template has no route.default_domain_resolver"))
+    }
 }
 
 fn find_server<'a>(template: &'a Value, tag: &Value) -> Result<&'a Value> {
-    let servers = template["dns"]["servers"].as_array().context("模板缺少 dns.servers")?;
-    servers.iter().find(|s| tag.is_string() && s["tag"] == *tag).context("模板缺少 DNS 服务器")
+    let servers = template["dns"]["servers"]
+        .as_array()
+        .context(tr!("模板缺少 dns.servers", "The template has no dns.servers"))?;
+    servers
+        .iter()
+        .find(|s| tag.is_string() && s["tag"] == *tag)
+        .context(tr!("模板缺少 DNS 服务器", "The template has no DNS server"))
 }
 
 /// `https://223.5.5.5/dns-query`, `tls://1.1.1.1`, or the address alone for plain UDP.
@@ -193,19 +211,27 @@ fn set_server(template: &mut Value, tag: &Value, address: &str) -> Result<()> {
         return Ok(());
     }
     let text = if address.contains("://") { address.trim().to_owned() } else { format!("udp://{}", address.trim()) };
-    let url = Url::parse(&text).with_context(|| format!("DNS 地址格式错误：{address}"))?;
+    let url =
+        Url::parse(&text).with_context(|| tr!("DNS 地址格式错误：{address}", "Malformed DNS address: {address}"))?;
     let kind = url.scheme();
     if !matches!(kind, "udp" | "tcp" | "tls" | "https" | "quic" | "h3") {
-        bail!("不支持的 DNS 类型：{kind}");
+        bail!(tr!("不支持的 DNS 类型：{kind}", "Unsupported kind of DNS: {kind}"));
     }
     // A name would itself have to be resolved first.
-    let host: IpAddr = url
-        .host_str()
-        .and_then(|h| h.trim_matches(['[', ']']).parse().ok())
-        .with_context(|| format!("DNS 地址要用 IP，例如 https://223.5.5.5/dns-query：{address}"))?;
-    let servers = template["dns"]["servers"].as_array_mut().context("模板缺少 dns.servers")?;
-    let server = servers.iter_mut().find(|s| s["tag"] == *tag).context("模板缺少 DNS 服务器")?;
-    let fields = server.as_object_mut().context("DNS 服务器格式错误")?;
+    let host: IpAddr = url.host_str().and_then(|h| h.trim_matches(['[', ']']).parse().ok()).with_context(|| {
+        tr!(
+            "DNS 地址要用 IP，例如 https://223.5.5.5/dns-query：{address}",
+            "A DNS address needs an IP, such as https://223.5.5.5/dns-query: {address}"
+        )
+    })?;
+    let servers = template["dns"]["servers"]
+        .as_array_mut()
+        .context(tr!("模板缺少 dns.servers", "The template has no dns.servers"))?;
+    let server = servers
+        .iter_mut()
+        .find(|s| s["tag"] == *tag)
+        .context(tr!("模板缺少 DNS 服务器", "The template has no DNS server"))?;
+    let fields = server.as_object_mut().context(tr!("DNS 服务器格式错误", "The DNS server is damaged"))?;
     fields.insert("type".into(), json!(kind));
     fields.insert("server".into(), json!(host.to_string()));
     set_or_remove(fields, "server_port", url.port().map(Value::from));
@@ -231,8 +257,12 @@ fn real_ip_rule(template: &Value) -> Option<usize> {
 
 fn set_real_ip(template: &mut Value, direct: &Value, wanted: &[String]) -> Result<()> {
     let at = real_ip_rule(template);
-    let dns = template["dns"].as_object_mut().context("模板缺少 dns")?;
-    let rules = dns.entry("rules").or_insert_with(|| json!([])).as_array_mut().context("模板的 dns.rules 格式错误")?;
+    let dns = template["dns"].as_object_mut().context(tr!("模板缺少 dns", "The template has no dns"))?;
+    let rules = dns
+        .entry("rules")
+        .or_insert_with(|| json!([]))
+        .as_array_mut()
+        .context(tr!("模板的 dns.rules 格式错误", "The dns.rules of the template is damaged"))?;
     let mut rule = Map::new();
     let mut add = |key: &str, value: String| {
         let list = rule.entry(key).or_insert_with(|| json!([]));

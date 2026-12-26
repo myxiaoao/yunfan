@@ -3,9 +3,10 @@ import { effect, mount, Notifications, signal } from "nsh";
 import { Application, Menu, Tray, Window } from "nsh/desktop";
 import { Kernel, MenuBar } from "app-native";
 import { shortRate } from "./src/format";
+import { t } from "./src/i18n";
 import { isRunning, snapshot } from "./src/kernel";
 import { Main } from "./src/Main";
-import { applicationMenu, askToQuit, proxyMenu, RESTART_APP } from "./src/menus";
+import { applicationMenu, askToQuit, proxyMenu, restartItem } from "./src/menus";
 import { openNews, page } from "./src/navigation";
 import { kept } from "./src/relaunch";
 import { settings } from "./src/settings";
@@ -44,14 +45,14 @@ function App() {
     Tray.set({
       // Always this one: with another NSH would take away what is drawn in its place below.
       icon,
-      tooltip: `云帆 · ${statusText()}`,
+      tooltip: t("app.tooltip", { status: statusText() }),
       menu: [
         { label: trayLine(), disabled: true },
-        { label: "显示窗口", onSelect: show },
+        { label: t("app.show"), onSelect: show },
         ...proxyMenu(show),
         { type: "separator" },
-        RESTART_APP,
-        { label: "退出云帆", onSelect: () => Application.quit() },
+        restartItem(),
+        { label: t("app.quit"), onSelect: () => Application.quit() },
       ],
     });
   });
@@ -71,7 +72,7 @@ function App() {
   return (
     <Window
       id="main"
-      title="云帆"
+      title={t("app.name")}
       defaultSize={{ width: 1080, height: 700 }}
       minSize={{ width: 760, height: 440 }}
       titleBar={TITLE_BAR}

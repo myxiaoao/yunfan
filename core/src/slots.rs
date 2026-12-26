@@ -12,6 +12,7 @@ use crate::destination::Destination;
 use crate::rule_sets;
 use crate::rules::{REJECT, bare, rules, rules_mut, strip, target, targets};
 use crate::subscription::write_private;
+use crate::tr;
 use anyhow::{Context, Result};
 use serde_json::{Value, json};
 use std::fs;
@@ -79,11 +80,13 @@ pub fn arrange(config: &mut Value, dir: &Path, running: Option<&Value>) -> Resul
 
     let dns = config["dns"]["rules"].as_array().cloned().unwrap_or_default();
     *rules_mut(config)? = steps.into_iter().map(rule_of).collect();
-    let route = config["route"].as_object_mut().context("模板缺少 route")?;
+    let route = config["route"].as_object_mut().context(tr!("模板缺少 route", "The template has no route"))?;
     // Rules for programs may come to a slot later.
     route.insert("find_process".into(), json!(true));
     let sets = route.entry("rule_set").or_insert_with(|| json!([]));
-    let sets = sets.as_array_mut().context("模板的 route.rule_set 格式错误")?;
+    let sets = sets
+        .as_array_mut()
+        .context(tr!("模板的 route.rule_set 格式错误", "The route.rule_set of the template is damaged"))?;
     let local =
         |tag: &str, name: &str| json!({ "type": "local", "tag": tag, "format": "source", "path": file(dir, name) });
     let mut own = vec![];
@@ -120,7 +123,7 @@ impl Slots {
         let candidate = dir.join(FOLDER).join("candidate.json");
         fs::create_dir_all(dir.join(FOLDER))?;
         write_private(&candidate, &content(&all)?)?;
-        let result = rule_sets::check(binary, &candidate, "source").context("配置无效");
+        let result = rule_sets::check(binary, &candidate, "source").context(tr!("配置无效", "Invalid config"));
         let _ = fs::remove_file(candidate);
         result
     }

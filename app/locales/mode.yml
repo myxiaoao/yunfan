@@ -1,0 +1,13 @@
+_version: 2
+
+mode.rule:
+  en: "By rules"
+  zh: "按规则"
+
+mode.global:
+  en: "Global"
+  zh: "全局代理"
+
+mode.direct:
+  en: "All direct"
+  zh: "全部直连"

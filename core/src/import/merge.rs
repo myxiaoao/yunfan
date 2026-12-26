@@ -1,11 +1,12 @@
 //! Adds what a file has to the user's own template and subscriptions.
 
-use super::{Draft, Group, REST_STAYS, Rule, Skipped};
+use super::{Draft, Group, Rule, Skipped, rest_stays};
 use crate::groups::{self, Choice, Nodes};
 use crate::rule_groups;
 use crate::rule_sets;
 use crate::rules::{self, FROM, GROUP, REJECT, bare, rules_mut, target, write};
 use crate::subscription::{Store, unused};
+use crate::tr;
 use anyhow::{Context, Result};
 use serde_json::{Map, Value, json};
 use std::collections::{HashMap, HashSet};
@@ -79,7 +80,7 @@ pub fn merge(mut draft: Draft, name: &str, wish: &Wish, template: &mut Value, st
     report.rest = rest(&draft, template);
     if let Some(rest) = report.rest.as_ref().filter(|_| wish.takes_rest) {
         template["route"]["final"] = json!(rest);
-        report.skipped.retain(|s| s.why != REST_STAYS);
+        report.skipped.retain(|s| s.why != rest_stays());
     }
     (report.name, report.rule_group) = (name, rule_group);
     Ok(report)
@@ -115,7 +116,7 @@ fn add_nodes(
 ) -> Result<Option<String>> {
     for node in &draft.nodes {
         if let Err(why) = &node.outbound {
-            report.skipped.push(Skipped { what: format!("节点 {}", node.name), why: why.clone() });
+            report.skipped.push(Skipped { what: tr!("节点 {}", "Node {}", node.name), why: why.clone() });
         }
     }
     draft.nodes.retain(|n| n.outbound.is_ok());
@@ -183,8 +184,11 @@ fn add_groups(draft: &mut Draft, names: &Names, template: &mut Value, report: &m
             } else if groups::choices(template).contains(&name) {
                 // One of the same name does its work: the user made it.
                 if !groups::list(template).contains(&new) {
-                    let why = "已有同名的策略组，继续用现有的".into();
-                    report.skipped.push(Skipped { what: format!("策略组 {name}"), why });
+                    let why = tr!(
+                        "已有同名的策略组，继续用现有的",
+                        "there already is a policy group of this name, which stays"
+                    );
+                    report.skipped.push(Skipped { what: tr!("策略组 {name}", "Policy group {name}"), why });
                 }
                 continue;
             }
@@ -192,12 +196,16 @@ fn add_groups(draft: &mut Draft, names: &Names, template: &mut Value, report: &m
             match groups::save(template, old.as_ref().map(|g| g.name.as_str()), &new) {
                 Ok(()) if old.is_some() => {}
                 Ok(()) => report.groups.push(name),
-                Err(e) => report.skipped.push(Skipped { what: format!("策略组 {name}"), why: format!("{e:#}") }),
+                Err(e) => report
+                    .skipped
+                    .push(Skipped { what: tr!("策略组 {name}", "Policy group {name}"), why: format!("{e:#}") }),
             }
         }
     }
-    let circular =
-        left.into_iter().map(|g| Skipped { what: format!("策略组 {}", g.name), why: "互相包含".into() });
+    let circular = left.into_iter().map(|g| Skipped {
+        what: tr!("策略组 {}", "Policy group {}", g.name),
+        why: tr!("互相包含", "they contain each other"),
+    });
     report.skipped.extend(circular);
 }
 
@@ -301,10 +309,11 @@ fn add_rules(
             None => {
                 let main = draft.is_module.then(|| main_way(template)).flatten();
                 if unknown.insert(policy) {
-                    let why = main
-                        .as_ref()
-                        .map_or("没有导入，相关规则已跳过".into(), |m| format!("在云帆中没有，改走 {m}"));
-                    report.skipped.push(Skipped { what: format!("策略 {policy}"), why });
+                    let why = main.as_ref().map_or(
+                        tr!("没有导入，相关规则已跳过", "not imported; its rules were skipped"),
+                        |m| tr!("在云帆中没有，改走 {m}", "not in Yunfan; goes to {m} instead"),
+                    );
+                    report.skipped.push(Skipped { what: tr!("策略 {policy}", "Policy {policy}"), why });
                 }
                 let Some(main) = main else { continue };
                 main
@@ -384,7 +393,8 @@ pub fn drop_sets(template: &mut Value, names: &[String]) -> Result<usize> {
     let before = rules.len();
     rules.retain(|r| !names.iter().any(|n| rule_sets::names_set(r, n)));
     let count = before - rules.len();
-    let sets = template["route"]["rule_set"].as_array_mut().context("模板缺少规则集")?;
+    let sets =
+        template["route"]["rule_set"].as_array_mut().context(tr!("模板缺少规则集", "The template has no rule sets"))?;
     sets.retain(|s| !names.iter().any(|n| s["tag"] == n.as_str()));
     Ok(count)
 }

@@ -6,6 +6,7 @@ use crate::config::{is_added, tag_prefix};
 use crate::groups;
 use crate::ports::rename_node;
 use crate::rules::{self, REJECT, rules_mut, target};
+use crate::tr;
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -35,7 +36,7 @@ pub fn list(template: &Value) -> Vec<Device> {
 /// Keeps what the user says of a device. One with nothing said is forgotten.
 pub fn save(template: &mut Value, device: &Device) -> Result<()> {
     if device.key.parse::<Ipv4Addr>().is_err() && !is_mac(&device.key) {
-        bail!("不认识这个设备：{}", device.key);
+        bail!(tr!("不认识这个设备：{}", "Unknown device: {}", device.key));
     }
     let device = Device { name: device.name.trim().to_owned(), ..device.clone() };
     let mut all = list(template);
@@ -46,7 +47,7 @@ pub fn save(template: &mut Value, device: &Device) -> Result<()> {
         None if is_plain => {}
         None => all.push(device),
     }
-    let template = template.as_object_mut().context("模板格式错误")?;
+    let template = template.as_object_mut().context(tr!("模板格式错误", "The template is damaged"))?;
     match all.is_empty() {
         true => drop(template.shift_remove(KEY)),
         false => drop(template.insert(KEY.into(), json!(all))),
@@ -65,7 +66,7 @@ pub(crate) fn rename_subscription(template: &mut Value, old: &str, new: &str) ->
 /// names, and before the modes. `is_shared` says whether any device can come.
 pub(crate) fn open(config: &mut Value, is_shared: bool) -> Result<()> {
     let devices = list(config);
-    config.as_object_mut().context("模板格式错误")?.shift_remove(KEY);
+    config.as_object_mut().context(tr!("模板格式错误", "The template is damaged"))?.shift_remove(KEY);
     let known = groups::choices(config);
     let ways: Vec<Value> = devices
         .iter()

@@ -5,7 +5,9 @@ use crate::kernel::{self, binary, lock};
 use anyhow::{Context, anyhow, bail};
 use core_lib::agent::{Access, RELEASE};
 use core_lib::lan::{Login, Share};
+use core_lib::language::Choice;
 use core_lib::subscription::write_private;
+use core_lib::tr;
 use core_lib::{system_dns, system_proxy, takeover};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -18,19 +20,16 @@ use std::sync::Mutex;
 pub const FILE: &str = "settings.json";
 const SETUID: u32 = 0o4000;
 
-/// Makes root own the kernel and run it as root for administrators. The question says what that means:
-/// this is where everyone comes by.
+/// Makes root own the kernel and run it as root for administrators.
 const AUTHORIZE: &str = r#"on run argv
 set kernel to quoted form of item 1 of argv
-do shell script "/usr/sbin/chown root:admin " & kernel & " && /bin/chmod 4750 " & kernel with prompt "云帆要让内核以 root 身份运行，TUN 模式和按软件分流需要它。
-
-授权会一直有效，关闭 TUN 也不会收回。在此期间，本机管理员账户下的任何程序都能以 root 身份运行这个内核。可以在“设置 → 内核和节点”中撤销。" with administrator privileges
+do shell script "/usr/sbin/chown root:admin " & kernel & " && /bin/chmod 4750 " & kernel with prompt (item 2 of argv) with administrator privileges
 end run"#;
 /// Gives the kernel back to the user.
 const REVOKE: &str = r#"on run argv
 set kernel to quoted form of item 1 of argv
 set owner to quoted form of item 2 of argv
-do shell script "/usr/sbin/chown " & owner & ":staff " & kernel & " && /bin/chmod 755 " & kernel with prompt "云帆要撤销内核的 root 权限。" with administrator privileges
+do shell script "/usr/sbin/chown " & owner & ":staff " & kernel & " && /bin/chmod 755 " & kernel with prompt (item 3 of argv) with administrator privileges
 end run"#;
 
 static SETTINGS: Mutex<()> = Mutex::new(());
@@ -52,6 +51,7 @@ pub struct Settings {
     pub font: String,
     /// `system`, `light` or `dark`.
     pub appearance: String,
+    pub language: Choice,
     /// Minutes between the downloads of the rule sets; `None` downloads by hand only.
     pub rule_set_minutes: Option<u64>,
     /// Whether an automatic group takes over from a node that does not answer.
@@ -81,6 +81,7 @@ impl Default for Settings {
             bypass: bypass.map(str::to_owned).to_vec(),
             font: String::new(),
             appearance: "system".to_owned(),
+            language: Choice::System,
             rule_set_minutes: Some(24 * 60),
             auto_switch: false,
             agent: Access::Off,
@@ -97,7 +98,7 @@ pub fn load(dir: &Path) -> anyhow::Result<Settings> {
     if !path.exists() {
         return Ok(Settings::default());
     }
-    serde_json::from_slice(&std::fs::read(path)?).context("settings.json 格式错误")
+    serde_json::from_slice(&std::fs::read(path)?).context(tr!("settings.json 格式错误", "settings.json is damaged"))
 }
 
 pub fn change(dir: &Path, f: impl FnOnce(&mut Settings)) -> anyhow::Result<()> {
@@ -112,7 +113,12 @@ pub fn change(dir: &Path, f: impl FnOnce(&mut Settings)) -> anyhow::Result<()> {
 pub fn put_to_use(dir: &Path, f: impl FnOnce(&mut Settings)) -> anyhow::Result<()> {
     let before = load(dir)?;
     change(dir, f)?;
-    kernel::apply(dir).inspect_err(|_| drop(journal::failed("设置没有改回去", change(dir, |s| *s = before))))
+    kernel::apply(dir).inspect_err(|_| {
+        drop(journal::failed(
+            &tr!("设置没有改回去", "The settings could not be changed back"),
+            change(dir, |s| *s = before),
+        ))
+    })
 }
 
 /// The settings that need a permission, give one or change the system, which stay as they are when
@@ -134,7 +140,8 @@ pub fn restore(dir: &Path, preferences: &Value) -> anyhow::Result<()> {
     let mut all = serde_json::to_value(load(dir)?)?;
     let kept = preferences.as_object().into_iter().flatten().filter(|(key, _)| !OF_THIS_MAC.contains(&key.as_str()));
     kept.for_each(|(key, value)| all[key] = value.clone());
-    let settings: Settings = serde_json::from_value(all).context("备份中的设置格式错误")?;
+    let settings: Settings =
+        serde_json::from_value(all).context(tr!("备份中的设置格式错误", "The settings in the backup are damaged"))?;
     change(dir, |s| *s = settings)
 }
 
@@ -186,7 +193,10 @@ pub fn release_system(dir: &Path) {
         Ok(helper.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn()?)
     });
     if helper.is_err() {
-        let _ = journal::failed("没有恢复系统的网络设置", takeover::give_back_after(dir, std::process::id()));
+        let _ = journal::failed(
+            &tr!("没有恢复系统的网络设置", "The network settings of macOS were not restored"),
+            takeover::give_back_after(dir, std::process::id()),
+        );
     }
 }
 
@@ -204,18 +214,24 @@ pub fn authorize(dir: &Path) -> anyhow::Result<()> {
 
 pub fn authorize_file(kernel: &Path) -> anyhow::Result<()> {
     if !kernel.exists() {
-        bail!("还没有安装内核，请先下载");
+        bail!(tr!("还没有安装内核，请先下载", "There is no kernel yet. Download it first"));
     }
-    let error = ask_administrator(AUTHORIZE, &[kernel.as_os_str()])?;
-    if is_authorized_file(kernel) { Ok(()) } else { Err(refused("授权", &error)) }
+    // It says what that means: this is where everyone comes by.
+    let question = tr!(
+        "云帆要让内核以 root 身份运行，TUN 模式和按软件分流需要它。\n\n授权会一直有效，关闭 TUN 也不会收回。在此期间，本机管理员账户下的任何程序都能以 root 身份运行这个内核。可以在“设置 → 内核和节点”中撤销。",
+        "Yunfan wants the kernel to run as root, which TUN mode and rules by app need.\n\nThe permission lasts, also when TUN is turned off. Until you revoke it, any program under an administrator account of this Mac can run this kernel as root. You can do that in “Settings → Kernel & Nodes”."
+    );
+    let error = ask_administrator(AUTHORIZE, &[kernel.as_os_str(), question.as_ref()])?;
+    if is_authorized_file(kernel) { Ok(()) } else { Err(refused(&tr!("授权", "Authorization"), &error)) }
 }
 
 /// Lets the kernel run only as the user again.
 pub fn revoke(dir: &Path) -> anyhow::Result<()> {
     let kernel = binary(dir);
     let owner = std::fs::metadata(dir)?.uid().to_string();
-    let error = ask_administrator(REVOKE, &[kernel.as_os_str(), owner.as_ref()])?;
-    if is_authorized_file(&kernel) { Err(refused("撤销授权", &error)) } else { Ok(()) }
+    let question = tr!("云帆要撤销内核的 root 权限。", "Yunfan wants to take the root permission of the kernel back.");
+    let error = ask_administrator(REVOKE, &[kernel.as_os_str(), owner.as_ref(), question.as_ref()])?;
+    if is_authorized_file(&kernel) { Err(refused(&tr!("撤销授权", "Revoking"), &error)) } else { Ok(()) }
 }
 
 /// Runs a script that asks for the password in the system's own dialog, and gives what it says of errors.
@@ -226,5 +242,9 @@ fn ask_administrator(script: &str, args: &[&OsStr]) -> anyhow::Result<String> {
 
 fn refused(what: &str, error: &str) -> anyhow::Error {
     // -128 is the user's Cancel.
-    if error.contains("-128") { anyhow!("已取消{what}") } else { anyhow!("{what}失败：{error}") }
+    if error.contains("-128") {
+        anyhow!(tr!("已取消{what}", "Cancelled: {what}"))
+    } else {
+        anyhow!(tr!("{what}失败：{error}", "{what} failed: {error}"))
+    }
 }

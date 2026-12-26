@@ -3,6 +3,7 @@
 use crate::api::{Api, app_of, process_name};
 use crate::delay::TestEntry;
 use crate::log;
+use crate::tr;
 use anyhow::{Context, Result, bail};
 use std::fs::{self, File};
 use std::io::Read;
@@ -32,7 +33,7 @@ impl Process {
             .stdout(Stdio::null())
             .stderr(log::create(dir)?)
             .spawn()
-            .context("无法启动 sing-box")?;
+            .context(tr!("无法启动 sing-box", "Could not start sing-box"))?;
         if let Err(e) = fs::write(dir.join(PID_FILE), child.id().to_string()) {
             let _ = child.kill();
             let _ = child.wait();
@@ -47,7 +48,7 @@ impl Process {
         let last = log::tail(&self.dir, 1).unwrap_or_default().pop();
         // Only a fatal line is about the end: others say what the kernel did before it.
         let reason = last.filter(|l| l.level == "FATAL").map(|l| l.message);
-        Some(reason.unwrap_or_else(|| format!("内核已退出：{status}")))
+        Some(reason.unwrap_or_else(|| tr!("内核已退出：{status}", "The kernel quit: {status}")))
     }
 
     pub fn id(&self) -> u32 {
@@ -60,7 +61,7 @@ impl Process {
 
     /// Makes the kernel read its config again. Its connections end.
     pub fn reload(&self) -> Result<()> {
-        self.signal(libc::SIGHUP).context("无法让内核重新加载")
+        self.signal(libc::SIGHUP).context(tr!("无法让内核重新加载", "Could not have the kernel reload"))
     }
 
     fn signal(&self, signal: libc::c_int) -> std::io::Result<()> {
@@ -90,7 +91,9 @@ pub fn memory_of(id: u32) -> Result<Option<Memory>> {
         return Ok(Some(Memory::Own(bytes)));
     }
     let output = Command::new("/bin/ps").args(["-o", "rss=", "-p", &id.to_string()]).output();
-    let text = String::from_utf8_lossy(&output.context("无法读取内存")?.stdout).into_owned();
+    let text =
+        String::from_utf8_lossy(&output.context(tr!("无法读取内存", "Could not read the memory in use"))?.stdout)
+            .into_owned();
     Ok(text.trim().parse::<u64>().ok().map(|kilobytes| Memory::WithShared(kilobytes * 1024)))
 }
 
@@ -130,7 +133,10 @@ pub fn stop_leftover(binary: &Path, dir: &Path) -> Result<()> {
     let mut signal = libc::SIGTERM;
     while is_kernel() {
         if start.elapsed() > STOP_TIMEOUT * 2 {
-            bail!("无法结束上次残留的内核（进程 {pid}）");
+            bail!(tr!(
+                "无法结束上次残留的内核（进程 {pid}）",
+                "Could not end the kernel left over from last time (process {pid})"
+            ));
         }
         // One that is gone by now is what is wanted.
         let _ = send(pid, signal);

@@ -1,0 +1,157 @@
+_version: 2
+
+settingsForms.unsaved:
+  en: "Unsaved changes"
+  zh: "有未保存的修改"
+
+settingsForms.collapse:
+  en: "Hide"
+  zh: "收起"
+
+settingsForms.discard:
+  en: "Discard"
+  zh: "放弃修改"
+
+settingsForms.saved:
+  en: "Saved"
+  zh: "已保存"
+
+settingsForms.port:
+  en: "Proxy port"
+  zh: "代理端口"
+
+settingsForms.portDetail:
+  en: "127.0.0.1:%{port}, HTTP and SOCKS5. Enter it in apps that have their own proxy setting."
+  zh: "127.0.0.1:%{port}，支持 HTTP 和 SOCKS5。自己设置代理的软件填这个地址。"
+
+settingsForms.terminal:
+  en: "Terminal"
+  zh: "终端"
+
+settingsForms.terminalDetail:
+  en: "Commands in the terminal ignore the system proxy. Copy this and run it there; it only affects that window."
+  zh: "终端里的命令不看系统代理。复制后在终端运行，只对那个窗口有效。"
+
+settingsForms.copyCommand:
+  en: "Copy Proxy Command"
+  zh: "复制代理命令"
+
+settingsForms.noExceptions:
+  en: "No exceptions; everything uses the system proxy."
+  zh: "没有例外，都走系统代理。"
+
+settingsForms.except:
+  en: "Not through the system proxy: %{hosts}%{more}"
+  zh: "%{hosts}%{more}不走系统代理。"
+
+settingsForms.moreHosts:
+  en: " and others (%{count} in all)"
+  zh: " 等 %{count} 项"
+
+settingsForms.exceptions:
+  en: "Exceptions"
+  zh: "例外"
+
+settingsForms.exceptionsLabel:
+  en: "Addresses that do not use the proxy"
+  zh: "不走代理的地址"
+
+settingsForms.exceptionsDetail:
+  en: "One per line, such as *.local or 10.0.0.0/8."
+  zh: "每行一个，例如 *.local 或 10.0.0.0/8。"
+
+settingsForms.delayTest:
+  en: "Delay test"
+  zh: "测速"
+
+settingsForms.delayTestDetail:
+  en: "The URL to test with, how often to test, and the tolerance for switching."
+  zh: "使用的网址、自动测速的间隔和切换的容差。"
+
+settingsForms.testUrl:
+  en: "Test URL"
+  zh: "测速网址"
+
+settingsForms.testUrlDetail:
+  en: "Used by manual tests and automatic policy groups. Best is a URL that returns very little."
+  zh: "手动测速和自动策略组都用它，最好选返回内容很少的网址。"
+
+settingsForms.interval:
+  en: "Automatic test interval (seconds)"
+  zh: "自动测速间隔（秒）"
+
+settingsForms.intervalDetail:
+  en: "30 to 1800. Only affects policy groups that choose the fastest node."
+  zh: "30 到 1800。只影响自动选最快的策略组。"
+
+settingsForms.intervalLabel:
+  en: "Automatic test interval"
+  zh: "自动测速间隔"
+
+settingsForms.tolerance:
+  en: "Switching tolerance (milliseconds)"
+  zh: "切换容差（毫秒）"
+
+settingsForms.toleranceDetail:
+  en: "Only switch to a node that is at least this much faster, so it does not jump back and forth."
+  zh: "其他节点至少快这么多时才切换，避免来回跳。"
+
+settingsForms.toleranceLabel:
+  en: "Switching tolerance"
+  zh: "切换容差"
+
+settingsForms.kernel:
+  en: "DNS, sniffing and TUN"
+  zh: "DNS、嗅探和 TUN"
+
+settingsForms.kernelDetail:
+  en: "Also the MTU, domains without a fake IP and ranges outside TUN. Saving closes connections."
+  zh: "还有 MTU、不使用假 IP 的域名和不经过 TUN 的网段。保存时连接会断开。"
+
+settingsForms.directDns:
+  en: "Direct DNS"
+  zh: "直连 DNS"
+
+settingsForms.directDnsDetail:
+  en: "Resolves sites that connect directly and the addresses of nodes, such as https://223.5.5.5/dns-query or 223.5.5.5."
+  zh: "解析直连网站和节点地址，例如 https://223.5.5.5/dns-query 或 223.5.5.5。"
+
+settingsForms.proxyDns:
+  en: "Proxy DNS"
+  zh: "代理 DNS"
+
+settingsForms.proxyDnsDetail:
+  en: "Resolves other sites through a node."
+  zh: "通过节点解析其他网站。"
+
+settingsForms.realIp:
+  en: "Domains without a fake IP"
+  zh: "不使用假 IP 的域名"
+
+settingsForms.realIpDetail:
+  en: "One per line. +.lan includes all subdomains, * stands for any text."
+  zh: "每行一个。+.lan 包括所有子域名，* 代表任意文字。"
+
+settingsForms.sniff:
+  en: "Domain sniffing"
+  zh: "域名嗅探"
+
+settingsForms.sniffDetail:
+  en: "Reads the domain from the connection, so rules also work for apps that connect to an IP directly."
+  zh: "从连接内容中识别域名，让规则对直接访问 IP 的软件也有效。"
+
+settingsForms.stack:
+  en: "TUN stack"
+  zh: "TUN 协议栈"
+
+settingsForms.stackDetail:
+  en: "mixed balances speed and compatibility. Change it only if there are problems."
+  zh: "mixed 兼顾速度和兼容性，遇到问题再换。"
+
+settingsForms.excluded:
+  en: "Ranges outside TUN"
+  zh: "不经过 TUN 的网段"
+
+settingsForms.excludedDetail:
+  en: "One per line, such as 100.64.0.0/10."
+  zh: "每行一个，例如 100.64.0.0/10。"

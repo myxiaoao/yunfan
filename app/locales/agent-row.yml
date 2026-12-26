@@ -1,0 +1,57 @@
+_version: 2
+
+agentRow.off:
+  en: "Off"
+  zh: "关闭"
+
+agentRow.read:
+  en: "View only"
+  zh: "只能查看"
+
+agentRow.control:
+  en: "View and switch"
+  zh: "可以查看和切换"
+
+agentRow.offDetail:
+  en: "The terminal command and tools such as Claude Code cannot access Yunfan."
+  zh: "终端命令和 Claude Code 这类工具不能访问云帆。"
+
+agentRow.readDetail:
+  en: "They can view nodes, rules, logs and the sites being visited, and preview changes, but not make them."
+  zh: "可以查看节点、规则、日志和正在访问的网站，也可以预览修改，不能执行。"
+
+agentRow.controlDetail:
+  en: "Besides viewing, they can switch nodes and modes and add rules. You confirm bulk edits and deletions in Yunfan. They cannot read subscription links, stop the kernel or change settings."
+  zh: "除了查看，还可以切换节点和模式、添加规则。成批修改或删除规则时，由你在云帆里确认。不能读取订阅链接、停止内核或修改设置。"
+
+agentRow.title:
+  en: "Command line and AI tools"
+  zh: "命令行和 AI 工具"
+
+agentRow.done:
+  en: "Changes since Yunfan opened:"
+  zh: "打开云帆以来的修改："
+
+agentRow.usage:
+  en: "Allow the visit summary"
+  zh: "允许查看访问汇总"
+
+agentRow.usageDetail:
+  en: "Lets AI tools read which apps visited which sites over the last 7 days, and how often, to analyze your rules. This is sent to the provider of the tool."
+  zh: "让 AI 工具读取最近 7 天哪些软件访问过哪些网站、各多少次，用来分析规则。这些内容会发给它的服务商。"
+
+agentRow.connect:
+  en: "Connect a tool"
+  zh: "接入方法"
+
+agentRow.connectDetail:
+  en: "Install the yunfan command first. For Claude Code, then copy the connect command and run it in the terminal."
+  zh: "先安装 yunfan 命令；要给 Claude Code 使用，再复制接入命令到终端运行。"
+
+agentRow.install:
+  en: "Install Command"
+  zh: "安装命令"
+
+agentRow.copy:
+  en: "Copy Connect Command"
+  zh: "复制接入命令"

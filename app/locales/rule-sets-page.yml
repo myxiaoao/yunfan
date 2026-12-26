@@ -1,0 +1,129 @@
+_version: 2
+
+ruleSetsPage.byHand:
+  en: "Update manually"
+  zh: "手动更新"
+
+ruleSetsPage.daily:
+  en: "Update daily"
+  zh: "每天更新"
+
+ruleSetsPage.weekly:
+  en: "Update weekly"
+  zh: "每周更新"
+
+ruleSetsPage.interval:
+  en: "Update interval of rule sets"
+  zh: "规则集的更新间隔"
+
+ruleSetsPage.scheduled:
+  en: "Scheduled updates"
+  zh: "定时更新"
+
+ruleSetsPage.updateAll:
+  en: "Update All"
+  zh: "全部更新"
+
+ruleSetsPage.create:
+  en: "Add Rule Set…"
+  zh: "添加规则集…"
+
+ruleSetsPage.none:
+  en: "No rule sets yet"
+  zh: "还没有规则集"
+
+ruleSetsPage.download:
+  en: "Download from URL"
+  zh: "从网址下载"
+
+ruleSetsPage.own:
+  en: "Write my own"
+  zh: "自己填写"
+
+ruleSetsPage.how:
+  en: "How to add"
+  zh: "添加方式"
+
+ruleSetsPage.name:
+  en: "Rule set name"
+  zh: "规则集名称"
+
+ruleSetsPage.namePlaceholder:
+  en: "Name, such as spotify"
+  zh: "名称，例如 spotify"
+
+ruleSetsPage.address:
+  en: "Rule set URL"
+  zh: "规则集网址"
+
+ruleSetsPage.addressPlaceholder:
+  en: "URL, optional"
+  zh: "网址，可以留空"
+
+ruleSetsPage.addressDetail:
+  en: "The URL can be a sing-box rule set (.srs, .json) or a Clash or Surge rule list, which is converted. Without one, the set of this name is downloaded from MetaCubeX’s domain collection."
+  zh: "网址可以是 sing-box 规则集（.srs、.json），也可以是 Clash 和 Surge 的规则列表，会自动转换。留空时，按名称从 MetaCubeX 的域名规则库下载。"
+
+ruleSetsPage.useDetail:
+  en: "A set only takes effect once a rule uses it."
+  zh: "添加后，在“添加规则”里选择它才会生效。"
+
+ruleSetsPage.askRemove:
+  en: "Delete the rule set “%{name}”?"
+  zh: "删除规则集「%{name}」？"
+
+ruleSetsPage.askRemoveDetail:
+  en: "You can add it again, or restore it from Backups in Settings."
+  zh: "之后可以重新添加，或在设置的“备份”中恢复。"
+
+ruleSetsPage.lines:
+  en: "Your own, %{lines}"
+  zh: "自定义，%{lines}"
+
+ruleSetsPage.local:
+  en: "Local file"
+  zh: "本地文件"
+
+ruleSetsPage.updating:
+  en: "Updating"
+  zh: "正在更新"
+
+ruleSetsPage.waiting:
+  en: "Waiting for the first update"
+  zh: "等待第一次更新"
+
+ruleSetsPage.updated:
+  en: "Updated %{time}"
+  zh: "更新于 %{time}"
+
+ruleSetsPage.update:
+  en: "Update"
+  zh: "更新"
+
+ruleSetsPage.editLines:
+  en: "Edit…"
+  zh: "编辑…"
+
+ruleSetsPage.editAddress:
+  en: "Change URL…"
+  zh: "修改网址…"
+
+ruleSetsPage.editOf:
+  en: "Edit %{name}"
+  zh: "编辑 %{name}"
+
+ruleSetsPage.moreFor:
+  en: "More actions for %{name}"
+  zh: "%{name} 的更多操作"
+
+ruleSetsPage.failed:
+  en: "Update failed"
+  zh: "更新失败"
+
+ruleSetsPage.failedKept:
+  en: "Update failed; the version from before is still in use"
+  zh: "更新失败，仍在使用之前的版本"
+
+ruleSetsPage.retryOf:
+  en: "Retry the update of %{name}"
+  zh: "重试更新 %{name}"

@@ -1,0 +1,68 @@
+{
+  "name": {
+    "message": "Yunfan · Fixed Route"
+  },
+  "description": {
+    "message": "Keeps this browser profile on one port and route of Yunfan."
+  },
+  "language": {
+    "message": "en"
+  },
+  "title": {
+    "message": "Fixed route"
+  },
+  "titleDetail": {
+    "message": "Pages in this browser profile only use the port below."
+  },
+  "port": {
+    "message": "Port"
+  },
+  "guardDetail": {
+    "message": "Checks the exit when the browser opens and every minute after that. Pages stop opening when the country is wrong."
+  },
+  "check": {
+    "message": "Check Route"
+  },
+  "help": {
+    "message": "Add ports in Yunfan under “Settings → Ports & Sharing → Ports with a fixed route”. When the port is not open, pages fail to load; they never take another route."
+  },
+  "unknown": {
+    "message": "an unknown region"
+  },
+  "checking": {
+    "message": "Checking…"
+  },
+  "held": {
+    "message": " Pages are held back."
+  },
+  "noPort": {
+    "message": "Port $1 does not work.$2 Make sure that Yunfan is running and has this port."
+  },
+  "noNetwork": {
+    "message": "No network."
+  },
+  "wrong": {
+    "message": "The exit is now in $1, not in $2. Pages are held back."
+  },
+  "exit": {
+    "message": "Exit $1, $2"
+  },
+  "only": {
+    "message": "Only open pages from $1"
+  },
+  "badPort": {
+    "message": "The port must be between 1024 and 65535"
+  },
+  "otherExtension": {
+    "message": "Another extension controls the proxy. Turn it off first."
+  },
+  "managed": {
+    "message": "An administrator sets the proxy of this browser, so it cannot be changed."
+  },
+  "noExit": {
+    "message": "No exit address was found"
+  },
+  "badge": {
+    "message": "Off"
+  }
+}

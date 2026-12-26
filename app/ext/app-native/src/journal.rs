@@ -1,6 +1,8 @@
 //! Notes in the app's own log.
 
 use core_lib::journal;
+use core_lib::language::Choice;
+use core_lib::tr;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -11,11 +13,14 @@ pub fn open(dir: &Path) {
     let mut is_first = false;
     FOLDER.get_or_init(|| {
         is_first = true;
+        // Before anything is said.
+        Choice::saved(dir).apply();
         dir.to_owned()
     });
     // What went before it and has no end was cut off.
     if is_first {
-        info(concat!("云帆 ", env!("CARGO_PKG_VERSION"), " 已打开"));
+        let version = env!("CARGO_PKG_VERSION");
+        info(&tr!("云帆 {version} 已打开", "Yunfan {version} opened"));
     }
 }
 
@@ -29,7 +34,7 @@ pub fn warn(what: &str) {
 
 /// Notes why `what` failed, and hands the result on.
 pub fn failed<T>(what: &str, result: anyhow::Result<T>) -> anyhow::Result<T> {
-    result.inspect_err(|e| add("ERROR", &format!("{what}：{e:#}")))
+    result.inspect_err(|e| add("ERROR", &tr!("{what}：{e:#}", "{what}: {e:#}")))
 }
 
 fn add(level: &str, what: &str) {

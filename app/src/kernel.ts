@@ -2,6 +2,7 @@
 import { batch, cleanup } from "nsh";
 import { focusedWindow } from "nsh/desktop";
 import { Kernel, Settings, type Group, type Memory, type Snapshot } from "app-native";
+import { t } from "./i18n";
 import { targetName } from "./names";
 import type { Page } from "./navigation";
 import { askToNotify, notify } from "./notify";
@@ -13,9 +14,24 @@ export type Status =
 
 /** How the kernel chooses where traffic goes. */
 export const MODES = [
-  { mode: "rule", label: "按规则" },
-  { mode: "global", label: "全局代理" },
-  { mode: "direct", label: "全部直连" },
+  {
+    mode: "rule",
+    get label() {
+      return t("mode.rule");
+    },
+  },
+  {
+    mode: "global",
+    get label() {
+      return t("mode.global");
+    },
+  },
+  {
+    mode: "direct",
+    get label() {
+      return t("mode.direct");
+    },
+  },
 ];
 
 const REFRESH_MS = 1000;
@@ -77,20 +93,17 @@ export function takenPort(reason: string): number | null {
 export function advice(reason: string): string {
   const port = takenPort(reason);
   if (port !== null) {
-    const holder = /（占用端口的是 (.+)）$/.exec(reason)?.[1];
-    const at = `端口${port ? ` ${port} ` : ""}`;
-    return holder
-      ? `${at}被 ${holder} 占用。退出它后重试，或换一个端口。`
-      : `${at}被其他软件占用。退出那个软件后重试，或换一个端口。`;
+    const holder = /[（(](?:占用端口的是|the port is used by) (.+)[）)]$/.exec(reason)?.[1];
+    const at = port ? t("kernel.port", { port }) : t("kernel.thePort");
+    return holder ? t("kernel.heldBy", { port: at, holder }) : t("kernel.held", { port: at });
   }
-  if (/格式错误|文件损坏/.test(reason)) return "可以在“设置 → 数据和工具 → 备份”中恢复到之前的备份。";
-  if (reason.includes("configure tun interface"))
-    return "TUN 没有建立，可能是其他代理或 VPN 软件正在使用。退出它们后重试。";
-  return "可以在日志中查看经过，或直接重试。";
+  if (/格式错误|文件损坏|is damaged/.test(reason)) return t("kernel.restore");
+  if (reason.includes("configure tun interface")) return t("kernel.noTun");
+  return t("kernel.seeLog");
 }
 
 /** What people are to know first when the kernel is gone. */
-const GOES_DIRECT = "现在直接上网，不经过节点。";
+const goesDirect = () => t("kernel.goesDirect");
 
 export async function toggle() {
   const kind = status().kind;
@@ -104,7 +117,7 @@ export async function toggle() {
   await start();
   const now = status();
   // With no window there is nothing else to see it by, and the traffic goes on without a node.
-  if (now.kind === "failed" && !focusedWindow()) notify("代理没有启动", GOES_DIRECT + advice(now.reason));
+  if (now.kind === "failed" && !focusedWindow()) notify(t("kernel.notStarted"), goesDirect() + advice(now.reason));
 }
 
 /** The last start, which may still go on. */
@@ -137,9 +150,9 @@ export async function syncProxy() {
   setProxyProblem(problem);
   setProxyTaken(false);
   await syncDns().catch((e) => {
-    if (!focusedWindow()) notify("系统 DNS 没有改好", message(e), "settings");
+    if (!focusedWindow()) notify(t("kernel.dnsFailed"), message(e), "settings");
   });
-  if (problem && !focusedWindow()) notify("系统代理没有生效", problem, "settings");
+  if (problem && !focusedWindow()) notify(t("kernel.proxyFailed"), problem, "settings");
 }
 
 /** Lets the system's DNS servers follow the setting and the TUN. */
@@ -161,7 +174,7 @@ async function lookAtProxy() {
   const taken = await Settings.proxyTaken().catch(() => false);
   if (taken === proxyTaken() || !isRunning()) return;
   setProxyTaken(taken);
-  if (taken && !focusedWindow()) notify("系统代理被改掉了", "软件现在不经过云帆。点击后可以重新设置。", "settings");
+  if (taken && !focusedWindow()) notify(t("kernel.proxyTaken"), t("kernel.proxyTakenDetail"), "settings");
 }
 
 let crashes: number[] = [];
@@ -174,13 +187,14 @@ async function recover(reason: string) {
   if (crashes.length >= MAX_CRASHES) {
     end({ kind: "failed", reason });
     await syncProxy();
-    notify("云帆已停止代理", `${GOES_DIRECT}内核反复退出：${reason}`);
+    notify(t("kernel.stopped"), t("kernel.crashes", { direct: goesDirect(), reason }));
     return;
   }
   await start();
   const result = status();
-  if (result.kind === "failed") notify("云帆已停止代理", `${GOES_DIRECT}内核退出后无法重启：${result.reason}`);
-  else notify("内核已自动重启", `刚才异常退出：${reason}`);
+  if (result.kind === "failed")
+    notify(t("kernel.stopped"), t("kernel.notRestarted", { direct: goesDirect(), reason: result.reason }));
+  else notify(t("kernel.restarted"), t("kernel.restartedDetail", { reason }));
 }
 
 /** The last restart, which the next one waits for: a setting may change while it goes on. */
@@ -228,11 +242,11 @@ export async function refreshGroups(isSeen = true) {
 }
 
 /** Closes one connection, or all without an `id`. */
-export const disconnect = (id?: string) => attempt("没有断开连接", () => Kernel.close(id ?? null));
+export const disconnect = (id?: string) => attempt(t("kernel.notClosed"), () => Kernel.close(id ?? null));
 
 /** Closes these connections; some may have ended meanwhile. */
 export const disconnectAll = (ids: string[]) =>
-  attempt("没有断开连接", async () => {
+  attempt(t("kernel.notClosed"), async () => {
     for (const id of ids) await Kernel.close(id);
   });
 
@@ -256,19 +270,19 @@ export async function attempt(what: string, action: () => Promise<unknown>): Pro
 }
 
 export async function setMode(next: string) {
-  await attempt("没有切换模式", () => Kernel.setMode(next));
+  await attempt(t("kernel.modeFailed"), () => Kernel.setMode(next));
   await refreshGroups();
 }
 
 export async function select(group: string, member: string) {
-  await attempt(`${group} 没有切换到 ${targetName(member)}`, () => Kernel.select(group, member));
+  await attempt(t("kernel.notSwitched", { group, member: targetName(member) }), () => Kernel.select(group, member));
   await refreshGroups();
 }
 
 export async function test(group: string) {
   if (testing().includes(group)) return;
   setTesting([...testing(), group]);
-  await attempt("测速没有完成", () => Kernel.test(group || null));
+  await attempt(t("kernel.testFailed"), () => Kernel.test(group || null));
   await refreshGroups();
   glide();
   batch(() => {
@@ -281,7 +295,7 @@ export async function test(group: string) {
 export async function testNode(node: string) {
   if (testing().includes(node)) return;
   setTesting([...testing(), node]);
-  await attempt("测速没有完成", () => Kernel.answers(node));
+  await attempt(t("kernel.testFailed"), () => Kernel.answers(node));
   await refreshGroups();
   setTesting(testing().filter((n) => n !== node));
 }

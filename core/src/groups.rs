@@ -7,6 +7,7 @@ use crate::options;
 use crate::ports;
 use crate::rules::{REJECT, rules, target};
 use crate::subscription::Subscription;
+use crate::tr;
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -87,11 +88,11 @@ pub fn save(template: &mut Value, old: Option<&str>, group: &Group) -> Result<()
     let name = group.name.trim();
     check_name(template, old, name)?;
     if group.members.is_empty() && group.nodes.is_none() {
-        bail!("请选择至少一个成员，或者包含节点");
+        bail!(tr!("请选择至少一个成员，或者包含节点", "Select at least one member, or include nodes"));
     }
     let known = choices(template);
     if let Some(unknown) = group.members.iter().find(|m| !known.contains(m)) {
-        bail!("没有策略组「{unknown}」");
+        bail!(tr!("没有策略组「{unknown}」", "No policy group “{unknown}”"));
     }
 
     let test = options::read_test(template);
@@ -100,7 +101,7 @@ pub fn save(template: &mut Value, old: Option<&str>, group: &Group) -> Result<()
         || json!({ "type": "", "tag": name, "interrupt_exist_connections": true }),
         |i| template["outbounds"][i].clone(),
     );
-    let fields = outbound.as_object_mut().context("策略组格式错误")?;
+    let fields = outbound.as_object_mut().context(tr!("策略组格式错误", "The policy group is damaged"))?;
     fields.insert("type".into(), json!(if group.choice == Choice::Delay { "urltest" } else { "selector" }));
     match group.choice {
         Choice::Speed => drop(fields.insert(PICK.into(), json!("speed"))),
@@ -116,7 +117,8 @@ pub fn save(template: &mut Value, old: Option<&str>, group: &Group) -> Result<()
     if group.choice != Choice::Delay {
         AUTOMATIC.iter().for_each(|key| drop(fields.shift_remove(*key)));
     }
-    let all = template["outbounds"].as_array_mut().context("模板缺少 outbounds")?;
+    let all =
+        template["outbounds"].as_array_mut().context(tr!("模板缺少 outbounds", "The template has no outbounds"))?;
     match index {
         Some(i) => all[i] = outbound,
         None => all.push(outbound),
@@ -134,7 +136,9 @@ pub fn save(template: &mut Value, old: Option<&str>, group: &Group) -> Result<()
 pub fn add_nodes(template: &mut Value, names: &[String]) -> Result<()> {
     for name in names {
         let index = find(template, name)?;
-        let group = template["outbounds"][index].as_object_mut().context("策略组格式错误")?;
+        let group = template["outbounds"][index]
+            .as_object_mut()
+            .context(tr!("策略组格式错误", "The policy group is damaged"))?;
         group.entry("nodes").or_insert_with(|| selection(&Nodes::default()));
     }
     Ok(())
@@ -144,13 +148,23 @@ pub fn add_nodes(template: &mut Value, names: &[String]) -> Result<()> {
 pub fn remove(template: &mut Value, name: &str) -> Result<()> {
     let index = find(template, name)?;
     if name == GLOBAL {
-        bail!("「全局代理」模式使用这个策略组，不能删除");
+        bail!(tr!(
+            "「全局代理」模式使用这个策略组，不能删除",
+            "The “Global” mode uses this policy group, so it cannot be deleted"
+        ));
     }
     let uses = uses(template, name);
     if !uses.is_empty() {
-        bail!("还有{}在使用「{name}」，改走其他策略组后才能删除", uses.join("、"));
+        bail!(tr!(
+            "还有{}在使用「{name}」，改走其他策略组后才能删除",
+            "“{name}” is still used by {}. Give them another policy group before you delete it",
+            uses.join(&tr!("、", ", "))
+        ));
     }
-    template["outbounds"].as_array_mut().context("模板缺少 outbounds")?.remove(index);
+    template["outbounds"]
+        .as_array_mut()
+        .context(tr!("模板缺少 outbounds", "The template has no outbounds"))?
+        .remove(index);
     Ok(())
 }
 
@@ -194,7 +208,8 @@ fn place_in(selection: &mut Value, places: &Places) {
 pub fn preview(subscriptions: &[Subscription], nodes: &Nodes, places: &Places) -> Result<Vec<String>> {
     let mut selection = selection(nodes);
     place_in(&mut selection, places);
-    config::matching(subscriptions, &selection).context("筛选条件不是有效的正则表达式")
+    config::matching(subscriptions, &selection)
+        .context(tr!("筛选条件不是有效的正则表达式", "The filter is not a valid regular expression"))
 }
 
 /// Follows a subscription's new name; whether a group or a port named the old one.
@@ -214,19 +229,22 @@ pub fn rename_subscription(template: &mut Value, old: &str, new: &str) -> bool {
 
 fn check_name(template: &Value, old: Option<&str>, name: &str) -> Result<()> {
     if name.is_empty() {
-        bail!("请填写策略组名称");
+        bail!(tr!("请填写策略组名称", "Enter a name for the policy group"));
     }
     if name == REJECT || name == config::EMPTY_GROUP || name.contains(NODE_MARK) {
-        bail!("不能使用这个名称：{name}");
+        bail!(tr!("不能使用这个名称：{name}", "This name cannot be used: {name}"));
     }
     if old == Some(name) {
         return Ok(());
     }
     if old == Some(GLOBAL) {
-        bail!("「全局代理」模式使用这个策略组，不能改名");
+        bail!(tr!(
+            "「全局代理」模式使用这个策略组，不能改名",
+            "The “Global” mode uses this policy group, so it cannot be renamed"
+        ));
     }
     if choices(template).iter().any(|c| c == name) {
-        bail!("已有同名策略组：{name}");
+        bail!(tr!("已有同名策略组：{name}", "There already is a policy group of this name: {name}"));
     }
     Ok(())
 }
@@ -241,7 +259,7 @@ fn check_circle(template: &Value, name: &str) -> Result<()> {
         path.push((at, next + 1));
         if member == name {
             let way: Vec<&str> = path.iter().map(|(n, _)| *n).chain([name]).collect();
-            bail!("策略组不能互相包含：{}", way.join(" → "));
+            bail!(tr!("策略组不能互相包含：{}", "Policy groups cannot contain each other: {}", way.join(" → ")));
         }
         if !path.iter().any(|(n, _)| n == member) {
             path.push((member, 0));
@@ -255,24 +273,24 @@ fn uses(template: &Value, name: &str) -> Vec<String> {
     let mut uses = vec![];
     let count = rules(template).iter().filter(|r| target(r).as_deref() == Some(name)).count();
     if count > 0 {
-        uses.push(format!(" {count} 条规则"));
+        uses.push(tr!(" {count} 条规则", "rules ({count})"));
     }
     if template["route"]["final"] == name {
-        uses.push("「其他流量」".into());
+        uses.push(tr!("「其他流量」", "“Other traffic”"));
     }
     let holders = list(template).into_iter().filter(|g| g.members.iter().any(|m| m == name));
-    uses.extend(holders.map(|g| format!("策略组「{}」", g.name)));
+    uses.extend(holders.map(|g| tr!("策略组「{}」", "policy group “{}”", g.name)));
     let ports = ports::list(template).into_iter().filter(|p| p.uses(name));
-    uses.extend(ports.map(|p| format!("端口 {} ", p.port)));
+    uses.extend(ports.map(|p| tr!("端口 {} ", "port {}", p.port)));
     let devices = devices::list(template).into_iter().filter(|d| d.outbound == name);
-    uses.extend(devices.map(|d| format!("设备「{}」", if d.name.is_empty() { d.key } else { d.name })));
+    uses.extend(devices.map(|d| tr!("设备「{}」", "device “{}”", if d.name.is_empty() { d.key } else { d.name })));
     let networks = networks::list(template).into_iter().filter(|n| n.outbound == name);
-    uses.extend(networks.map(|n| format!("网络「{}」", n.name)));
+    uses.extend(networks.map(|n| tr!("网络「{}」", "network “{}”", n.name)));
     if named_in(&template["dns"], name) {
         uses.push(" DNS ".into());
     }
     if named_in(&template["http_clients"], name) || named_in(&template["route"]["rule_set"], name) {
-        uses.push("规则集下载".into());
+        uses.push(tr!("规则集下载", "rule set downloads"));
     }
     uses
 }
@@ -340,7 +358,7 @@ fn outbounds(template: &Value) -> &[Value] {
 
 fn find(template: &Value, name: &str) -> Result<usize> {
     let found = outbounds(template).iter().position(|o| is_group(o) && tag(o) == name);
-    found.with_context(|| format!("没有策略组「{name}」"))
+    found.with_context(|| tr!("没有策略组「{name}」", "No policy group “{name}”"))
 }
 
 pub(crate) fn is_group(outbound: &Value) -> bool {

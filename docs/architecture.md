@@ -72,6 +72,12 @@ sing-box 没有限速功能。端口设置了限速时，由云帆监听这个�
 
 退出应用时不能等，由应用附带的 `yunfan` 命令在后台还原。它和立即重新打开的云帆用文件锁和进程号区分先后，不会互相覆盖。
 
+## 语言
+
+界面的文字在 `app/locales/`，用 NSH 的 `t()` 读取，切换后立即更新。Rust 里的报错、日志和 AI 工具看到的说明用 `core/src/language.rs` 的 `tr!`，两种语言写在同一处，参数在编译时检查。两边用同样的规则决定语言：`settings.json` 里的选择，没有选择时是 macOS 首选语言里第一个支持的，都不支持时用英文。`yunfan` 命令也一样。
+
+日志按写入时的语言保存，不会翻译以前的内容。
+
 ## 数据目录
 
 `~/Library/Application Support/io.github.myxiaoao.yunfan`：

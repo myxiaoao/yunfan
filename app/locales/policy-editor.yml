@@ -1,0 +1,89 @@
+_version: 2
+
+policyEditor.manual:
+  en: "Manual"
+  zh: "手动选择"
+
+policyEditor.lowestDelay:
+  en: "Lowest delay"
+  zh: "延迟最低"
+
+policyEditor.fastest:
+  en: "Fastest download"
+  zh: "下载最快"
+
+policyEditor.name:
+  en: "Policy group name"
+  zh: "策略组名称"
+
+policyEditor.namePlaceholder:
+  en: "Policy group name, such as Hong Kong"
+  zh: "策略组名称，例如 香港"
+
+policyEditor.kind:
+  en: "How to choose"
+  zh: "选择方式"
+
+policyEditor.fastestDetail:
+  en: "Every hour, the 4 nodes with the lowest delay each download 1 MB, and it switches only to one that is clearly faster. Uses about 100 MB of node traffic a day."
+  zh: "每小时让延迟最低的 4 个节点各下载 1 MB 来比较，明显更快才切换。每天约用 100 MB 节点流量。"
+
+policyEditor.groups:
+  en: "Policy groups to include"
+  zh: "包含的策略组"
+
+policyEditor.groupsDetail:
+  en: "In the order you select them. The first is the default."
+  zh: "按选择的顺序排列，第一个是默认。"
+
+policyEditor.nodes:
+  en: "Include nodes"
+  zh: "包含节点"
+
+policyEditor.noNodes:
+  en: "No nodes match right now"
+  zh: "现在没有符合的节点"
+
+policyEditor.found:
+  en: "%{nodes} right now: %{names}%{more}"
+  zh: "现在有 %{nodes}：%{names}%{more}"
+
+policyEditor.more:
+  en: " and more"
+  zh: " 等"
+
+policyEditor.regions:
+  en: "Region in the name"
+  zh: "名称中的地区"
+
+policyEditor.regionsDetail:
+  en: "Select none for all."
+  zh: "都不选就是全部。"
+
+policyEditor.exitsHint:
+  en: "After “Check Exits and Services” in the “…” menu, you can also choose by the country a node really exits in."
+  zh: "在“…”里检测出口和服务后，还可以按节点实际所在的国家选择。"
+
+policyEditor.exits:
+  en: "Measured exit"
+  zh: "实测出口"
+
+policyEditor.exitsDetail:
+  en: "By the exit country that was found. Select none for all. Nodes that were not checked are left out."
+  zh: "按检测到的出口国家，都不选就是全部。没有检测过的节点不会加入。"
+
+policyEditor.pattern:
+  en: "Name contains"
+  zh: "名称包含"
+
+policyEditor.patternDetail:
+  en: "Can be empty. Separate several words with |. Regular expressions work too."
+  zh: "可以留空。多个词用 | 隔开，支持正则表达式。"
+
+policyEditor.patternPlaceholder:
+  en: "Such as IPLC|Premium"
+  zh: "例如 IPLC|专线"
+
+policyEditor.subscriptions:
+  en: "From subscriptions"
+  zh: "来自订阅"

@@ -1,8 +1,9 @@
 // A policy group while it changes: its name, how it chooses, and what it chooses from.
 import { resource, View } from "nsh";
 import { Policies } from "app-native";
-import { flaggedName } from "./countries";
+import { countryName, flaggedName } from "./countries";
 import { exitCountries } from "./exits";
+import { counted, listed, t } from "./i18n";
 import { message } from "./kernel";
 import {
   candidates,
@@ -29,9 +30,27 @@ import { Problem } from "./ui/layout";
 import { Card } from "./ui/surface";
 
 const WAYS: { value: Choice; label: string; testID: string }[] = [
-  { value: "user", label: "手动选择", testID: "policy-by-hand" },
-  { value: "delay", label: "延迟最低", testID: "policy-by-delay" },
-  { value: "speed", label: "下载最快", testID: "policy-by-speed" },
+  {
+    value: "user",
+    get label() {
+      return t("policyEditor.manual");
+    },
+    testID: "policy-by-hand",
+  },
+  {
+    value: "delay",
+    get label() {
+      return t("policyEditor.lowestDelay");
+    },
+    testID: "policy-by-delay",
+  },
+  {
+    value: "speed",
+    get label() {
+      return t("policyEditor.fastest");
+    },
+    testID: "policy-by-speed",
+  },
 ];
 /** The nodes a preview names. */
 const NAMED = 5;
@@ -50,38 +69,36 @@ function Editor(props: { of: Draft }) {
         <TextField
           testID="policy-name"
           class="flex-1"
-          accessibilityLabel="策略组名称"
-          placeholder="策略组名称，例如 香港"
+          accessibilityLabel={t("policyEditor.name")}
+          placeholder={t("policyEditor.namePlaceholder")}
           autoFocus
           value={props.of.name}
           onChange={({ value }) => changeDraft({ name: value })}
           onSubmit={savePolicy}
         />
         <Choices
-          accessibilityLabel="选择方式"
+          accessibilityLabel={t("policyEditor.kind")}
           of={WAYS}
           value={props.of.choice}
           onChange={({ value }) => changeDraft({ choice: value })}
         />
       </View>
       <If when={props.of.choice === "speed"}>
-        <Label kind="note">
-          每小时让延迟最低的 4 个节点各下载 1 MB 来比较，明显更快才切换。每天约用 100 MB 节点流量。
-        </Label>
+        <Label kind="note">{t("policyEditor.fastestDetail")}</Label>
       </If>
       <Chips
         id="include"
-        title="包含的策略组"
-        detail="按选择的顺序排列，第一个是默认。"
+        title={t("policyEditor.groups")}
+        detail={t("policyEditor.groupsDetail")}
         of={candidates()}
         chosen={props.of.members}
         onChange={(members) => changeDraft({ members })}
       />
       <View class="flex-row items-center gap-3">
-        <Label>包含节点</Label>
+        <Label>{t("policyEditor.nodes")}</Label>
         <Switch
           testID="policy-nodes"
-          accessibilityLabel="包含节点"
+          accessibilityLabel={t("policyEditor.nodes")}
           checked={props.of.hasNodes}
           onChange={({ checked }) => changeDraft({ hasNodes: checked })}
         />
@@ -93,8 +110,14 @@ function Editor(props: { of: Draft }) {
         <View class="flex-1">
           <Problem text={policyProblem()?.inDraft ? policyProblem()!.text : ""} />
         </View>
-        <Button testID="cancel-policy" label="取消" disabled={savingPolicy()} onPress={closeDraft} />
-        <Button testID="save-policy" variant="primary" label="保存" busy={savingPolicy()} onPress={savePolicy} />
+        <Button testID="cancel-policy" label={t("common.cancel")} disabled={savingPolicy()} onPress={closeDraft} />
+        <Button
+          testID="save-policy"
+          variant="primary"
+          label={t("common.save")}
+          busy={savingPolicy()}
+          onPress={savePolicy}
+        />
       </View>
     </Card>
   );
@@ -114,39 +137,41 @@ function NodeFields(props: { of: Draft }) {
   );
   const summary = () => {
     const nodes = found()?.nodes ?? [];
-    if (!nodes.length) return "现在没有符合的节点";
-    const named = nodes.slice(0, NAMED).join("、");
-    return `现在有 ${nodes.length} 个节点：${named}${nodes.length > NAMED ? " 等" : ""}`;
+    if (!nodes.length) return t("policyEditor.noNodes");
+    const named = listed(nodes.slice(0, NAMED));
+    return t("policyEditor.found", {
+      nodes: counted("node", nodes.length),
+      names: named,
+      more: nodes.length > NAMED ? t("policyEditor.more") : "",
+    });
   };
   return (
     <>
       <Chips
         id="region"
-        title="名称中的地区"
-        detail="都不选就是全部。"
-        of={REGIONS.map((r) => r.label)}
+        title={t("policyEditor.regions")}
+        detail={t("policyEditor.regionsDetail")}
+        of={REGIONS.map((r) => r.country)}
+        nameOf={countryName}
         chosen={props.of.regions}
         onChange={(regions) => changeDraft({ regions })}
       />
-      <If
-        when={countries().length}
-        else={<Label kind="note">在“…”里检测出口和服务后，还可以按节点实际所在的国家选择。</Label>}
-      >
+      <If when={countries().length} else={<Label kind="note">{t("policyEditor.exitsHint")}</Label>}>
         <Chips
           id="country"
-          title="实测出口"
-          detail="按检测到的出口国家，都不选就是全部。没有检测过的节点不会加入。"
+          title={t("policyEditor.exits")}
+          detail={t("policyEditor.exitsDetail")}
           of={countries()}
           nameOf={flaggedName}
           chosen={props.of.countries}
           onChange={(chosen) => changeDraft({ countries: chosen })}
         />
       </If>
-      <Field title="名称包含" detail="可以留空。多个词用 | 隔开，支持正则表达式。">
+      <Field title={t("policyEditor.pattern")} detail={t("policyEditor.patternDetail")}>
         <TextField
           testID="policy-keyword"
-          accessibilityLabel="名称包含"
-          placeholder="例如 IPLC|专线"
+          accessibilityLabel={t("policyEditor.pattern")}
+          placeholder={t("policyEditor.patternPlaceholder")}
           value={props.of.keyword}
           onChange={({ value }) => changeDraft({ keyword: value })}
           onSubmit={savePolicy}
@@ -155,8 +180,8 @@ function NodeFields(props: { of: Draft }) {
       <If when={names().length > 1}>
         <Chips
           id="subscription"
-          title="来自订阅"
-          detail="都不选就是全部。"
+          title={t("policyEditor.subscriptions")}
+          detail={t("policyEditor.regionsDetail")}
           of={names()}
           chosen={props.of.subscriptions}
           onChange={(chosen) => changeDraft({ subscriptions: chosen })}

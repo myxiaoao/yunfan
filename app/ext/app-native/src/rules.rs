@@ -5,6 +5,7 @@ use crate::{backups, journal, settings, subscriptions};
 use anyhow::bail;
 use core_lib::backup::Backup;
 use core_lib::subscription::{now, write_private};
+use core_lib::tr;
 use core_lib::{groups, rules};
 use serde_json::Value;
 use std::path::Path;
@@ -26,14 +27,14 @@ pub fn expire(dir: &Path) -> anyhow::Result<()> {
     }
     let mut ended = vec![];
     change_with(dir, |t| rules::expire(t, now()).map(|all| ended = all), || Ok(()))?;
-    ended.iter().for_each(|rule| journal::info(&format!("临时规则已到期：{rule}")));
+    ended.iter().for_each(|rule| journal::info(&tr!("临时规则已到期：{rule}", "Temporary rule ended: {rule}")));
     Ok(())
 }
 
 /// The unix second that is so many minutes from now.
 pub fn end_after(minutes: u64) -> anyhow::Result<u64> {
     if !(1..=MOST_MINUTES).contains(&minutes) {
-        bail!("有效期应在 1 分钟到 30 天之间");
+        bail!(tr!("有效期应在 1 分钟到 30 天之间", "The time must be between 1 minute and 30 days"));
     }
     Ok(now() + minutes * 60)
 }
@@ -51,9 +52,9 @@ fn change_with(
     keep()?;
     save(dir, &after)?;
     let result = apply_template(dir).inspect_err(|_| {
-        let _ = journal::failed("规则没有改回去", save(dir, &before));
+        let _ = journal::failed(&tr!("规则没有改回去", "The rules could not be changed back"), save(dir, &before));
     });
-    journal::failed("修改没有生效，已撤销", result)
+    journal::failed(&tr!("修改没有生效，已撤销", "The change did not work and was undone"), result)
 }
 
 /// Goes back to a backup, also when what there is cannot be read any more.
@@ -62,7 +63,8 @@ pub fn restore(dir: &Path, wanted: &Backup) -> anyhow::Result<()> {
         // When nothing is better for it they are where they were.
         replace(dir, |_| Ok((wanted.clone(), ()))).inspect_err(|_| backups::put_back(&broken))
     });
-    journal::failed("恢复备份失败", result).inspect(|()| journal::info("已恢复备份"))
+    journal::failed(&tr!("恢复备份失败", "Restoring the backup failed"), result)
+        .inspect(|()| journal::info(&tr!("已恢复备份", "Restored the backup")))
 }
 
 /// Puts what `f` makes of all there is in its place. What there was is kept as a backup.
@@ -81,7 +83,7 @@ pub fn replace<R>(dir: &Path, f: impl FnOnce(Backup) -> anyhow::Result<(Backup, 
         backup.settings.as_ref().map_or(Ok(()), |s| settings::restore(dir, s))
     };
     put(&wanted).and_then(|()| apply_template(dir)).inspect_err(|_| {
-        let _ = journal::failed("没有回到恢复之前", put(&before));
+        let _ = journal::failed(&tr!("没有回到恢复之前", "Could not go back to before the restore"), put(&before));
     })?;
     Ok(result)
 }

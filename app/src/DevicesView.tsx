@@ -4,6 +4,7 @@ import type { MenuItem } from "nsh/desktop";
 import type { Device } from "app-native";
 import { devices, devicesProblem, loadDevices, saveDevice, savingDevice, titleOf } from "./devices";
 import { dateTime, rate } from "./format";
+import { counted, t } from "./i18n";
 import { openSettings } from "./navigation";
 import { PageBar } from "./PageBar";
 import { targetName, targets } from "./rules";
@@ -32,28 +33,28 @@ export function DevicesView(props: { tabs: JSX.Element }) {
   const isShared = () => settings().share !== "off";
   const nothing = () => {
     if (!devices()) return "";
-    if (isShared()) return "还没有设备使用这台电脑的代理。按“设置 → 端口和共享”里的说明设置其他设备。";
-    return "开放给局域网设备后，可以在这里看到它们，并单独指定线路。";
+    if (isShared()) return t("devicesView.none");
+    return t("devicesView.notShared");
   };
   return (
     <View class="flex-1">
       <PageBar>
         {props.tabs}
         <Label kind="detail" class="flex-1 px-1 tabular-nums">
-          {devices()?.length ? `${devices()!.length} 个设备` : ""}
+          {devices()?.length ? counted("device", devices()!.length) : ""}
         </Label>
-        <Button testID="open-share" label="局域网设置" onPress={() => openSettings("sharing")} />
+        <Button testID="open-share" label={t("devicesView.settings")} onPress={() => openSettings("sharing")} />
       </PageBar>
       <Above when={devicesProblem() !== "" || !!devices()?.length}>
         <Problem text={devicesProblem()} />
         <If when={isShared() && devices()?.length}>
           <Label kind="note" class="px-1">
-            改动线路后，现有连接会断开。
+            {t("devicesView.effect")}
           </Label>
         </If>
         <If when={!isShared() && devices()?.length}>
           <Label kind="note" class="px-1">
-            现在没有对局域网设备开放，下面的线路暂时不起作用。
+            {t("devicesView.closed")}
           </Label>
         </If>
       </Above>
@@ -77,16 +78,19 @@ function DeviceRow(props: { of: Device }) {
   const about = () => [props.of.name ? props.of.ip : "", props.of.key !== props.of.ip ? props.of.key : ""];
   const now = () => {
     const { connections, last } = props.of;
-    if (connections) return `${connections} 个连接`;
-    return last ? `上次 ${dateTime(last).slice(11)}` : "不在线";
+    if (connections) return counted("connection", connections);
+    return last ? t("devicesView.lastSeen", { time: dateTime(last).slice(11) }) : t("devicesView.offline");
   };
   // One that goes by the rules says so, as an empty choice would look like a fault.
-  const ways = () => [{ value: "", label: "按规则" }, ...targets().map((t) => ({ value: t, label: targetName(t) }))];
+  const ways = () => [
+    { value: "", label: t("devicesView.byRules") },
+    ...targets().map((t) => ({ value: t, label: targetName(t) })),
+  ];
   const actions = (): MenuItem[] => [
-    { label: "改名…", onSelect: () => naming.set({ key: props.of.key, name: props.of.name }) },
+    { label: t("devicesView.rename"), onSelect: () => naming.set({ key: props.of.key, name: props.of.name }) },
     { type: "separator" },
     {
-      label: "忘记这个设备",
+      label: t("devicesView.forget"),
       destructive: true,
       disabled: !props.of.name && !props.of.target,
       onSelect: () => void saveDevice(props.of, { name: "", target: "" }),
@@ -111,7 +115,7 @@ function DeviceRow(props: { of: Device }) {
       <View class="w-28 items-end">
         <Select
           testID={`device-target-${props.of.key}`}
-          accessibilityLabel={`${titleOf(props.of)} 的线路`}
+          accessibilityLabel={t("devicesView.route", { name: titleOf(props.of) })}
           quiet
           disabled={savingDevice()}
           of={ways()}
@@ -122,7 +126,7 @@ function DeviceRow(props: { of: Device }) {
       </View>
       <Dropdown
         testID={`device-more-${props.of.key}`}
-        accessibilityLabel={`${titleOf(props.of)} 的更多操作`}
+        accessibilityLabel={t("devicesView.moreFor", { name: titleOf(props.of) })}
         disabled={savingDevice()}
         items={actions()}
       />
@@ -134,7 +138,7 @@ function NameRow(props: { of: Device }) {
   const close = () => naming.set(null);
   onEscape(async () => {
     const isChanged = naming()?.name !== props.of.name;
-    if (!isChanged || (await confirmDiscard(`「${titleOf(props.of)}」的名称`))) close();
+    if (!isChanged || (await confirmDiscard(t("devicesView.nameOf", { name: titleOf(props.of) })))) close();
   });
   const save = async () => {
     if (await saveDevice(props.of, { name: naming()?.name ?? "" })) close();
@@ -145,15 +149,15 @@ function NameRow(props: { of: Device }) {
         <TextField
           testID="device-name"
           class="flex-1"
-          accessibilityLabel="设备名称"
-          placeholder="名称，例如 客厅电视"
+          accessibilityLabel={t("devicesView.name")}
+          placeholder={t("devicesView.namePlaceholder")}
           autoFocus
           value={naming()?.name ?? ""}
           onChange={({ value }) => naming.set({ key: props.of.key, name: value })}
           onSubmit={save}
         />
-        <Button testID="cancel-name" label="取消" onPress={close} />
-        <Button testID="save-name" variant="primary" label="保存" busy={savingDevice()} onPress={save} />
+        <Button testID="cancel-name" label={t("common.cancel")} onPress={close} />
+        <Button testID="save-name" variant="primary" label={t("common.save")} busy={savingDevice()} onPress={save} />
       </View>
     </ListEditor>
   );

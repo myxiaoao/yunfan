@@ -6,6 +6,7 @@ use anyhow::bail;
 use core_lib::config::tag_prefix;
 use core_lib::groups::{self, Places};
 use core_lib::services::{self, Found};
+use core_lib::tr;
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Mutex;
@@ -37,7 +38,9 @@ pub fn rename(dir: &Path, old: &str, new: &str) -> anyhow::Result<()> {
 
 /// Checks all nodes, whose results are there one by one.
 pub fn check(dir: &Path) -> anyhow::Result<()> {
-    let Ok(_check) = CHECK.try_lock() else { bail!("正在检测，请稍后再试") };
+    let Ok(_check) = CHECK.try_lock() else {
+        bail!(tr!("正在检测，请稍后再试", "A check is running. Try again later"))
+    };
     let (entry, nodes) = kernel::test_entry()?;
     let before = found(dir);
     let kept = before.into_iter().filter(|(name, _)| nodes.contains(name)).collect();
@@ -54,7 +57,7 @@ pub fn check(dir: &Path) -> anyhow::Result<()> {
         all.insert(nodes[index].clone(), found);
     });
     services::save(dir, &found(dir))?;
-    journal::info(&format!("检测了 {} 个节点的出口和服务", nodes.len()));
+    journal::info(&tr!("检测了 {} 个节点的出口和服务", "Checked exits and services of {} nodes", nodes.len()));
     // One that comes out elsewhere now changes the group. The same config leaves the kernel alone.
     if groups::uses_countries(&kernel::load_template(dir)?) { kernel::apply(dir) } else { Ok(()) }
 }

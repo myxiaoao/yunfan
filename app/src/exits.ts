@@ -2,6 +2,7 @@
 import { Exits, type Exit } from "app-native";
 import { cityName, countryName, flagOf } from "./countries";
 import { dateTime } from "./format";
+import { listed, t } from "./i18n";
 import { message } from "./kernel";
 import { state } from "./state";
 
@@ -36,7 +37,10 @@ export async function checkExits() {
 
 /** The city, unless it says no more than the country does. */
 const cityOf = (exit: Exit) => (["HK", "MO", "SG"].includes(exit.country) ? "" : cityName(exit.country, exit.city));
-const placeOf = (exit: Exit) => [countryName(exit.country), cityOf(exit)].filter((p) => p !== "").join(" ");
+function placeOf(exit: Exit): string {
+  const [country, city] = [countryName(exit.country), cityOf(exit)];
+  return country && city ? t("exits.place", { country, city }) : country || city;
+}
 /** The same after the flag, unless the node has that in its name. */
 function flaggedPlace(exit: Exit): string {
   const flag = flagOf(exit.country);
@@ -59,8 +63,8 @@ export function exitCountries(): { country: string; count: number }[] {
 
 /** The place, and what is missing there, or what is sure to work when not all gave an answer. */
 function lineOf(place: string, exit: Exit): string {
-  const works = exit.unknown.length ? `支持 ${exit.works.join("、")}` : "服务都支持";
-  const missing = exit.refused.length ? `不支持 ${exit.refused.join("、")}` : "";
+  const works = exit.unknown.length ? t("exits.works", { names: listed(exit.works) }) : t("exits.allWork");
+  const missing = exit.refused.length ? t("exits.missing", { names: listed(exit.refused) }) : "";
   return [place, missing || (exit.works.length ? works : "")].filter((p) => p !== "").join(" · ");
 }
 
@@ -89,11 +93,11 @@ export function exitDetail(node: string): string {
   const exit = exits().get(node);
   if (!exit?.ip) return "";
   const lines = [
-    `出口 ${exit.ip}，${placeOf(exit)}`,
-    exit.works.length ? `支持这个地区：${exit.works.join("、")}` : "",
-    exit.refused.length ? `不支持这个地区：${exit.refused.join("、")}` : "",
-    exit.unknown.length ? `没有明确结果：${exit.unknown.join("、")}` : "",
-    `检测于 ${dateTime(exit.at)}`,
+    t("exits.exit", { ip: exit.ip, place: placeOf(exit) }),
+    exit.works.length ? t("exits.worksHere", { names: listed(exit.works) }) : "",
+    exit.refused.length ? t("exits.missingHere", { names: listed(exit.refused) }) : "",
+    exit.unknown.length ? t("exits.unclear", { names: listed(exit.unknown) }) : "",
+    t("exits.checked", { time: dateTime(exit.at) }),
   ];
   return lines.filter((l) => l !== "").join("\n");
 }

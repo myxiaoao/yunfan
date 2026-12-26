@@ -2,6 +2,7 @@
 import { signal, View } from "nsh";
 import { FileDialog } from "nsh/desktop";
 import type { ImportReport, LeftOut } from "app-native";
+import { counted, t } from "./i18n";
 import {
   addImport,
   closeImport,
@@ -28,7 +29,14 @@ import { Problem } from "./ui/layout";
 import { glide } from "./ui/motion";
 import { Item, Row } from "./ui/surface";
 
-const FILTERS = [{ name: "配置文件", extensions: ["yaml", "yml", "conf", "sgmodule", "txt"] }];
+const FILTERS = [
+  {
+    get name() {
+      return t("importRow.fileType");
+    },
+    extensions: ["yaml", "yml", "conf", "sgmodule", "txt"],
+  },
+];
 /** What was left out is mostly of a few kinds, so some of it tells enough. */
 const FEW = 5;
 
@@ -45,14 +53,16 @@ export function ImportRow() {
   };
   return (
     <Item>
-      <Row
-        title="从其他软件导入"
-        detail="Clash、mihomo 或 Surge 的配置，以及 Surge 模块里的规则。只添加，不改动你自己的规则和策略组。"
-      >
-        <Button testID="import-file" label="选择文件…" disabled={importing() !== null} onPress={choose} />
+      <Row title={t("importRow.title")} detail={t("importRow.detail")}>
+        <Button
+          testID="import-file"
+          label={t("importRow.chooseFile")}
+          disabled={importing() !== null}
+          onPress={choose}
+        />
         <Button
           testID="import-address"
-          label="从网址…"
+          label={t("importRow.fromAddress")}
           expanded={isTyping()}
           disabled={importing() !== null}
           onPress={() => {
@@ -91,14 +101,14 @@ function AddressField() {
       <TextField
         testID="import-url"
         class="flex-1"
-        accessibilityLabel="配置的网址"
-        placeholder="https:// 开头的网址"
+        accessibilityLabel={t("importRow.address")}
+        placeholder={t("importRow.addressPlaceholder")}
         autoFocus
         value={address()}
         onChange={({ value }) => address.set(value)}
         onSubmit={go}
       />
-      <Button testID="import-look" label="查看内容" busy={importing() === "look"} onPress={go} />
+      <Button testID="import-look" label={t("importRow.look")} busy={importing() === "look"} onPress={go} />
     </View>
   );
 }
@@ -113,33 +123,35 @@ function Report(props: { of: ImportReport }) {
     closeImport();
   };
   const detail = () => {
-    if (isImported()) return "导入前的内容留了备份，可以在“设置 → 数据和工具 → 备份”中恢复。";
+    if (isImported()) return t("importRow.backedUp");
     const { rules, replaces, known, nodes, follows, picksByName } = props.of;
     const parts = [
-      nodes && follows ? "节点会成为一个订阅，之后自动更新。" : "",
-      picksByName && follows ? "有的策略组按现在的名称挑选节点，服务商改名后要重新导入。" : "",
-      nodes && !follows ? "这些节点不会自动更新，有订阅链接的请在“订阅”页添加。" : "",
-      rules ? `规则会放在“${props.of.ruleGroup}”分组，排在你自己的规则后面。` : "",
-      replaces ? "上次从这里导入的规则会被替换。" : "",
-      known ? `${known} 条规则已经有了，不再添加。` : "",
+      nodes && follows ? t("importRow.asSubscription") : "",
+      picksByName && follows ? t("importRow.byName") : "",
+      nodes && !follows ? t("importRow.notUpdated") : "",
+      rules ? t("importRow.rulesGo", { group: props.of.ruleGroup }) : "",
+      replaces ? t("importRow.replacesLast") : "",
+      known ? t("importRow.known", { rules: counted("rule", known) }) : "",
     ];
     return parts.join("");
   };
   return (
     <View class="gap-3">
       <View class="gap-1">
-        <Label>{`${isImported() ? "已从" : "将从"}「${props.of.name}」添加 ${summaryOf(props.of)}`}</Label>
+        <Label>
+          {t(isImported() ? "importRow.added" : "importRow.willAdd", {
+            name: props.of.name,
+            what: summaryOf(props.of),
+          })}
+        </Label>
         <If when={detail()}>{(text) => <Label kind="note">{text()}</Label>}</If>
       </View>
       <If when={isImported() ? null : props.of.rest}>
         {(rest) => (
-          <Row
-            title={`其他流量改走「${targetName(rest())}」`}
-            detail="没有命中任何规则的流量，和原来的配置走同一条线路。"
-          >
+          <Row title={t("importRow.restTo", { target: targetName(rest()) })} detail={t("importRow.restDetail")}>
             <Switch
               testID="import-rest"
-              accessibilityLabel="其他流量也按这份配置"
+              accessibilityLabel={t("importRow.restKeeps")}
               checked={takesRest()}
               disabled={importing() !== null}
               onChange={({ checked }) => setTakesRest(checked)}
@@ -148,17 +160,22 @@ function Report(props: { of: ImportReport }) {
         )}
       </If>
       <If when={needsKernel()}>
-        <Row title="需要先启动内核" detail="规则集要通过内核下载。">
-          <Button testID="import-start" label="启动" busy={status().kind === "starting"} onPress={toggle} />
+        <Row title={t("importRow.needsKernel")} detail={t("importRow.needsKernelDetail")}>
+          <Button
+            testID="import-start"
+            label={t("common.start")}
+            busy={status().kind === "starting"}
+            onPress={toggle}
+          />
         </Row>
       </If>
       <If when={skipped().length}>
         <View class="gap-1">
-          <Label kind="detail">{`${skipped().length} 项没有照搬`}</Label>
+          <Label kind="detail">{t("importRow.skipped", { items: counted("item", skipped().length) })}</Label>
           <Each of={shown()} key="index">
             {(item: () => LeftOut) => (
               <Label kind="note" class="select-text">
-                {`${item().what}：${item().why}`}
+                {t("common.because", { what: item().what, why: item().why })}
               </Label>
             )}
           </Each>
@@ -167,7 +184,7 @@ function Report(props: { of: ImportReport }) {
               <Button
                 testID="import-all-skipped"
                 size="sm"
-                label={`显示全部 ${skipped().length} 项`}
+                label={t("importRow.showSkipped", { items: counted("item", skipped().length) })}
                 onPress={() => {
                   glide();
                   showAll.set(true);
@@ -182,11 +199,16 @@ function Report(props: { of: ImportReport }) {
           when={isImported()}
           else={
             <>
-              <Button testID="cancel-import" label="取消" disabled={importing() !== null} onPress={close} />
+              <Button
+                testID="cancel-import"
+                label={t("common.cancel")}
+                disabled={importing() !== null}
+                onPress={close}
+              />
               <Button
                 testID="add-import"
                 variant="primary"
-                label="导入"
+                label={t("importRow.import")}
                 busy={importing() === "add"}
                 disabled={needsKernel()}
                 onPress={addImport}
@@ -194,9 +216,9 @@ function Report(props: { of: ImportReport }) {
             </>
           }
         >
-          <Button testID="close-import" label="关闭" onPress={close} />
+          <Button testID="close-import" label={t("common.close")} onPress={close} />
           <If when={props.of.rules}>
-            <Button testID="see-import" label="查看规则" onPress={() => openPage("rules")} />
+            <Button testID="see-import" label={t("importRow.viewRules")} onPress={() => openPage("rules")} />
           </If>
         </If>
       </View>
