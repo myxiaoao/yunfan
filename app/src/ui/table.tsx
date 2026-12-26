@@ -26,7 +26,7 @@ export function Table(
   const columns = () => own.columns.map((column) => ({ ...column, sortable: false }));
   return (
     <DataTable
-      class="flex-1"
+      class="flex-1 border-t border-border bg-background"
       classes={{
         headerCell: "px-0",
         cell: "px-4 text-sm text-foreground tabular-nums",

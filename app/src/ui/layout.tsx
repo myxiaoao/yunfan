@@ -11,14 +11,14 @@ export const FADE = { start: 12 };
 
 /** One light at the top right, and a little of it along all of the top. */
 const LIGHT = `bg-[radial-gradient(farthest-side_at_80%_0%,${fading("glow", 100)})]`;
-const SHINE = `bg-[linear-gradient(to_bottom,${fading("glow", 50)})]`;
+const SHINE = `bg-[linear-gradient(to_bottom,${fading("glow", 40)})]`;
 
 /** What pages stand on: open water, with the light over it at the top. It lies still, as pages scroll over
  * it, and is brighter when `lit`. */
 export function Stage(props: { lit: boolean; children?: JSX.Element }) {
   return (
     <View class="min-w-0 flex-1 overflow-hidden bg-canvas">
-      <View class={`absolute inset-x-0 top-0 h-105 ${DAWN} ${props.lit ? "" : "opacity-50"}`}>
+      <View class={`absolute inset-x-0 top-0 h-72 ${DAWN} ${props.lit ? "" : "opacity-50"}`}>
         <View class={`absolute inset-0 ${SHINE}`} />
         <View class={`absolute inset-0 ${LIGHT}`} />
       </View>

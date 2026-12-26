@@ -83,6 +83,18 @@ export function drift(when: () => boolean, width: () => number, duration: number
   return x;
 }
 
+/** Lets a picture of the last while flow on to the left by one `step` in `duration`, each time `next` changes:
+ * what is new begins outside, at the right. */
+export function flow(next: () => unknown, step: () => number, duration: number) {
+  const x = createAnimatedValue(0);
+  effect(() => {
+    next();
+    if (isWatched()) void x.keyframes([0, -step()], { duration, easing: Easing.linear, frameRate: SLOW_HZ });
+    else x.set(-step());
+  });
+  return x;
+}
+
 /** Sways to both sides of its place by `size`, over and over, while `when`, and settles there after. */
 export function sway(when: () => boolean, size: number, duration: number) {
   const value = createAnimatedValue(0);

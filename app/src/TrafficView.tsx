@@ -4,6 +4,7 @@ import { Traffic, type Share } from "app-native";
 import { bytes, rate } from "./format";
 import { t } from "./i18n";
 import { PageBar } from "./PageBar";
+import { REFRESH_MS as POLL_MS } from "./kernel";
 import { rates, RATE_SECONDS } from "./rates";
 import { targetName } from "./rules";
 import { Button } from "./ui/button";
@@ -136,6 +137,7 @@ function LastMinute() {
         accessibilityLabel={t("trafficView.lastMinute")}
         of={rates()}
         length={RATE_SECONDS}
+        every={POLL_MS}
         most={roomFor(Math.max(peak("up"), peak("down")))}
       />
     </Card>
@@ -173,10 +175,8 @@ function folded(shares: Share[]): Share[] {
 function Bars(props: { title: string; of: Share[]; name: (share: Share) => string }) {
   const most = () => Math.max(1, ...props.of.map(sum));
   return (
-    <View class="gap-1">
-      <Label kind="heading" class="pt-2">
-        {props.title}
-      </Label>
+    <Card class="gap-1 p-3">
+      <Label kind="heading">{props.title}</Label>
       <Each of={props.of} key={(s: Share) => s.name}>
         {(share) => (
           <View
@@ -192,6 +192,6 @@ function Bars(props: { title: string; of: Share[]; name: (share: Share) => strin
           </View>
         )}
       </Each>
-    </View>
+    </Card>
   );
 }

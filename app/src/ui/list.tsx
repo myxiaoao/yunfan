@@ -2,18 +2,16 @@
 import { List as BaseList, signal, split, Text, View, type ContextMenuEvent, type JSX, type ListProps } from "nsh";
 import { Menu, type MenuItem } from "nsh/desktop";
 import { Icon } from "./icon";
-import { FADE } from "./layout";
 import { POPUP } from "./menu";
 import { TINT } from "./motion";
 
-/** `titled` is for one with titles that stay at its top: their line marks the edge. Rows go below them, so
- * both have a surface of their own. */
+/** It has a surface of its own, as many lines of text over the light would be hard to read. `titled` is for one
+ * with titles that stay at its top: they have a line already, which marks the edge. */
 export function List<T>(props: Omit<ListProps<T>, "class"> & { titled?: boolean }) {
   const [own, rest] = split(props, ["titled"]);
   return (
     <BaseList
-      class={`flex-1 ${own.titled ? "bg-background" : ""}`}
-      fadingEdgeLength={own.titled ? undefined : FADE}
+      class={`flex-1 bg-background ${own.titled ? "" : "border-t border-border"}`}
       {...(rest as ListProps<T>)}
     />
   );

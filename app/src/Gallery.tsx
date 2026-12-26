@@ -206,6 +206,7 @@ function Gallery() {
           accessibilityLabel="网速"
           of={[4, 8, 6, 9, 3].map((down) => ({ down, up: down / 3 }))}
           length={8}
+          every={1000}
           most={10}
         />
         <View class="flex-row gap-6">

@@ -35,7 +35,7 @@ export const MODES = [
   },
 ];
 
-const REFRESH_MS = 1000;
+export const REFRESH_MS = 1000;
 /** A kernel that ends this often within the time is not started again. */
 const MAX_CRASHES = 3;
 const CRASH_WINDOW_MS = 5 * 60_000;
