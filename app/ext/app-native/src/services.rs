@@ -46,23 +46,18 @@ pub fn check(dir: &Path) -> anyhow::Result<()> {
     let Ok(_check) = CHECK.try_lock() else {
         bail!(tr!("正在检测，请稍后再试", "A check is running. Try again later"))
     };
-    let (entry, nodes) = kernel::test_entry()?;
+    let probe = kernel::probe()?;
     let before = found(dir);
-    let kept = before.into_iter().filter(|(name, _)| nodes.contains(name)).collect();
+    let kept = before.into_iter().filter(|(name, _)| probe.has(name)).collect();
     *lock(&FOUND) = Some(kept);
-    let indexes: Vec<usize> = (0..nodes.len()).collect();
-    services::look_all(&entry, &indexes, |index, found| {
-        // Under another config the places are those of others.
-        if !kernel::is_current(&nodes) {
-            return;
-        }
+    probe.exits(|node, found| {
         let mut all = lock(&FOUND);
         let all = all.get_or_insert_default();
-        let found = found.or(all.remove(&nodes[index]));
-        all.insert(nodes[index].clone(), found);
+        let found = found.or(all.remove(node));
+        all.insert(node.to_owned(), found);
     });
     services::save(dir, &found(dir))?;
-    journal::info(&tr!("检测了 {} 个节点的出口和服务", "Checked exits and services of {} nodes", nodes.len()));
+    journal::info(&tr!("检测了 {} 个节点的出口和服务", "Checked exits and services of {} nodes", probe.nodes().len()));
     // One that comes out elsewhere now changes the group. The same config leaves the kernel alone.
     if groups::uses_places(&kernel::load_template(dir)?) { kernel::apply(dir) } else { Ok(()) }
 }

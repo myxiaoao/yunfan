@@ -40,35 +40,12 @@ pub fn test(dir: &Path, group: Option<&str>) -> anyhow::Result<()> {
 }
 
 pub fn test_delays(dir: &Path, group: Option<&str>) -> anyhow::Result<()> {
-    let (entry, nodes) = test_entry()?;
-    let wanted: Vec<usize> = match group {
-        None => (0..nodes.len()).collect(),
-        Some(name) => {
-            let groups = api()?.groups()?;
-            let group =
-                groups.iter().find(|g| g.name == name).context(tr!("没有这个策略组", "No such policy group"))?;
-            let behind: Vec<&str> = group.members.iter().map(|m| node_behind(&groups, m)).collect();
-            (0..nodes.len()).filter(|i| behind.contains(&nodes[*i].as_str())).collect()
-        }
-    };
-    let url = options::read_test(&load_template(dir)?).url;
-    delay::measure_all(&entry, &url, &wanted, |i, delay| note_delay(&nodes, i, delay));
-    Ok(())
-}
-
-pub(super) fn note_delay(nodes: &Nodes, index: usize, delay: Option<u32>) {
-    if is_current(nodes) {
-        lock(&DELAYS).insert(nodes[index].clone(), delay);
-        let mut history = lock(&HISTORY);
-        let history = history.entry(nodes[index].clone()).or_default();
-        history.push_back(delay.unwrap_or(0));
-        while history.len() > MAX_HISTORY {
-            history.pop_front();
-        }
-        if delay.is_some() {
-            note_answer(&nodes[index]);
-        }
-    }
+    let probe = probe()?;
+    let Some(name) = group else { return probe.delays(dir, |_| true, |_, _| {}) };
+    let groups = api()?.groups()?;
+    let group = groups.iter().find(|g| g.name == name).context(tr!("没有这个策略组", "No such policy group"))?;
+    let behind: Vec<&str> = group.members.iter().map(|m| node_behind(&groups, m)).collect();
+    probe.delays(dir, |node| behind.contains(&node), |_, _| {})
 }
 
 /// Notes that a node missed several tests in a row.
@@ -95,7 +72,7 @@ pub(super) fn note_answer(node: &str) {
 /// `None` when that says nothing because the network itself is down. Closes what is left on a dead node
 /// that an automatic group used before. Unless the user sees the delays, only nodes in doubt are tested.
 pub fn failing_nodes(dir: &Path, is_seen: bool) -> anyhow::Result<Option<Vec<String>>> {
-    let (entry, nodes) = test_entry()?;
+    let probe = probe()?;
     let (groups, targets) = (api()?.groups()?, targets(dir)?);
     let used = health::in_use(&groups, &targets);
     let connections = kernel().as_ref().and_then(|r| Some(r.monitor.as_ref()?.connections().to_vec()));
@@ -108,23 +85,18 @@ pub fn failing_nodes(dir: &Path, is_seen: bool) -> anyhow::Result<Option<Vec<Str
         is_seen || health::needs_test(silent.iter().any(|s| s == node), is_busy, ago)
     };
     let is_wanted = |node: &str| (used.contains(&node) || left.iter().any(|(_, n)| *n == node)) && in_doubt(node);
-    let wanted: Vec<usize> = (0..nodes.len()).filter(|i| is_wanted(&nodes[*i])).collect();
     let failing = Mutex::new(vec![]);
-    let url = options::read_test(&load_template(dir)?).url;
-    delay::measure_all(&entry, &url, &wanted, |i, delay| {
-        note_delay(&nodes, i, delay);
+    probe.delays(dir, is_wanted, |node, delay| {
         if delay.is_none() {
-            lock(&failing).push(nodes[i].clone());
+            lock(&failing).push(node.to_owned());
         }
-    });
-    // Under another config the places are those of others.
-    if !is_current(&nodes) {
+    })?;
+    if !probe.is_current() {
         return Ok(None);
     }
     let mut failing = std::mem::take(&mut *lock(&failing));
     *lock(&SILENT) = failing.clone();
-    // The direct way comes after the nodes in the config.
-    if !failing.is_empty() && !delay::is_online(&entry, nodes.len()) {
+    if !failing.is_empty() && !probe.is_online() {
         return Ok(None);
     }
     let dead: Vec<_> = left.iter().filter(|(_, node)| failing.iter().any(|f| f == node)).collect();
@@ -235,23 +207,15 @@ pub fn come_back(switches: Vec<Switch>) -> anyhow::Result<()> {
     })
 }
 
-/// Where nodes are tested, and the nodes by their index there.
-pub fn test_entry() -> anyhow::Result<(TestEntry, Nodes)> {
-    let entry = kernel().as_ref().map(|r| r.test.clone()).context(tr!("内核未运行", "The kernel is not running"))?;
-    Ok((entry, active().nodes.clone()))
-}
-
 /// Whether a node answers, as a delay test asks it.
 pub fn answers(dir: &Path, node: &str) -> anyhow::Result<bool> {
-    let (entry, nodes) = test_entry()?;
-    let index = nodes.iter().position(|n| n == node).context(tr!("没有这个节点", "No such node"))?;
-    let url = options::read_test(&load_template(dir)?).url;
-    let does = Mutex::new(false);
-    delay::measure_all(&entry, &url, &[index], |_, delay| {
-        note_delay(&nodes, index, delay);
-        *lock(&does) = delay.is_some();
-    });
-    Ok(*lock(&does))
+    let probe = probe()?;
+    if !probe.has(node) {
+        bail!(tr!("没有这个节点", "No such node"));
+    }
+    let does = AtomicBool::new(false);
+    probe.delays(dir, |n| n == node, |_, delay| does.store(delay.is_some(), Ordering::Relaxed))?;
+    Ok(does.into_inner())
 }
 
 /// Where the traffic goes in the mode in use: where the rules send it, or all of it one way.

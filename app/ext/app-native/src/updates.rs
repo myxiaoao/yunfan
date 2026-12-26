@@ -18,8 +18,7 @@ pub fn progress() -> Option<(u64, u64)> {
 }
 
 pub fn ways() -> Ways {
-    let kernel = kernel::test_entry().ok().filter(|(_, nodes)| !nodes.is_empty()).map(|(entry, _)| entry);
-    Ways { kernel }
+    Ways { kernel: kernel::test_entry() }
 }
 
 pub fn latest() -> anyhow::Result<Release> {

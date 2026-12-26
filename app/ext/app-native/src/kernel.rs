@@ -3,6 +3,7 @@
 mod checks;
 mod connections;
 mod nodes;
+mod probe;
 mod setup;
 #[cfg(test)]
 mod tests;
@@ -10,6 +11,7 @@ mod tests;
 pub use checks::*;
 pub use connections::*;
 pub use nodes::*;
+pub use probe::*;
 pub use setup::*;
 
 use crate::{devices, gateway, journal, networks, records, relays, services, settings, speed};
@@ -156,12 +158,6 @@ fn active() -> Arc<Active> {
 
 pub fn skipped() -> Vec<Skipped> {
     active().skipped.clone()
-}
-
-/// Whether the kernel still knows these nodes by their places here. What was found out by place says
-/// nothing of a node once another config is in use.
-pub fn is_current(nodes: &Nodes) -> bool {
-    CHANGING.load(Ordering::Relaxed) == 0 && active().nodes == *nodes
 }
 
 /// The running kernel's API, for calls that should not hold the lock.
@@ -434,14 +430,19 @@ pub fn port(dir: &Path) -> anyhow::Result<u16> {
     options::port(&load_template(dir)?).context(tr!("模板中没有 mixed 入站", "The template has no mixed inbound"))
 }
 
+/// Where tests and downloads go into the running kernel, which it has once it has nodes.
+pub fn test_entry() -> Option<TestEntry> {
+    let entry = kernel().as_ref().map(|r| r.test.clone());
+    entry.filter(|_| has_nodes())
+}
+
 /// Downloads through the running kernel, the way the template has for them.
 pub fn downloader() -> anyhow::Result<ureq::Agent> {
-    let entry =
-        kernel().as_ref().map(|r| r.test.clone()).context(tr!("启动内核后才能更新", "Start the kernel to update"))?;
-    // Without nodes the kernel has no entry for tests, and nothing to go through.
-    if !has_nodes() {
-        return Ok(ureq::Agent::new_with_defaults());
+    if kernel().is_none() {
+        bail!(tr!("启动内核后才能更新", "Start the kernel to update"));
     }
+    // Without nodes there is nothing to go through.
+    let Some(entry) = test_entry() else { return Ok(ureq::Agent::new_with_defaults()) };
     delay::downloader(&entry).context(tr!("无法通过内核下载", "Could not download through the kernel"))
 }
 

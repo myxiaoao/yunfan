@@ -55,18 +55,17 @@ pub fn keep(dir: &Path, api: &Api, id: u64) {
 }
 
 fn choose(dir: &Path, api: &Api, groups: &[Group]) -> anyhow::Result<()> {
-    let (entry, nodes) = kernel::test_entry()?;
+    let probe = kernel::probe()?;
     // A node in several groups downloads once.
     let mut measured: HashMap<String, Option<u64>> = HashMap::new();
     for group in groups {
         kernel::test_delays(dir, Some(&group.name))?;
-        // What was measured by place says nothing under another config. The next look sees the members.
-        if !kernel::is_current(&nodes) {
+        // The next look sees the members of another config.
+        if !probe.is_current() {
             return Ok(());
         }
         let delay = |m: &&String| kernel::delay_of(&[], m).filter(|d| *d > 0);
-        let mut answering: Vec<&String> =
-            group.members.iter().filter(|m| nodes.contains(m) && delay(m).is_some()).collect();
+        let mut answering: Vec<&String> = group.members.iter().filter(|m| probe.has(m) && delay(m).is_some()).collect();
         answering.sort_by_key(|m| delay(m));
         // Without any the network is down, and no node is better.
         let Some(first) = answering.first() else { continue };
@@ -79,11 +78,11 @@ fn choose(dir: &Path, api: &Api, groups: &[Group]) -> anyhow::Result<()> {
         let tried = answering.iter().enumerate().filter(|(i, m)| *i < speed::TRIED || ***m == now).map(|(_, m)| *m);
         let mut speeds = vec![];
         for node in tried {
-            let index = nodes.iter().position(|n| n == node);
-            let speed = *measured.entry(node.clone()).or_insert_with(|| index.and_then(|i| speed::measure(&entry, i)));
-            if !kernel::is_current(&nodes) {
-                return Ok(());
-            }
+            let speed = match measured.get(node) {
+                Some(speed) => *speed,
+                None => probe.speed(node)?,
+            };
+            measured.insert(node.clone(), speed);
             speeds.extend(speed.map(|s| (node.clone(), s)));
             let mut all = lock(&SPEEDS);
             let all = all.get_or_insert_default();

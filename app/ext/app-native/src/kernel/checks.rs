@@ -15,16 +15,12 @@ pub(super) fn name_holder(error: anyhow::Error) -> anyhow::Error {
 
 /// How the network does without a node, and through `node` when that is one.
 pub fn check_network(dir: &Path, node: &str) -> anyhow::Result<(Quality, Option<Quality>)> {
-    let (entry, nodes) = test_entry()?;
+    let probe = probe()?;
     // Without nodes the kernel has no entry for tests: asked there, a good network would look dead.
-    if nodes.is_empty() {
+    if probe.nodes().is_empty() {
         return Ok((delay::plain_quality(), None));
     }
-    let index = nodes.iter().position(|n| n == node);
-    let url = options::read_test(&load_template(dir)?).url;
-    // The direct way comes after the nodes in the config.
-    let local = delay::direct_quality(&entry, nodes.len());
-    Ok((local, index.map(|index| delay::quality(&entry, index, &url))))
+    Ok((probe.direct_quality()?, probe.quality(dir, node)?))
 }
 
 /// The rule an address meets, and the way from its target to a node.
@@ -45,20 +41,15 @@ pub fn compare(dir: &Path, address: &str) -> anyhow::Result<(String, Option<u32>
     if host.is_empty() || host.contains(char::is_whitespace) {
         bail!(tr!("请填写网址或域名", "Enter a URL or a domain"));
     }
-    let (entry, nodes) = test_entry()?;
+    let probe = probe()?;
     let groups = api()?.groups()?;
     let (_, way) = lookup(dir, host)?;
-    let index = |node: &str| nodes.iter().position(|n| n == node);
     let general = main_way("global");
-    let node = way.last().and_then(|n| index(n)).or_else(|| index(node_behind(&groups, &general)));
+    let ways = [way.last().map(String::as_str), Some(node_behind(&groups, &general))];
+    let node = ways.into_iter().flatten().find(|node| probe.has(node));
     let node = node.context(tr!("没有可以比较的节点", "There is no node to compare with"))?;
-    // The direct way comes after the nodes in the config.
-    let (direct, through) = std::thread::scope(|scope| {
-        let direct = scope.spawn(|| delay::first_answer(&entry, nodes.len(), host));
-        let through = delay::first_answer(&entry, node, host);
-        (direct.join().ok().flatten(), through)
-    });
-    Ok((nodes[node].clone(), direct, through))
+    let (direct, through) = probe.first_answers(node, host)?;
+    Ok((node.to_owned(), direct, through))
 }
 
 /// Where the rules send a site, how long its first answer takes, or what kept it from coming.

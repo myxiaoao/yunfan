@@ -130,8 +130,13 @@ fn from_start_to_stop() {
     })
     .unwrap();
     // A node with the name of another, in its place, is not that one.
-    let (_, known) = test_entry().unwrap();
-    assert!(is_current(&known) && !is_current(&Nodes { print: 0, ..known }));
+    let known = probe().unwrap();
+    assert!(known.is_current() && known.has("A / n") && known.quality(dir.path(), "none").unwrap().is_none());
+    // So no test of it gives a result.
+    let known = known.outdated();
+    assert!(known.quality(dir.path(), "none").is_err() && known.speed("none").is_err());
+    known.delays(dir.path(), |_| true, |node, _| panic!("{node}")).unwrap();
+    assert_eq!(delay_of(&[], "A / n"), None);
     std::fs::write(dir.path().join(TEMPLATE_FILE), template.to_string()).unwrap();
 
     let groups = api().unwrap().groups().unwrap();
