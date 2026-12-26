@@ -34,7 +34,7 @@ export function Journey(props: { of: Stop[] }) {
                 <View class="w-px flex-1 bg-border" />
               </If>
             </View>
-            <View class="flex-1 gap-0.5 pt-1 pb-4">
+            <View class={`flex-1 gap-0.5 pt-1 ${i() < props.of.length - 1 ? "pb-4" : ""}`}>
               <View class="flex-row gap-3">
                 <Label class="flex-1 select-text" kind="title" tone={stop().isBroken ? "danger" : undefined}>
                   {stop().name}

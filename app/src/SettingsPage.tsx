@@ -101,8 +101,9 @@ export function SettingsPage() {
         <Tabs
           accessibilityLabel={t("settingsPage.sections")}
           of={SECTIONS}
-          value={settingsSection()}
-          onChange={({ value }) => openSettings(value)}
+          // What a search finds is of all of them.
+          value={settingsSearch().trim() ? null : settingsSection()}
+          onChange={({ value }) => value && openSettings(value)}
         />
         <SearchField
           value={settingsSearch()}

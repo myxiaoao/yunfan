@@ -22,11 +22,11 @@ rules.applied:
 
 rules.addedSet:
   en: "Added the rule set “%{name}” with %{items}; goes to %{target}"
-  zh: "已添加 规则集「%{name}」，%{items}，走 %{target}"
+  zh: "已添加规则集「%{name}」，%{items}，走「%{target}」"
 
 rules.addedMany:
   en: "Added %{rules}; goes to %{target}"
-  zh: "已添加 %{rules}，走 %{target}"
+  zh: "已添加 %{rules}，走「%{target}」"
 
 rules.needsService:
   en: "Choose a service"
@@ -50,7 +50,7 @@ rules.ends:
 
 rules.added:
   en: "“%{value}” now goes to %{target}%{effect}"
-  zh: "已添加「%{value}」走 %{target}%{effect}"
+  zh: "已添加「%{value}」走「%{target}」%{effect}"
 
 rules.groupOn:
   en: "Enabled the group “%{name}”; new connections follow it"
@@ -59,3 +59,7 @@ rules.groupOn:
 rules.groupOff:
   en: "Disabled the group “%{name}”; new connections follow it"
   zh: "已停用分组「%{name}」，对新连接生效"
+
+rules.allTo:
+  en: "all to %{target}"
+  zh: "都走「%{target}」"

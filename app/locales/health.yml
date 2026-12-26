@@ -6,7 +6,7 @@ health.lost:
 
 health.usesNow:
   en: "%{group} now uses %{node}"
-  zh: "%{group} 改用 %{node}"
+  zh: "「%{group}」改用「%{node}」"
 
 health.failed:
   en: "Node not responding"
@@ -14,7 +14,7 @@ health.failed:
 
 health.failedDetail:
   en: "%{node}. Click to switch to %{substitute}"
-  zh: "%{node}，点击后可以切换到 %{substitute}"
+  zh: "「%{node}」，点击后可以切换到「%{substitute}」"
 
 health.switched:
   en: "Node switched automatically"
@@ -22,11 +22,11 @@ health.switched:
 
 health.switchedDetail:
   en: "%{node} does not respond; using %{substitute}"
-  zh: "%{node} 没有响应，改用 %{substitute}"
+  zh: "「%{node}」没有响应，改用「%{substitute}」"
 
 health.notReturned:
   en: "Could not switch back to %{node}"
-  zh: "没有切回 %{node}"
+  zh: "没有切回「%{node}」"
 
 health.returned:
   en: "Back on the original node"

@@ -78,7 +78,7 @@ kernel.modeFailed:
 
 kernel.notSwitched:
   en: "%{group} did not switch to %{member}"
-  zh: "%{group} 没有切换到 %{member}"
+  zh: "「%{group}」没有切换到「%{member}」"
 
 kernel.testFailed:
   en: "The delay test did not finish"

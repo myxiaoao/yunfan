@@ -71,7 +71,7 @@ export function ProgramsPage() {
         <Label kind="detail" class="px-1 tabular-nums">
           {saving()
             ? t("common.saving")
-            : t("programsPage.recent", { programs: counted("program", DAYS), days: programs().length })}
+            : t("programsPage.recent", { programs: counted("program", programs().length), days: DAYS })}
         </Label>
       </PageBar>
       <Above when={areRulesOff() || isBlind() || rulesProblem() !== ""}>

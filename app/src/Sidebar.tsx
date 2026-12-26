@@ -45,8 +45,8 @@ const ROOM = { width: 900, height: 590 };
 /** The height that has a place for the picture over the state too. */
 const PICTURE_HEIGHT = 690;
 
-/** Whether the page shows the same picture, larger. */
-const isWelcoming = () => page() === "nodes" && !groups().length;
+/** Whether the page shows the same picture, larger. It does not beside a failure. */
+const isWelcoming = () => page() === "nodes" && !groups().length && status().kind !== "failed";
 
 export const isCompact = () => windowSize().width < ROOM.width || windowSize().height < ROOM.height;
 

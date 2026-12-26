@@ -9,7 +9,12 @@ export function bytes(n: number): string {
   return `${(value / 1024).toFixed(1)} TB`;
 }
 
-export const rate = (n: number) => (n ? `${bytes(n)}/s` : "–");
+/** The same in a second. It changes all the time, so from a hundred on it does without the decimal. */
+export function rate(n: number): string {
+  if (!n) return "–";
+  const [value, unit] = bytes(n).split(" ") as [string, string];
+  return `${Number(value) < 100 ? value : Math.round(Number(value))} ${unit}/s`;
+}
 
 /** The same in the few letters the menu bar has room for, four at most: `512B`, `9.8K`, `102K`. */
 export function shortRate(n: number): string {
@@ -42,11 +47,11 @@ export function recent(ms: number): string {
   return date(ms) === date(Date.now()) ? t("format.today", { time: time.slice(-5) }) : time;
 }
 
-/** `1.2 万`, or `12.0K` where people count by thousands. */
-const many = (n: number) => (language() === "zh" ? `${(n / 10_000).toFixed(1)} 万` : `${(n / 1000).toFixed(1)}K`);
-
-/** A count in few letters: `123`, `1.2 万`. */
-export const count = (n: number) => (n < 10_000 ? String(n) : many(n));
+/** How often, in few letters: `123 次`, `1.2 万次`, or `12.0K×` where people count by thousands. */
+export const times = (n: number) =>
+  n < 10_000
+    ? t("format.times", { n })
+    : t("format.manyTimes", { n: (n / (language() === "zh" ? 10_000 : 1000)).toFixed(1) });
 
 /** A length of time: `5 秒`, `3 分钟`, `2 小时`. */
 export function duration(ms: number): string {

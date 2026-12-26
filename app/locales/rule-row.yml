@@ -16,10 +16,6 @@ ruleRow.until:
   en: "Deleted automatically at %{time}, which restores the rules from before."
   zh: "%{time} 自动删除，恢复原来的规则。"
 
-ruleRow.hits:
-  en: "%{count}×"
-  zh: "%{count} 次"
-
 ruleRow.lastHit:
   en: "Last match: %{time}"
   zh: "最近一次命中：%{time}"

@@ -102,7 +102,7 @@ settingsPage.autoSwitchNone:
 
 settingsPage.autoSwitchDetail:
   en: "When a node does not respond, uses the “Lowest delay” group in the same policy group, and switches back once the node recovers. Switching closes connections."
-  zh: "节点没有响应时，改用同一策略组里“延迟最低”的策略组，恢复后切回。切换时连接会断开。"
+  zh: "节点没有响应时，改用同组的“延迟最低”策略组，恢复后切回。切换会断开连接。"
 
 settingsPage.release:
   en: "%{version} is out. If you installed with Homebrew, run brew upgrade --cask yunfan in the terminal; otherwise download it and replace the app."
@@ -165,8 +165,8 @@ settingsPage.about:
   zh: "关于"
 
 settingsPage.aiTools:
-  en: "AI tools"
-  zh: "AI 工具"
+  en: "Automation"
+  zh: "自动化"
 
 settingsPage.data:
   en: "Import and backups"

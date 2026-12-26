@@ -2,7 +2,7 @@
 import { signal, View } from "nsh";
 import type { MenuItem } from "nsh/desktop";
 import type { RuleSet } from "app-native";
-import { dateTime } from "./format";
+import { recent } from "./format";
 import { counted, listed, t } from "./i18n";
 import { PageBar } from "./PageBar";
 import {
@@ -224,7 +224,7 @@ function SetRow(props: { of: RuleSet }) {
     if (isUpdating(props.of.name)) return t("ruleSetsPage.updating");
     return props.of.updated == null
       ? t("ruleSetsPage.waiting")
-      : t("ruleSetsPage.updated", { time: dateTime(props.of.updated) });
+      : t("ruleSetsPage.updated", { time: recent(props.of.updated) });
   };
   const isBusy = () => changingSets() || (props.of.url != null && isUpdating(props.of.name));
   const edit = () => void startEditingSet(props.of.name, props.of.text ?? "");

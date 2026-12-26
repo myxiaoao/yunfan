@@ -50,11 +50,11 @@ pageBar.changePort:
 
 pageBar.lost:
   en: "%{node}, chosen in %{group}, is no longer in the subscription. Using %{now} instead."
-  zh: "%{group} 选的节点 %{node} 已不在订阅里，现在改用 %{now}。"
+  zh: "「%{group}」选的节点「%{node}」已不在订阅里，现在改用「%{now}」。"
 
 pageBar.switched:
   en: "%{node} does not respond. Switched to %{now}; it switches back once the node recovers."
-  zh: "节点 %{node} 没有响应，已自动改用 %{now}，恢复后会切回来。"
+  zh: "节点「%{node}」没有响应，已自动改用「%{now}」，恢复后会切回来。"
 
 pageBar.returnNow:
   en: "Switch Back Now"
@@ -62,7 +62,7 @@ pageBar.returnNow:
 
 pageBar.failed:
   en: "%{node} does not respond."
-  zh: "节点 %{node} 没有响应。"
+  zh: "节点「%{node}」没有响应。"
 
 pageBar.switchFailed:
   en: "Could not switch: %{reason}"
@@ -74,4 +74,4 @@ pageBar.check:
 
 pageBar.switchTo:
   en: "Switch to %{name}"
-  zh: "切换到 %{name}"
+  zh: "切换到「%{name}」"

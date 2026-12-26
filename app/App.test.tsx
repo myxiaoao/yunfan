@@ -1137,10 +1137,10 @@ test("tells of a node that does not answer, and leaves it", async () => {
   state.mode = "global";
   state.failing = ["A / HK"];
   await app.clock!.runFor(100_000);
-  await app.waitFor("text:节点 A / HK 没有响应。");
+  await app.waitFor("text:节点「A / HK」没有响应。");
   expect(state.calls.filter((c) => c === "failed A / HK").length).toBe(1);
   await app.press("id:leave-node");
-  await app.waitUntil(() => !app.texts().includes("节点 A / HK 没有响应。"));
+  await app.waitUntil(() => !app.texts().includes("节点「A / HK」没有响应。"));
   expect(state.calls).toContain("leave A / HK");
 });
 
@@ -1402,7 +1402,7 @@ test("adds many at once, or as one set", async () => {
   await app.type("id:rule-value", "c.example\nd.example, e.example");
   await app.press("id:add-rule");
   await app.waitUntil(() => state.calls.includes("many domain_suffix c.example,d.example,e.example"));
-  await app.waitFor("text:已添加 3 条规则，走 直连");
+  await app.waitFor("text:已添加 3 条规则，走「直连」");
   await app.type("id:rule-value", "f.example\ng.example");
   await app.type("id:new-set-name", "work");
   await app.press("id:add-rule");
@@ -1439,7 +1439,7 @@ test("tells of a chosen node that is gone", async () => {
   await app.press("id:page-rules");
   state.lost = [{ group: "NODE", node: "A / TW", now: "A / HK" }];
   await app.clock!.runFor(5000);
-  await app.waitFor("text:NODE 选的节点 A / TW 已不在订阅里，现在改用 A / HK。");
+  await app.waitFor("text:「NODE」选的节点「A / TW」已不在订阅里，现在改用「A / HK」。");
   // Another choice settles it.
   state.groups = state.groups.map((g) => (g.name === "NODE" ? { ...g, now: "A / JP" } : g));
   await app.clock!.runFor(2000);
@@ -1497,7 +1497,7 @@ test("changes, moves and removes rules, and looks an address up", async () => {
   await app.waitFor("text:请填写网址、域名或 IP");
   await app.type("id:lookup", "a.example");
   await app.press("id:find-way");
-  await app.waitFor("text:命中「规则集 cn」，走 直连");
+  await app.waitFor("text:命中「规则集 cn」，走「直连」");
 });
 
 test("shows rules in groups that collapse, move and change", async () => {
@@ -1760,7 +1760,7 @@ test("tells how often rules are met, and which never are", async () => {
   const { options } = backend();
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:page-rules");
-  await app.waitFor("text:1.2 万 次");
+  await app.waitFor("text:1.2 万次");
   const choose = async (role: string, label: string) => {
     await app.press("id:rules-more");
     await app.press(`role:${role}[${label}]`);
@@ -1822,7 +1822,7 @@ test("leaves a node that does not answer by itself, and comes back", async () =>
   await app.press("id:toggle");
   await app.waitFor("text:运行中");
   state.failing = ["A / HK"];
-  const text = "text:节点 A / HK 没有响应，已自动改用 AUTO，恢复后会切回来。";
+  const text = "text:节点「A / HK」没有响应，已自动改用「AUTO」，恢复后会切回来。";
   await app.clock!.runFor(3 * 60_000);
   await app.waitFor(text);
   expect(state.calls).toContain("leave A / HK");
@@ -1831,7 +1831,7 @@ test("leaves a node that does not answer by itself, and comes back", async () =>
   // What could not be undone is not forgotten.
   [state.answers, isDown] = [true, true];
   await app.clock!.runFor(4 * 60_000);
-  await app.waitFor("text:没有切回 A / HK");
+  await app.waitFor("text:没有切回「A / HK」");
   expect(app.layout(text)).not.toBeNull();
   isDown = false;
   await app.clock!.runFor(2 * 60_000);
@@ -2041,7 +2041,7 @@ test("sets a mode and a way for a network", async () => {
   await app.press("role:option[直连]");
   await app.press("id:save-network");
   await app.waitFor("text:公司（当前网络）");
-  expect(app.texts()).toContain("全部直连，PROXY 使用 直连");
+  expect(app.texts()).toContain("全部直连，「PROXY」使用「直连」");
   expect(state.networks).toEqual([{ router: state.router, name: "公司", mode: "direct", target: "DIRECT" }]);
 
   // Elsewhere it is one of the others, and the new network can have its own.
@@ -2072,7 +2072,7 @@ test("adds a rule that ends", async () => {
   await app.press("role:option[1 小时]");
   expect(app.layout("id:new-group")).toBeNull();
   await app.press("id:add-rule");
-  await app.waitFor("text:已添加「b.example」走 直连，1 小时后自动恢复");
+  await app.waitFor("text:已添加「b.example」走「直连」，1 小时后自动恢复");
   await app.waitUntil(() => app.texts().some((t) => /^剩 (1 小时|59 分钟)$/.test(t)));
   await app.press("id:more-b.example");
   await app.press("role:menuitem[改为一直有效]");
@@ -2146,7 +2146,7 @@ test("gives a port a way of its own", async () => {
   expect(state.ports).toEqual([
     { port: 7901, target: "A / JP", note: "work", rules: [], user: "", down: 0, up: 0, taken: false },
   ]);
-  expect(app.texts()).toContain("work，走 A / JP");
+  expect(app.texts()).toContain("work，走「A / JP」");
   expect(app.layout("id:port-number")).toBeNull();
 
   await app.press("id:show-extension");
@@ -2177,7 +2177,7 @@ test("gives a port a way of its own", async () => {
   expect(state.ports).toEqual([
     { port: 7950, target: "A / JP", note: "work", rules, user: "me", down: 2.5, up: 0, taken: false },
   ]);
-  expect(app.texts()).toContain("work，先按自己的 1 条规则，其余走 A / JP，需要密码，限速下载 2.5 Mbps");
+  expect(app.texts()).toContain("work，先按自己的 1 条规则，其余走「A / JP」，需要密码，限速下载 2.5 Mbps");
 
   app.onDialog(() => "删除");
   await app.press("id:port-more-7950");
@@ -2431,9 +2431,9 @@ test("tells of a change without moving the rules", async () => {
   await app.press("id:open-add");
   await app.type("id:rule-value", "WeChat");
   await app.press("id:add-rule");
-  await app.waitFor("text:已添加「WeChat」走 直连，对新连接生效");
+  await app.waitFor("text:已添加「WeChat」走「直连」，对新连接生效");
   await app.clock!.runFor(6000);
-  expect(app.texts()).not.toContain("已添加「WeChat」走 直连，对新连接生效");
+  expect(app.texts()).not.toContain("已添加「WeChat」走「直连」，对新连接生效");
 });
 
 test("tests one node alone", async () => {
@@ -2473,7 +2473,7 @@ test("says when a node could not be chosen", async () => {
   await app.press("id:toggle");
   await app.waitFor("id:member-A / JP");
   await app.press("id:member-A / JP");
-  await app.waitFor("text:NODE 没有切换到 A / JP");
+  await app.waitFor("text:「NODE」没有切换到「A / JP」");
   expect(app.texts()).toContain("内核没有回应");
   await app.press("id:dismiss-failed");
   await app.waitUntil(() => !app.texts().includes("内核没有回应"));
@@ -3084,7 +3084,7 @@ test("shows, adds, disables and removes subscriptions", async () => {
   const { state, options } = backend();
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:page-subscriptions");
-  await app.waitFor("text:2 个节点（1 个不可用） · 从未更新成功 · 每天更新");
+  await app.waitFor("text:2 个节点，1 个不可用 · 从未更新成功 · 每天更新");
   expect(app.texts()).toContain("已用 1.0 KB / 2.0 KB，还剩 1.0 KB");
   await app.press("id:nodes-A");
   await app.waitFor("text:不支持 ssr 协议");
@@ -3275,7 +3275,7 @@ test("names the node of the way that most traffic takes", async () => {
   await app.press("id:group-Main");
   await app.waitFor("text:默认的线路：没有命中规则的流量都从这里走。");
   state.mode = "global";
-  await app.waitFor("text:现在是「全局代理」，只有 Main 的选择起作用，其他策略组暂时不用。");
+  await app.waitFor("text:现在是「全局代理」，只有「Main」的选择起作用，其他策略组暂时不用。");
   state.mainWay = "DIRECT";
   await app.waitFor("text:没有使用节点，流量直接出去");
   expect(app.texts()).toContain("现在是「全局代理」，全部流量走直连，策略组暂时不用。");
@@ -3420,6 +3420,7 @@ test("sends a program its own way and takes it back", async () => {
   await app.press("id:toggle");
   await app.press("id:page-rules");
   await app.press("id:show-programs");
+  await app.waitUntil(() => app.texts().some((t) => /^最近 30 天有 \d+ 个$/.test(t)));
   await app.waitFor("text:app0");
   const send = async (way: string) => {
     await app.press("id:program-app0");
@@ -3643,13 +3644,13 @@ test("lets the user decide on the changes an AI tool wants", async () => {
     state.proposal = {
       id,
       reason: "少一条",
-      changes: ["删除「域名 a.example」（走 直连）"],
+      changes: ["删除「域名 a.example」（走「直连」）"],
       closesConnections: id > 1,
     };
   };
   wants(1);
   await app.clock!.runFor(1500);
-  await app.waitFor("text:1. 删除「域名 a.example」（走 直连）");
+  await app.waitFor("text:1. 删除「域名 a.example」（走「直连」）");
   expect(app.texts()).toContain("它写的理由：少一条");
   // Closing it is no yes.
   await app.keyboard.press("escape");

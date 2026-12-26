@@ -21,9 +21,9 @@ export function Toolbar(props: { narrow?: boolean; children?: JSX.Element }) {
 /** The side of the window that stays while its pages change. The window's material shows through it. */
 export function SideBar(props: { compact: boolean; children?: JSX.Element }) {
   return (
-    <View class={`border-e border-border bg-sidebar/60 ${props.compact ? "w-22" : "w-56"}`}>
+    <View class={`border-e border-border bg-sidebar/60 ${props.compact ? "w-24" : "w-56"}`}>
       <BaseTitleBar class="h-13" />
-      <View class={`flex-1 gap-6 pb-3 ${props.compact ? "px-2" : "px-3"}`}>{props.children}</View>
+      <View class={`flex-1 gap-6 pb-3 ${props.compact ? "px-1.5" : "px-3"}`}>{props.children}</View>
     </View>
   );
 }

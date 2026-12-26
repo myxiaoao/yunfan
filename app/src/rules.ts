@@ -66,7 +66,11 @@ export function summaryOf(run: Run): string {
   if (isPaused(run.name)) return t("rules.paused", { rules: count });
   const ways = new Set(run.rules.map((r) => r.target));
   if (ways.size !== 1) return count;
-  return `${count} · ${run.rules.length > 1 ? t("rules.all") : ""}${targetName(run.rules[0]!.target)}`;
+  const { target } = run.rules[0]!;
+  const name = targetName(target);
+  if (run.rules.length === 1) return `${count} · ${name}`;
+  // "All Direct" is a way to go, and a group is a place to go to.
+  return `${count} · ${name === target ? t("rules.allTo", { target }) : t("rules.all") + name}`;
 }
 
 /** How long the page tells of a change that needs no answer. */

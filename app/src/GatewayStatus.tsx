@@ -48,6 +48,8 @@ export function GatewayStatus() {
               <Each of={checks()} key="index">
                 {(check) => <Check isFine={check().isFine} text={check().text} />}
               </Each>
+            </Item>
+            <Item>
               <Row title={t("gateway.keepAwake")} detail={awake()}>
                 <Switch
                   testID="keep-awake"

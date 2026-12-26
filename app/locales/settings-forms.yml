@@ -42,7 +42,7 @@ settingsForms.noExceptions:
 
 settingsForms.except:
   en: "Not through the system proxy: %{hosts}%{more}"
-  zh: "%{hosts}%{more}不走系统代理。"
+  zh: "不走系统代理：%{hosts}%{more}"
 
 settingsForms.moreHosts:
   en: " and others (%{count} in all)"

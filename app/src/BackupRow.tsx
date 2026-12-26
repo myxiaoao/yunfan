@@ -2,7 +2,7 @@
 import { resource, signal } from "nsh";
 import { FileDialog } from "nsh/desktop";
 import { Backups, type BackupEntry } from "app-native";
-import { date, dateTime } from "./format";
+import { date, dateTime, recent } from "./format";
 import { counted, t } from "./i18n";
 import { message, refreshGroups, syncProxy } from "./kernel";
 import { read } from "./settings";
@@ -89,7 +89,7 @@ export function BackupRow() {
   const choices = () =>
     entries().map((e) => ({
       label: t("backupRow.entry", {
-        time: dateTime(e.time),
+        time: recent(e.time),
         rules: counted("rule", e.rules),
         subscriptions: counted("subscription", e.subscriptions),
       }),

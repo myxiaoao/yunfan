@@ -174,4 +174,4 @@ rulePanels.find:
 
 rulePanels.found:
   en: "Matches “%{condition}”, goes to %{way}"
-  zh: "命中「%{condition}」，走 %{way}"
+  zh: "命中「%{condition}」，走「%{way}」"

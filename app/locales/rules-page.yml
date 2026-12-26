@@ -33,7 +33,7 @@ rulesPage.restartCount:
   zh: "重新开始统计命中…"
 
 rulesPage.search:
-  en: "Search rules"
+  en: "Search"
   zh: "搜索规则、备注或分组"
 
 rulesPage.count:

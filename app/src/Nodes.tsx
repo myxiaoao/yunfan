@@ -289,7 +289,7 @@ function Places() {
 /** Before there is a group. What went wrong is told above. */
 function NoNodes() {
   return (
-    <If when={step()} else={<Empty text={status().kind === "failed" ? "" : t("nodes.loading")} />}>
+    <If when={step()} else={<Empty text={t(status().kind === "failed" ? "nextStep.start" : "nodes.loading")} />}>
       <NextStep />
     </If>
   );

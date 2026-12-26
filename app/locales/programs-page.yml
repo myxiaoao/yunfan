@@ -18,7 +18,7 @@ programsPage.search:
 
 programsPage.recent:
   en: "%{programs} in the last %{days} days"
-  zh: "最近 %{days} 天 %{programs}"
+  zh: "最近 %{days} 天有 %{programs}"
 
 programsPage.byRules:
   en: "By other rules"
@@ -26,7 +26,7 @@ programsPage.byRules:
 
 programsPage.now:
   en: "Now using %{ways}"
-  zh: "正在走 %{ways}"
+  zh: "正在走：%{ways}"
 
 programsPage.routeOf:
   en: "Route of %{name}"

@@ -1,7 +1,7 @@
 // Whether the command line and AI tools may ask the app, and how to set them up.
 import { Clipboard, signal } from "nsh";
 import { done, installCommand, installNote, MCP_COMMAND } from "./agent";
-import { dateTime } from "./format";
+import { recent } from "./format";
 import { t } from "./i18n";
 import { ProblemOf, Switch } from "./SettingRow";
 import { changing, setAgent, setAgentUsage, settings, type AgentAccess } from "./settings";
@@ -67,7 +67,7 @@ export function AgentRow() {
         <If when={done().length}>
           <Label kind="note">{t("agentRow.done")}</Label>
           <Each of={done()} key="index">
-            {(one) => <Label kind="note">{`${dateTime(one().at)} ${one().what}`}</Label>}
+            {(one) => <Label kind="note">{`${recent(one().at)} ${one().what}`}</Label>}
           </Each>
         </If>
       </Item>

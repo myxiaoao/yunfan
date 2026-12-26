@@ -50,7 +50,7 @@ importRow.notUpdated:
 
 importRow.rulesGo:
   en: "The rules go into the group “%{group}”, after your own rules."
-  zh: "规则会放在“%{group}”分组，排在你自己的规则后面。"
+  zh: "规则会放在「%{group}」分组，排在你自己的规则后面。"
 
 importRow.replacesLast:
   en: "Rules imported from here before are replaced."

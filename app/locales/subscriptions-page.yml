@@ -40,10 +40,6 @@ subscriptionsPage.import:
   en: "Import From Clash or Surge…"
   zh: "从 Clash、Surge 导入…"
 
-subscriptionsPage.importTools:
-  en: "Import and backups"
-  zh: "导入和备份"
-
 subscriptionsPage.how:
   en: "How to add"
   zh: "添加方式"
@@ -165,8 +161,8 @@ subscriptionsPage.nodes:
   zh: "%{nodes}%{unusable}"
 
 subscriptionsPage.unusable:
-  en: " (%{count} unusable)"
-  zh: "（%{count} 个不可用）"
+  en: ", %{count} unusable"
+  zh: "，%{count} 个不可用"
 
 subscriptionsPage.never:
   en: "Never updated successfully"

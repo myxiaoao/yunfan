@@ -30,7 +30,7 @@ networksGroup.add:
 
 networksGroup.uses:
   en: "%{group} uses %{target}"
-  zh: "%{group} 使用 %{target}"
+  zh: "「%{group}」使用「%{target}」"
 
 networksGroup.current:
   en: "(current network)"

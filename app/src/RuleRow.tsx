@@ -2,7 +2,7 @@
 import { View } from "nsh";
 import type { MenuItem } from "nsh/desktop";
 import type { Rule } from "app-native";
-import { count, dateTime, duration } from "./format";
+import { dateTime, duration, times } from "./format";
 import { language, listed, t } from "./i18n";
 import { startEditingRule, startNewGroup } from "./RuleEditors";
 import { only } from "./RulePanels";
@@ -69,7 +69,7 @@ export function RuleRow(props: { of: Rule; still?: boolean }) {
           <Clipped
             kind="note"
             class="tabular-nums"
-            text={t("ruleRow.hits", { count: count(props.of.hits) })}
+            text={times(props.of.hits)}
             detail={t("ruleRow.lastHit", { time: dateTime(props.of.lastHit ?? 0) })}
           />
         </If>

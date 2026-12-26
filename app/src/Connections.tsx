@@ -132,19 +132,21 @@ const MOVED: DataTableColumn = {
 };
 const END: DataTableColumn = { key: "end", title: "", width: 48, sortable: false, resizable: false };
 /** The widths of the window that leave the other columns what they need to be read. */
-const ROOM_FOR = { end: 1000, port: 1200, all: 1400 };
+const ROOM_FOR = { rule: 1000, end: 1000, port: 1200, all: 1400 };
 function columns(): DataTableColumn[] {
   const { width } = windowSize();
   const [host, process, node, rule, download, upload, start] = COLUMNS as [DataTableColumn, ...DataTableColumn[]];
   const hasAll = width >= ROOM_FOR.all;
+  const hasRule = width >= ROOM_FOR.rule;
   return [
-    host,
+    // Where the rule has no room, the site and the program share its place: the details have the rule.
+    hasRule ? { ...host, grow: 2 } : { ...host, width: host.width! + rule!.width! / 2 },
     ...(hasAll ? [NETWORK] : []),
-    process,
+    hasRule ? process : { ...process!, width: process!.width! + rule!.width! / 2 },
     ...(width >= ROOM_FOR.port ? [PORT] : []),
     // Before the node its group, which has to have room.
     width >= ROOM_FOR.port ? { ...node!, title: t("connections.groupAndNode"), width: 160 } : node,
-    rule,
+    ...(hasRule ? [rule] : []),
     download,
     upload,
     ...(hasAll && !showClosed() ? [MOVED] : []),

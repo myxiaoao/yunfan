@@ -27,7 +27,7 @@ import { Field, TextField } from "./ui/field";
 import { onEscape } from "./ui/keys";
 import { Label } from "./ui/label";
 import { Problem } from "./ui/layout";
-import { Card } from "./ui/surface";
+import { Card, Row } from "./ui/surface";
 
 const WAYS: { value: Choice; label: string; testID: string }[] = [
   {
@@ -94,30 +94,25 @@ function Editor(props: { of: Draft }) {
         chosen={props.of.members}
         onChange={(members) => changeDraft({ members })}
       />
-      <View class="flex-row items-center gap-3">
-        <Label>{t("policyEditor.nodes")}</Label>
+      <Row title={t("policyEditor.nodes")}>
         <Switch
           testID="policy-nodes"
           accessibilityLabel={t("policyEditor.nodes")}
           checked={props.of.hasNodes}
           onChange={({ checked }) => changeDraft({ hasNodes: checked })}
         />
-      </View>
+      </Row>
       <If when={props.of.hasNodes}>
         <NodeFields of={props.of} />
       </If>
-      <View class="flex-row items-center gap-3">
+      <Row title={t("policyEditor.locked")} detail={t("policyEditor.lockedDetail")}>
         <Switch
           testID="policy-locked"
           accessibilityLabel={t("policyEditor.locked")}
           checked={props.of.locked}
           onChange={({ checked }) => changeDraft({ locked: checked })}
         />
-        <View class="flex-1 gap-0.5">
-          <Label>{t("policyEditor.locked")}</Label>
-          <Label kind="note">{t("policyEditor.lockedDetail")}</Label>
-        </View>
-      </View>
+      </Row>
       <View class="flex-row items-center justify-end gap-2">
         <View class="flex-1">
           <Problem text={policyProblem()?.inDraft ? policyProblem()!.text : ""} />

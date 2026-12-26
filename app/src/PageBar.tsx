@@ -38,78 +38,80 @@ export function PageBar(props: { narrow?: boolean; children?: JSX.Element }) {
   return (
     <View>
       <Toolbar narrow={props.narrow}>{props.children}</Toolbar>
-      <If when={reason()}>{(text) => <KernelNotice reason={text()} />}</If>
-      <If when={failed()}>
-        {(f) => (
+      <View class={props.narrow ? "mx-auto w-full max-w-2xl" : ""}>
+        <If when={reason()}>{(text) => <KernelNotice reason={text()} />}</If>
+        <If when={failed()}>
+          {(f) => (
+            <View class="px-4 pb-3">
+              <Notice tone="danger" text={f().what} detail={f().reason}>
+                <Button testID="dismiss-failed" label={t("common.close")} onPress={dismissFailed} />
+              </Notice>
+            </View>
+          )}
+        </If>
+        <If when={takerProblem()}>
+          {(text) => (
+            <View class="px-4 pb-3">
+              <Notice tone="danger" text={t("pageBar.settingFailed")} detail={text()}>
+                <Button testID="dismiss-problem" label={t("common.close")} onPress={dismissProblem} />
+              </Notice>
+            </View>
+          )}
+        </If>
+        <If when={isSaidBelow() ? "" : proxyProblem()}>
+          {(text) => (
+            <View class="px-4 pb-3">
+              <Notice tone="danger" text={t("pageBar.proxyFailed")} detail={text()}>
+                <Button
+                  testID="retry-proxy"
+                  label={t("common.retry")}
+                  busy={changing()}
+                  onPress={() => void setSystemProxy(settings().systemProxy)}
+                />
+              </Notice>
+            </View>
+          )}
+        </If>
+        <If when={proxyTaken() && !settings().tun}>
           <View class="px-4 pb-3">
-            <Notice tone="danger" text={f().what} detail={f().reason}>
-              <Button testID="dismiss-failed" label={t("common.close")} onPress={dismissFailed} />
-            </Notice>
-          </View>
-        )}
-      </If>
-      <If when={takerProblem()}>
-        {(text) => (
-          <View class="px-4 pb-3">
-            <Notice tone="danger" text={t("pageBar.settingFailed")} detail={text()}>
-              <Button testID="dismiss-problem" label={t("common.close")} onPress={dismissProblem} />
-            </Notice>
-          </View>
-        )}
-      </If>
-      <If when={isSaidBelow() ? "" : proxyProblem()}>
-        {(text) => (
-          <View class="px-4 pb-3">
-            <Notice tone="danger" text={t("pageBar.proxyFailed")} detail={text()}>
+            <Notice tone="danger" text={t("pageBar.proxyTaken")}>
               <Button
-                testID="retry-proxy"
-                label={t("common.retry")}
+                testID="take-proxy-back"
+                label={t("pageBar.setAgain")}
                 busy={changing()}
-                onPress={() => void setSystemProxy(settings().systemProxy)}
+                onPress={() => void setSystemProxy(true)}
               />
             </Notice>
           </View>
-        )}
-      </If>
-      <If when={proxyTaken() && !settings().tun}>
-        <View class="px-4 pb-3">
-          <Notice tone="danger" text={t("pageBar.proxyTaken")}>
-            <Button
-              testID="take-proxy-back"
-              label={t("pageBar.setAgain")}
-              busy={changing()}
-              onPress={() => void setSystemProxy(true)}
-            />
-          </Notice>
-        </View>
-      </If>
-      <If when={asksRouter() && !keepsRouter() && !isSaidBelow()}>
-        <View class="px-4 pb-3">
-          <Notice text={t("pageBar.asksRouter")}>
-            <Button testID="keep-router-dns" label={t("pageBar.dontRemind")} onPress={keepRouter} />
-            <Button
-              testID="use-public-dns"
-              label={t("pageBar.usePublicDns")}
-              busy={changing()}
-              onPress={() => void setPublicDns(true)}
-            />
-          </Notice>
-        </View>
-      </If>
-      <If when={failure()}>{(f) => <NodeNotice of={f()} />}</If>
-      <If when={lost().length}>
-        <View class="px-4 pb-3">
-          <Notice text={lost().map(lostText).join("")}>
-            <If when={page() !== "nodes"}>
-              <Button testID="choose-other-node" label={t("pageBar.chooseNode")} onPress={() => openPage("nodes")} />
-            </If>
-            <Button testID="dismiss-lost" label={t("pageBar.gotIt")} onPress={dismissLost} />
-          </Notice>
-        </View>
-      </If>
-      <Each of={away()} key={(a: Away) => a.node}>
-        {(left) => <AwayNotice of={left()} />}
-      </Each>
+        </If>
+        <If when={asksRouter() && !keepsRouter() && !isSaidBelow()}>
+          <View class="px-4 pb-3">
+            <Notice text={t("pageBar.asksRouter")}>
+              <Button testID="keep-router-dns" label={t("pageBar.dontRemind")} onPress={keepRouter} />
+              <Button
+                testID="use-public-dns"
+                label={t("pageBar.usePublicDns")}
+                busy={changing()}
+                onPress={() => void setPublicDns(true)}
+              />
+            </Notice>
+          </View>
+        </If>
+        <If when={failure()}>{(f) => <NodeNotice of={f()} />}</If>
+        <If when={lost().length}>
+          <View class="px-4 pb-3">
+            <Notice text={lost().map(lostText).join("")}>
+              <If when={page() !== "nodes"}>
+                <Button testID="choose-other-node" label={t("pageBar.chooseNode")} onPress={() => openPage("nodes")} />
+              </If>
+              <Button testID="dismiss-lost" label={t("pageBar.gotIt")} onPress={dismissLost} />
+            </Notice>
+          </View>
+        </If>
+        <Each of={away()} key={(a: Away) => a.node}>
+          {(left) => <AwayNotice of={left()} />}
+        </Each>
+      </View>
     </View>
   );
 }

@@ -46,7 +46,7 @@ portsGroup.gone:
 
 portsGroup.goes:
   en: "%{rest}goes to %{target}"
-  zh: "%{rest}走 %{target}"
+  zh: "%{rest}走「%{target}」"
 
 portsGroup.restByRules:
   en: "then follows the Rules page"

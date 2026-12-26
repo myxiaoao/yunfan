@@ -19,3 +19,11 @@ format.hours:
 format.today:
   en: "today %{time}"
   zh: "今天 %{time}"
+
+format.times:
+  en: "%{n}×"
+  zh: "%{n} 次"
+
+format.manyTimes:
+  en: "%{n}K×"
+  zh: "%{n} 万次"
