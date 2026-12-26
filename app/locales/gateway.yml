@@ -1,0 +1,105 @@
+_version: 2
+
+gateway.status:
+  en: "Gateway status"
+  zh: "网关状态"
+
+gateway.runs:
+  en: "The kernel is running and takes their traffic"
+  zh: "内核正在运行，可以接收设备的流量"
+
+gateway.stopped:
+  en: "The kernel is stopped, so devices are offline"
+  zh: "内核没有运行，设备会断网"
+
+gateway.forwards:
+  en: "macOS forwards the traffic of other devices"
+  zh: "系统正在转发其他设备的流量"
+
+gateway.noForwards:
+  en: "macOS does not forward the traffic of other devices"
+  zh: "系统没有转发其他设备的流量"
+
+gateway.answers:
+  en: "DNS answers other devices"
+  zh: "DNS 能应答其他设备"
+
+gateway.noAnswer:
+  en: "DNS does not answer. Another app may use port 53."
+  zh: "DNS 没有应答，可能是其他软件占用了 53 端口"
+
+gateway.leased:
+  en: "The router assigned this IP and may change it, which would cut the devices off. Reserve %{address} for this Mac on the router (%{router})."
+  zh: "这台电脑的 IP 由路由器分配，变了设备就会断网。在路由器上把它固定为 %{address}（路由器地址 %{router}）"
+
+gateway.wifi:
+  en: "This Mac is on Wi-Fi, so the devices’ traffic crosses the air twice. A cable is faster."
+  zh: "这台电脑在用 Wi-Fi，设备的流量要在空中走两遍，插网线会更快"
+
+gateway.keepAwake:
+  en: "Keep this Mac awake"
+  zh: "保持唤醒"
+
+gateway.awake:
+  en: "It does not sleep by itself while plugged in; the display still turns off. Closing the lid puts it to sleep."
+  zh: "接通电源时不会自动睡眠，屏幕照常关闭。合上盖子仍会睡眠。"
+
+gateway.onBattery:
+  en: "On battery it sleeps as usual, and devices go offline then. Plug it in to keep it awake."
+  zh: "正在使用电池，仍会自动睡眠，睡眠后设备会断网。接通电源后生效。"
+
+gateway.sleeps:
+  en: "This Mac may sleep, and devices go offline then."
+  zh: "电脑可能自动睡眠，睡眠后设备会断网。"
+
+gateway.setUp:
+  en: "Set up a device"
+  zh: "在设备上这样填"
+
+gateway.setUpDetail:
+  en: "In its network settings, change IPv4 from automatic to manual."
+  zh: "在设备的网络设置里，把 IPv4 从自动改为手动。"
+
+gateway.ip:
+  en: "IP address"
+  zh: "IP 地址"
+
+gateway.keepIp:
+  en: "Keep the one it has now"
+  zh: "保持设备现在的地址不变"
+
+gateway.mask:
+  en: "Subnet mask"
+  zh: "子网掩码"
+
+gateway.router:
+  en: "Router (gateway)"
+  zh: "路由器（网关）"
+
+gateway.onlyDns:
+  en: "Remove any second DNS server"
+  zh: "只填这一个，删掉备用 DNS"
+
+gateway.copy:
+  en: "Copy %{name}"
+  zh: "复制 %{name}"
+
+gateway.nobody:
+  en: "No device yet. Once it is set up, open any website on it."
+  zh: "还没有设备连上。填好后，在设备上打开任意网页试试。"
+
+gateway.came:
+  en: "%{devices} connected: %{names}"
+  zh: "已有 %{devices}连上：%{names}"
+
+gateway.seeDevices:
+  en: "View Devices"
+  zh: "查看设备"
+
+gateway.moved:
+  en: "The gateway has a new address"
+  zh: "网关的地址变了"
+
+gateway.movedDetail:
+  en: "Change the gateway and DNS on the other devices to %{address}, or they stay offline."
+  zh: "把其他设备上的网关和 DNS 改为 %{address}，否则它们上不了网。"

@@ -2,7 +2,7 @@
 import { setColorScheme, setTheme } from "nsh";
 import { Application, focusedWindow } from "nsh/desktop";
 import { setLocale } from "nsh/i18n";
-import { Kernel, Settings, type DelayTest, type KernelOptions, type SettingsState } from "app-native";
+import { Gateway, Kernel, Settings, type DelayTest, type KernelOptions, type SettingsState } from "app-native";
 import { t } from "./i18n";
 import { message, refreshGroups, restart, syncDns, syncProxy, toggle } from "./kernel";
 import theme from "../theme.json";
@@ -30,6 +30,7 @@ const [settings, setSettings] = state<SettingsState>({
   shareUser: "",
   addresses: [],
   forwarding: false,
+  keepAwake: true,
   authorized: false,
 });
 /** What the window looks like: as the system does, or always the same. */
@@ -213,6 +214,8 @@ export const setShare = (share: Share) => change("share", () => Settings.setShar
 /** Has the proxy port ask other devices for these; an empty name lets all in. */
 export const setShareLogin = (user: string, password: string) =>
   change("share", () => Settings.setShareLogin(user, password));
+/** Whether this Mac stays awake while it is a gateway and has power. */
+export const setKeepAwake = (on: boolean) => change("share", () => Gateway.setKeepAwake(on));
 export const setAutoStart = (on: boolean) => change("auto-start", () => Settings.setAutoStart(on));
 export const setTraySpeed = (on: boolean) => change("tray-speed", () => Settings.setTraySpeed(on));
 export const setOpenAtLogin = (on: boolean) => change("open-at-login", () => Application.setLaunchAtLogin(on));

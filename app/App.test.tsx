@@ -132,6 +132,7 @@ function backend() {
       shareUser: "",
       addresses: ["192.168.1.5"],
       forwarding: false,
+      keepAwake: true,
       authorized: false,
     } as SettingsState,
     options: {
@@ -167,6 +168,17 @@ function backend() {
     mainWay: "PROXY",
     ports: [] as Port[],
     devices: [] as Device[],
+    gateway: {
+      address: "192.168.1.5",
+      mask: "255.255.255.0",
+      router: "192.168.1.1",
+      leased: true,
+      wifi: false,
+      forwards: true,
+      answers: true,
+      awake: true,
+      plugged: true,
+    },
     networks: [] as Network[],
     router: "00:1b:0c:0d:0e:01" as string | null,
     exits: [] as Exit[],
@@ -550,6 +562,10 @@ function backend() {
       state.networks = state.networks.filter((n) => n.router !== router);
     },
     "Devices.list": () => state.devices,
+    "Gateway.state": () => ({ ...state.gateway, forwards: state.settings.forwarding }),
+    "Gateway.setKeepAwake": (on: boolean) => {
+      state.settings.keepAwake = on;
+    },
     "Devices.save": (key: string, name: string, target: string) => {
       state.devices = state.devices.map((d) => (d.key === key ? { ...d, name, target } : d));
     },
@@ -1972,7 +1988,7 @@ test("lets other devices of the network in", async () => {
   await app.press("id:side-tun");
   await app.waitUntil(() => state.settings.tun);
   await choose("作为网关（实验）");
-  await says("把网关和 DNS 都设为 192.168.1.5");
+  await says("保持设备现在的地址不变");
   expect(app.layout("id:forward")).toBeNull();
 
   // The proxy port can ask for a password.
@@ -2063,7 +2079,15 @@ test("sends a device its own way", async () => {
   await app.press("id:page-connections");
   await app.press("id:show-devices");
   const mac = "00:1b:0c:0d:0e:0f";
-  const seen = { ip: "192.168.1.9", connections: 2, upload: 0, download: 2048, last: Date.now() };
+  const seen = {
+    ip: "192.168.1.9",
+    connections: 2,
+    upload: 0,
+    download: 2048,
+    last: Date.now(),
+    todayUpload: 0,
+    todayDownload: 5 << 20,
+  };
   state.devices = [{ key: mac, name: "", target: "", ...seen }];
   await app.press("id:open-share");
   await app.waitFor("id:share");
@@ -2562,6 +2586,65 @@ test("locks a policy group", async () => {
   await app.press("id:save-policy");
   await app.waitUntil(() => state.policies.at(-1)!.name === "AI");
   expect(state.policies.at(-1)!.locked).toBe(true);
+});
+
+test("says what a gateway lacks, what to type in, and who came", async () => {
+  const { state, options } = backend();
+  Object.assign(state.settings, { tun: true, authorized: true, share: "gateway", forwarding: true });
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:toggle");
+  await app.press("id:page-settings");
+  await app.press("id:settings-sharing");
+  await app.waitFor("text:255.255.255.0");
+  expect(app.texts().some((t) => t.includes("在路由器上把它固定为 192.168.1.5"))).toBe(true);
+  expect(app.texts().some((t) => t.includes("还没有设备连上"))).toBe(true);
+  state.devices = [
+    {
+      key: "192.168.1.9",
+      ip: "192.168.1.9",
+      name: "电视",
+      target: "",
+      connections: 1,
+      upload: 0,
+      download: 0,
+      last: Date.now(),
+      todayUpload: 0,
+      todayDownload: 5 << 20,
+    },
+  ];
+  state.poll = () => ({
+    upload: 0,
+    download: 0,
+    uploadRate: 0,
+    downloadRate: 0,
+    connections: [
+      { ...connection, process: "", source: "192.168.1.9:5000" },
+      { ...connection, id: "c2", host: "b.example:1" },
+    ],
+  });
+  await app.waitUntil(() => app.texts().some((t) => t.includes("已有 1 个设备连上：电视")), { timeout: 8000 });
+  await app.press("id:keep-awake");
+  await app.waitUntil(() => !state.settings.keepAwake);
+  await app.press("id:see-devices");
+  await app.waitFor("text:今天 5.0 MB");
+  await app.press("id:device-more-192.168.1.9");
+  await app.press("role:menuitem[查看它的连接]");
+  await app.waitFor("text:a.example:443");
+  await app.waitUntil(() => !app.texts().includes("b.example:1"));
+  await app.clear("id:search");
+});
+
+test("tells what a rule refused", async () => {
+  const { state, options } = backend();
+  state.closed = [{ ...connection, id: "blocked-1", chain: ["REJECT"], rule: "域名 ads.example", end: Date.now() }];
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:toggle");
+  await app.press("id:page-connections");
+  await app.press("id:show-closed");
+  await app.press("text:a.example:443");
+  await app.waitFor("text:被规则拦截");
+  await app.press("id:close-details");
+  await app.press("id:show-open");
 });
 
 test("finds connections by a field, and holds the order under the pointer", async () => {

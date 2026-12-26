@@ -1,7 +1,7 @@
 //! How much went through the kernel, by day, node and program.
 
 use crate::api::Snapshot;
-use crate::subscription::write_private;
+use crate::subscription::{now, write_private};
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
@@ -23,6 +23,16 @@ pub struct Day {
     pub total: Moved,
     pub nodes: HashMap<String, Moved>,
     pub programs: HashMap<String, Moved>,
+    /// Other devices of the network, by their address.
+    pub devices: HashMap<String, Visit>,
+}
+
+/// What a device did on a day.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+pub struct Visit {
+    pub moved: Moved,
+    /// Unix seconds.
+    pub last: u64,
 }
 
 /// By `YYYY-MM-DD`.
@@ -73,6 +83,28 @@ impl Traffic {
             day.nodes.entry(node.clone()).or_default().add(*moved);
             day.programs.entry(program.clone()).or_default().add(*moved);
         }
+    }
+
+    /// Adds what devices moved since the snapshot before.
+    pub fn add_devices<'a>(&mut self, today: &str, moved: impl Iterator<Item = &'a (String, Moved)>) {
+        for (address, moved) in moved {
+            let day = self.0.entry(today.to_owned()).or_default();
+            let visit = day.devices.entry(address.clone()).or_default();
+            visit.moved.add(*moved);
+            visit.last = now();
+        }
+    }
+
+    /// The devices since the day `from`: what each moved today, and when it was there last.
+    pub fn devices(&self, from: &str, today: &str) -> HashMap<String, Visit> {
+        let mut all: HashMap<String, Visit> = HashMap::new();
+        for (date, day) in self.0.range(from.to_owned()..) {
+            for (address, visit) in &day.devices {
+                let moved = if date == today { visit.moved } else { Moved::default() };
+                all.insert(address.clone(), Visit { moved, last: visit.last });
+            }
+        }
+        all
     }
 
     fn start_day(&mut self) {

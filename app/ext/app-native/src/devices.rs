@@ -1,8 +1,10 @@
 //! The other devices that use the kernel, and what the user says of them.
 
 use crate::kernel::{self, lock};
+use crate::records;
 use core_lib::api::Snapshot;
 use core_lib::devices::{self, Device};
+use core_lib::traffic::{Visit, date};
 use std::collections::HashMap;
 use std::net::Ipv4Addr;
 use std::path::Path;
@@ -25,7 +27,12 @@ pub struct Seen {
     pub ip: Option<Ipv4Addr>,
     /// `None` for one that did not come since the app started.
     pub used: Option<Use>,
+    /// What it moved today, and when it was there last.
+    pub visit: Visit,
 }
+
+/// The days after which a device nobody said anything of is forgotten.
+const KEPT_DAYS: u32 = 7;
 
 /// Those that had connections since the app started.
 static USED: LazyLock<Mutex<HashMap<Ipv4Addr, Use>>> = LazyLock::new(Mutex::default);
@@ -53,26 +60,34 @@ pub fn note(own: &[Ipv4Addr], snapshot: &Snapshot) {
 pub fn list(dir: &Path) -> anyhow::Result<Vec<Seen>> {
     let saved = devices::list(&kernel::load_template(dir)?);
     let used = lock(&USED).clone();
-    if saved.is_empty() && used.is_empty() {
+    let visits = records::with(dir, |r| r.traffic.devices(&date(KEPT_DAYS), &date(0)));
+    let visits: HashMap<Ipv4Addr, Visit> =
+        visits.into_iter().filter_map(|(ip, visit)| Some((ip.parse().ok()?, visit))).collect();
+    if saved.is_empty() && used.is_empty() && visits.is_empty() {
         return Ok(vec![]);
     }
     let neighbors = devices::neighbors();
     let key_of = |ip: &Ipv4Addr| neighbors.get(ip).cloned().unwrap_or_else(|| ip.to_string());
-    let mut all: Vec<Seen> = saved.into_iter().map(|device| Seen { device, ip: None, used: None }).collect();
+    let mut all: Vec<Seen> =
+        saved.into_iter().map(|device| Seen { device, ip: None, used: None, visit: Visit::default() }).collect();
     for seen in &mut all {
         let own = |ip: &Ipv4Addr| key_of(ip) == seen.device.key || ip.to_string() == seen.device.key;
         // A device that got another address is there under both; the last one counts.
         let last = used.iter().filter(|(ip, _)| own(ip)).max_by_key(|(_, u)| u.at);
         seen.used = last.map(|(_, u)| *u);
-        seen.ip = last.map(|(ip, _)| *ip).or_else(|| neighbors.keys().find(|ip| own(ip)).copied());
+        let known = || neighbors.keys().chain(visits.keys()).find(|ip| own(ip)).copied();
+        seen.ip = last.map(|(ip, _)| *ip).or_else(known);
+        seen.visit = seen.ip.and_then(|ip| visits.get(&ip).copied()).unwrap_or_default();
     }
-    let mut others: Vec<(&Ipv4Addr, &Use)> =
-        used.iter().filter(|(ip, _)| all.iter().all(|s| s.ip != Some(**ip) && s.device.key != key_of(ip))).collect();
-    others.sort_by_key(|(ip, _)| **ip);
-    let new = |(ip, u): (&Ipv4Addr, &Use)| Seen {
-        device: Device { key: key_of(ip), ..Device::default() },
-        ip: Some(*ip),
-        used: Some(*u),
+    let is_new = |ip: &&Ipv4Addr| all.iter().all(|s| s.ip != Some(**ip) && s.device.key != key_of(ip));
+    let mut others: Vec<Ipv4Addr> = used.keys().chain(visits.keys()).filter(is_new).copied().collect();
+    others.sort();
+    others.dedup();
+    let new = |ip: Ipv4Addr| Seen {
+        device: Device { key: key_of(&ip), ..Device::default() },
+        ip: Some(ip),
+        used: used.get(&ip).copied(),
+        visit: visits.get(&ip).copied().unwrap_or_default(),
     };
     all.extend(others.into_iter().map(new));
     Ok(all)

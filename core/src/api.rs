@@ -39,6 +39,8 @@ pub struct Snapshot {
     pub moved: Moved,
     /// The same by node and program. Connections too short to be seen are only in `moved`.
     pub moved_by: Vec<(String, String, Moved)>,
+    /// The same by the address it came from.
+    pub moved_from: Vec<(String, Moved)>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -293,7 +295,7 @@ impl Monitor {
         let rate =
             |now: u64, before: u64| (now.saturating_sub(before) as f64 / elapsed.as_secs_f64().max(0.001)) as u64;
         let mut before: HashMap<String, Connection> = self.previous.drain(..).map(|c| (c.id.clone(), c)).collect();
-        let mut moved_by = vec![];
+        let (mut moved_by, mut moved_from) = (vec![], vec![]);
         let connections: Vec<Connection> = raw_connections
             .into_iter()
             .map(|c| {
@@ -305,6 +307,7 @@ impl Monitor {
                     let node = c.chains.first().cloned().unwrap_or_default();
                     let path = &c.metadata.process_path;
                     moved_by.push((node, app_of(path).unwrap_or(process_name(path)).to_owned(), moved));
+                    moved_from.push((c.metadata.source_ip.clone(), moved));
                 }
                 let m = c.metadata;
                 let host = if m.host.is_empty() { &m.destination_ip } else { &m.host };
@@ -344,12 +347,13 @@ impl Monitor {
             ended,
             moved: Moved(total.0.saturating_sub(old_up), total.1.saturating_sub(old_down)),
             moved_by,
+            moved_from,
         }
     }
 }
 
 /// The kernel writes `/path/to/name (user)`.
-pub(crate) fn process_name(path: &str) -> &str {
+pub fn process_name(path: &str) -> &str {
     let path = path.rsplit_once(" (").map_or(path, |(path, _)| path);
     path.rsplit('/').next().unwrap_or_default()
 }
@@ -361,7 +365,7 @@ pub fn is_new_connection(line: &str) -> bool {
 }
 
 /// The outermost app that a program is in: its helpers are often apps themselves.
-pub(crate) fn app_of(path: &str) -> Option<&str> {
+pub fn app_of(path: &str) -> Option<&str> {
     path.split('/').find(|part| part.ends_with(".app"))
 }
 

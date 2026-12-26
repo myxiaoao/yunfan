@@ -1,6 +1,7 @@
 // What happened, across the page or over its end, with what to do about it.
 import { createMotion, View, type JSX } from "nsh";
 import { Toast as BaseToast } from "nsh/base";
+import { Icon } from "./icon";
 import { Label } from "./label";
 import { ARRIVE } from "./motion";
 
@@ -46,6 +47,22 @@ export function Toast(props: { text: string; children?: JSX.Element; onClose: ()
         </Label>
         {props.children}
       </BaseToast>
+    </View>
+  );
+}
+
+/** One of several things something needs: whether it is there, and what to do when it is not. */
+export function Check(props: { isFine: boolean; text: string }) {
+  return (
+    <View class="flex-row items-start gap-2">
+      <View class="h-5 w-4 items-center justify-center">
+        <If when={props.isFine} else={<View class="size-1.5 rounded-full bg-warning" />}>
+          <Icon name="check" size="sm" class="tint-success" />
+        </If>
+      </View>
+      <Label kind="detail" class="flex-1">
+        {props.text}
+      </Label>
     </View>
   );
 }

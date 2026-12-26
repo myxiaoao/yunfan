@@ -61,8 +61,8 @@ lanGroup.noNetwork:
   zh: "这台电脑没有连接局域网，连接后自动开放。"
 
 lanGroup.gatewayDetail:
-  en: "On the other device, set an IP address by hand and use %{address} as both gateway and DNS. All its traffic then follows the rules here. It goes offline while this Mac sleeps or the kernel is stopped. %{forAll}"
-  zh: "在其他设备上手动设置 IP，把网关和 DNS 都设为 %{address}，它们的全部流量按这里的规则走。电脑睡眠或内核停止时，它们会断网。%{forAll}"
+  en: "All traffic of the devices that use this Mac as their gateway follows the rules here. They go offline while the kernel is stopped. %{forAll}"
+  zh: "把这台电脑设为网关的设备，全部流量按这里的规则走。内核停止时它们会断网。%{forAll}"
 
 lanGroup.gatewayNeedsTun:
   en: "TUN mode is off, so this Mac cannot act as gateway right now. "

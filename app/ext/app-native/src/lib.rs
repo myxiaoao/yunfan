@@ -3,6 +3,7 @@
 mod agent;
 mod backups;
 mod devices;
+mod gateway;
 mod groups;
 mod import;
 mod journal;
@@ -23,7 +24,7 @@ mod subscriptions;
 mod updates;
 
 use js::{
-    agent::Agent, agent::Exits, backups::Backups, devices::Devices, imports::Imports, kernel::Kernel,
+    agent::Agent, agent::Exits, backups::Backups, devices::Devices, devices::Gateway, imports::Imports, kernel::Kernel,
     menu_bar::MenuBar, networks::Networks, policies::Policies, ports::Ports, rules::RuleSets, rules::Rules,
     settings::Settings, settings::Updates, subscriptions::Subscriptions, traffic::Traffic,
 };
@@ -40,6 +41,7 @@ fn native(registry: &mut Registry) {
         .module::<Ports>()
         .module::<Imports>()
         .module::<Devices>()
+        .module::<Gateway>()
         .module::<Networks>()
         .module::<MenuBar>();
 }

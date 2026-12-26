@@ -145,6 +145,8 @@ pub struct SettingsState {
     pub addresses: Vec<String>,
     /// Whether the system passes on what they send, which a gateway needs. A restart of the Mac ends it.
     pub forwarding: bool,
+    /// Whether this Mac is to stay awake while it is a gateway.
+    pub keep_awake: bool,
     /// Whether the kernel may run as root, which a TUN needs.
     pub authorized: bool,
 }
@@ -179,6 +181,7 @@ impl Settings {
                 share_user: settings.login.map(|l| l.user).unwrap_or_default(),
                 addresses: core_lib::lan::addresses().iter().map(ToString::to_string).collect(),
                 forwarding: core_lib::lan::is_forwarding(),
+                keep_awake: settings.keep_awake,
                 authorized: settings::is_authorized(dir),
             })
         })

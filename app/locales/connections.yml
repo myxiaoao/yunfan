@@ -223,3 +223,15 @@ connections.failed:
 connections.groupAndNode:
   en: "Group · Node"
   zh: "策略组 · 节点"
+
+connections.blocked:
+  en: "Blocked by a rule"
+  zh: "被规则拦截"
+
+connections.blockedDetail:
+  en: "It never left this Mac."
+  zh: "没有发出去。"
+
+connections.device:
+  en: "Device"
+  zh: "设备"

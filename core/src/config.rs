@@ -103,7 +103,7 @@ pub fn build(template: &Value, subscriptions: &[Subscription], skipped: &[Skippe
     refuse_ipv6(&mut config);
     ports::open(&mut config)?;
     let is_shared = lan::open(&mut config)?;
-    devices::open(&mut config, is_shared)?;
+    devices::open(&mut config, is_shared, &groups::locked(template))?;
     // The kernel's own check does not see this, and it would end over it.
     if let Some(name) = rule_sets::missing(&config) {
         bail!(tr!(

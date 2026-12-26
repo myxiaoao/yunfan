@@ -14,6 +14,7 @@ import {
   subjects,
   wayOf,
 } from "./ConnectionDetails";
+import { search, view, type Shown } from "./connection-view";
 import { devices, loadDevices } from "./devices";
 import { DevicesView } from "./DevicesView";
 import { bytes, duration, rate } from "./format";
@@ -157,10 +158,7 @@ const REFRESH_MS = 1000;
 const PORT_PART = /:\d+$/;
 const GROUP_PART = /^.* · /;
 
-const search = signal("");
 const sort = signal<DataTableSort | null>(null);
-type Shown = "open" | "closed" | "traffic" | "devices";
-const view = signal<Shown>("open");
 const showClosed = () => view() === "closed";
 
 const VIEWS: { value: Shown; label: string; testID: string }[] = [

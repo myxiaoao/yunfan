@@ -1,5 +1,7 @@
 // The setting that lets other devices of the network use the proxy.
 import { signal, View } from "nsh";
+import { isGateway } from "./gateway";
+import { GatewayStatus } from "./GatewayStatus";
 import { t } from "./i18n";
 import { ProblemOf, Settings } from "./SettingRow";
 import { changing, setShare, setShareLogin, settings, type Share } from "./settings";
@@ -92,12 +94,11 @@ export function LanGroup() {
     login.set(login() ? null : { user: settings().shareUser, password: "" });
   };
   const share = () => settings().share as Share;
-  const isGateway = () => share() === "gateway" && settings().tun;
   const detail = () => {
     if (share() === "off") return t("lanGroup.offDetail", { forAll: forAll() });
     const address = settings().addresses.join(t("lanGroup.or"));
     if (!address) return t("lanGroup.noNetwork");
-    if (isGateway()) return t("lanGroup.gatewayDetail", { address, forAll: forAll() });
+    if (isGateway()) return t("lanGroup.gatewayDetail", { forAll: forAll() });
     const off = share() === "gateway" ? t("lanGroup.gatewayNeedsTun") : "";
     const login = settings().shareUser ? t("lanGroup.needsLogin", { trusted: trusted() }) : forAll();
     return t("lanGroup.proxyDetail", { off, address, port: settings().port ?? "", login });
@@ -129,6 +130,9 @@ export function LanGroup() {
           <ProblemOf subject="share" />
         </If>
       </Item>
+      <If when={isGateway()}>
+        <GatewayStatus />
+      </If>
       <If when={share() !== "off"}>
         <Item>
           <Row

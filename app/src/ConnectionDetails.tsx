@@ -56,12 +56,14 @@ export function ConnectionDetails(props: { of: Connection; onClose: () => void }
     // The kernel lists the node first; people read the way the traffic goes.
     const through = led.reverse().map(targetName).join(" → ");
     const why = failure();
+    const isOther = !now.process && !!deviceAt(now.source);
+    const isBlocked = end === "REJECT";
     return [
       {
         icon: "activity",
-        kind: t("connections.app"),
+        kind: isOther ? t("connections.device") : t("connections.app"),
         name: maker(now) || t("connections.unknown"),
-        facts: [now.processPath, clauses([deviceAt(now.source), now.source])],
+        facts: [now.processPath, now.source],
       },
       {
         icon: "route",
@@ -80,8 +82,9 @@ export function ConnectionDetails(props: { of: Connection; onClose: () => void }
       {
         icon: "anchor",
         kind: t("connections.exit"),
-        name: targetName(end),
-        facts: [clauses([exitPlace(end), exitIp(end), delay()])],
+        name: isBlocked ? t("connections.blocked") : targetName(end),
+        facts: isBlocked ? [t("connections.blockedDetail")] : [clauses([exitPlace(end), exitIp(end), delay()])],
+        isBroken: isBlocked,
       },
       {
         icon: "arrowLeftRight",
@@ -93,7 +96,7 @@ export function ConnectionDetails(props: { of: Connection; onClose: () => void }
             ? t("connections.failed", { problem: t(`sites.${why.problem}` as TranslationKey), reason: why.reason })
             : "",
         ],
-        isBroken: !!why,
+        isBroken: !!why && !isBlocked,
       },
     ];
   };

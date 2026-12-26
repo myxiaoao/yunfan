@@ -29,9 +29,10 @@ pub fn with<R>(dir: &Path, f: impl FnOnce(&mut Records) -> R) -> R {
 }
 
 /// Takes in the traffic since the last snapshot. All is stored now and then.
-pub fn add(dir: &Path, snapshot: &Snapshot) {
+pub fn add(dir: &Path, snapshot: &Snapshot, is_device: impl Fn(&str) -> bool) {
     let is_time = with(dir, |r| {
         r.traffic.add(&date(0), snapshot);
+        r.traffic.add_devices(&date(0), snapshot.moved_from.iter().filter(|(from, _)| is_device(from)));
         r.saved.elapsed() > SAVE_EVERY
     });
     if is_time {

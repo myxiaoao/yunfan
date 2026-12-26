@@ -5,11 +5,11 @@
 use crate::config::{is_added, tag_prefix};
 use crate::groups;
 use crate::ports::rename_node;
-use crate::rules::{self, REJECT, rules_mut, target};
+use crate::rules::{self, REJECT, mode_of, rules, rules_mut, target};
 use crate::tr;
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use std::collections::HashMap;
 use std::net::Ipv4Addr;
 use std::process::Command;
@@ -63,29 +63,40 @@ pub(crate) fn rename_subscription(template: &mut Value, old: &str, new: &str) ->
 }
 
 /// Puts the ways into a config that has all its outbounds, after the kernel's own steps, which find out
-/// names, and before the modes. `is_shared` says whether any device can come.
-pub(crate) fn open(config: &mut Value, is_shared: bool) -> Result<()> {
+/// names, and before the modes. `is_shared` says whether any device can come. What the rules refuse stays
+/// refused for a device, and what they send to a `locked` group goes there.
+pub(crate) fn open(config: &mut Value, is_shared: bool, locked: &[String]) -> Result<()> {
     let devices = list(config);
     config.as_object_mut().context(tr!("模板格式错误", "The template is damaged"))?.shift_remove(KEY);
     let known = groups::choices(config);
-    let ways: Vec<Value> = devices
-        .iter()
-        .filter(|d| is_shared && !d.outbound.is_empty())
-        .map(|d| {
-            let source = if is_mac(&d.key) {
-                json!({ "source_mac_address": [d.key] })
-            } else {
-                json!({ "source_ip_cidr": [format!("{}/32", d.key)] })
-            };
-            // The printer beside it is not behind any node.
-            let mut rule = json!({
-                "type": "logical", "mode": "and", "rules": [source, { "ip_is_private": true, "invert": true }],
-            });
-            // One whose way is gone gets no other, which the user did not choose.
-            rules::set(&mut rule, if known.contains(&d.outbound) { &d.outbound } else { REJECT });
-            rule
-        })
-        .collect();
+    let kept = kept_rules(rules(config), locked);
+    let mut ways: Vec<Value> = vec![];
+    for device in devices.iter().filter(|d| is_shared && !d.outbound.is_empty()) {
+        let source = if is_mac(&device.key) {
+            json!({ "source_mac_address": [device.key] })
+        } else {
+            json!({ "source_ip_cidr": [format!("{}/32", device.key)] })
+        };
+        // The printer beside it is not behind any node.
+        let from = [source, json!({ "ip_is_private": true, "invert": true })];
+        let way = |rest: Option<&Value>| {
+            let conditions: Vec<&Value> = from.iter().chain(rest).collect();
+            json!({ "type": "logical", "mode": "and", "rules": conditions })
+        };
+        // One whose way is gone gets no other, which the user did not choose.
+        let outbound = if known.contains(&device.outbound) { device.outbound.as_str() } else { REJECT };
+        for rule in kept.iter().filter(|_| outbound != REJECT) {
+            let mut own = way(rule.condition.as_ref());
+            match &rule.action {
+                Some(action) => own.as_object_mut().into_iter().for_each(|o| o.extend(action.clone())),
+                None => rules::set(&mut own, outbound),
+            }
+            ways.push(own);
+        }
+        let mut last = way(None);
+        rules::set(&mut last, outbound);
+        ways.push(last);
+    }
     if ways.is_empty() {
         return Ok(());
     }
@@ -94,6 +105,46 @@ pub(crate) fn open(config: &mut Value, is_shared: bool) -> Result<()> {
     let at = rules.iter().position(|r| target(r).is_some() && !is_added(r)).unwrap_or(rules.len());
     rules.splice(at..at, ways);
     Ok(())
+}
+
+/// A rule as a device with a way of its own meets it.
+struct Kept {
+    /// `None` for a step that is taken with everything.
+    condition: Option<Value>,
+    /// What stays of it; `None` for one whose traffic goes the way of the device.
+    action: Option<Map<String, Value>>,
+}
+
+/// The rules up to the last that counts for such a device too. Those between them stay in their places, as
+/// one may take out what a later one refuses.
+fn kept_rules(rules: &[Value], locked: &[String]) -> Vec<Kept> {
+    let counts = |rule: &Value| target(rule).is_some_and(|t| t == REJECT || locked.contains(&t));
+    let is_step = |rule: &Value| rule["action"] == "resolve";
+    let own = rules.iter().filter(|r| !is_added(r) && mode_of(r).is_none());
+    let mut kept: Vec<Kept> = vec![];
+    let mut end = 0;
+    for rule in own.filter(|r| target(r).is_some() || is_step(r)) {
+        let (mut condition, mut action) = (Map::new(), Map::new());
+        for (key, value) in rule.as_object().into_iter().flatten() {
+            let is_action = ["action", "outbound", "method", "no_drop"].contains(&key.as_str())
+                || (is_step(rule) && ["server", "strategy", "disable_cache", "rewrite_ttl"].contains(&key.as_str()));
+            if is_action { &mut action } else { &mut condition }.insert(key.clone(), value.clone());
+        }
+        kept.push(Kept {
+            condition: (!condition.is_empty()).then_some(Value::Object(condition)),
+            action: (counts(rule) || is_step(rule)).then_some(action),
+        });
+        if counts(rule) {
+            end = kept.len();
+        }
+    }
+    kept.truncate(end);
+    kept
+}
+
+/// What a rule of a device matches besides the device: one of the user's rules that counts for it too.
+pub fn own_condition(rule: &Value) -> Option<&Value> {
+    rule["rules"].get(2).filter(|_| is_way(rule))
 }
 
 /// Whether a rule is the way of a device.
@@ -183,6 +234,38 @@ mod tests {
             (&json!(["192.168.1.9/32"]), &json!("reject"))
         );
         assert!(is_added(&rules[2]) && is_added(&rules[3]) && !is_added(&rules[4]));
+    }
+
+    #[test]
+    fn keeps_what_is_refused_and_locked() {
+        let mut t = template();
+        t["outbounds"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({ "type": "selector", "tag": "AI", "outbounds": ["DIRECT"], "locked": true }));
+        let own = json!([
+            { "domain": ["ok.ads.example"], "outbound": "TV" },
+            { "action": "resolve", "server": "x" },
+            { "domain_suffix": ["ads.example"], "action": "reject" },
+            { "domain": ["ai.example"], "action": "route", "outbound": "AI" },
+            { "domain": ["last.example"], "outbound": "TV" },
+        ]);
+        t["route"]["rules"].as_array_mut().unwrap().extend(own.as_array().unwrap().clone());
+        save(&mut t, &device(MAC, "", "DIRECT")).unwrap();
+        save(&mut t, &device("192.168.1.9", "", "REJECT")).unwrap();
+        crate::lan::share(&mut t, crate::lan::Share::Proxy, &[Ipv4Addr::new(192, 168, 1, 5)], None);
+        let config = build(&t, &[], &[]).unwrap().config;
+        let added: Vec<Value> =
+            config["route"]["rules"].as_array().unwrap().iter().filter(|r| is_way(r)).cloned().collect();
+        let to = |rule: &Value| target(rule).unwrap_or_else(|| rule["action"].to_string());
+        // One that takes out what the next refuses goes the way of the device, before that.
+        assert_eq!(
+            added.iter().map(to).collect::<Vec<_>>(),
+            ["DIRECT", "\"resolve\"", "REJECT", "AI", "DIRECT", "REJECT"]
+        );
+        assert_eq!(own_condition(&added[2]), Some(&json!({ "domain_suffix": ["ads.example"] })));
+        assert_eq!((own_condition(&added[1]), &added[1]["server"]), (None, &json!("x")));
+        assert!(own_condition(&added[4]).is_none() && added.iter().all(is_added));
     }
 
     #[test]

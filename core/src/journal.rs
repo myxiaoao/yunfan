@@ -56,6 +56,20 @@ pub fn search(dir: &Path, search: &Search, limit: usize) -> Result<Vec<Line>> {
     Ok(shown.collect())
 }
 
+/// The time as the kernel writes it for its connections, in RFC 3339.
+pub fn now_utc() -> String {
+    let mut text = [0u8; 32];
+    // SAFETY: the functions only write to the values they are given, and no more than there is room for.
+    let length = unsafe {
+        let mut now: libc::time_t = 0;
+        libc::time(&mut now);
+        let mut time: libc::tm = std::mem::zeroed();
+        libc::gmtime_r(&now, &mut time);
+        libc::strftime(text.as_mut_ptr().cast(), text.len(), c"%Y-%m-%dT%H:%M:%SZ".as_ptr(), &time)
+    };
+    String::from_utf8_lossy(&text[..length]).into_owned()
+}
+
 /// `+0800 2026-01-02 03:04:05`, here and now.
 pub fn now() -> String {
     let mut text = [0; 32];

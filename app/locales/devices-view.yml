@@ -59,3 +59,11 @@ devicesView.name:
 devicesView.namePlaceholder:
   en: "Name, such as Living room TV"
   zh: "名称，例如 客厅电视"
+
+devicesView.connections:
+  en: "View Its Connections"
+  zh: "查看它的连接"
+
+devicesView.today:
+  en: "%{traffic} today"
+  zh: "今天 %{traffic}"

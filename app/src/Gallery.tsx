@@ -13,7 +13,7 @@ import { Label } from "./ui/label";
 import { Empty, Page, Problem } from "./ui/layout";
 import { ListRow, ListTitle } from "./ui/list";
 import { Dropdown } from "./ui/menu";
-import { Notice, Toast } from "./ui/notice";
+import { Check, Notice, Toast } from "./ui/notice";
 import { Scene } from "./ui/scene";
 import { Combobox, Select } from "./ui/select";
 import { Bar, Card, Group, Item, Meter, OpenForm, Row } from "./ui/surface";
@@ -244,6 +244,8 @@ function Gallery() {
             <Label>能点的一块</Label>
           </Tile>
         </Card>
+        <Check isFine text="系统正在转发其他设备的流量" />
+        <Check isFine={false} text="这台电脑在用 Wi-Fi" />
         <Journey
           of={[
             { icon: "activity", kind: "软件", name: "curl", facts: ["/usr/bin/curl"] },

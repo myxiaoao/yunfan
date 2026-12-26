@@ -3,7 +3,8 @@ import { cleanup, signal, View, type JSX } from "nsh";
 import type { MenuItem } from "nsh/desktop";
 import type { Device } from "app-native";
 import { devices, devicesProblem, loadDevices, saveDevice, savingDevice, titleOf } from "./devices";
-import { dateTime, rate } from "./format";
+import { showMaker } from "./connection-view";
+import { bytes, dateTime, rate } from "./format";
 import { counted, t } from "./i18n";
 import { openSettings } from "./navigation";
 import { PageBar } from "./PageBar";
@@ -76,10 +77,13 @@ export function DevicesView(props: { tabs: JSX.Element }) {
 
 function DeviceRow(props: { of: Device }) {
   const about = () => [props.of.name ? props.of.ip : "", props.of.key !== props.of.ip ? props.of.key : ""];
+  const today = () => props.of.todayDownload + props.of.todayUpload;
   const now = () => {
     const { connections, last } = props.of;
     if (connections) return counted("connection", connections);
-    return last ? t("devicesView.lastSeen", { time: dateTime(last).slice(11) }) : t("devicesView.offline");
+    if (!last) return t("devicesView.offline");
+    const isToday = dateTime(last).slice(0, 10) === dateTime(Date.now()).slice(0, 10);
+    return t("devicesView.lastSeen", { time: isToday ? dateTime(last).slice(11) : dateTime(last).slice(5, 10) });
   };
   // One that goes by the rules says so, as an empty choice would look like a fault.
   const ways = () => [
@@ -87,6 +91,12 @@ function DeviceRow(props: { of: Device }) {
     ...targets().map((t) => ({ value: t, label: targetName(t) })),
   ];
   const actions = (): MenuItem[] => [
+    {
+      label: t("devicesView.connections"),
+      disabled: !props.of.connections,
+      onSelect: () => showMaker(titleOf(props.of)),
+    },
+    { type: "separator" },
     { label: t("devicesView.rename"), onSelect: () => naming.set({ key: props.of.key, name: props.of.name }) },
     { type: "separator" },
     {
@@ -112,6 +122,12 @@ function DeviceRow(props: { of: Device }) {
       <Label kind="note" class="w-20 text-end tabular-nums">
         {rate(props.of.download)}
       </Label>
+      <Clipped
+        kind="note"
+        class="w-28 text-end tabular-nums"
+        text={today() ? t("devicesView.today", { traffic: bytes(today()) }) : ""}
+        detail={t("connections.moved", { down: bytes(props.of.todayDownload), up: bytes(props.of.todayUpload) })}
+      />
       <View class="w-28 items-end">
         <Select
           testID={`device-target-${props.of.key}`}

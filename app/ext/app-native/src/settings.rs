@@ -66,6 +66,8 @@ pub struct Settings {
     pub login: Option<Login>,
     /// Whether the app made the system pass on their traffic, which it then undoes.
     pub forwards: bool,
+    /// Whether this Mac stays awake while it is a gateway and has power.
+    pub keep_awake: bool,
 }
 
 impl Default for Settings {
@@ -88,6 +90,7 @@ impl Default for Settings {
             agent_usage: false,
             share: Share::Off,
             login: None,
+            keep_awake: true,
             forwards: false,
         }
     }

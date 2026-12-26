@@ -456,7 +456,7 @@ pub(crate) fn find(template: &Value, wanted: &str) -> Result<usize> {
     found.context(tr!("规则已变化，请重试", "The rules have changed. Try again"))
 }
 
-pub(crate) fn target(rule: &Value) -> Option<String> {
+pub fn target(rule: &Value) -> Option<String> {
     match rule["action"].as_str().unwrap_or("route") {
         "route" => rule["outbound"].as_str().map(str::to_owned),
         "reject" => Some(REJECT.into()),

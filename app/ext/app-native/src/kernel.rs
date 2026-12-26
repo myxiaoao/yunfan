@@ -1,6 +1,6 @@
 //! The one kernel the app runs.
 
-use crate::{devices, journal, networks, records, relays, services, settings, speed};
+use crate::{devices, gateway, journal, networks, records, relays, services, settings, speed};
 use anyhow::{Context, bail};
 use core_lib::api::{Api, Connection, Group, Monitor, Snapshot, is_new_connection, node_behind, path};
 use core_lib::config::{self, Skipped};
@@ -38,6 +38,7 @@ pub const STORE_FILE: &str = "subscriptions.json";
 const CACHE_FILE: &str = "cache.db";
 /// Ended connections that are kept.
 const MAX_CLOSED: usize = 500;
+const MAX_BLOCKED: usize = 200;
 /// How long an address stays before it is the one of a new network.
 const SETTLED: Duration = Duration::from_secs(5);
 /// A shorter sleep leaves the connections alone: they may well outlive it.
@@ -160,6 +161,8 @@ static DOWN: LazyLock<Mutex<HashMap<String, SystemTime>>> = LazyLock::new(Mutex:
 
 /// Connections that ended, newest first, with when they did.
 static CLOSED: Mutex<VecDeque<(Connection, SystemTime)>> = Mutex::new(VecDeque::new());
+/// Those a rule refused.
+static BLOCKED: Mutex<VecDeque<(Connection, SystemTime)>> = Mutex::new(VecDeque::new());
 
 pub fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
@@ -324,10 +327,12 @@ pub fn poll(dir: &Path, only_alive: bool) -> Result<Option<Snapshot>, String> {
     if let Some(reason) = running.process.exited() {
         *guard = None;
         relays::close();
+        gateway::keep_awake(false);
         journal::warn(&tr!("内核意外停止：{reason}", "The kernel stopped unexpectedly: {reason}"));
         return Err(reason);
     }
     running.wake(sleep::total());
+    gateway::keep_awake(true);
     if only_alive {
         return Ok(None);
     }
@@ -363,7 +368,10 @@ pub fn poll(dir: &Path, only_alive: bool) -> Result<Option<Snapshot>, String> {
         });
     }
     if let Some(snapshot) = &snapshot {
-        records::add(dir, snapshot);
+        let own = active().shared.clone().unwrap_or_default();
+        records::add(dir, snapshot, |from| {
+            from.parse::<Ipv4Addr>().is_ok_and(|ip| ip.is_private() && !own.is_empty() && !own.contains(&ip))
+        });
         let heard = snapshot.moved_by.iter().filter(|(_, _, moved)| moved.1 > 0);
         lock(&HEARD).extend(heard.map(|(node, _, _)| (node.clone(), Instant::now())));
         let mut closed = lock(&CLOSED);
@@ -382,12 +390,43 @@ pub fn memory() -> anyhow::Result<(Option<Memory>, Option<Memory>)> {
     Ok((memory_of(std::process::id())?, id.map(memory_of).transpose()?.flatten()))
 }
 
+/// Those that ended and those a rule refused, the last first.
 pub fn closed() -> Vec<(Connection, SystemTime)> {
-    lock(&CLOSED).iter().cloned().collect()
+    let mut all: Vec<_> = lock(&CLOSED).iter().chain(lock(&BLOCKED).iter()).cloned().collect();
+    all.sort_by_key(|(_, end)| std::cmp::Reverse(*end));
+    all
 }
 
 pub fn clear_closed() {
     lock(&CLOSED).clear();
+    lock(&BLOCKED).clear();
+}
+
+/// Keeps a connection that a rule refused, which the kernel's list never has. A program that tries again and
+/// again is there once.
+fn note_blocked(rule: String, to: &Destination) {
+    let host = if to.host.is_empty() { to.addresses.first().map(IpAddr::to_string) } else { Some(to.host.clone()) };
+    let Some(host) = host.map(|h| format!("{h}:{}", to.port)) else { return };
+    static COUNT: AtomicU64 = AtomicU64::new(0);
+    let path = to.process_path.as_str();
+    let connection = Connection {
+        id: format!("blocked-{}", COUNT.fetch_add(1, Ordering::Relaxed)),
+        host,
+        process: core_lib::api::process_name(path).to_owned(),
+        app: core_lib::api::app_of(path).unwrap_or_default().to_owned(),
+        process_path: path.to_owned(),
+        chain: vec![rules::REJECT.into()],
+        rule,
+        start: core_lib::journal::now_utc(),
+        source: to.source.clone(),
+        network: if to.is_udp { "udp" } else { "tcp" }.into(),
+        ..Connection::default()
+    };
+    let ip = |c: &Connection| c.source.rsplit_once(':').map(|(ip, _)| ip.to_owned());
+    let mut blocked = lock(&BLOCKED);
+    blocked.retain(|(c, _)| (&c.host, &c.process, ip(c)) != (&connection.host, &connection.process, ip(&connection)));
+    blocked.push_front((connection, SystemTime::now()));
+    blocked.truncate(MAX_BLOCKED);
 }
 
 /// Does nothing while one runs.
@@ -587,6 +626,7 @@ fn draft(dir: &Path, mut template: Value, api: &Api) -> anyhow::Result<Draft> {
 
 /// Writes the config and all its files. `put_in` then takes over what there is to know of it.
 fn write_config(dir: &Path, api: &Api, test: &TestEntry) -> anyhow::Result<(Active, Option<u64>)> {
+    gateway::note_settings(dir);
     let store = Store::load(&dir.join(STORE_FILE))?;
     let Draft { template, slots, mut active, next_end } = draft(dir, load_template(dir)?, api)?;
     slots.check(dir, &binary(dir))?;
@@ -667,7 +707,13 @@ fn count_hits(dir: &Path, api: &Api, id: u64) {
             }
             let Some((index, to)) = follower.read(&line) else { continue };
             let active = active();
-            let rule = active.rules.get(index).filter(|r| !config::is_added(r));
+            let met = active.rules.get(index);
+            if let Some(rule) = met.filter(|r| rules::target(r).as_deref() == Some(rules::REJECT)) {
+                // One of the user's that counts for a device too says more than that it is one for a device.
+                let own = core_lib::devices::own_condition(rule).unwrap_or(rule);
+                note_blocked(active.slots.behind(own, &to).map(rules::describe).unwrap_or_default(), &to);
+            }
+            let rule = met.filter(|r| !config::is_added(r));
             let condition = rule.and_then(|r| active.slots.behind(r, &to)).map(rules::condition_of);
             if let Some(condition) = condition {
                 records::with(dir, |r| r.hits.count(condition));
@@ -1080,6 +1126,7 @@ pub fn is_wanted() -> bool {
 
 pub fn stop() {
     relays::close();
+    gateway::keep_awake(false);
     let running = kernel().take();
     if running.is_some() {
         journal::info(&tr!("内核已停止", "The kernel stopped"));
@@ -1850,6 +1897,37 @@ mod tests {
         let mut stream = ask("chain.example");
         let _ = stream.write_all(b"x");
         next(&format!("127.0.0.1:{landing}"));
+
+        // This Mac by its own address is a device like others. One that goes directly still meets both.
+        let Some(address) = lan::addresses().first().copied() else { return halt() };
+        crate::lan::set(dir, Share::Proxy).unwrap();
+        crate::rules::change(dir, |t| {
+            rules::add(t, "domain_suffix", "ads.example", "REJECT", "", "")?;
+            let outbound = "DIRECT".into();
+            core_lib::devices::save(
+                t,
+                &core_lib::devices::Device { key: address.to_string(), name: String::new(), outbound },
+            )
+        })
+        .unwrap();
+        let as_device = |host: &str| {
+            let mut stream = std::net::TcpStream::connect((address, port)).unwrap();
+            write!(stream, "CONNECT {host}:443 HTTP/1.1\r\nHost: {host}:443\r\n\r\n").unwrap();
+            stream
+        };
+        // The log is followed again a moment after a new config.
+        std::thread::sleep(Duration::from_secs(2));
+        for mode in ["rule", "direct"] {
+            set_mode(mode).unwrap();
+            let _stream = as_device("b.locked.example");
+            next("b.locked.example:443");
+            clear_closed();
+            let _stream = as_device("x.ads.example");
+            std::thread::sleep(Duration::from_secs(1));
+            let blocked = closed().into_iter().map(|(c, _)| c).find(|c| c.host == "x.ads.example:443").unwrap();
+            assert_eq!((blocked.rule.as_str(), blocked.chain), ("域名 ads.example", vec!["REJECT".to_owned()]));
+            assert!(blocked.source.starts_with(&address.to_string()) && !blocked.start.is_empty());
+        }
         halt();
     }
 

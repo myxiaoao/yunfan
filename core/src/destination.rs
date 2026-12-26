@@ -12,6 +12,9 @@ pub struct Destination {
     pub addresses: Vec<IpAddr>,
     pub port: u16,
     pub process_path: String,
+    /// Where the connection comes from, as `192.0.2.1:5000`, or empty.
+    pub source: String,
+    pub is_udp: bool,
 }
 
 impl Destination {
@@ -40,8 +43,12 @@ impl Destination {
         let after = |mark: &str| line.split_once(mark).map(|(_, rest)| rest);
         let first = |rest: &str| rest.split(", ").next().unwrap_or_default().to_owned();
         if let Some(pair) = after("inbound connection to ").or(after("inbound packet connection to ")) {
-            let process_path = std::mem::take(&mut self.process_path);
-            *self = Self { process_path, ..Self::from_pair(pair) };
+            let to = Self::from_pair(pair);
+            (self.host, self.addresses, self.port) = (to.host, to.addresses, to.port);
+        } else if let Some(source) = after("inbound connection from ") {
+            source.clone_into(&mut self.source);
+        } else if let Some(source) = after("inbound packet connection from ") {
+            (self.source, self.is_udp) = (source.to_owned(), true);
         } else if let Some(path) = after("found process path: ") {
             self.process_path = path.rsplit_once(", user: ").map_or(path, |(path, _)| path).to_owned();
         } else if let Some(domain) = after("found fakeip domain: ").or(after("found reverse mapped domain: ")) {

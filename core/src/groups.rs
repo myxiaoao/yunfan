@@ -193,6 +193,11 @@ fn is_locked(outbound: &Value) -> bool {
     outbound[LOCKED] == true
 }
 
+/// The names of the groups that are locked.
+pub(crate) fn locked(template: &Value) -> Vec<String> {
+    outbounds(template).iter().filter(|o| is_locked(o)).map(|o| tag(o).to_owned()).collect()
+}
+
 /// Whether a rule leads to a group that is locked.
 pub(crate) fn leads_to_locked(outbounds: &[Value], rule: &Value) -> bool {
     target(rule).is_some_and(|name| outbounds.iter().any(|o| tag(o) == name && is_locked(o)))
