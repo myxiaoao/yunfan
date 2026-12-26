@@ -130,6 +130,39 @@ mod tests {
         }
     }
 
+    /// Replaces an older real kernel while it runs, given by `OLD_SING_BOX`, by the latest release.
+    #[test]
+    #[ignore]
+    fn replaces_one_that_runs() {
+        let dir = tempfile::tempdir().unwrap();
+        let dir = dir.path();
+        let current = dir.join("sing-box");
+        let old = std::env::var("OLD_SING_BOX").unwrap();
+        fs::copy(&old, &current).unwrap();
+        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        crate::rules::change(dir, |t| core_lib::options::set_port(t, port)).unwrap();
+        let version = || update::installed(&current).unwrap();
+        kernel::start(dir).unwrap();
+        let answers = || std::net::TcpStream::connect(("127.0.0.1", port)).is_ok();
+        let before = version();
+        assert!(answers());
+
+        // One that does not start leaves the old one running.
+        let folder = dir.join(FOLDER);
+        fs::create_dir_all(&folder).unwrap();
+        let broken = folder.join("broken");
+        fs::write(&broken, "#!/bin/sh\nexit 1\n").unwrap();
+        fs::set_permissions(&broken, fs::metadata(&old).unwrap().permissions()).unwrap();
+        kernel::replacing(|| put(dir, &folder, &broken, &current)).unwrap_err();
+        assert_eq!((version(), answers()), (before.clone(), true));
+
+        install(dir).unwrap();
+        assert!(update::is_newer(&version(), &before) && answers());
+        assert!(!folder.exists());
+        kernel::halt();
+        assert!(!answers());
+    }
+
     /// Downloads the real release, for a Mac that has no kernel yet.
     #[test]
     #[ignore]
