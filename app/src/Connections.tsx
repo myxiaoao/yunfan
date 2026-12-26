@@ -9,6 +9,7 @@ import { linesOf } from "./groups";
 import { DoneNotice } from "./DoneNotice";
 import { siteOf } from "./domains";
 import { disconnect, disconnectAll, snapshot, status } from "./kernel";
+import { showLog } from "./Logs";
 import { PageBar } from "./PageBar";
 import { addRule, rulesProblem, targetName, targets } from "./rules";
 import { matches } from "./search";
@@ -256,10 +257,23 @@ function Details(props: { of: Connection; onClose: () => void }) {
           />
         </If>
         <View class="flex-1" />
+        <Button
+          testID="connection-log"
+          label="查看日志"
+          onPress={() => {
+            props.onClose();
+            void openLog(c);
+          }}
+        />
         <Button testID="close-details" label="关闭" onPress={props.onClose} />
       </View>
     </>
   );
+}
+
+/** Shows all the kernel says about it. The address says at least why there is nothing. */
+async function openLog(c: Connection) {
+  showLog((await Kernel.logNumber(c.source).catch(() => null)) ?? c.source);
 }
 
 /** Closes these, or all without any. */
@@ -317,6 +331,7 @@ function menu(c: Connection): MenuItem[] {
   return [
     ...subjects(c).map((s) => ({ label: s.label, submenu: sendTo(s) })),
     { type: "separator" },
+    { label: "查看日志", onSelect: () => void openLog(c) },
     { label: "断开连接", disabled: c.end != null, onSelect: () => void disconnect(c.id) },
   ];
 }

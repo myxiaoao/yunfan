@@ -8,6 +8,7 @@ use core_lib::delay::{self, Quality, TestEntry};
 use core_lib::destination::Destination;
 use core_lib::groups::{self, Choice};
 use core_lib::hits::Follower;
+use core_lib::journal::WOKE;
 use core_lib::lan::Share;
 use core_lib::process::{Memory, Process, holder_of, memory_of, new_addresses, stop_leftover};
 use core_lib::slots::{self, Slots};
@@ -61,7 +62,7 @@ impl Running {
         if is_fresh || self.api.close(None).is_ok() {
             if !is_fresh {
                 let time = (slept - self.slept).as_secs();
-                journal::info(&format!("睡眠 {time} 秒后重置了网络，之前的连接已断开"));
+                journal::info(&format!("{WOKE}{time} 秒后重置了网络，之前的连接已断开"));
             }
             self.slept = slept;
         }
@@ -383,8 +384,10 @@ pub fn run(dir: &Path) -> anyhow::Result<()> {
     let _ = std::fs::remove_dir_all(dir.join(slots::FOLDER));
     let (api, test) = new_addresses()?;
     put_in(write_config(dir, &api, &test)?);
+    let start = Instant::now();
     spawn(dir, api, test)?;
-    journal::info("内核已启动");
+    let version = core_lib::update::installed(&binary(dir)).unwrap_or_default();
+    journal::info(&format!("内核 {version} 已启动，用时 {:.1} 秒", start.elapsed().as_secs_f32()));
     Ok(())
 }
 

@@ -7,6 +7,7 @@ use core_lib::agent::{self, SOCKET};
 use core_lib::api::{Group, Monitor, path};
 use core_lib::changes::{self, Change};
 use core_lib::health::verdict;
+use core_lib::log::Search;
 use core_lib::rule_sets;
 use core_lib::traffic::{Moved, date};
 use serde_json::{Value, json};
@@ -77,7 +78,7 @@ fn act(dir: &Path, tool: &str, arguments: &Value) -> anyhow::Result<Value> {
         "connections" => connections(&text("search"), number("limit", LIMIT) as usize),
         "traffic" => Ok(traffic(dir, number("days", 1) as u32)),
         "problems" => {
-            let lines = core_lib::log::problems(dir, number("limit", LIMIT) as usize)?;
+            let lines = core_lib::log::problems(dir, &Search::new(&text("search")), number("limit", LIMIT) as usize)?;
             Ok(lines.into_iter().map(|l| format!("{} {} {} {}", l.date, l.time, l.level, l.message)).collect())
         }
         "check_network" => check_network(dir),

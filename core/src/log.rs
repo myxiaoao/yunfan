@@ -24,14 +24,20 @@ const TAIL_SIZE: u64 = 256 << 10;
 const PROBLEMS_FILE: &str = "problems.log";
 const MAX_PROBLEMS_SIZE: usize = 10 << 20;
 const PROBLEMS: [&str; 4] = ["WARN", "ERROR", "FATAL", "PANIC"];
+/// What a connection says that this Mac itself closed, as all are after a sleep: no problem.
+const CLOSED_HERE: &str = "use of closed network connection";
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Line {
     /// `YYYY-MM-DD`, empty when the line has none.
     pub date: String,
     /// `HH:MM:SS`, empty when the line has none.
     pub time: String,
     pub level: String,
+    /// The number of the connection it is about, which all its lines have. Empty when it is about none.
+    pub id: String,
+    /// How long that connection had been there, as `4.5s`.
+    pub after: String,
     pub message: String,
 }
 
@@ -145,17 +151,72 @@ fn put_aside(dir: &Path) -> Result<()> {
 
 /// The last lines, oldest first.
 pub fn tail(dir: &Path, limit: usize) -> Result<Vec<Line>> {
-    Ok(last(&end_of(&path(dir), TAIL_SIZE)?, limit))
+    Ok(last(end_of(&path(dir), TAIL_SIZE)?.lines(), limit))
 }
 
-/// The last warnings and errors, those of earlier files included, oldest first.
-pub fn problems(dir: &Path, limit: usize) -> Result<Vec<Line>> {
-    let earlier = end_of(&dir.join(PROBLEMS_FILE), TAIL_SIZE)?;
-    Ok(last(&(earlier + &problems_in(&path(dir))?), limit))
+/// What a search finds in whole lines, with their date, level and number: `error -apple` is what has the one
+/// word and not the other. The same as in `search.ts`.
+pub struct Search(Vec<(Regex, bool)>);
+
+impl Search {
+    pub fn new(text: &str) -> Self {
+        let word = |word: &str| {
+            let (word, is_wanted) = word.strip_prefix('-').map_or((word, true), |rest| (rest, false));
+            let pattern = Regex::new(&format!("(?i){}", fancy_regex::escape(word))).expect("valid pattern");
+            (!word.is_empty()).then_some((pattern, is_wanted))
+        };
+        Self(text.split_whitespace().filter_map(word).collect())
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    pub fn finds(&self, line: &str) -> bool {
+        self.0.iter().all(|(word, is_wanted)| word.is_match(line).unwrap_or(false) == *is_wanted)
+    }
 }
 
-pub(crate) fn last(text: &str, limit: usize) -> Vec<Line> {
-    let lines: Vec<&str> = text.lines().filter(|l| !l.is_empty()).collect();
+/// The last lines of all files that a search finds, oldest first.
+pub fn search(dir: &Path, search: &Search, limit: usize) -> Result<Vec<Line>> {
+    if search.is_empty() {
+        return tail(dir, limit);
+    }
+    let mut found = vec![];
+    for file in files(dir).iter().rev() {
+        let text = end_of(file, u64::MAX)?;
+        let lines = text.lines().rev().filter(|l| search.finds(l));
+        found.extend(lines.take(limit - found.len()).map(|l| parse(&hide(l))));
+        if found.len() == limit {
+            break;
+        }
+    }
+    found.reverse();
+    Ok(found)
+}
+
+/// The number that the last connection from this address and port has in the log.
+pub fn number_of(dir: &Path, source: &str) -> Result<Option<String>> {
+    let end = format!("connection from {source}");
+    for file in files(dir).iter().rev() {
+        if let Some(line) = end_of(file, u64::MAX)?.lines().rev().find(|l| l.ends_with(&end)) {
+            return Ok(Some(parse(line).id).filter(|id| !id.is_empty()));
+        }
+    }
+    Ok(None)
+}
+
+/// The last warnings and errors that a search finds, those of earlier files included, oldest first.
+pub fn problems(dir: &Path, search: &Search, limit: usize) -> Result<Vec<Line>> {
+    let size = if search.is_empty() { TAIL_SIZE } else { u64::MAX };
+    let text = end_of(&dir.join(PROBLEMS_FILE), size)? + &problems_in(&path(dir))?;
+    // Those that closed here were kept by earlier versions.
+    let is_wanted = |l: &&str| !l.contains(CLOSED_HERE) && search.finds(l);
+    Ok(last(text.lines().filter(is_wanted), limit))
+}
+
+pub(crate) fn last<'a>(lines: impl Iterator<Item = &'a str>, limit: usize) -> Vec<Line> {
+    let lines: Vec<&str> = lines.filter(|l| !l.is_empty()).collect();
     lines[lines.len().saturating_sub(limit)..].iter().map(|l| parse(&hide(l))).collect()
 }
 
@@ -178,7 +239,8 @@ pub(crate) fn end_of(path: &Path, size: u64) -> Result<String> {
 /// A problem that repeats is there once an hour, or one program that keeps trying hides the rest.
 fn problems_in(path: &Path) -> Result<String> {
     // The level is the first word, or follows the zone, the date and the time.
-    let is_problem = |l: &&str| l.split(' ').take(4).any(|word| PROBLEMS.iter().any(|p| word.starts_with(p)));
+    let is_bad = |l: &str| l.split(' ').take(4).any(|word| PROBLEMS.iter().any(|p| word.starts_with(p)));
+    let is_problem = |l: &&str| is_bad(l) && !l.contains(CLOSED_HERE);
     let mut seen = HashSet::new();
     let mut is_new = |l: &&str| {
         let line = parse(l);
@@ -217,14 +279,14 @@ pub fn hide(text: &str) -> String {
 /// has read its config.
 pub fn parse(line: &str) -> Line {
     static PATTERN: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"^(?:\S+ (\S+) (\d\d:\d\d:\d\d) )?([A-Z]{4,5})(?:\[\d+\])? (?:\[\d+ [^\]]*\] )?(.*)$")
+        Regex::new(r"^(?:\S+ (\S+) (\d\d:\d\d:\d\d) )?([A-Z]{4,5})(?:\[\d+\])? (?:\[(\d+) ([^\]]*)\] )?(.*)$")
             .expect("valid pattern")
     });
     let Ok(Some(found)) = PATTERN.captures(line) else {
-        return Line { date: String::new(), time: String::new(), level: String::new(), message: line.to_owned() };
+        return Line { message: line.to_owned(), ..Line::default() };
     };
     let part = |i| found.get(i).map_or(String::new(), |m| m.as_str().to_owned());
-    Line { date: part(1), time: part(2), level: part(3), message: part(4) }
+    Line { date: part(1), time: part(2), level: part(3), id: part(4), after: part(5), message: part(6) }
 }
 
 #[cfg(test)]
@@ -239,9 +301,48 @@ mod tests {
             (line.time.as_str(), line.level.as_str(), line.message.as_str()),
             ("03:04:05", "INFO", "router: match")
         );
+        assert_eq!((line.id.as_str(), line.after.as_str()), ("123", "4.5s"));
         let line = parse("FATAL[0000] start service: port in use");
         assert_eq!((line.level.as_str(), line.message.as_str()), ("FATAL", "start service: port in use"));
         assert_eq!(parse("goroutine 1 [running]:").message, "goroutine 1 [running]:");
+    }
+
+    #[test]
+    fn finds_lines_in_all_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let dir = dir.path();
+        let line = |level: &str, rest: &str| format!("+0800 2026-01-02 03:04:05 {level} {rest}\n");
+        let run = |lines: [String; 3]| create(dir).unwrap().write_all(lines.concat().as_bytes()).unwrap();
+        run([
+            line("INFO", "[7 0ms] inbound/tun[tun]: inbound connection from 198.18.0.1:5001"),
+            line("INFO", "[8 0ms] inbound/tun[tun]: inbound connection from 198.18.0.1:5002"),
+            line("ERROR", "[7 5.0s] connection: open connection to A.example:443: i/o timeout"),
+        ]);
+        run([
+            line("INFO", "[9 0ms] inbound/tun[tun]: inbound connection from 198.18.0.1:50"),
+            line("ERROR", "[9 1ms] connection: read tcp: use of closed network connection"),
+            line("ERROR", "[9 2ms] connection: open connection to b.example:443: i/o timeout"),
+        ]);
+        let find = |text: &str, limit| -> Vec<String> {
+            let found = search(dir, &Search::new(text), limit).unwrap();
+            found.into_iter().map(|l| format!("{} {}", l.id, l.after)).collect()
+        };
+        assert_eq!(find("[7", 9), ["7 0ms", "7 5.0s"]);
+        assert_eq!(find("error timeout", 9), ["7 5.0s", "9 2ms"]);
+        assert_eq!(find("error -b.example -closed", 9), ["7 5.0s"]);
+        assert_eq!(find("a.EXAMPLE", 9), ["7 5.0s"]);
+        assert_eq!(find("2026-01-02", 4).len(), 4);
+        assert_eq!(find("inbound", 2), ["8 0ms", "9 0ms"]);
+        assert!(find("*", 9).is_empty());
+        // Without words it is the end of the last file.
+        assert_eq!(find(" - ", 9).len(), 3);
+
+        assert_eq!(number_of(dir, "198.18.0.1:5001").unwrap().as_deref(), Some("7"));
+        assert_eq!(number_of(dir, "198.18.0.1:500").unwrap(), None);
+
+        let bad = |text: &str| problems(dir, &Search::new(text), 9).unwrap().into_iter().map(|l| l.id);
+        assert_eq!(bad("").collect::<Vec<_>>(), ["7", "9"]);
+        assert_eq!(bad("b.example").collect::<Vec<_>>(), ["9"]);
     }
 
     #[test]
@@ -266,7 +367,7 @@ mod tests {
     fn keeps_problems_when_the_files_are_gone() {
         const RUNS: usize = 7;
         let dir = tempfile::tempdir().unwrap();
-        assert!(problems(dir.path(), 9).unwrap().is_empty());
+        assert!(problems(dir.path(), &Search::new(""), 9).unwrap().is_empty());
         for run in 0..RUNS {
             let mut file = create(dir.path()).unwrap();
             writeln!(file, "+0800 2026-01-02 03:04:05 INFO [1 0ms] outbound to ERROR.example").unwrap();
@@ -274,12 +375,12 @@ mod tests {
             writeln!(file, "+0800 2026-01-02 03:59:05 ERROR [2 9ms] run {run}").unwrap();
             let _ = fs::remove_file(earlier(dir.path(), 1));
         }
-        let found: Vec<_> = problems(dir.path(), 9).unwrap().into_iter().map(|l| l.message).collect();
+        let found: Vec<_> = problems(dir.path(), &Search::new(""), 9).unwrap().into_iter().map(|l| l.message).collect();
         assert_eq!(found, (0..RUNS).map(|run| format!("run {run}")).collect::<Vec<_>>());
 
         let mut file = create(dir.path()).unwrap();
         writeln!(file, "+0800 2026-01-02 04:00:00 ERROR [2 9ms] run 6").unwrap();
-        assert_eq!(problems(dir.path(), 9).unwrap().len(), RUNS + 1);
+        assert_eq!(problems(dir.path(), &Search::new(""), 9).unwrap().len(), RUNS + 1);
 
         let old = format!("ERROR[0000] old\n{}", "ERROR[0000] line\n".repeat(MAX_PROBLEMS_SIZE / 17));
         fs::write(dir.path().join(PROBLEMS_FILE), old).unwrap();

@@ -117,7 +117,10 @@ pub const TOOLS: &[Tool] = &[
         name: "problems",
         about: "The last warnings and errors of the kernel.",
         needs: Access::Read,
-        arguments: &[("limit", "integer", true, "At most this many (50)")],
+        arguments: &[
+            ("limit", "integer", true, "At most this many (50)"),
+            ("search", "string", true, "Only lines that have these words, as a name, a date or a level"),
+        ],
     },
     Tool {
         name: "check_network",

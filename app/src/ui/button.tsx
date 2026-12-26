@@ -78,6 +78,8 @@ export function IconButton(props: {
   label: string;
   /** Without a surface at rest, beside text it belongs to. */
   quiet?: boolean;
+  /** No higher than a line of small print. */
+  small?: boolean;
   disabled?: boolean;
   /** Its action runs: it turns, and takes no presses until that is done. */
   busy?: boolean;
@@ -92,10 +94,11 @@ export function IconButton(props: {
       disabled={props.disabled || props.busy}
       busy={props.busy}
       onPress={props.onPress}
-      class={`size-8 items-center justify-center rounded-md disabled:opacity-50 ${PRESS_ICON} ${FOCUS_RING} ${props.quiet ? SURFACE.ghost : SURFACE.secondary}`}
+      class={`${props.small ? "size-4 rounded-sm" : "size-8 rounded-md"} items-center justify-center disabled:opacity-50 ${PRESS_ICON} ${FOCUS_RING} ${props.quiet ? SURFACE.ghost : SURFACE.secondary}`}
     >
       <Icon
         name={props.busy ? "loader" : props.icon}
+        size={props.small ? "sm" : "md"}
         class={`${props.busy ? "animate-spin motion-reduce:animate-none" : ""} ${props.quiet ? "tint-muted-foreground" : "tint-secondary-foreground"}`}
       />
     </BaseButton>

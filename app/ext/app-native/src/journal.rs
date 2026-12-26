@@ -8,7 +8,15 @@ use std::sync::OnceLock;
 static FOLDER: OnceLock<PathBuf> = OnceLock::new();
 
 pub fn open(dir: &Path) {
-    FOLDER.get_or_init(|| dir.to_owned());
+    let mut is_first = false;
+    FOLDER.get_or_init(|| {
+        is_first = true;
+        dir.to_owned()
+    });
+    // What went before it and has no end was cut off.
+    if is_first {
+        info(concat!("云帆 ", env!("CARGO_PKG_VERSION"), " 已打开"));
+    }
 }
 
 pub fn info(what: &str) {

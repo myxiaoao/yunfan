@@ -36,7 +36,7 @@
 | `yunfan compare <address>` | 直连和走节点各要多少毫秒 | 查看 |
 | `yunfan connections [search] [limit]` | 当前连接 | 查看 |
 | `yunfan traffic [days]` | 流量统计 | 查看 |
-| `yunfan problems [limit]` | 最近的警告和错误 | 查看 |
+| `yunfan problems [limit] [search]` | 最近的警告和错误；写了文字就只列出包含它的 | 查看 |
 | `yunfan check-network` | 是本地网络还是节点的问题 | 查看 |
 | `yunfan services`、`yunfan check-services` | 节点出口和可用的服务，后者重新检测 | 查看 |
 | `yunfan select <group> <member> [--dry-run]` | 切换节点 | 切换 |

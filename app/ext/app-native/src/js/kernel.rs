@@ -3,9 +3,10 @@
 use super::{attempt, in_dir, run};
 use crate::{journal, kernel, records, settings, speed};
 use core_lib::health::verdict;
+use core_lib::log::Search;
 use core_lib::process::Memory as Used;
 use nsh_core::prelude::*;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// How a way to the network does when it is asked several times.
@@ -170,6 +171,7 @@ impl Kernel {
             records::save(&dir);
         }
         kernel::terminate();
+        journal::info("云帆已退出");
     }
 
     /// Rejects with the reason when it ended by itself. Gives `null` when it cannot be read now, and
@@ -281,19 +283,24 @@ impl Kernel {
         attempt(move || kernel::api()?.close(id.as_deref())).await
     }
 
-    /// The last lines of its log, oldest first.
-    pub async fn logs() -> Result<Vec<LogLine>, String> {
-        Ok(in_dir(|dir| core_lib::log::tail(dir, LOG_LINES)).await?.into_iter().map(log_line).collect())
+    /// The last lines of its log, oldest first. With words to find, those of the whole week that have them.
+    pub async fn logs(search: String) -> Result<Vec<LogLine>, String> {
+        lines(move |dir| core_lib::log::search(dir, &Search::new(&search), LOG_LINES)).await
     }
 
     /// The last warnings and errors, those of the weeks before included, oldest first.
-    pub async fn problems() -> Result<Vec<LogLine>, String> {
-        Ok(in_dir(|dir| core_lib::log::problems(dir, LOG_LINES)).await?.into_iter().map(log_line).collect())
+    pub async fn problems(search: String) -> Result<Vec<LogLine>, String> {
+        lines(move |dir| core_lib::log::problems(dir, &Search::new(&search), LOG_LINES)).await
     }
 
     /// What the app itself did, and what went wrong with it, oldest first.
-    pub async fn journal() -> Result<Vec<LogLine>, String> {
-        Ok(in_dir(|dir| core_lib::journal::tail(dir, LOG_LINES)).await?.into_iter().map(log_line).collect())
+    pub async fn journal(search: String) -> Result<Vec<LogLine>, String> {
+        lines(move |dir| core_lib::journal::search(dir, &Search::new(&search), LOG_LINES)).await
+    }
+
+    /// The number the log knows a connection by, which came from this address and port.
+    pub async fn log_number(source: String) -> Result<Option<String>, String> {
+        in_dir(move |dir| core_lib::log::number_of(dir, &source)).await
     }
 
     /// The policy groups, in the order of the config.
@@ -335,8 +342,18 @@ impl Kernel {
 
 const LOG_LINES: usize = 1000;
 
-fn log_line(l: core_lib::log::Line) -> LogLine {
-    LogLine { date: l.date, time: l.time, level: l.level, message: l.message }
+async fn lines(
+    read: impl FnOnce(&Path) -> anyhow::Result<Vec<core_lib::log::Line>> + Send + 'static,
+) -> Result<Vec<LogLine>, String> {
+    let line = |l: core_lib::log::Line| LogLine {
+        date: l.date,
+        time: l.time,
+        level: l.level,
+        id: l.id,
+        after: l.after,
+        message: l.message,
+    };
+    Ok(in_dir(read).await?.into_iter().map(line).collect())
 }
 
 fn connection(c: core_lib::api::Connection) -> Connection {
@@ -369,6 +386,10 @@ pub struct LogLine {
     pub time: String,
     /// `INFO`, `WARN`, `ERROR` and so on, or empty.
     pub level: String,
+    /// The number of the connection it is about, or empty.
+    pub id: String,
+    /// How long that connection had been there, as `4.5s`, or empty.
+    pub after: String,
     /// What happened.
     pub message: String,
 }

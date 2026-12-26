@@ -178,10 +178,12 @@ function backend() {
     /** The kernel's starts and stops. */
     calls: [] as string[],
     logs: [
-      { date: "2026-01-02", time: "10:00:00", level: "INFO", message: "sing-box started" },
-      { date: "2026-01-02", time: "10:00:01", level: "ERROR", message: "dial timeout" },
+      { date: "2026-01-02", time: "10:00:00", level: "INFO", id: "", after: "", message: "sing-box started" },
+      { date: "2026-01-02", time: "10:00:01", level: "ERROR", id: "12345", after: "5.0s", message: "dial timeout" },
     ] as LogLine[],
-    problems: [{ date: "2026-01-01", time: "09:00:00", level: "ERROR", message: "last week" }] as LogLine[],
+    problems: [
+      { date: "2026-01-01", time: "09:00:00", level: "ERROR", id: "", after: "", message: "last week" },
+    ] as LogLine[],
     closed: [] as Connection[],
     check: {
       verdict: "node",
@@ -257,9 +259,12 @@ function backend() {
         g.name === (group ?? "NODE") ? { ...g, members: g.members.map((m, i) => ({ ...m, delay: delay(i) })) } : g,
       );
     },
-    "Kernel.logs": () => state.logs,
+    "Kernel.logs": (search: string) => state.logs.filter((l) => `${l.id} ${l.message}`.includes(search)),
+    "Kernel.logNumber": () => "12345",
     "Kernel.problems": () => state.problems,
-    "Kernel.journal": () => [{ date: "2026-01-02", time: "10:00:02", level: "INFO", message: "内核已启动" }],
+    "Kernel.journal": () => [
+      { date: "2026-01-02", time: "10:00:02", level: "INFO", id: "", after: "", message: "内核已启动" },
+    ],
     "Kernel.closed": () => state.closed,
     "Kernel.clearClosed": () => {
       state.closed = [];
@@ -2395,11 +2400,17 @@ test("shows and filters the log", async () => {
   await app.press("id:log-all");
   await app.waitFor("text:dial timeout");
   await app.press("id:log-pause");
-  state.logs = [...state.logs, { date: "2026-01-02", time: "10:00:02", level: "ERROR", message: "later" }];
+  const later = { date: "2026-01-02", time: "10:00:02", level: "ERROR", id: "", after: "", message: "later" };
+  state.logs = [...state.logs, later];
   await app.wait(1500);
   expect(app.texts()).not.toContain("later");
   await app.press("id:log-pause");
   await app.waitFor("text:later");
+  // One connection alone, with how long it had been there.
+  await app.press("label:只看这个连接");
+  await app.waitUntil(() => !app.texts().includes("later"));
+  expect(app.texts()).toContain("5.0s");
+  expect(app.texts()).toContain("1 行");
 });
 
 test("chooses a node and tests delays", async () => {
