@@ -10,6 +10,7 @@ import { RulesPage } from "./RulesPage";
 import { SettingsPage } from "./SettingsPage";
 import { Shortcuts } from "./Shortcuts";
 import { Sidebar } from "./Sidebar";
+import { statusTone } from "./status";
 import { SubscriptionsPage } from "./SubscriptionsPage";
 import { Stage } from "./ui/layout";
 
@@ -19,7 +20,7 @@ export function Main() {
   return (
     <View class="flex-1 flex-row">
       <Sidebar />
-      <Stage>
+      <Stage lit={statusTone() === "success"}>
         <If when={page() === "nodes"}>
           <Nodes />
         </If>

@@ -18,6 +18,8 @@ export const PRESS_ICON = `transition duration-180 ease-soft active:scale-95 mot
 export const MOVE = `transition-transform duration-240 ease-in-out ${STILL}`;
 /** The sails as they are set and taken in: slower than a control, as it is seen and not waited for. */
 export const RAISE = `transition duration-700 ease-soft ${STILL}`;
+/** The light over the pages, which follows the sails. */
+export const DAWN = `transition-opacity duration-1200 ease-in-out ${STILL}`;
 /** What pops up: it grows from the corner at its trigger, and leaves faster than it came. */
 export const POP = {
   popupClass: `origin-top-right transition duration-240 ease-out ${STILL}`,
@@ -84,14 +86,25 @@ export function drift(when: () => boolean, width: () => number, duration: number
 /** Sways to both sides of its place by `size`, over and over, while `when`, and settles there after. */
 export function sway(when: () => boolean, size: number, duration: number) {
   const value = createAnimatedValue(0);
-  effect(() => {
-    if (when() && isWatched())
-      void value.keyframes([0, size, 0, -size, 0], {
-        duration,
+  const goes = () => when() && isWatched();
+  const go = async () => {
+    const { finished } = await value.timing(size, {
+      duration: duration / 4,
+      easing: Easing.out(Easing.sin),
+      frameRate: SLOW_HZ,
+    });
+    // From side to side: a stop at the middle, where it is fastest, would be seen as a jerk.
+    if (finished && goes())
+      void value.keyframes([size, -size], {
+        duration: duration / 2,
         easing: Easing.inOut(Easing.sin),
         iterations: "infinite",
+        direction: "alternate",
         frameRate: SLOW_HZ,
       });
+  };
+  effect(() => {
+    if (goes()) void go();
     else void value.timing(0, { duration: SETTLE_MS, frameRate: SLOW_HZ });
   });
   return value;

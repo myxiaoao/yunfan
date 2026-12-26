@@ -24,7 +24,7 @@ export function RateChart(props: {
       class="h-24"
     >
       <Grid y={[0, props.most / 2, props.most]} class="stroke-border" />
-      <Area curve="linear" backgroundClass="bg-linear-to-b from-primary/25 to-transparent" />
+      <Area curve="linear" backgroundClass="bg-linear-to-b from-primary/30 via-primary/10 to-transparent" />
       <Line curve="linear" class="stroke-primary stroke-2" />
       <Line y="up" curve="linear" class="stroke-muted-foreground stroke-2" />
     </Plot>
