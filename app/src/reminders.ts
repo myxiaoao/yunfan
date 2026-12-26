@@ -16,6 +16,7 @@ const LOOK_MS = 60 * 60_000;
 const DAY_MS = 24 * 60 * 60_000;
 const EXPIRES_SOON_MS = 3 * DAY_MS;
 const NEARLY_USED = 0.9;
+const RUNS_OUT_SOON_MS = 7 * DAY_MS;
 /** Where what was told is stored, so a restart does not tell it again. */
 const TOLD = "reminders.told";
 
@@ -43,6 +44,8 @@ export function remindersOf(s: Subscription): Reminder[] {
       key: `used ${s.id} ${s.total}`,
       text: t("reminders.left", { traffic: bytes(Math.max(0, s.total! - s.used!)) }),
     });
+  else if (s.runsOut != null && s.runsOut - Date.now() <= RUNS_OUT_SOON_MS)
+    found.push({ key: `runs out ${s.id} ${s.total}`, text: t("reminders.runsOut", { date: date(s.runsOut) }) });
   return found;
 }
 

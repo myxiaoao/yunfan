@@ -2,6 +2,7 @@
 
 use super::rule::{Reader, fields, unquote};
 use super::{Draft, Group, Rule};
+use crate::chain;
 use crate::groups::Choice;
 use crate::parse;
 use crate::tr;
@@ -56,6 +57,7 @@ pub fn read(text: &str) -> Draft {
             section => *left_out.entry(section.to_owned()).or_default() += 1,
         }
     }
+    chain::join(&mut draft.nodes);
     for (section, count) in left_out {
         let why = if NEVER.contains(&section.as_str()) {
             tr!("需要解密 HTTPS 或运行脚本，云帆不做", "needs HTTPS decryption or scripts, which Yunfan does not do")

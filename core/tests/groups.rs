@@ -223,6 +223,44 @@ fn a_locked_group_never_leads_out_directly() {
 }
 
 #[test]
+fn takes_chains_of_a_subscription() {
+    let node = |name: &str, entry: &str| {
+        let through = if entry.is_empty() { String::new() } else { format!(", dialer-proxy: {entry}") };
+        format!("  - {{ name: {name}, type: trojan, server: {name}.example, port: 443, password: p{through} }}\n")
+    };
+    let nodes = [("in", ""), ("out", "in"), ("third", "out"), ("group", "Relay"), ("self", "self")];
+    let body: String = nodes.iter().map(|(name, entry)| node(name, entry)).collect();
+    let mut store = Store::default();
+    let sub = store.add("A", "https://a.example").unwrap();
+    sub.nodes = core_lib::parse::parse(&format!("proxies:\n{body}")).unwrap();
+    let why = |i: usize| sub.nodes[i].outbound.as_ref().unwrap_err().clone();
+    assert!(why(2).contains("本身就是链式节点") && why(3).contains("Relay") && why(4).contains("本身就是链式节点"));
+    let id = sub.id.clone();
+
+    // The entry goes by the name of its subscription, also after that has another one.
+    let made = |store: &Store, skipped: &[core_lib::config::Skipped]| {
+        let built = core_lib::config::build(&template(), &store.subscriptions, skipped).unwrap();
+        let detours = built.config["outbounds"].as_array().unwrap().iter().take(built.nodes.len());
+        detours.map(|o| (o["tag"].clone(), o["detour"].clone())).collect::<Vec<_>>()
+    };
+    assert_eq!(made(&store, &[]), [(json!("A / in"), json!(null)), (json!("A / out"), json!("A / in"))]);
+    store.edit(&id, "B", None).unwrap();
+    assert_eq!(made(&store, &[])[1], (json!("B / out"), json!("B / in")));
+    // One that has an entry already is no end of another chain.
+    assert!(store.add_chain("", "B / in", "B / out").is_err());
+    // An entry the kernel refuses takes the other along, and never leaves it to go directly.
+    let refused = [core_lib::config::Skipped { tag: "B / in".into(), reason: "x".into() }];
+    assert_eq!(made(&store, &refused), []);
+    assert_eq!(core_lib::config::broken_chains(&store.subscriptions, &refused)[0].tag, "B / out");
+
+    let singbox = r#"{"outbounds":[{"type":"shadowtls","tag":"tls","server":"h","server_port":1},
+        {"type":"shadowsocks","tag":"ss","method":"aes-128-gcm","password":"p","detour":"tls"},
+        {"type":"trojan","tag":"x","server":"h","server_port":1,"password":"p","detour":"direct"}]}"#;
+    let nodes = core_lib::parse::parse(singbox).unwrap();
+    assert!(nodes[1].outbound.as_ref().unwrap()["detour"] == "tls" && nodes[2].outbound.is_err());
+}
+
+#[test]
 fn chains_follow_their_nodes() {
     let mut store = Store::default();
     let nodes = "trojan://p@a.example:443#in\ntrojan://p@b.example:443#out";

@@ -1,4 +1,5 @@
 use super::Node;
+use crate::chain;
 use crate::tr;
 use serde_json::Value;
 
@@ -35,7 +36,7 @@ fn file_key(value: &Value) -> Option<&str> {
 
 pub fn parse(doc: &Value) -> Vec<Node> {
     let outbounds = doc["outbounds"].as_array().map(Vec::as_slice).unwrap_or_default();
-    outbounds
+    let mut nodes: Vec<Node> = outbounds
         .iter()
         .filter_map(|o| {
             let protocol = o["type"].as_str().filter(|t| PROTOCOLS.contains(t))?;
@@ -44,9 +45,7 @@ pub fn parse(doc: &Value) -> Vec<Node> {
             Some(Node {
                 name: o["tag"].as_str().unwrap_or(protocol).to_owned(),
                 protocol: protocol.to_owned(),
-                outbound: if o.get("detour").is_some() {
-                    Err(tr!("暂不支持链式代理", "proxy chains are not supported yet"))
-                } else if let Some(key) = file_key(o) {
+                outbound: if let Some(key) = file_key(o) {
                     Err(tr!(
                         "不支持读取本机文件的节点（{key}）",
                         "nodes that read files of this Mac are not supported ({key})"
@@ -56,5 +55,7 @@ pub fn parse(doc: &Value) -> Vec<Node> {
                 },
             })
         })
-        .collect()
+        .collect();
+    chain::join(&mut nodes);
+    nodes
 }

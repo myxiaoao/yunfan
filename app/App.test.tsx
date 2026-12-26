@@ -2274,6 +2274,16 @@ test("changes the port and the delay test", async () => {
   expect(state.delayTest.url).toBe("https://t.example");
 });
 
+test("tells when the traffic of a subscription runs out", async () => {
+  const { state, options } = backend();
+  const at = new Date(Date.now() + 5 * 24 * 60 * 60_000);
+  const day = [at.getFullYear(), at.getMonth() + 1, at.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
+  Object.assign(state.subscriptions[0]!, { runsOut: at.getTime() });
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-subscriptions");
+  await app.waitFor(`text:已用 1.0 KB / 2.0 KB，还剩 1.0 KB，照最近的用量，流量约 ${day} 用完`);
+});
+
 test("takes nodes put in by hand, and tells what a subscription needs", async () => {
   const { state, options } = backend();
   Object.assign(state.subscriptions[0]!, { used: 2000, expire: Date.parse("2020-01-01T00:00:00") });

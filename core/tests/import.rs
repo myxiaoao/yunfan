@@ -269,7 +269,7 @@ hostname = *.example
 fn adds_a_surge_config() {
     let (mut t, mut store) = (template(), Store::default());
     let report = import(SURGE, &mut t, &mut store);
-    assert_eq!((report.nodes, report.rules, report.sets.clone()), (3, 3, vec!["sites".to_owned()]));
+    assert_eq!((report.nodes, report.rules, report.sets.clone()), (4, 3, vec!["sites".to_owned()]));
     let nodes = &store.subscriptions[0].nodes;
     let node = |i: usize| nodes[i].outbound.as_ref().unwrap();
     assert_eq!((&node(0)["password"], &node(0)["tls"]["server_name"]), (&json!("p,1"), &json!("b.example")));
@@ -288,7 +288,8 @@ fn adds_a_surge_config() {
         ["规则集 sites > Pick", "域名 a.example > Pick", "组合 非（完整域名 b.example） > DIRECT"]
     );
     let why = |what: &str| report.skipped.iter().find(|s| s.what.contains(what)).unwrap().why.clone();
-    assert!(why("USER-AGENT").contains("HTTPS") && why("[mitm]").contains("HTTPS") && why("Chained").contains("链式"));
+    assert!(why("USER-AGENT").contains("HTTPS") && why("[mitm]").contains("HTTPS"));
+    assert_eq!(node(3)["detour"], "HK");
 }
 
 #[test]

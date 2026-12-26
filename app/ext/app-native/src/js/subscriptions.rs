@@ -32,6 +32,8 @@ pub struct Subscription {
     pub total: Option<f64>,
     /// Unix milliseconds of its end, when the provider tells.
     pub expire: Option<f64>,
+    /// Unix milliseconds when the traffic is used up at the pace of the last days, unless it ends before.
+    pub runs_out: Option<f64>,
     /// What the last update that changed its nodes changed.
     pub news: Option<News>,
     /// All its nodes, the unusable ones too.
@@ -248,9 +250,12 @@ fn describe(s: core_lib::subscription::Subscription, skipped: &[core_lib::config
     let extras = if s.has_extras_in { Default::default() } else { s.extras };
     let tags = core_lib::config::tags(&s);
     let prefix = core_lib::config::tag_prefix(&s.name);
-    let nodes = s.nodes.into_iter().zip(tags).map(|(n, tag)| {
+    let nodes = s.nodes.iter().cloned().zip(tags).map(|(n, tag)| {
         let refused = skipped.iter().find(|k| Some(&k.tag) == tag.as_ref()).map(|k| k.reason.clone());
-        let ends = n.outbound.as_ref().ok().and_then(core_lib::chain::ends);
+        let outbound = n.outbound.as_ref().ok();
+        // One that came with its entry is the landing itself.
+        let own = || Some((core_lib::chain::own_entry(outbound?, &s.name)?, tag.clone()?));
+        let ends = outbound.and_then(core_lib::chain::ends).or_else(own);
         Node {
             hidden: tag.as_ref().is_some_and(|t| s.hidden.iter().any(|h| t.strip_prefix(&prefix) == Some(h))),
             key: tag.and_then(|t| t.strip_prefix(&prefix).map(str::to_owned)),
@@ -260,8 +265,10 @@ fn describe(s: core_lib::subscription::Subscription, skipped: &[core_lib::config
             issue: n.outbound.err().or(refused),
         }
     });
+    let nodes = nodes.collect();
     Subscription {
-        nodes: nodes.collect(),
+        runs_out: s.runs_out().map(millis),
+        nodes,
         rules: extras.rules as u32,
         groups: extras.groups as u32,
         brought_in: s.has_extras_in,

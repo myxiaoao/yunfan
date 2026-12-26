@@ -31,3 +31,7 @@ reminders.setsDetail:
 reminders.setsTitle:
   en: "Rule sets were not updated"
   zh: "规则集没有更新"
+
+reminders.runsOut:
+  en: "At the recent pace, traffic runs out around %{date}"
+  zh: "照最近的用量，流量约 %{date} 用完"

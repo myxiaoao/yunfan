@@ -311,20 +311,25 @@ fn entries<'a>(subscriptions: &'a [Subscription], skipped: &[Skipped]) -> Vec<En
             if skipped.iter().any(|s| s.tag == tag) || sub.hides(&tag) {
                 continue;
             }
-            let mut outbound = outbound.clone();
-            outbound["tag"] = json!(tag);
+            let outbound = json_with_tag(with_entry(outbound, &sub.name), &tag);
             entries.push(Entry { tag, name: &node.name, subscription: &sub.name, outbound });
         }
     }
     let nodes: HashMap<String, Value> = entries.iter().map(|e| (e.tag.clone(), e.outbound.clone())).collect();
-    entries.retain_mut(|e| match chain::ends(&e.outbound) {
-        Some((entry, landing)) => {
-            let linked = chain::link(&nodes, &entry, &landing);
-            linked.map(|outbound| e.outbound = json_with_tag(outbound, &e.tag)).is_ok()
-        }
+    entries.retain_mut(|e| match chain::resolve(&nodes, &e.outbound) {
+        Some(linked) => linked.map(|outbound| e.outbound = json_with_tag(outbound, &e.tag)).is_ok(),
         None => true,
     });
     entries
+}
+
+/// The outbound of a node, which may name another of its subscription, with the tag of that.
+fn with_entry(outbound: &Value, subscription: &str) -> Value {
+    let mut outbound = outbound.clone();
+    if let Some(entry) = chain::own_entry(&outbound, subscription) {
+        outbound["detour"] = json!(entry);
+    }
+    outbound
 }
 
 fn json_with_tag(mut outbound: Value, tag: &str) -> Value {
@@ -344,9 +349,8 @@ pub fn broken_chains(subscriptions: &[Subscription], skipped: &[Skipped]) -> Vec
     let mut broken = vec![];
     for sub in subscriptions {
         for (node, tag) in sub.nodes.iter().zip(tags(sub)) {
-            let ends = node.outbound.as_ref().ok().and_then(chain::ends);
-            if let (Some((entry, landing)), Some(tag)) = (ends, tag)
-                && let Err(reason) = chain::link(&nodes, &entry, &landing)
+            if let (Ok(outbound), Some(tag)) = (&node.outbound, tag)
+                && let Some(Err(reason)) = chain::resolve(&nodes, &with_entry(outbound, &sub.name))
             {
                 broken.push(Skipped { tag, reason });
             }

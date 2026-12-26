@@ -1,11 +1,14 @@
 use super::Node;
+use crate::chain;
 use crate::tr;
 use serde_json::{Map, Value, json};
 
 type Convert<T> = Result<T, String>;
 
 pub fn parse(doc: &Value) -> Vec<Node> {
-    doc["proxies"].as_array().map(Vec::as_slice).unwrap_or_default().iter().map(node).collect()
+    let mut nodes: Vec<Node> = doc["proxies"].as_array().into_iter().flatten().map(node).collect();
+    chain::join(&mut nodes);
+    nodes
 }
 
 /// Converts one Clash proxy. Share links are first turned into this shape too.
@@ -15,9 +18,6 @@ pub fn node(p: &Value) -> Node {
 }
 
 fn outbound(p: &Value, protocol: &str) -> Convert<Value> {
-    if text(p, "dialer-proxy").is_some() {
-        return Err(tr!("暂不支持链式代理", "proxy chains are not supported yet"));
-    }
     let mut o = Map::new();
     let kind = match protocol {
         "ss" => "shadowsocks",
@@ -66,6 +66,8 @@ fn outbound(p: &Value, protocol: &str) -> Convert<Value> {
     }
     put(&mut o, "tls", tls(p, protocol)?);
     put(&mut o, "multiplex", multiplex(p));
+    // The name of another node there, until `chain::join` has seen them all.
+    put(&mut o, "detour", text(p, "dialer-proxy"));
     Ok(Value::Object(o))
 }
 

@@ -546,6 +546,7 @@ function allowance(s: Subscription): string {
         : t("subscriptionsPage.usedOf", { total: bytes(s.total), left: bytes(Math.max(0, s.total - s.used)) });
     parts.push(t("subscriptionsPage.used", { used: bytes(s.used), left }));
   }
+  if (s.runsOut != null) parts.push(t("reminders.runsOut", { date: date(s.runsOut) }));
   if (s.expire != null)
     parts.push(
       s.expire <= Date.now()

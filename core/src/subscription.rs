@@ -22,6 +22,13 @@ const TIMEOUT: Duration = Duration::from_secs(30);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// How soon a failed download is tried again.
 pub(crate) const RETRY_SECONDS: u64 = 30 * 60;
+const DAY: u64 = 24 * 60 * 60;
+/// How far back the pace of the traffic is taken from, how far apart it is noted, and how long it has to be known.
+const PACE_SECONDS: u64 = 7 * DAY;
+const PACE_STEP: u64 = DAY / 4;
+const PACE_LEAST: u64 = 2 * DAY;
+/// Most plans start anew each month, so nothing is said of later.
+const LOOK_AHEAD: u64 = 30 * DAY;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Subscription {
@@ -36,6 +43,9 @@ pub struct Subscription {
     pub nodes: Vec<Node>,
     #[serde(default)]
     pub usage: Option<Usage>,
+    /// What was used at some of the downloads of the last days, with when, oldest first.
+    #[serde(default)]
+    pub used_before: Vec<(u64, u64)>,
     /// Unix seconds of the last success.
     #[serde(default)]
     pub updated: Option<u64>,
@@ -109,6 +119,12 @@ pub struct Usage {
     pub download: u64,
     pub total: Option<u64>,
     pub expire: Option<u64>,
+}
+
+impl Usage {
+    fn used(&self) -> u64 {
+        self.upload + self.download
+    }
 }
 
 pub struct Fetched {
@@ -195,7 +211,7 @@ impl Subscription {
             Ok(fetched) => {
                 self.news = News::of(&self.nodes, &fetched.nodes).or(self.news.take());
                 self.nodes = fetched.nodes;
-                self.usage = fetched.usage;
+                self.note_usage(fetched.usage, now());
                 self.extras = fetched.extras;
                 self.updated = Some(now());
                 self.error = None;
@@ -206,6 +222,30 @@ impl Subscription {
                 self.failures += 1;
             }
         }
+    }
+
+    fn note_usage(&mut self, usage: Option<Usage>, now: u64) {
+        let used = usage.as_ref().map(Usage::used);
+        self.used_before.retain(|(at, before)| at + PACE_SECONDS >= now && used.is_some_and(|used| used >= *before));
+        // A few a day are enough, however often it is downloaded.
+        if let Some(used) = used.filter(|_| self.used_before.last().is_none_or(|(at, _)| at + PACE_STEP <= now)) {
+            self.used_before.push((now, used));
+        }
+        self.usage = usage;
+    }
+
+    /// Unix seconds when the traffic is used up at the pace of the last days. `None` when it lasts for a
+    /// month or until the end, or when too few days are known. Providers do not tell when they start anew.
+    pub fn runs_out(&self) -> Option<u64> {
+        let (usage, at) = (self.usage.as_ref()?, self.updated?);
+        let (since, before) = *self.used_before.first()?;
+        let (days, used) = (at.checked_sub(since)?, usage.used().checked_sub(before)?);
+        let left = usage.total?.checked_sub(usage.used()).filter(|left| *left > 0)?;
+        if days < PACE_LEAST || used == 0 {
+            return None;
+        }
+        let end = at + (left as f64 / used as f64 * days as f64) as u64;
+        (end <= at + LOOK_AHEAD && usage.expire.is_none_or(|expire| end < expire)).then_some(end)
     }
 
     /// Whether its nodes were put in by hand, so there is nothing to download.
@@ -356,6 +396,7 @@ impl Store {
             interval: Some(24 * 60),
             nodes: vec![],
             usage: None,
+            used_before: vec![],
             updated: None,
             tried: None,
             error: None,
@@ -380,6 +421,7 @@ impl Store {
         let old = std::mem::replace(&mut subscription.name, name.clone());
         if let Some(url) = url.filter(|url| *url != subscription.url) {
             subscription.url = url.into();
+            subscription.used_before.clear();
             // What another address has was not looked at yet.
             (subscription.extras, subscription.has_extras_in) = (Extras::default(), false);
         }
@@ -591,6 +633,29 @@ mod tests {
     fn reads_usage_header() {
         let usage = parse_usage("upload=1; download=2; total=1.5E3; expire=");
         assert_eq!(usage, Usage { upload: 1, download: 2, total: Some(1500), expire: None });
+    }
+
+    #[test]
+    fn tells_when_the_traffic_runs_out() {
+        let mut store = Store::default();
+        let sub = store.add("A", "https://a.example").unwrap();
+        let mut after = |days: u64, used: u64, expire: Option<u64>| {
+            let at = 1_000 * DAY + days * DAY;
+            sub.note_usage(Some(Usage { upload: 0, download: used, total: Some(100), expire }), at);
+            sub.updated = Some(at);
+            sub.runs_out().map(|end| (end - 1_000 * DAY) / DAY)
+        };
+        // One day says little.
+        assert_eq!((after(0, 10, None), after(1, 20, None)), (None, None));
+        assert_eq!(after(2, 30, None), Some(9));
+        // The end comes first, or it lasts for long.
+        assert_eq!(after(2, 30, Some(1_005 * DAY)), None);
+        assert_eq!(after(4, 31, None), Some(17));
+        // Only the last days count.
+        assert_eq!(after(10, 32, None), None);
+        // A new month starts anew, and so does what is used up.
+        assert_eq!((after(11, 5, None), after(13, 25, None)), (None, Some(20)));
+        assert_eq!(after(14, 100, None), None);
     }
 
     #[test]

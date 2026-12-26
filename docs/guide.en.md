@@ -38,6 +38,8 @@ The language follows macOS: Chinese or English, whichever comes first in your pr
 On the Subscriptions page, choose “Add Subscription…” and enter a link, or paste node links to add nodes by hand.
 
 - Supported: Clash configs, sing-box configs, and `ss`, `vmess`, `vless`, `trojan`, `anytls`, `tuic`, `hysteria2`, `socks5` and `http` links (also in Base64).
+- Chains that come with a subscription (`dialer-proxy` in Clash, `underlying-proxy` in Surge, `detour` in sing-box) work as they are. The entry has to be a plain node of the same subscription; when it is a policy group or a chain itself, the node says so.
+- When the provider tells how much traffic was used, Yunfan estimates from the last 7 days when it runs out. The card shows the date, and you are reminded when it is less than 7 days away. It takes at least 2 days of records, and nothing is shown when the traffic lasts for a month or until the subscription ends. Providers do not tell when the traffic is reset, so the estimate does not count that in.
 - Nodes the kernel does not support show the reason, and do not affect the others.
 - Updates are downloaded directly first. If that fails, links that start with `https` are tried through the system proxy, then through the running kernel. `http` links are not encrypted and never go through a node.
 - Only the nodes of a subscription are used; Yunfan manages the rules. If a subscription comes with rules, its card says how many. Choose “Review and Import…” to add them.
