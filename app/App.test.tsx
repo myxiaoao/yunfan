@@ -2881,7 +2881,43 @@ test("chooses a node and tests delays", async () => {
   expect(state.groups[1]!.now).toBe("A / JP");
   await app.press("id:test-NODE");
   await app.waitFor("text:100 ms");
-  expect(app.texts().filter((t) => t === "超时").length).toBe(1);
+  // The first one does not answer and is no longer in use, so it makes room.
+  await app.waitFor("text:显示没有响应的 1 个节点");
+  expect(app.texts()).not.toContain("超时");
+});
+
+test("leaves out nodes that do not answer until they do", async () => {
+  const { state, options } = backend();
+  let delays: Record<string, number> = { "A / HK": 0, "A / JP": 0, "A / US": 80 };
+  const native = {
+    ...options.modules["app-native"],
+    "Kernel.test": () => {
+      const members = Object.entries(delays).map(([name, delay]) => ({ name, delay }));
+      state.groups = state.groups.map((g) => (g.name === "NODE" ? { ...g, members: members as Group["members"] } : g));
+    },
+  };
+  const app = await open("./src/Preview.tsx", { ...options, modules: { ...options.modules, "app-native": native } });
+  await app.press("id:toggle");
+  // The one in use stays, whatever it does.
+  await app.waitFor("text:显示没有响应的 1 个节点");
+  expect(app.layout("id:member-A / HK")).not.toBeNull();
+  expect(app.layout("id:member-A / JP")).toBeNull();
+  await app.press("id:silent-NODE");
+  await app.waitFor("id:member-A / JP");
+  await app.press("id:silent-NODE");
+  await app.waitUntil(() => app.layout("id:member-A / JP") === null);
+  await app.type("id:search", "JP");
+  await app.waitFor("id:member-A / JP");
+  await app.clear("id:search");
+  await app.waitUntil(() => app.layout("id:member-A / JP") === null);
+  delays = { "A / HK": 60, "A / JP": 70, "A / US": 80 };
+  await app.press("id:test-NODE");
+  await app.waitFor("id:member-A / JP");
+  // When none answers it is not the nodes.
+  delays = { "A / HK": 0, "A / JP": 0, "A / US": 0 };
+  await app.press("id:test-NODE");
+  await app.waitUntil(() => app.texts().filter((t) => t === "超时").length > 2);
+  expect(app.layout("id:member-A / US")).not.toBeNull();
 });
 
 test("puts fast nodes first and folds groups that are all alike", async () => {

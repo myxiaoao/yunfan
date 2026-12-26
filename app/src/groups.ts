@@ -40,12 +40,22 @@ export function rank(member: Member): number {
   return member.delay || Number.MAX_SAFE_INTEGER;
 }
 
-/** At most `limit` members of a group: those that are no nodes, the one in use, and the fastest nodes. */
+/** The nodes of a group that did not answer the last test, but for the one in use. None when no node
+ * answers: that is the network, and says nothing of them. */
+export function silentNodes(group: Group): string[] {
+  const nodes = group.members.filter(isNode);
+  if (nodes.every((n) => n.delay === 0)) return [];
+  return nodes.filter((n) => n.delay === 0 && n.name !== group.now).map((n) => n.name);
+}
+
+/** At most `limit` members of a group that can be used: those that are no nodes, the one in use, and the fastest nodes. */
 export function shortList(group: Group, limit: number): Member[] {
-  if (group.members.length <= limit) return group.members;
+  const silent = silentNodes(group);
+  const usable = group.members.filter((m) => !silent.includes(m.name));
+  if (usable.length <= limit) return usable;
   const isFirst = (m: Member) => m.name === group.now || !isNode(m);
-  const first = group.members.filter(isFirst);
-  const nodes = group.members.filter((m) => !isFirst(m)).sort((a, b) => rank(a) - rank(b));
+  const first = usable.filter(isFirst);
+  const nodes = usable.filter((m) => !isFirst(m)).sort((a, b) => rank(a) - rank(b));
   return [...first, ...nodes].slice(0, limit);
 }
 

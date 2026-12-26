@@ -39,6 +39,7 @@ import {
   linesOf,
   nodeBehind,
   rank,
+  silentNodes,
   type Source,
 } from "./groups";
 import { loadHistory, testsInWords, testsOf } from "./history";
@@ -353,18 +354,26 @@ function GroupCard(props: { group: Group }) {
   };
   /** The names in the order shown. It holds still under the pointer: delays also change by themselves,
    * and only a test the user sees, another order or other members sort again. */
-  const order = computed((before: { basis: string; names: string[] } | undefined) => {
+  const order = computed((before: { basis: string; names: string[]; silent: string[] } | undefined) => {
     const members = props.group.members;
     const basis = JSON.stringify([byDelay(), tested(), members.map((m) => m.name)]);
     if (before?.basis === basis) return before;
     const sorted = byDelay() ? [...members].sort((a, b) => rank(a) - rank(b)) : members;
-    return { basis, names: sorted.map((m) => m.name) };
+    return { basis, names: sorted.map((m) => m.name), silent: silentNodes(props.group) };
+  });
+  const showSilent = signal(false);
+  /** Those left out, which come back as soon as they answer. A search finds them too. */
+  const silent = computed(() => {
+    if (search().trim()) return [];
+    const now = silentNodes(props.group);
+    return props.group.members.filter((m) => now.includes(m.name) && order().silent.includes(m.name) && isWanted(m));
   });
   const members = computed(() => {
+    const out = showSilent() ? [] : silent();
     const byName = new Map(props.group.members.map((m) => [m.name, m]));
     return order()
       .names.flatMap((n) => byName.get(n) ?? [])
-      .filter(isWanted);
+      .filter((m) => isWanted(m) && !out.includes(m));
   });
   const isAdding = signal(false);
   const add = async () => {
@@ -482,16 +491,33 @@ function GroupCard(props: { group: Group }) {
               </Label>
             </View>
           </If>
-          <If when={members().length > shown().length}>
-            <View class="flex-row">
-              <Button
-                testID={`all-${name()}`}
-                label={t("nodes.showAll", { count: members().length })}
-                onPress={() => {
-                  glide();
-                  showAll.set(true);
-                }}
-              />
+          <If when={members().length > shown().length || silent().length}>
+            <View class="flex-row items-center gap-2">
+              <If when={members().length > shown().length}>
+                <Button
+                  testID={`all-${name()}`}
+                  label={t("nodes.showAll", { count: members().length })}
+                  onPress={() => {
+                    glide();
+                    showAll.set(true);
+                  }}
+                />
+              </If>
+              <If when={silent().length}>
+                <Button
+                  testID={`silent-${name()}`}
+                  variant="ghost"
+                  size="sm"
+                  label={t(showSilent() ? "nodes.foldSilent" : "nodes.showSilent", {
+                    nodes: counted("node", silent().length),
+                  })}
+                  expanded={showSilent()}
+                  onPress={() => {
+                    glide();
+                    showSilent.set(!showSilent());
+                  }}
+                />
+              </If>
             </View>
           </If>
         </View>

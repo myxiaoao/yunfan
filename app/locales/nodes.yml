@@ -191,3 +191,11 @@ nodes.average:
 nodes.missed:
   en: "%{count} without an answer"
   zh: "%{count} 次没有响应"
+
+nodes.showSilent:
+  en: "Show %{nodes} without a response"
+  zh: "显示没有响应的 %{nodes}"
+
+nodes.foldSilent:
+  en: "Hide %{nodes} without a response"
+  zh: "收起没有响应的 %{nodes}"
