@@ -1,9 +1,10 @@
 // The other devices of the network that use the proxy, and where each goes.
-import { cleanup, signal, View, type JSX } from "nsh";
+import { cleanup, View, type JSX } from "nsh";
 import type { MenuItem } from "nsh/desktop";
 import type { Device } from "app-native";
 import { devices, devicesProblem, loadDevices, saveDevice, savingDevice, titleOf } from "./devices";
 import { showMaker } from "./connection-view";
+import { newDraft } from "./drafts";
 import { bytes, dateTime, rate } from "./format";
 import { counted, t } from "./i18n";
 import { openSettings } from "./navigation";
@@ -12,7 +13,6 @@ import { targetName, targets } from "./rules";
 import { settings } from "./settings";
 import { Button } from "./ui/button";
 import { Clipped } from "./ui/clipped";
-import { confirmDiscard } from "./ui/dialog";
 import { TextField } from "./ui/field";
 import { onEscape } from "./ui/keys";
 import { Label } from "./ui/label";
@@ -23,8 +23,10 @@ import { Select } from "./ui/select";
 
 const REFRESH_MS = 2000;
 
-/** The device that gets a name, and what is typed of it. */
-const naming = signal<{ key: string; name: string } | null>(null);
+/** The device that gets a name, what it is called so far, and what is typed of the name. */
+const naming = newDraft<{ key: string; title: string; name: string }>((d) =>
+  t("devicesView.nameOf", { name: d.title }),
+);
 
 /** `tabs` are those of the page it is a view of. */
 export function DevicesView(props: { tabs: JSX.Element }) {
@@ -66,7 +68,7 @@ export function DevicesView(props: { tabs: JSX.Element }) {
         empty={<Empty text={nothing()} />}
       >
         {(device: () => Device) => (
-          <If when={naming()?.key === device().key} else={<DeviceRow of={device()} />}>
+          <If when={naming.now()?.key === device().key} else={<DeviceRow of={device()} />}>
             <NameRow of={device()} />
           </If>
         )}
@@ -97,7 +99,10 @@ function DeviceRow(props: { of: Device }) {
       onSelect: () => showMaker(titleOf(props.of)),
     },
     { type: "separator" },
-    { label: t("devicesView.rename"), onSelect: () => naming.set({ key: props.of.key, name: props.of.name }) },
+    {
+      label: t("devicesView.rename"),
+      onSelect: () => void naming.open({ key: props.of.key, title: titleOf(props.of), name: props.of.name }),
+    },
     { type: "separator" },
     {
       label: t("devicesView.forget"),
@@ -151,13 +156,9 @@ function DeviceRow(props: { of: Device }) {
 }
 
 function NameRow(props: { of: Device }) {
-  const close = () => naming.set(null);
-  onEscape(async () => {
-    const isChanged = naming()?.name !== props.of.name;
-    if (!isChanged || (await confirmDiscard(t("devicesView.nameOf", { name: titleOf(props.of) })))) close();
-  });
+  onEscape(() => void naming.leave());
   const save = async () => {
-    if (await saveDevice(props.of, { name: naming()?.name ?? "" })) close();
+    if (await saveDevice(props.of, { name: naming.now()?.name ?? "" })) naming.close();
   };
   return (
     <ListEditor>
@@ -168,11 +169,11 @@ function NameRow(props: { of: Device }) {
           accessibilityLabel={t("devicesView.name")}
           placeholder={t("devicesView.namePlaceholder")}
           autoFocus
-          value={naming()?.name ?? ""}
-          onChange={({ value }) => naming.set({ key: props.of.key, name: value })}
+          value={naming.now()?.name ?? ""}
+          onChange={({ value }) => naming.change({ name: value })}
           onSubmit={save}
         />
-        <Button testID="cancel-name" label={t("common.cancel")} onPress={close} />
+        <Button testID="cancel-name" label={t("common.cancel")} onPress={naming.close} />
         <Button testID="save-name" variant="primary" label={t("common.save")} busy={savingDevice()} onPress={save} />
       </View>
     </ListEditor>

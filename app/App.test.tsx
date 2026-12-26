@@ -1724,6 +1724,69 @@ test("asks before typed text is lost, and closes on Escape", async () => {
   await app.waitUntil(() => app.layout("id:port-note") === null);
 });
 
+test("asks the same of each form, by whatever closes it", async () => {
+  const { state, options } = backend();
+  Object.assign(state.settings, { share: "proxy", shareUser: "tv" });
+  const seen = { connections: 0, upload: 0, download: 0, last: Date.now(), todayUpload: 0, todayDownload: 0 };
+  state.devices = ["8", "9"].map((n) => ({ key: n, ip: `192.168.1.${n}`, name: "", target: "", ...seen }));
+  const app = await open("./src/Preview.tsx", options);
+  const asked: string[] = [];
+  let answer = "取消";
+  app.onDialog((dialog) => {
+    asked.push(dialog.title ?? "");
+    return answer;
+  });
+  const isOpen = (field: string) => app.layout(`id:${field}`) !== null;
+  /** Neither way loses `field` without a word, and both close it once the user says so. */
+  const guards = async (field: string, openForm: () => Promise<unknown>, again: () => Promise<unknown>) => {
+    for (const close of [() => app.keyboard.press("escape"), again]) {
+      await openForm();
+      await app.waitFor(`id:${field}`);
+      await app.type(`id:${field}`, "x");
+      const before = asked.length;
+      answer = "取消";
+      await close();
+      await app.waitUntil(() => asked.length === before + 1);
+      expect(isOpen(field)).toBe(true);
+      answer = "放弃修改";
+      await close();
+      await app.waitUntil(() => asked.length === before + 2);
+      await app.clock!.runFor(300);
+      // Another of its kind is open now, with nothing typed in it.
+      if (isOpen(field)) await app.keyboard.press("escape");
+      await app.waitUntil(() => !isOpen(field));
+      expect(asked.length).toBe(before + 2);
+    }
+  };
+  await app.press("id:page-settings");
+  await app.press("id:settings-sharing");
+  const login = () => app.press("id:edit-login");
+  await guards("login-password", login, login);
+
+  await app.press("id:page-connections");
+  await app.press("id:show-devices");
+  const rename = async (key: string) => {
+    await app.press(`id:device-more-${key}`);
+    await app.press("role:menuitem[改名…]");
+    await app.clock!.runFor(300);
+  };
+  await guards(
+    "device-name",
+    () => rename("8"),
+    () => rename("9"),
+  );
+
+  await app.press("id:page-subscriptions");
+  const edit = async () => {
+    await app.press("id:subscription-more-A");
+    await app.press("role:menuitem[编辑…]");
+    await app.clock!.runFor(300);
+  };
+  const escape = () => app.keyboard.press("escape");
+  await guards("edit-url", edit, escape);
+  expect([...new Set(asked)].length).toBe(3);
+});
+
 test("tells of a change without moving the rules", async () => {
   const { options } = backend();
   const app = await open("./src/Preview.tsx", options);

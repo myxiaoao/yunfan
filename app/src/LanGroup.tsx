@@ -1,12 +1,13 @@
 // The setting that lets other devices of the network use the proxy.
-import { signal, View } from "nsh";
+import { View } from "nsh";
+import { newDraft } from "./drafts";
 import { isGateway } from "./gateway";
 import { GatewayStatus } from "./GatewayStatus";
 import { t } from "./i18n";
 import { ProblemOf, Settings } from "./SettingRow";
 import { changing, setShare, setShareLogin, settings, type Share } from "./settings";
 import { Button } from "./ui/button";
-import { confirm, confirmDiscard } from "./ui/dialog";
+import { confirm } from "./ui/dialog";
 import { TextField } from "./ui/field";
 import { onEscape } from "./ui/keys";
 import { glide } from "./ui/motion";
@@ -37,17 +38,14 @@ const trusted = () => t("lanGroup.trusted");
 const forAll = () => t("lanGroup.forAll", { trusted: trusted() });
 
 /** What is typed as the name and the password, while they are put in. */
-const login = signal<{ user: string; password: string } | null>(null);
-const isTyping = () => login() !== null;
+const login = newDraft<{ user: string; password: string }>(() => t("lanGroup.theLogin"), glide);
+const isTyping = () => login.now() !== null;
 
-function LoginFields(props: { onDone: () => void }) {
-  const now = () => login() ?? { user: "", password: "" };
-  onEscape(async () => {
-    const isChanged = now().user !== settings().shareUser || now().password !== "";
-    if (!isChanged || (await confirmDiscard(t("lanGroup.theLogin")))) props.onDone();
-  });
+function LoginFields() {
+  const now = () => login.now() ?? { user: "", password: "" };
+  onEscape(() => void login.leave());
   const save = async () => {
-    if (await setShareLogin(now().user, now().password)) props.onDone();
+    if (await setShareLogin(now().user, now().password)) login.close();
   };
   return (
     <View class="gap-2">
@@ -59,7 +57,7 @@ function LoginFields(props: { onDone: () => void }) {
           placeholder={t("lanGroup.user")}
           autoFocus
           value={now().user}
-          onChange={({ value }) => login.set({ ...now(), user: value })}
+          onChange={({ value }) => login.change({ user: value })}
           onSubmit={save}
         />
         <TextField
@@ -69,7 +67,7 @@ function LoginFields(props: { onDone: () => void }) {
           accessibilityLabel={t("lanGroup.password")}
           placeholder={settings().shareUser ? t("lanGroup.passwordKeep") : t("lanGroup.password")}
           value={now().password}
-          onChange={({ value }) => login.set({ ...now(), password: value })}
+          onChange={({ value }) => login.change({ password: value })}
           onSubmit={save}
         />
         <Button testID="save-login" variant="primary" label={t("common.save")} busy={changing()} onPress={save} />
@@ -89,10 +87,7 @@ async function removeLogin() {
 }
 
 export function LanGroup() {
-  const flip = () => {
-    glide();
-    login.set(login() ? null : { user: settings().shareUser, password: "" });
-  };
+  const edit = () => (isTyping() ? login.leave() : login.open({ user: settings().shareUser, password: "" }));
   const share = () => settings().share as Share;
   const detail = () => {
     if (share() === "off") return t("lanGroup.offDetail", { forAll: forAll() });
@@ -154,11 +149,11 @@ export function LanGroup() {
               label={t("common.edit")}
               expanded={isTyping()}
               disabled={changing()}
-              onPress={flip}
+              onPress={() => void edit()}
             />
           </Row>
           <If when={isTyping()}>
-            <LoginFields onDone={flip} />
+            <LoginFields />
           </If>
         </Item>
       </If>

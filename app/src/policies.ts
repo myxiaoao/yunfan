@@ -1,9 +1,9 @@
 // Making and changing policy groups.
 import { Policies, Rules, type Policy } from "app-native";
+import { newDraft } from "./drafts";
 import { t } from "./i18n";
 import { message, refreshGroups } from "./kernel";
 import { state } from "./state";
-import { confirmDiscard } from "./ui/dialog";
 
 const words = (names: string, codes: string) => `(?:${names}|(?<![a-z])(?:${codes})(?![a-z]))`;
 /** What the nodes of a place are called. */
@@ -56,13 +56,14 @@ const NEW: Draft = {
   locked: false,
 };
 
-const [draft, setDraft] = state<Draft | null>(null);
+const form = newDraft<Draft>((d) => (d.old ? t("policies.group", { name: d.old }) : t("policies.newGroup")));
+export const { now: draft, change: changeDraft, leave: leaveDraft, close: closeDraft } = form;
 /** What a group can hold besides nodes. */
 const [candidates, setCandidates] = state<string[]>([]);
 const [savingPolicy, setSavingPolicy] = state(false);
 /** Why the last action failed, and whether it was the change of `draft`. */
 const [policyProblem, setPolicyProblem] = state<{ inDraft: boolean; text: string } | null>(null);
-export { candidates, draft, policyProblem, savingPolicy };
+export { candidates, policyProblem, savingPolicy };
 
 /** The filter of a draft as the kernel's config has it. */
 export function patternOf(of: Pick<Draft, "regions" | "keyword">): string {
@@ -84,9 +85,6 @@ export function partsOf(pattern: string): Pick<Draft, "regions" | "keyword"> {
   return { regions, keyword: pattern.startsWith(ANY_CASE) ? rest : pattern };
 }
 
-/** The draft as it was when it opened. */
-let opened = "";
-
 /** Opens the editor for the group of this name, or for a new one. One with something changed in it is
  * not closed without asking. */
 export async function editPolicy(name: string | null) {
@@ -97,9 +95,7 @@ export async function editPolicy(name: string | null) {
     const [policies, targets] = await Promise.all([Policies.list(), Rules.targets()]);
     const policy = policies.find((p) => p.name === name);
     setCandidates(targets.filter((t) => t !== "REJECT" && t !== name));
-    const next = policy ? draftOf(policy) : NEW;
-    opened = JSON.stringify(next);
-    setDraft(next);
+    await form.open(policy ? draftOf(policy) : NEW);
   } catch (e) {
     setPolicyProblem({ inDraft: false, text: message(e) });
   }
@@ -117,22 +113,6 @@ const draftOf = (policy: Policy): Draft => ({
   services: policy.nodes?.services ?? [],
   locked: policy.locked,
 });
-
-export const changeDraft = (part: Partial<Draft>) => {
-  const now = draft();
-  if (now) setDraft({ ...now, ...part });
-};
-export const closeDraft = () => setDraft(null);
-
-/** Closes the editor, after asking when something in it would be lost; whether it is closed. */
-export async function leaveDraft(): Promise<boolean> {
-  const now = draft();
-  const isChanged = now && JSON.stringify(now) !== opened;
-  if (isChanged && !(await confirmDiscard(now.old ? t("policies.group", { name: now.old }) : t("policies.newGroup"))))
-    return false;
-  closeDraft();
-  return true;
-}
 
 export async function savePolicy() {
   const now = draft();

@@ -1,14 +1,14 @@
 // What stands in a row's place while it changes. One row changes at a time, and what was typed stays
 // while other pages show.
-import { signal, View, type JSX } from "nsh";
+import { View, type JSX } from "nsh";
 import type { Condition, Rule } from "app-native";
+import { newDraft } from "./drafts";
 import { t } from "./i18n";
 import { ConditionFields, followGroup, isAboutProgram } from "./RulePanels";
 import { RightsNotice } from "./RulesTabs";
 import { changingSets, editRuleSet, setRuleSetUrl } from "./rule-sets";
 import { assignRule, editGroup, editRule, saving } from "./rules";
 import { Button } from "./ui/button";
-import { confirmDiscard } from "./ui/dialog";
 import { TextField } from "./ui/field";
 import { onEscape } from "./ui/keys";
 import { Label } from "./ui/label";
@@ -22,26 +22,14 @@ type Editing =
   | { what: "set"; id: string; text: string }
   | { what: "set-url"; id: string; url: string };
 
-const editing = signal<Editing | null>(null);
+const form = newDraft<Editing>(nameOf);
+const editing = form.now;
 
 export const isEdited = (what: Editing["what"], id: string) => editing()?.what === what && editing()?.id === id;
 
-/** As it was when it opened. */
-let opened = "";
-
-/** Opens an editor. One with something typed in it is not closed without asking. */
+/** Opens an editor. The one that is open already stays as it is. */
 async function start(next: Editing) {
-  if (isEdited(next.what, next.id) || !(await close())) return;
-  opened = JSON.stringify(next);
-  editing.set(next);
-}
-
-/** Whether nothing is edited any more. */
-async function close(): Promise<boolean> {
-  const now = editing();
-  if (now && JSON.stringify(now) !== opened && !(await confirmDiscard(nameOf(now)))) return false;
-  editing.set(null);
-  return true;
+  if (!isEdited(next.what, next.id)) await form.open(next);
 }
 
 function nameOf(it: Editing): string {
@@ -75,17 +63,17 @@ const change = (
     | { name?: string; detail?: string }
     | { text: string }
     | { url: string },
-) => editing.update((now) => now && ({ ...now, ...part } as Editing));
+) => form.change(part as Partial<Editing>);
 
 /** Ends the change once it is made. */
 async function finish(save: Promise<boolean>) {
-  if (await save) editing.set(null);
+  if (await save) form.close();
 }
 
 function Actions(props: { label: string; onSave: () => void }) {
   return (
     <>
-      <Button testID="cancel-edit" label={t("common.cancel")} onPress={() => editing.set(null)} />
+      <Button testID="cancel-edit" label={t("common.cancel")} onPress={form.close} />
       <Button
         testID="save-edit"
         variant="primary"
@@ -98,7 +86,7 @@ function Actions(props: { label: string; onSave: () => void }) {
 }
 
 function Editor(props: { children?: JSX.Element }) {
-  onEscape(() => void close());
+  onEscape(() => void form.leave());
   return <ListEditor>{props.children}</ListEditor>;
 }
 
