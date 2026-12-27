@@ -9,6 +9,7 @@
 
 use crate::config;
 use crate::destination::Destination;
+use crate::names;
 use crate::rule_sets;
 use crate::rules::{REJECT, bare, mode_of, rules, rules_mut, strip, target, targets};
 use crate::subscription::write_private;
@@ -63,7 +64,9 @@ enum Item {
 /// Moves the plain rules of `config` to slots: those of `running`, the config in use, when they fit.
 pub fn arrange(config: &mut Value, dir: &Path, running: Option<&Value>) -> Result<Slots> {
     let items: Vec<Item> = rules(config).iter().map(item).collect();
-    let fitting = running.map(steps).and_then(|steps| Some((fit(&items, &steps)?, steps)));
+    // They come into a config after this, so the running one has them.
+    let added = names::steps(config);
+    let fitting = running.map(|running| steps(running, &added)).and_then(|steps| Some((fit(&items, &steps)?, steps)));
     let (places, steps) = fitting.unwrap_or_else(|| layout(&items, &targets(config)));
 
     let named = |step: &Step| match step {
@@ -215,9 +218,10 @@ fn slot_name(rule: &Value) -> Option<&str> {
     rule["rule_set"][0].as_str().filter(|name| name.starts_with(MARK))
 }
 
-/// The steps of a config that runs, without those the app adds for its own inbounds.
-fn steps(config: &Value) -> Vec<Step> {
-    let own = rules(config).iter().filter(|r| !config::is_added(r));
+/// The steps of a config that runs, without those the app adds for its own inbounds and those `added` for the
+/// user's names.
+fn steps(config: &Value, added: &[Value]) -> Vec<Step> {
+    let own = rules(config).iter().filter(|r| !config::is_added(r) && !added.contains(r));
     own.map(|r| match (slot_name(r), target(r)) {
         (Some(name), Some(target)) => Step::Slot(name.to_owned(), way(&target)),
         _ => Step::Fixed(r.clone()),

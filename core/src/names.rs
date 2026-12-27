@@ -132,6 +132,16 @@ impl Entry {
     }
 }
 
+/// The steps among the rules that look up these names.
+fn lookups(entries: &[Entry]) -> Vec<Value> {
+    entries.iter().map(|e| e.with(json!({ "action": "resolve" }))).collect()
+}
+
+/// Those that [`open`] adds to this template, which are none of the user's rules.
+pub(crate) fn steps(template: &Value) -> Vec<Value> {
+    parse(&read(template)).map(|entries| lookups(&entries)).unwrap_or_default()
+}
+
 /// Puts the answers into a config, before all other rules for DNS. Connections by name get theirs too.
 pub(crate) fn open(config: &mut Value) -> Result<()> {
     let entries = parse(&read(config))?;
@@ -174,7 +184,7 @@ pub(crate) fn open(config: &mut Value) -> Result<()> {
         dns.insert(key.into(), Value::Array(all));
     }
     // What goes out directly would ask the server for all other names.
-    let found = entries.iter().map(|e| e.with(json!({ "action": "resolve" })));
+    let found = lookups(&entries);
     let rules = rules_mut(config)?;
     let at = rules.iter().position(|r| target(r).is_some() && !is_added(r)).unwrap_or(rules.len());
     rules.splice(at..at, found);

@@ -159,3 +159,36 @@ fn asks_the_router_only_as_told() {
     };
     assert!(ask(Some("192.0.2.1")) && !ask(None));
 }
+
+#[test]
+fn leaves_a_config_with_names_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let (api, test, places) =
+        (Api { port: 1, secret: "s".into() }, TestEntry { port: 2, password: "p".into() }, Places::new());
+    let make = |template: Value, running: Option<&Value>| {
+        let facts = Facts {
+            dir: dir.path(),
+            now: NOW,
+            tun: Some(Tun::default()),
+            share: Share::Off,
+            login: None,
+            addresses: &[],
+            places: &places,
+            api: &api,
+            test: &test,
+            running,
+        };
+        draft(template, &facts, Ok).unwrap().render(&subscriptions(), &[]).unwrap().0.config
+    };
+    let running = make(template(), None);
+    // New files would have a name after the moment.
+    std::thread::sleep(std::time::Duration::from_millis(5));
+    assert_eq!(make(template(), Some(&running)), running);
+    let mut more = template();
+    rules::add(&mut more, "domain", "more.example", "DIRECT", "", "").unwrap();
+    assert_eq!(make(more, Some(&running)), running);
+    // Other names need another config.
+    let mut other = template();
+    names::write(&mut other, "nas.example 192.0.2.11").unwrap();
+    assert_ne!(make(other, Some(&running)), running);
+}

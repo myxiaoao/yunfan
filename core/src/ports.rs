@@ -146,6 +146,13 @@ impl Port {
     fn steps(&self, known: &[String]) -> Vec<Value> {
         let inbound = json!([format!("{MARK}{}", self.port)]);
         let mut steps = vec![];
+        // Before all else, so a program that looks names up by itself has not told of any yet.
+        let names = |rule: &Value| {
+            rule.as_object().is_some_and(|r| r.keys().any(|k| k.starts_with("domain") || k == "rule_set"))
+        };
+        if self.rules.iter().any(names) {
+            steps.push(json!({ "inbound": inbound, "action": "sniff" }));
+        }
         let mut is_resolved = false;
         for rule in &self.rules {
             // A name matches no network until it is looked up.

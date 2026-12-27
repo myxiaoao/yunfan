@@ -92,7 +92,7 @@ fn has_rules_of_its_own() {
     save(&mut t, None, &Port { rules, ..port(7901, "") }).unwrap();
     assert!(save(&mut t, None, &port(7902, "")).is_err());
     let config = build(&t, &[], &[]).unwrap().config;
-    let steps = config["route"]["rules"].as_array().unwrap();
+    let steps = &config["route"]["rules"].as_array().unwrap()[1..];
     assert_eq!(
         steps[0],
         json!({ "domain_suffix": ["a.example"], "action": "route", "outbound": "DIRECT", "inbound": ["port-7901"] })
@@ -152,4 +152,17 @@ fn follows_new_names() {
     assert!(groups::rename_subscription(&mut t, "A", "B"));
     let ways: Vec<String> = list(&t).into_iter().map(|p| p.outbound).collect();
     assert_eq!(ways, ["电视", "B / n"]);
+}
+
+#[test]
+fn finds_names_before_its_own_rules() {
+    let steps = |kind: &str, value: &str| {
+        let mut t = template();
+        let own = vec![make(&t, kind, value, "REJECT").unwrap()];
+        save(&mut t, None, &Port { rules: own, ..port(7901, "TV") }).unwrap();
+        build(&t, &[], &[]).unwrap().config["route"]["rules"].as_array().unwrap().clone()
+    };
+    let sniff = json!({ "inbound": ["port-7901"], "action": "sniff" });
+    assert_eq!(steps("domain_suffix", "ads.example")[0], sniff);
+    assert_ne!(steps("port", "443")[0], sniff);
 }
