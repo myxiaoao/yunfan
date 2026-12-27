@@ -8,6 +8,13 @@ macOS 上的代理客户端，使用 [sing-box](https://github.com/SagerNet/sing
 
 长风破浪会有时，直挂云帆济沧海。
 
+[![打包状态](https://img.shields.io/github/actions/workflow/status/myxiaoao/yunfan/release.yml?branch=main&label=package&logo=github)](https://github.com/myxiaoao/yunfan/actions/workflows/release.yml)
+[![最新版本](https://img.shields.io/github/v/release/myxiaoao/yunfan?label=stable)](https://github.com/myxiaoao/yunfan/releases/latest)
+[![下载次数](https://img.shields.io/github/downloads/myxiaoao/yunfan/total)](https://github.com/myxiaoao/yunfan/releases)
+[![macOS 14 或更高版本](https://img.shields.io/badge/macOS-14%2B-blue?logo=apple)](docs/install.md)
+[![sing-box 1.14](https://img.shields.io/badge/sing--box-1.14-blue)](https://github.com/SagerNet/sing-box)
+[![许可证：GPL-3.0](https://img.shields.io/github/license/myxiaoao/yunfan)](LICENSE)
+
 [English](README.md) · 简体中文
 
 </div>

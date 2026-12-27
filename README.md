@@ -9,6 +9,13 @@ A proxy client for macOS, built on the [sing-box](https://github.com/SagerNet/si
 *Yunfan* means “cloud sail”, after a line by the poet Li Bai:<br>
 “I will hoist my cloud-white sail and cross the boundless sea.”
 
+[![Packaging status](https://img.shields.io/github/actions/workflow/status/myxiaoao/yunfan/release.yml?branch=main&label=package&logo=github)](https://github.com/myxiaoao/yunfan/actions/workflows/release.yml)
+[![Latest release](https://img.shields.io/github/v/release/myxiaoao/yunfan?label=stable)](https://github.com/myxiaoao/yunfan/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/myxiaoao/yunfan/total)](https://github.com/myxiaoao/yunfan/releases)
+[![macOS 14 or later](https://img.shields.io/badge/macOS-14%2B-blue?logo=apple)](docs/install.en.md)
+[![sing-box 1.14](https://img.shields.io/badge/sing--box-1.14-blue)](https://github.com/SagerNet/sing-box)
+[![License: GPL-3.0](https://img.shields.io/github/license/myxiaoao/yunfan)](LICENSE)
+
 English · [简体中文](README.zh-CN.md)
 
 </div>
