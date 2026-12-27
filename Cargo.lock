@@ -54,7 +54,7 @@ checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
 
 [[package]]
 name = "app-native"
-version = "2026.12.27"
+version = "2026.12.28"
 dependencies = [
  "anyhow",
  "block2",
@@ -302,7 +302,7 @@ dependencies = [
 
 [[package]]
 name = "core-lib"
-version = "2026.12.27"
+version = "2026.12.28"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -1945,7 +1945,7 @@ dependencies = [
 
 [[package]]
 name = "yunfan-cli"
-version = "2026.12.27"
+version = "2026.12.28"
 dependencies = [
  "anyhow",
  "core-lib",

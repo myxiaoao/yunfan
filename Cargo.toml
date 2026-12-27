@@ -3,4 +3,4 @@ resolver = "3"
 members = ["app/ext/app-native", "cli", "core"]
 
 [workspace.package]
-version = "2026.12.27"
+version = "2026.12.28"
