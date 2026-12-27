@@ -62,6 +62,21 @@ brew install --cask myxiaoao/yunfan/yunfan
 
 详细步骤和卸载方法见[安装说明](docs/install.md)。
 
+### 让 Claude Code 等 agent 帮忙
+
+安装、配置，或从 Clash、mihomo、Surge 等软件迁移，可以交给 Claude Code、Codex 这类能运行命令的 agent。把下面这段发给它：
+
+```text
+帮我在这台 Mac 上安装并设置云帆（macOS 代理客户端）。
+我现在用的代理软件是：（写上名称；没有就写“没有”，有的话一起迁移过来）
+先读 https://raw.githubusercontent.com/myxiaoao/yunfan/main/docs/agent-setup.md ，按里面的步骤做。
+需要我在云帆里操作时，告诉我点哪里；会断网的步骤先问我。
+```
+
+- 它能做的：检查系统，用 Homebrew 安装，找到旧软件的配置文件在哪里，装好后检查网络，按你的要求添加和整理规则。
+- 要你自己做的：填写订阅链接，在预览里确认导入，启动，输入管理员密码。**不要把订阅链接和配置文件的内容发给它**，在云帆里填写或选择文件就行。
+- 要它帮忙看节点、改规则，先在“设置 → 数据和工具 → 命令行和 AI 工具”中允许。默认是关闭的，用完可以关掉，见[命令行和 AI 工具](docs/agent.md)。
+
 ## 界面
 
 | 连接 | 规则 |

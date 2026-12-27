@@ -4,6 +4,8 @@
 
 云帆可以由终端命令 `yunfan` 和支持 MCP 的 AI 工具（例如 Claude Code）查看和操作。默认关闭。
 
+要让 AI 工具帮忙安装，或从其他软件迁移，把 [agent-setup.md](agent-setup.md) 的地址发给它，见 [README](../README.zh-CN.md#让-claude-code-等-agent-帮忙)。
+
 ## 开启
 
 1. 在“设置 → 数据和工具 → 命令行和 AI 工具”中选择：

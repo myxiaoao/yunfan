@@ -63,6 +63,21 @@ You are all set when the sidebar shows a green **Running** and you can open site
 
 See the [installation guide](docs/install.en.md) for detailed steps and how to uninstall.
 
+### Let Claude Code or another agent help
+
+An agent that can run commands, such as Claude Code or Codex, can help you install Yunfan, set it up, or move from Clash, mihomo, Surge and similar apps. Send it this:
+
+```text
+Install Yunfan, a proxy client for macOS, on this Mac and help me set it up.
+The proxy app I use now: (its name, to move from it, or "none")
+First read https://raw.githubusercontent.com/myxiaoao/yunfan/main/docs/agent-setup.md and follow its steps.
+Tell me what to click when something has to be done in Yunfan, and ask me before anything that cuts the connection.
+```
+
+- It can check your Mac, install Yunfan with Homebrew, find where the config of the old app is, check the network afterwards, and add and tidy up rules as you ask.
+- You enter subscription links, confirm the import after its preview, start the proxy and type the administrator password. **Do not send it subscription links or the contents of config files**; enter or choose them in Yunfan.
+- To let it see nodes and change rules, allow it in “Settings → Data & Tools → Command line and AI tools”. This is off by default, and you can turn it off again afterwards. See [Command line and AI tools](docs/agent.en.md).
+
 ## Screenshots
 
 | Connections | Rules |

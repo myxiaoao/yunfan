@@ -4,6 +4,8 @@ English · [简体中文](agent.md)
 
 The `yunfan` command, and AI tools that support MCP such as Claude Code, can look at Yunfan and control it. This is off by default.
 
+To have an AI tool help you install Yunfan or move from another app, give it the address of [agent-setup.md](agent-setup.md); see the [README](../README.md#let-claude-code-or-another-agent-help).
+
 ## Turning it on
 
 1. In “Settings → Data & Tools → Command line and AI tools”, choose one:
