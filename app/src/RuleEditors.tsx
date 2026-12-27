@@ -67,20 +67,18 @@ const change = (
 
 /** Ends the change once it is made. */
 async function finish(save: Promise<boolean>) {
-  if (await save) form.close();
+  const saved = editing();
+  // Another may be open by then, with something typed in it.
+  if ((await save) && saved && isEdited(saved.what, saved.id)) form.close();
 }
+
+const isSaving = () => saving() || changingSets();
 
 function Actions(props: { label: string; onSave: () => void }) {
   return (
     <>
-      <Button testID="cancel-edit" label={t("common.cancel")} onPress={form.close} />
-      <Button
-        testID="save-edit"
-        variant="primary"
-        label={props.label}
-        busy={saving() || changingSets()}
-        onPress={props.onSave}
-      />
+      <Button testID="cancel-edit" label={t("common.cancel")} disabled={isSaving()} onPress={form.close} />
+      <Button testID="save-edit" variant="primary" label={props.label} busy={isSaving()} onPress={props.onSave} />
     </>
   );
 }

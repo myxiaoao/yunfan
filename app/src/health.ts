@@ -2,7 +2,7 @@
 import { cleanup, Storage } from "nsh";
 import { Kernel, type Lost, type Switch } from "app-native";
 import { t } from "./i18n";
-import { attempt, groups, message, mode, refreshGroups, status } from "./kernel";
+import { attempt, groups, isRunning, message, mode, refreshGroups, status } from "./kernel";
 import { targetName } from "./names";
 import { notify } from "./notify";
 import { settings } from "./settings";
@@ -30,12 +30,18 @@ export interface Away {
 }
 
 const [away, setAway] = state<Away[]>([]);
-const [failure, setFailure] = state<Failure | null>(null);
+const [found, setFailure] = state<Failure | null>(null);
 /** Why the automatic group did not take over. */
 const [failureProblem, setFailureProblem] = state("");
 const [leaving, setLeaving] = state(false);
 const [gone, setGone] = state<Lost[]>([]);
-export { away, failure, failureProblem, leaving };
+export { away, failureProblem, leaving };
+
+/** The node that does not answer, for as long as something still goes through it. */
+export const failure = () => {
+  const now = found();
+  return now && isRunning() && mode() !== "direct" && groups().some((g) => g.now === now.node) ? now : null;
+};
 
 /** The chosen nodes that are gone, while their groups still use what the kernel took instead. */
 export const lost = () => gone().filter((l) => groups().some((g) => g.name === l.group && g.now === l.now));
@@ -90,7 +96,7 @@ async function check(isSeen: boolean) {
   misses = new Map(failing.map((node) => [node, (misses.get(node) ?? 0) + 1]));
   const node = failing.find((n) => (misses.get(n) ?? 0) >= MAX_MISSES);
   if (!node) return setFailure(null);
-  if (node === failure()?.node) return;
+  if (node === found()?.node) return;
   void Kernel.noteFailure(node).catch(() => {});
   const substitute = await Kernel.substitute(node).catch(() => null);
   if (substitute && settings().autoSwitch && (await switchFrom(node, substitute))) return;

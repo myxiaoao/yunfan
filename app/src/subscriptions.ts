@@ -24,6 +24,9 @@ export async function load() {
   setLoaded(true);
 }
 
+/** Reads them as the app opens. Why that failed is told on the pages, which would else show that there are none. */
+export const loadFirst = () => load().catch((e) => setProblem(message(e)));
+
 /** Reads all that knows the nodes by their names, which have that of their subscription in them. */
 async function reloadNodes() {
   try {
@@ -58,7 +61,15 @@ export async function act(key: string, action: () => Promise<unknown>): Promise<
 
 /** Downloads the subscriptions whose time has come, while the caller lives. */
 export function keepUpdated() {
+  let isBusy = false;
   const check = async () => {
+    // A download can take longer than the time between two looks.
+    if (isBusy) return;
+    isBusy = true;
+    await update();
+    isBusy = false;
+  };
+  const update = async () => {
     // A failed download is in its subscription, and is tried again when the interval is over.
     if (!(await Subscriptions.updateDue().catch(() => false))) return;
     await reloadNodes().catch(() => {});

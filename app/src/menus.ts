@@ -118,7 +118,7 @@ export const restartItem = (): MenuItem => ({ label: t("menus.restartApp"), onSe
 /** Asks before ⌘Q, which is next to ⌘W, stops the proxy with the app. */
 export async function askToQuit() {
   // From elsewhere, as the tray, nobody hits it by accident, and there is no window to ask in.
-  if (status().kind === "stopped" || !focusedWindow()) return Application.quit();
+  if (["stopped", "failed"].includes(status().kind) || !focusedWindow()) return Application.quit();
   const goOn = await confirm({
     title: t("menus.askQuit"),
     description: t("menus.askQuitDetail"),

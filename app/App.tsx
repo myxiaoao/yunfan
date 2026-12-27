@@ -36,7 +36,8 @@ function App() {
   // There is no icon in the Dock: a new user would see nothing at all.
   void needsSetup().then(
     (needs) => needs && show(),
-    () => {},
+    // What cannot be read is told there.
+    show,
   );
   void kept().then((before) => before?.window && show());
   Application.on("quit", () => Kernel.terminate());

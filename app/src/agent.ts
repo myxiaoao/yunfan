@@ -42,7 +42,9 @@ export function keepAnswering() {
 
 async function lookForProposal() {
   const next = await Agent.proposal().catch(() => null);
-  if (deciding() || next?.id === proposal()?.id) return;
+  // The one in sight stays, or the user would agree to another than they read. When it is void by then, that is
+  // said as they do.
+  if (deciding() || proposal()) return;
   // One that failed waits no more, but the user has yet to read why.
   if (!next && proposalProblem()) return;
   setProposalProblem("");

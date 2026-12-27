@@ -28,6 +28,8 @@ const SPINNER = {
   danger: "tint-destructive",
   ghost: "tint-foreground",
 };
+/** Those of a control that takes no presses now. It is not faded: the text stays as easy to read as any. */
+export const OFF = { surface: "bg-muted", text: "text-muted-foreground" };
 /** The height, the padding and the corners of every control of a size. They grow with the text. */
 export const SIZE = { sm: "min-h-6 rounded-md px-2", md: "min-h-8 rounded-md px-3" };
 const TEXT = { sm: "text-xs", md: "text-sm" };
@@ -50,6 +52,9 @@ export interface ButtonProps {
 export function Button(props: ButtonProps) {
   const variant = () => props.variant ?? "secondary";
   const size = () => props.size ?? "md";
+  /** One that is busy keeps its look, as it soon takes presses again. */
+  const isOff = () => !!props.disabled && !props.busy;
+  const surface = () => (isOff() ? (variant() === "ghost" ? "" : OFF.surface) : SURFACE[variant()]);
   return (
     <BaseButton
       testID={props.testID}
@@ -58,10 +63,10 @@ export function Button(props: ButtonProps) {
       busy={props.busy}
       expanded={props.expanded}
       onPress={props.onPress}
-      class={`items-center justify-center disabled:opacity-50 ${PRESS} ${FOCUS_RING} ${SURFACE[variant()]} ${SIZE[size()]}`}
+      class={`items-center justify-center ${PRESS} ${FOCUS_RING} ${surface()} ${SIZE[size()]}`}
     >
       <View class={props.busy ? "opacity-0" : ""}>
-        <Changing text={props.label} class={`${TEXT[size()]} ${LABEL[variant()]}`} />
+        <Changing text={props.label} class={`${TEXT[size()]} ${isOff() ? OFF.text : LABEL[variant()]}`} />
       </View>
       <If when={props.busy}>
         <View class="absolute inset-0 items-center justify-center">
@@ -86,6 +91,16 @@ export function IconButton(props: {
   testID?: string;
   onPress: () => void;
 }) {
+  const isOff = () => !!props.disabled && !props.busy;
+  const surface = () => (isOff() ? (props.quiet ? "" : OFF.surface) : props.quiet ? SURFACE.ghost : SURFACE.secondary);
+  const tint = () =>
+    props.quiet
+      ? isOff()
+        ? "tint-input"
+        : "tint-muted-foreground"
+      : isOff()
+        ? "tint-muted-foreground"
+        : "tint-secondary-foreground";
   return (
     <BaseButton
       testID={props.testID}
@@ -94,12 +109,12 @@ export function IconButton(props: {
       disabled={props.disabled || props.busy}
       busy={props.busy}
       onPress={props.onPress}
-      class={`${props.small ? "size-4 rounded-sm" : "size-8 rounded-md"} items-center justify-center disabled:opacity-50 ${PRESS_ICON} ${FOCUS_RING} ${props.quiet ? SURFACE.ghost : SURFACE.secondary}`}
+      class={`${props.small ? "size-4 rounded-sm" : "size-8 rounded-md"} items-center justify-center ${PRESS_ICON} ${FOCUS_RING} ${surface()}`}
     >
       <Icon
         name={props.busy ? "loader" : props.icon}
         size={props.small ? "sm" : "md"}
-        class={`${props.busy ? "animate-spin motion-reduce:animate-none" : ""} ${props.quiet ? "tint-muted-foreground" : "tint-secondary-foreground"}`}
+        class={`${props.busy ? "animate-spin motion-reduce:animate-none" : ""} ${tint()}`}
       />
     </BaseButton>
   );

@@ -100,14 +100,6 @@ connections.details:
   en: "Connection details"
   zh: "连接详情"
 
-connections.address:
-  en: "Destination IP"
-  zh: "目标 IP"
-
-connections.source:
-  en: "Source"
-  zh: "来源"
-
 connections.protocol:
   en: "Protocol"
   zh: "协议"
@@ -120,9 +112,9 @@ connections.unknown:
   en: "Unknown"
   zh: "未知"
 
-connections.way:
-  en: "Route"
-  zh: "线路"
+connections.ended:
+  en: "Ended"
+  zh: "结束时间"
 
 connections.started:
   en: "Started"

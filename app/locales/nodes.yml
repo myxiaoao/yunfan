@@ -199,3 +199,7 @@ nodes.showSilent:
 nodes.foldSilent:
   en: "Hide %{nodes} without a response"
   zh: "收起没有响应的 %{nodes}"
+
+nodes.openBackups:
+  en: "Open Backups"
+  zh: "打开备份"

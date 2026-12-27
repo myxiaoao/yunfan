@@ -455,6 +455,15 @@ test("tells of a node that does not answer, and leaves it", async () => {
   await app.press("id:leave-node");
   await app.waitUntil(() => !app.texts().includes("节点「A / HK」没有响应。"));
   expect(state.calls).toContain("leave A / HK");
+
+  // It is no news once nothing goes through that node any more.
+  state.failing = ["A / HK"];
+  const text = "text:节点「A / HK」没有响应。";
+  await app.clock!.runFor(100_000);
+  await app.waitFor(text);
+  state.groups = state.groups.map((g) => ({ ...g, now: g.now === "A / HK" ? "DIRECT" : g.now }));
+  await app.clock!.runFor(5000);
+  expect(app.layout(text)).toBeNull();
 });
 
 test("changes the kernel's options, and says when one is refused", async () => {
@@ -715,7 +724,7 @@ test("adds many at once, or as one set", async () => {
   await app.type("id:rule-value", "c.example\nd.example, e.example");
   await app.press("id:add-rule");
   await app.waitUntil(() => state.calls.includes("many domain_suffix c.example,d.example,e.example"));
-  await app.waitFor("text:已添加 3 条规则，走「直连」");
+  await app.waitFor("text:已添加 3 条规则，走「直连」，对新连接生效");
   await app.type("id:rule-value", "f.example\ng.example");
   await app.type("id:new-set-name", "work");
   await app.press("id:add-rule");
@@ -1786,6 +1795,143 @@ test("asks the same of each form, by whatever closes it", async () => {
   const escape = () => app.keyboard.press("escape");
   await guards("edit-url", edit, escape);
   expect([...new Set(asked)].length).toBe(3);
+});
+
+test("closes what is in front on Escape, and leaves the form behind it", async () => {
+  const app = await open("./src/Preview.tsx", backend().options);
+  await app.press("id:toggle");
+  await app.waitFor("text:运行中");
+  await app.press("id:page-rules");
+  await app.press("id:open-add");
+  await app.type("id:rule-value", "typed.example");
+  await app.press("id:check-network");
+  await app.waitFor("id:close-check");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => app.layout("id:close-check") === null);
+  expect(app.layout("id:rule-value")).not.toBeNull();
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => app.layout("id:rule-value") === null);
+});
+
+test("ends only the editor whose change is made", async () => {
+  const { state, options } = backend();
+  let goOn = () => {};
+  const native: Native = {
+    ...options.modules["app-native"],
+    "RuleSets.setUrl": () => new Promise<void>((done) => (goOn = done)),
+  };
+  const app = await open("./src/Preview.tsx", { ...options, modules: { ...options.modules, "app-native": native } });
+  await app.press("id:page-rules");
+  await app.press("id:show-rule-sets");
+  await app.press("id:set-more-cn");
+  await app.press("role:menuitem[修改网址…]");
+  await app.clock!.runFor(300);
+  await app.type("id:edit-set-url", "x");
+  await app.press("id:save-edit");
+  // What goes on cannot be called off, but another form can be opened after a question.
+  await expect(app.press("id:cancel-edit")).rejects.toMatchObject({ code: "ERR_NSH_TEST_DISABLED" });
+  app.onDialog(() => "放弃修改");
+  await app.press("id:show-rules");
+  await app.press("id:more-a.example");
+  await app.press("role:menuitem[修改条件和备注…]");
+  await app.waitFor("id:edit-note");
+  await app.type("id:edit-note", "typed");
+  goOn();
+  await app.clock!.runFor(1000);
+  expect(app.layout("id:edit-note")).not.toBeNull();
+  expect(state.rules.length).toBe(3);
+});
+
+test("tells what cannot be read, and not that there is nothing", async () => {
+  const { options } = backend();
+  const native: Native = {
+    ...options.modules["app-native"],
+    "Subscriptions.list": () => {
+      throw new Error("订阅文件损坏");
+    },
+  };
+  const modules = { ...options.modules, "app-native": native };
+  const app = await open("./src/Preview.tsx", { ...options, modules });
+  await app.waitFor("text:订阅文件损坏");
+  await app.press("id:page-subscriptions");
+  await app.waitFor("text:订阅文件损坏");
+  expect(app.layout("id:go-import")).toBeNull();
+  await app.press("id:page-nodes");
+  await app.press("id:open-backups");
+  await app.waitFor("id:restore");
+});
+
+test("leaves the system's proxy alone as a backup is exported", async () => {
+  const { state, options } = backend();
+  state.settings.systemProxy = true;
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-settings");
+  await app.press("id:settings-tools");
+  const before = state.calls.filter((c) => c === "proxy").length;
+  await app.press("id:export");
+  await app.waitFor("text:已导出。文件里有订阅链接和密码，不要发给别人。");
+  expect(state.calls.filter((c) => c === "proxy").length).toBe(before);
+});
+
+test("keeps what was typed of a subscription while other pages show", async () => {
+  const app = await open("./src/Preview.tsx", backend().options);
+  await app.press("id:page-subscriptions");
+  await app.press("id:subscription-more-A");
+  await app.press("role:menuitem[编辑…]");
+  await app.clock!.runFor(300);
+  await app.type("id:edit-url", "https://new.example");
+  await app.press("id:page-nodes");
+  await app.press("id:page-subscriptions");
+  await app.waitFor("id:edit-url");
+  expect(app.value("id:edit-url")).toBe("https://new.example");
+  await app.press("id:cancel-edit");
+  await app.press("id:open-add-subscription");
+  await app.type("id:add-name", "mine");
+  await app.press("id:page-nodes");
+  await app.press("id:page-subscriptions");
+  expect(app.value("id:add-name")).toBe("mine");
+});
+
+test("forgets where an address goes once that may be another way", async () => {
+  const app = await open("./src/Preview.tsx", backend().options);
+  await app.press("id:page-rules");
+  await app.press("id:open-lookup");
+  const find = async () => {
+    await app.type("id:lookup", "a");
+    await app.press("id:find-way");
+    await app.waitFor("id:way");
+  };
+  await find();
+  await app.type("id:lookup", "b");
+  await app.waitUntil(() => app.layout("id:way") === null);
+  await find();
+  await app.press("id:more-a.example");
+  await app.press("role:menuitem[删除]");
+  await app.waitUntil(() => app.layout("id:way") === null);
+});
+
+test("keeps the last of a connection that ends while it is looked at", async () => {
+  const { state, options } = backend();
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-connections");
+  await app.press("id:toggle");
+  await app.waitFor("text:a.example:443");
+  await app.press("text:a.example:443");
+  await app.waitFor("id:end-connection");
+  const show = (connections: (typeof connection)[]) => {
+    state.poll = () => ({ upload: 0, download: 0, uploadRate: 0, downloadRate: 0, connections });
+  };
+  show([{ ...connection, downloadTotal: 50 << 20 }]);
+  await app.clock!.runFor(2000);
+  const has = (part: string) => app.texts().some((text) => text.includes(part));
+  expect(has("50.0 MB")).toBe(true);
+  show([]);
+  await app.clock!.runFor(2000);
+  expect([has("50.0 MB"), has("结束时间"), app.layout("id:end-connection")]).toEqual([true, true, null]);
+  const age = () => app.texts().find((text) => text.startsWith("2026-01-02 "));
+  const before = age();
+  await app.clock!.runFor(120_000);
+  expect(age()).toBe(before);
 });
 
 test("tells of a change without moving the rules", async () => {
@@ -3135,6 +3281,15 @@ test("lets the user decide on the changes an AI tool wants", async () => {
   await app.waitUntil(() => state.calls.includes("apply 2"));
   await app.press("id:undo-change");
   await app.waitUntil(() => state.calls.includes("undo changes"));
+
+  // Another that comes meanwhile does not take the place of the one that is read.
+  wants(5);
+  await app.clock!.runFor(1500);
+  await app.waitFor("id:apply-changes");
+  wants(6);
+  await app.clock!.runFor(3000);
+  await app.press("id:apply-changes");
+  await app.waitUntil(() => state.calls.includes("apply 5"));
 
   // One that fits no more says so, and can only be closed.
   state.denied = true;

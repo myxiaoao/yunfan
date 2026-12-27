@@ -2,6 +2,7 @@
 import { createMotion, effect, type JSX } from "nsh";
 import { AlertDialog, Dialog as BaseDialog } from "nsh/base";
 import { t } from "../i18n";
+import { onEscape } from "./keys";
 import { RISE } from "./motion";
 
 export function Dialog(props: {
@@ -24,9 +25,16 @@ export function Dialog(props: {
       class="m-auto max-h-full w-140 shrink gap-4 rounded-xl border border-border bg-background p-5"
       style={motion.style}
     >
+      <Escape onPress={props.onClose} />
       {props.children}
     </BaseDialog>
   );
+}
+
+/** While the dialog is open, a form behind it does not get the key. */
+function Escape(props: { onPress: () => void }) {
+  onEscape(props.onPress);
+  return null;
 }
 
 /** Asks before what was typed is lost; whether it may be. */

@@ -189,8 +189,15 @@ export async function addRules({ condition, target, note = "", group = "", minut
   const text = name
     ? t("rules.addedSet", { name, items: counted("item", values.length), target: to })
     : t("rules.addedMany", { rules: counted("rule", values.length), target: to });
-  tell({ text });
+  tell({ text: text + startOf(group, minutes) });
   return true;
+}
+
+/** From when on a new rule counts, to go on with. */
+function startOf(group: string, minutes?: number | null): string {
+  if (isRunning() && mode() !== "rule") return t("rules.afterMode");
+  if (minutes) return "";
+  return isPaused(group) ? t("rules.afterGroup", { name: group }) : t("rules.now");
 }
 
 export async function addRule({ condition, target, note = "", group = "", minutes }: NewRule): Promise<boolean> {
@@ -201,14 +208,15 @@ export async function addRule({ condition, target, note = "", group = "", minute
     return minutes ? Rules.addFor(condition, target, note, minutes) : Rules.add(condition, target, note, group);
   });
   if (service) void loadRuleSets();
-  const start = () => {
-    if (isRunning() && mode() !== "rule") return t("rules.afterMode");
-    if (minutes) return "";
-    return isPaused(group) ? t("rules.afterGroup", { name: group }) : t("rules.now");
-  };
   const end = minutes ? t("rules.ends", { time: duration(minutes * 60_000) }) : "";
   if (added)
-    tell({ text: t("rules.added", { value: condition.value, target: targetName(target), effect: start() + end }) });
+    tell({
+      text: t("rules.added", {
+        value: condition.value,
+        target: targetName(target),
+        effect: startOf(group, minutes) + end,
+      }),
+    });
   return added;
 }
 
@@ -266,6 +274,9 @@ export async function findWay(text: string) {
   }
 }
 
+/** What was found is of another address, or of rules that changed since. */
+export const forgetWay = () => setWay(null);
+
 /** Says why something was not even tried. */
 export function refuse(reason: string): false {
   setRulesProblem(reason);
@@ -277,6 +288,7 @@ async function save(change: () => Promise<unknown>): Promise<boolean> {
   if (saving()) return false;
   setSaving(true);
   tell(null);
+  forgetWay();
   setRulesProblem("");
   try {
     await change();

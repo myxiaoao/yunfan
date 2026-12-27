@@ -1,5 +1,5 @@
 // The lists the rules name: those the user writes, and those that are downloaded and how old they are.
-import { signal, View } from "nsh";
+import { signal, View, windowSize } from "nsh";
 import type { MenuItem } from "nsh/desktop";
 import type { RuleSet } from "app-native";
 import { recent } from "./format";
@@ -61,6 +61,8 @@ const INTERVALS: { value: number | null; label: string }[] = [
     },
   },
 ];
+/** The width of the window that holds the number of sets beside the buttons. */
+const ROOM_FOR_COUNT = 960;
 /** What the kernel sees nothing of in a set the user writes. */
 const COMMENT = /^\s*($|#|;|\/\/)/;
 /** More conditions than fit in the widest row. */
@@ -73,7 +75,7 @@ export function RuleSetsPage() {
       <PageBar>
         <ViewTabs />
         <Label kind="detail" class="flex-1 truncate px-1 tabular-nums">
-          {counted("ruleSet", ruleSets().length)}
+          {windowSize().width < ROOM_FOR_COUNT ? "" : counted("ruleSet", ruleSets().length)}
         </Label>
         <Select
           testID="sets-interval"

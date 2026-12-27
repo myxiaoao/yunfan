@@ -1,7 +1,7 @@
 // One value of a few, in a list at the control, and one of many, found by typing.
 import { Text, View } from "nsh";
 import { Combobox as BaseCombobox, Select as BaseSelect } from "nsh/base";
-import { FOCUS_RING, SIZE, SURFACE } from "./button";
+import { FOCUS_RING, OFF, SIZE, SURFACE } from "./button";
 import { INPUT, PLACEHOLDER } from "./field";
 import { Icon } from "./icon";
 import { POPUP, POPUP_ITEM } from "./menu";
@@ -30,6 +30,8 @@ export function Select<T>(props: {
 }) {
   const at = () => props.of.findIndex((o) => o.value === props.value);
   const label = () => props.of[at()]?.label ?? props.other ?? "";
+  const surface = () =>
+    props.quiet ? (props.disabled ? "" : SURFACE.ghost) : props.disabled ? OFF.surface : SURFACE.secondary;
   return (
     <BaseSelect
       {...LIST}
@@ -47,9 +49,9 @@ export function Select<T>(props: {
       trigger={
         <View
           testID={props.testID}
-          class={`flex-row items-center gap-1 disabled:opacity-50 ${props.quiet ? SURFACE.ghost : SURFACE.secondary} ${SIZE.md} pe-2 ${PRESS} ${FOCUS_RING}`}
+          class={`flex-row items-center gap-1 ${surface()} ${SIZE.md} pe-2 ${PRESS} ${FOCUS_RING}`}
         >
-          <Text class={`grow text-sm ${props.muted ? "text-muted-foreground" : "text-secondary-foreground"}`}>
+          <Text class={`grow text-sm ${props.muted || props.disabled ? OFF.text : "text-secondary-foreground"}`}>
             {label()}
           </Text>
           <Icon name="chevronDown" />
@@ -84,8 +86,8 @@ export function Combobox(props: {
       onChange={({ value }) => props.onChange({ value: value[0] ?? "" })}
       placeholder={props.placeholder}
       disabled={props.disabled}
-      class={`flex-row items-center disabled:opacity-50 ${INPUT} ${props.class ?? "w-56"}`}
-      inputClass={`flex-1 text-sm text-foreground ${PLACEHOLDER}`}
+      class={`flex-row items-center ${INPUT} ${props.class ?? "w-56"}`}
+      inputClass={`flex-1 text-sm ${props.disabled ? OFF.text : "text-foreground"} ${PLACEHOLDER}`}
       popupClass={`max-h-72 ${POPUP} ${POP.popupClass}`}
       triggerButton={<Icon name="chevronDown" />}
       empty={<Text class="p-3 text-center text-sm text-muted-foreground">{props.empty}</Text>}

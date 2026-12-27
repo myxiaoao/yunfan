@@ -12,6 +12,7 @@ import {
   addRules,
   finding,
   findWay,
+  forgetWay,
   MANY_KINDS,
   refuse,
   ruleGroups,
@@ -418,7 +419,10 @@ export function Lookup() {
           placeholder={t("rulePanels.lookupPlaceholder")}
           autoFocus
           value={asked()}
-          onChange={({ value }) => asked.set(value)}
+          onChange={({ value }) => {
+            asked.set(value);
+            forgetWay();
+          }}
           onSubmit={() => findWay(asked())}
         />
         <Button

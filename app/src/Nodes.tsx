@@ -44,8 +44,8 @@ import {
   type Source,
 } from "./groups";
 import { loadHistory, testsInWords, testsOf } from "./history";
-import { openPage } from "./navigation";
-import { hideNode } from "./subscriptions";
+import { openPage, openSettings } from "./navigation";
+import { hideNode, isLoaded, problem } from "./subscriptions";
 import { NextStep } from "./NextStep";
 import { addNodes, draft, editPolicy, policyProblem, removePolicy, savingPolicy } from "./policies";
 import { PageBar } from "./PageBar";
@@ -285,10 +285,27 @@ function Places() {
   );
 }
 
+/** For the groups, or for the user to do something about what cannot be read. */
+function Waiting() {
+  const isUnread = () => !isLoaded() && problem() !== "";
+  const text = () => (isUnread() ? problem() : t(status().kind === "failed" ? "nextStep.start" : "nodes.loading"));
+  return (
+    <Empty text={text()}>
+      <If when={isUnread()}>
+        <Button
+          testID="open-backups"
+          label={t("nodes.openBackups")}
+          onPress={() => openSettings("tools", "settingsPage.data")}
+        />
+      </If>
+    </Empty>
+  );
+}
+
 /** Before there is a group. What went wrong is told above. */
 function NoNodes() {
   return (
-    <If when={step()} else={<Empty text={t(status().kind === "failed" ? "nextStep.start" : "nodes.loading")} />}>
+    <If when={step()} else={<Waiting />}>
       <NextStep />
     </If>
   );

@@ -31,24 +31,29 @@ export function BackupRow() {
   const note = signal("");
   const failed = signal(false);
 
-  /** `action` gives what to say after it, or nothing when the user cancelled. */
-  const run = async (action: () => Promise<string | null>) => {
+  /** `action` gives what to say after it, or nothing when the user cancelled. `changes` tells whether it is there
+   * for another state of the app than the one that shows. */
+  const run = async (changes: boolean, action: () => Promise<string | null>) => {
     if (busy()) return;
     busy.set(true);
     note.set("");
     failed.set(false);
     try {
-      note.set((await action()) ?? "");
+      const done = await action();
+      note.set(done ?? "");
+      if (changes && done !== null) await showAll();
     } catch (e) {
       failed.set(true);
       note.set(message(e));
     } finally {
       stored.refetch();
-      await Promise.all([reloadAll(), read()]).catch(() => {});
-      // The addresses that go around it may have changed.
-      await syncProxy();
       busy.set(false);
     }
+  };
+  const showAll = async () => {
+    await Promise.all([reloadAll(), read()]).catch(() => {});
+    // The addresses that go around it may have changed.
+    await syncProxy();
   };
   const restore = async (entry: BackupEntry) => {
     const goOn = await confirm({
@@ -57,13 +62,13 @@ export function BackupRow() {
       action: t("backupRow.restore"),
     });
     if (!goOn) return;
-    await run(async () => {
+    await run(true, async () => {
       await Backups.restore(entry.time);
       return t("backupRow.restored", { time: dateTime(entry.time) });
     });
   };
   const importFile = () =>
-    run(async () => {
+    run(true, async () => {
       const path = await FileDialog.openFile({ filters: FILTERS });
       if (!path) return null;
       const goOn = await confirm({
@@ -76,7 +81,7 @@ export function BackupRow() {
       return t("backupRow.restoredFile");
     });
   const exportFile = () =>
-    run(async () => {
+    run(false, async () => {
       const path = await FileDialog.saveFile({
         fileName: t("backupRow.fileName", { date: date(Date.now()) }),
         filters: FILTERS,

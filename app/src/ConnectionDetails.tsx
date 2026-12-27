@@ -1,5 +1,5 @@
 // One connection: the way it takes, stop by stop, and what can be done about it.
-import { resource, View } from "nsh";
+import { computed, resource, View } from "nsh";
 import type { MenuItem } from "nsh/desktop";
 import { Kernel, type Connection } from "app-native";
 import { deviceAt } from "./devices";
@@ -37,7 +37,13 @@ export function ConnectionDetails(props: { of: Connection; onClose: () => void }
   // It goes on while it is looked at, and stays as it was last when it ends.
   const live = () => (props.of.end == null ? snapshot().connections.find((now) => now.id === props.of.id) : undefined);
   const isOpen = () => !!live();
-  const c = () => live() ?? props.of;
+  /** As it was last. The list no longer has one that ended since. */
+  const c = computed((before: Connection | undefined) => {
+    const now = live();
+    if (now) return now;
+    const last = before?.id === props.of.id ? before : props.of;
+    return last.end == null ? { ...last, end: Date.now() } : last;
+  });
   // Nothing went wrong with one that is open.
   const failure = resource(
     () => !isOpen(),
@@ -109,6 +115,7 @@ export function ConnectionDetails(props: { of: Connection; onClose: () => void }
         t("connections.moved", { down: bytes(now.downloadTotal), up: bytes(now.uploadTotal) }),
       ],
       [t("connections.speed"), speed],
+      [t("connections.ended"), isOpen() ? "" : dateTime(now.end ?? Date.now())],
       [t("connections.started"), t("connections.since", { time: dateTime(opened(now)), age: duration(age(now)) })],
     ].filter(([, value]) => value !== "") as [string, string][];
   };

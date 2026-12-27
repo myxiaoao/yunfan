@@ -9,11 +9,11 @@ import { keepReminding } from "./reminders";
 import { keepRuleSets } from "./rule-sets";
 import { open, settings } from "./settings";
 import { keepSteps } from "./steps";
-import { load } from "./subscriptions";
+import { loadFirst } from "./subscriptions";
 
 /** `shown` is the page in sight, or `null` while the window is closed. */
 export function start(shown: () => Page | null) {
-  void load().catch(() => {});
+  void loadFirst();
   void open();
   const listed = () => shown() === "connections" || (shown() === "rules" && rulesView() === "programs");
   keepFresh(shown, listed, () => settings().traySpeed);

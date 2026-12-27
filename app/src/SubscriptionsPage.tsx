@@ -3,7 +3,7 @@ import { signal, View, type Signal } from "nsh";
 import { Subscriptions, type Node, type Subscription } from "app-native";
 import type { MenuItem } from "nsh/desktop";
 import { ChainForm } from "./ChainForm";
-import { newDraft, type Draft } from "./drafts";
+import { newDraft } from "./drafts";
 import { bytes, date, recent } from "./format";
 import { clauses, counted, listed, t } from "./i18n";
 import { importing, importOwner, importProblem, lookInto, report } from "./imports";
@@ -13,7 +13,7 @@ import { NextStep } from "./NextStep";
 import { isNearlyUsed, remindersOf } from "./reminders";
 import { matches } from "./search";
 import { isNew } from "./steps";
-import { act, busy, hideNodes, problem, subscriptions } from "./subscriptions";
+import { act, busy, hideNodes, isLoaded, problem, subscriptions } from "./subscriptions";
 import { Button } from "./ui/button";
 import { Clipped } from "./ui/clipped";
 import { Switch, Tabs } from "./ui/choice";
@@ -83,6 +83,11 @@ const ALL = "all";
 
 /** What was typed stays while other pages show. */
 const way = signal<Way>("url");
+/** What a new one is to be called. */
+const newName = signal("");
+/** What changes of a subscription. Beside the page, so it is still there after a look at another. */
+const edit = newDraft<Edit>((d) => t("subscriptionsPage.quoted", { name: d.of }), glide);
+
 const byHand = () => way() === "hand";
 const url = signal("");
 const links = signal("");
@@ -130,7 +135,7 @@ export function SubscriptionsPage() {
         <If when={isNew() && subscriptions().length}>
           <NextStep />
         </If>
-        <If when={!subscriptions().length && !isAdding()}>
+        <If when={isLoaded() && !subscriptions().length && !isAdding()}>
           <Empty text={t("subscriptionsPage.none")}>
             <View class="flex-row gap-2">
               <Button variant="primary" label={t("subscriptionsPage.create")} onPress={flip} />
@@ -152,17 +157,16 @@ export function SubscriptionsPage() {
 
 function AddForm() {
   onEscape(() => setAdding(false));
-  const name = signal("");
   const adding = () => busy().includes("add");
   const add = async () => {
     const isLink = !byHand();
     const added = await act("add", () =>
-      isLink ? Subscriptions.add(name(), url()) : Subscriptions.addManual(name(), links()),
+      isLink ? Subscriptions.add(newName(), url()) : Subscriptions.addManual(newName(), links()),
     );
     if (!added) return;
     glide();
     setAdding(false);
-    name.set("");
+    newName.set("");
     if (isLink) url.set("");
     else links.set("");
   };
@@ -184,8 +188,8 @@ function AddForm() {
               accessibilityLabel={t("subscriptionsPage.name")}
               placeholder={t("subscriptionsPage.nameOptional")}
               autoFocus
-              value={name()}
-              onChange={(e) => name.set(e.value)}
+              value={newName()}
+              onChange={(e) => newName.set(e.value)}
             />
             <If
               when={byHand()}
@@ -235,7 +239,7 @@ function LinksField(props: { value: string; onChange: (value: string) => void })
 
 function Card(props: { of: Subscription }) {
   const open = signal(false);
-  const edit = newDraft<Edit>(() => t("subscriptionsPage.quoted", { name: props.of.name }), glide);
+  const isEdited = () => edit.now()?.id === id();
   const id = () => props.of.id;
   const working = () => busy().includes(id()) || (busy().includes(ALL) && props.of.enabled && !props.of.manual);
   /** Whether it has more rules than the few that only say where everything goes. */
@@ -277,8 +281,8 @@ function Card(props: { of: Subscription }) {
   const actions = (): MenuItem[] => [
     {
       label: t("subscriptionsPage.edit"),
-      disabled: edit.now() !== null,
-      onSelect: () => void edit.open({ name: props.of.name, added: "" }),
+      disabled: isEdited(),
+      onSelect: () => void edit.open({ id: id(), of: props.of.name, name: props.of.name, added: "" }),
     },
     ...(props.of.manual ? [] : [{ label: t("subscriptionsPage.interval"), submenu: intervals() }]),
     ...(props.of.broughtIn
@@ -325,8 +329,8 @@ function Card(props: { of: Subscription }) {
           items={actions()}
         />
       </View>
-      <If when={edit.now()}>
-        <EditForm of={props.of} draft={edit} />
+      <If when={isEdited()}>
+        <EditForm of={props.of} />
       </If>
       <If when={allowance(props.of) || props.of.notices.length || newsOf(props.of)}>
         <View class="gap-2">
@@ -473,15 +477,18 @@ function NodeList(props: { of: Subscription; disabled: boolean; onRemove: (index
   );
 }
 
-/** What changes of a subscription: `added` is a new address, or links of more nodes. */
+/** `added` is a new address, or links of more nodes. */
 interface Edit {
+  id: string;
+  /** The name it has. */
+  of: string;
   name: string;
   added: string;
 }
 
-function EditForm(props: { of: Subscription; draft: Draft<Edit> }) {
-  const now = () => props.draft.now() ?? { name: "", added: "" };
-  onEscape(() => void props.draft.leave());
+function EditForm(props: { of: Subscription }) {
+  const now = () => edit.now() ?? { name: "", added: "" };
+  onEscape(() => void edit.leave());
   const working = () => busy().includes(props.of.id);
   const change = async () => {
     const { id, manual } = props.of;
@@ -489,7 +496,7 @@ function EditForm(props: { of: Subscription; draft: Draft<Edit> }) {
     if (manual && now().added.trim()) await Subscriptions.addNodes(id, now().added);
   };
   const save = async () => {
-    if (await act(props.of.id, change)) props.draft.close();
+    if (await act(props.of.id, change)) edit.close();
   };
   return (
     <View class="flex-row items-start gap-2">
@@ -499,7 +506,7 @@ function EditForm(props: { of: Subscription; draft: Draft<Edit> }) {
         accessibilityLabel={t("subscriptionsPage.name")}
         placeholder={t("subscriptionsPage.name")}
         value={now().name}
-        onChange={(e) => props.draft.change({ name: e.value })}
+        onChange={(e) => edit.change({ name: e.value })}
       />
       <If
         when={props.of.manual}
@@ -510,14 +517,14 @@ function EditForm(props: { of: Subscription; draft: Draft<Edit> }) {
             accessibilityLabel={t("subscriptionsPage.link")}
             placeholder={t("subscriptionsPage.newLink")}
             value={now().added}
-            onChange={(e) => props.draft.change({ added: e.value })}
+            onChange={(e) => edit.change({ added: e.value })}
             onSubmit={save}
           />
         }
       >
-        <LinksField value={now().added} onChange={(value) => props.draft.change({ added: value })} />
+        <LinksField value={now().added} onChange={(value) => edit.change({ added: value })} />
       </If>
-      <Button testID="cancel-edit" label={t("common.cancel")} disabled={working()} onPress={props.draft.close} />
+      <Button testID="cancel-edit" label={t("common.cancel")} disabled={working()} onPress={edit.close} />
       <Button testID="save-edit" variant="primary" label={t("common.save")} busy={working()} onPress={save} />
     </View>
   );
