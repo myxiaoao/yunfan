@@ -2,6 +2,7 @@
 
 use crate::config;
 use crate::options;
+use crate::rules;
 use crate::tr;
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
@@ -12,6 +13,8 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 const KEY: &str = "lan";
 /// What the tags of its inbounds begin with.
 pub(crate) const MARK: &str = "lan-";
+/// This Mac itself, which a system also reaches when it is asked for no address.
+const LOOPBACK: [&str; 4] = ["127.0.0.0/8", "0.0.0.0/8", "::1/128", "::/128"];
 /// Where a device can be: private networks, and the address this Mac has on its own TUN.
 const PRIVATE: [&str; 5] = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "198.18.0.0/15"];
 
@@ -63,10 +66,10 @@ pub fn share(template: &mut Value, share: Share, addresses: &[Ipv4Addr], login: 
     }
 }
 
-/// Whether devices can come. Listens on the addresses of this Mac in its networks, and not on all there are: other programs may
+/// Who comes from other devices, as rules have it: `None` when none can. Listens on the addresses of this Mac in its networks, and not on all there are: other programs may
 /// have the same port on `127.0.0.1`.
-pub(crate) fn open(config: &mut Value) -> Result<bool> {
-    let Some(wanted) = config.as_object_mut().and_then(|c| c.shift_remove(KEY)) else { return Ok(false) };
+pub(crate) fn open(config: &mut Value) -> Result<Option<Value>> {
+    let Some(wanted) = config.as_object_mut().and_then(|c| c.shift_remove(KEY)) else { return Ok(None) };
     let port = options::port(config).context(tr!("模板中没有 mixed 入站", "The template has no mixed inbound"))?;
     let is_gateway = wanted["gateway"] == true;
     let addresses: Vec<&str> = wanted["addresses"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
@@ -90,9 +93,12 @@ pub(crate) fn open(config: &mut Value) -> Result<bool> {
         }
     }
     from.extend(names.iter().cloned());
+    // What this Mac sends itself comes through a TUN too.
+    let own: Vec<Value> = inbounds.iter().filter(|i| i["type"] == "tun").flat_map(|i| strings(&i["address"])).collect();
     if is_gateway {
         from.extend(tuns);
     }
+    let guests = json!([{ "inbound": from }, { "source_ip_cidr": own, "invert": true }]);
     // The system passes on what comes from anywhere, so a Mac with a public address would serve the
     // internet. `invert` turns around all of its rule, so the inbounds are in another.
     let mut rules = vec![json!({
@@ -104,7 +110,71 @@ pub(crate) fn open(config: &mut Value) -> Result<bool> {
     }
     config["inbounds"] = Value::Array(inbounds);
     config::put_first(config, rules);
-    Ok(true)
+    Ok(Some(if own.is_empty() { json!([guests[0]]) } else { guests }))
+}
+
+/// Keeps what comes from `guests` from programs of this Mac that only listen to it: the kernel would connect
+/// there in their name. A name tells where it leads only once it is looked up. That is done for what goes
+/// directly, right before the rules that send it there: a node finds its own answer.
+pub(crate) fn keep_out(config: &mut Value, guests: &Value) -> Result<()> {
+    let with = |more: Value, action: Value| {
+        let conditions: Vec<Value> = guests.as_array().cloned().unwrap_or_default().into_iter().chain([more]).collect();
+        let mut rule = json!({ "type": "logical", "mode": "and", "rules": conditions });
+        rule.as_object_mut().into_iter().zip(action.as_object()).for_each(|(r, a)| r.extend(a.clone()));
+        rule
+    };
+    let own = json!({ "ip_cidr": LOOPBACK, "domain": ["localhost"], "domain_suffix": [".localhost"] });
+    let refuse = || with(own.clone(), json!({ "action": "reject" }));
+    let resolver = config["route"]["default_domain_resolver"].clone();
+    let mut look_up = json!({ "action": "resolve" });
+    if let Some(server) = resolver.as_str().or(resolver["server"].as_str()) {
+        look_up["server"] = json!(server);
+    }
+    // One that is known already, as that of the user's own names, stays.
+    let unknown = json!({ "ip_cidr": ["0.0.0.0/0", "::/0"], "invert": true });
+    let steps = |conditions: Vec<Value>| {
+        let what = if conditions.is_empty() {
+            unknown.clone()
+        } else {
+            let any = json!({ "type": "logical", "mode": "or", "rules": conditions });
+            json!({ "type": "logical", "mode": "and", "rules": [unknown.clone(), any] })
+        };
+        [with(what, look_up.clone()), refuse()]
+    };
+    let direct: Vec<Value> = config["outbounds"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|o| o["type"] == "direct")
+        .map(|o| o["tag"].clone())
+        .collect();
+    let is_direct = direct.contains(&config["route"]["final"]);
+    let mut all = vec![refuse()];
+    let mut run: Vec<Value> = vec![];
+    let flush = |run: &mut Vec<Value>, all: &mut Vec<Value>| {
+        if !run.is_empty() {
+            all.extend(steps(run.iter().map(rules::bare).collect()));
+            all.append(run);
+        }
+    };
+    for rule in std::mem::take(rules::rules_mut(config)?) {
+        if direct.contains(&rule["outbound"]) && !config::is_own_port(&rule) {
+            run.push(rule);
+        } else {
+            flush(&mut run, &mut all);
+            all.push(rule);
+        }
+    }
+    flush(&mut run, &mut all);
+    if is_direct {
+        all.extend(steps(vec![]));
+    }
+    *rules::rules_mut(config)? = all;
+    Ok(())
+}
+
+fn strings(value: &Value) -> Vec<Value> {
+    value.as_array().cloned().unwrap_or_else(|| value.as_str().map(|text| json!(text)).into_iter().collect())
 }
 
 /// The addresses of this Mac in private networks, by cable or Wi-Fi.
@@ -182,7 +252,7 @@ mod tests {
         }
         let login = Login { user: "tv".into(), password: "secret".into() };
         share(&mut template, kind, &[Ipv4Addr::new(192, 168, 1, 5)], Some(&login));
-        assert_eq!(open(&mut template).unwrap(), kind != Share::Off);
+        assert_eq!(open(&mut template).unwrap().is_some(), kind != Share::Off);
         assert!(template.get(KEY).is_none());
         template
     }

@@ -109,8 +109,11 @@ pub fn build(template: &Value, subscriptions: &[Subscription], skipped: &[Skippe
     names::open(&mut config)?;
     refuse_ipv6(&mut config);
     ports::open(&mut config)?;
-    let is_shared = lan::open(&mut config)?;
-    devices::open(&mut config, is_shared, &groups::locked(template))?;
+    let guests = lan::open(&mut config)?;
+    devices::open(&mut config, guests.is_some(), &groups::locked(template))?;
+    if let Some(guests) = guests {
+        lan::keep_out(&mut config, &guests)?;
+    }
     // The kernel's own check does not see this, and it would end over it.
     if let Some(name) = rule_sets::missing(&config) {
         bail!(tr!(
@@ -268,6 +271,12 @@ pub fn is_added(rule: &Value) -> bool {
         || inbound.starts_with(lan::MARK)
         || devices::is_way(rule)
         || is_ipv6_rule(rule)
+}
+
+/// Whether a rule is for a port of this Mac that no other device can reach.
+pub(crate) fn is_own_port(rule: &Value) -> bool {
+    let inbound = rule["inbound"][0].as_str().unwrap_or_default();
+    inbound == TEST_INBOUND || inbound.starts_with(ports::MARK)
 }
 
 /// Where the kernel would download rule sets through.

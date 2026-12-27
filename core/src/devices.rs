@@ -226,14 +226,15 @@ mod tests {
 
         crate::lan::share(&mut t, crate::lan::Share::Proxy, &[Ipv4Addr::new(192, 168, 1, 5)], None);
         let config = build(&t, &[], &[]).unwrap().config;
-        let rules = config["route"]["rules"].as_array().unwrap();
-        assert_eq!((rules.len(), &rules[1]["action"]), (5, &json!("sniff")));
+        // What keeps the devices out of this Mac is around them.
+        let rules = &config["route"]["rules"].as_array().unwrap()[1..];
+        assert_eq!((rules.len(), &rules[1]["action"]), (7, &json!("sniff")));
         assert_eq!((&rules[2]["rules"][0]["source_mac_address"], &rules[2]["outbound"]), (&json!([MAC]), &json!("TV")));
         assert_eq!(
             (&rules[3]["rules"][0]["source_ip_cidr"], &rules[3]["action"]),
             (&json!(["192.168.1.9/32"]), &json!("reject"))
         );
-        assert!(is_added(&rules[2]) && is_added(&rules[3]) && !is_added(&rules[4]));
+        assert!(rules[2..6].iter().all(is_added) && !is_added(&rules[6]));
     }
 
     #[test]

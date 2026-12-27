@@ -387,6 +387,27 @@ fn names_the_program_at_a_port() {
     assert_eq!(name_holder(anyhow::anyhow!("other")).to_string(), "other");
 }
 
+/// A server for names, which is what gives this Mac for each. Gives its port.
+fn answers_with_this_mac() -> u16 {
+    let socket = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    let port = socket.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        let mut asked = [0; 512];
+        while let Ok((size, from)) = socket.recv_from(&mut asked) {
+            // The question ends with its name, which a zero closes, and four more bytes.
+            let end = 12 + asked[12..size].iter().position(|b| *b == 0).unwrap() + 5;
+            let is_a = asked[end - 3] == 1;
+            let mut answer = asked[..end].to_vec();
+            answer[2..12].copy_from_slice(&[0x81, 0x80, 0, 1, 0, u8::from(is_a), 0, 0, 0, 0]);
+            if is_a {
+                answer.extend([0xc0, 12, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 127, 0, 0, 1]);
+            }
+            let _ = socket.send_to(&answer, from);
+        }
+    });
+    port
+}
+
 /// Needs the kernel and a network: `SING_BOX=/path/to/sing-box cargo test -- --ignored`.
 #[test]
 #[ignore]
@@ -1018,11 +1039,35 @@ fn takes_each_change() {
         let reaches = |login: &str| {
             let mut stream = std::net::TcpStream::connect((*address, port)).unwrap();
             // One public address of this Mac's own is not to be had, so a name stands in for it.
-            write!(stream, "CONNECT 127.0.0.1:{to} HTTP/1.1\r\nHost: x\r\n{login}\r\n").unwrap();
+            write!(stream, "CONNECT {address}:{to} HTTP/1.1\r\nHost: x\r\n{login}\r\n").unwrap();
             std::thread::sleep(Duration::from_millis(500));
             server.accept().is_ok()
         };
         assert!(reaches(""));
+        // What only listens to this Mac stays its own, by whatever name a device asks for it. Here the server
+        // for names says that `me.example` is this Mac.
+        let private = TcpListener::bind("127.0.0.1:0").unwrap();
+        private.set_nonblocking(true).unwrap();
+        let hidden = private.local_addr().unwrap().port();
+        let names = answers_with_this_mac();
+        crate::rules::change(dir, |t| {
+            let own = json!({ "type": "udp", "tag": "own", "server": "127.0.0.1", "server_port": names });
+            t["dns"]["servers"].as_array_mut().unwrap().push(own);
+            t["route"]["default_domain_resolver"] = json!("own");
+            rules::add(t, "domain", "me.example", "DIRECT", "", "")
+        })
+        .unwrap();
+        std::thread::sleep(moment);
+        let asks = |from: std::net::IpAddr, host: &str| {
+            let mut stream = std::net::TcpStream::connect((from, port)).unwrap();
+            write!(stream, "CONNECT {host}:{hidden} HTTP/1.1\r\nHost: x\r\n\r\n").unwrap();
+            std::thread::sleep(Duration::from_millis(700));
+            private.accept().is_ok()
+        };
+        let own = std::net::IpAddr::from([127, 0, 0, 1]);
+        for host in ["127.0.0.1", "localhost", "me.example"] {
+            assert!(!asks((*address).into(), host) && asks(own, host), "{host}");
+        }
         let login = core_lib::lan::Login { user: "tv".into(), password: "secret".into() };
         crate::settings::change(dir, |s| s.login = Some(login)).unwrap();
         apply(dir).unwrap();

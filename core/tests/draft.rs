@@ -192,3 +192,29 @@ fn leaves_a_config_with_names_alone() {
     names::write(&mut other, "nas.example 192.0.2.11").unwrap();
     assert_ne!(make(other, Some(&running)), running);
 }
+
+#[test]
+fn keeps_devices_out_of_this_mac() {
+    let (with, ..) = config(Some(Tun::default()), Share::Gateway);
+    let rules = with["route"]["rules"].as_array().unwrap();
+    let is_guard = |r: &&Value| r["rules"][0]["inbound"][0] == "lan-192.0.2.5" && r["action"] == "reject";
+    let refuses = |r: &&Value| is_guard(r) && r.to_string().contains("127.0.0.0/8");
+    // What this Mac asks through its own TUN is no device's.
+    let refusal = rules.iter().find(refuses).unwrap();
+    assert_eq!(refusal["rules"][1], json!({ "source_ip_cidr": ["198.18.0.1/30"], "invert": true }));
+    // Whatever goes directly was looked up and refused right before.
+    let mut guarded = false;
+    for rule in rules {
+        let leads_out = rule["outbound"] == "DIRECT" && rule["inbound"][0].as_str().is_none();
+        assert!(!leads_out || guarded, "{rule}");
+        guarded = refuses(&rule) || (guarded && leads_out);
+    }
+    let looks: Vec<&Value> = rules
+        .iter()
+        .filter(|r| r["action"] == "resolve" && is_guard(&&json!({ "rules": r["rules"], "action": "reject" })))
+        .collect();
+    // By the server for the rest: the kernel's own rules for names have false addresses.
+    assert!(!looks.is_empty() && looks.iter().all(|r| r["server"] == "cn"));
+    let (without, ..) = config(Some(Tun::default()), Share::Off);
+    assert!(!without["route"]["rules"].to_string().contains("127.0.0.0/8"));
+}
