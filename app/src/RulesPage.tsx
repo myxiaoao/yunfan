@@ -63,7 +63,7 @@ const text = (r: Rule) =>
   `${r.label} ${r.value} ${r.note} ${isRest(r) ? "" : r.group} ${targetName(r.target)} ${r.target}`;
 
 /** The window's width that holds how the rules work beside their number. */
-const ROOM_FOR_ORDER = 1100;
+const ROOM_FOR_ORDER = 960;
 
 export function RulesPage() {
   return (
@@ -139,17 +139,27 @@ function RuleList() {
   ];
   return (
     <View class="flex-1">
-      <PageBar>
-        <ViewTabs />
-        <SearchField value={search()} placeholder={t("rulesPage.search")} onChange={({ value }) => search.set(value)} />
-        <Label kind="detail" class="px-1 tabular-nums">
-          {saving()
+      <PageBar
+        title={t("page.rules")}
+        about={
+          saving()
             ? t("common.saving")
             : t("rulesPage.count", {
                 rules: counted("short", count()),
                 order: windowSize().width >= ROOM_FOR_ORDER ? t("rulesPage.order") : "",
-              })}
-        </Label>
+              })
+        }
+        below={
+          <>
+            <ViewTabs />
+            <SearchField
+              value={search()}
+              placeholder={t("rulesPage.search")}
+              onChange={({ value }) => search.set(value)}
+            />
+          </>
+        }
+      >
         <Button
           testID="open-lookup"
           label={t("rulesPage.lookup")}

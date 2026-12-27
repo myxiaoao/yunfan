@@ -50,7 +50,7 @@ import { Choices, Tabs } from "./ui/choice";
 import { confirm } from "./ui/dialog";
 import { SearchField } from "./ui/field";
 import { Icon } from "./ui/icon";
-import { Label } from "./ui/label";
+import { Baseline, Label } from "./ui/label";
 import { Empty, Page } from "./ui/layout";
 import { Combobox } from "./ui/select";
 import { Card, Item, Row } from "./ui/surface";
@@ -111,19 +111,26 @@ const SECTIONS: { value: SettingsSection; label: string; testID: string }[] = [
 export function SettingsPage() {
   return (
     <View class="flex-1">
-      <PageBar narrow>
-        <Tabs
-          accessibilityLabel={t("settingsPage.sections")}
-          of={SECTIONS}
-          // What a search finds is of all of them.
-          value={settingsSearch().trim() ? null : settingsSection()}
-          onChange={({ value }) => value && openSettings(value)}
-        />
-        <SearchField
-          value={settingsSearch()}
-          placeholder={t("settingsPage.search")}
-          onChange={({ value }) => setSettingsSearch(value)}
-        />
+      <PageBar
+        narrow
+        title={t("page.settings")}
+        below={
+          <Tabs
+            accessibilityLabel={t("settingsPage.sections")}
+            of={SECTIONS}
+            // What a search finds is of all of them.
+            value={settingsSearch().trim() ? null : settingsSection()}
+            onChange={({ value }) => value && openSettings(value)}
+          />
+        }
+      >
+        <View class="w-60 flex-row">
+          <SearchField
+            value={settingsSearch()}
+            placeholder={t("settingsPage.search")}
+            onChange={({ value }) => setSettingsSearch(value)}
+          />
+        </View>
       </PageBar>
       <Page narrow>
         <ProblemOf subject="page" />
@@ -164,7 +171,7 @@ function Found() {
         />
       }
     >
-      <Card class="px-3 py-1.5">
+      <Card class="px-4 py-1.5">
         <Each of={found()} key={(p: Place) => p.name}>
           {(place) => (
             <Tile
@@ -173,8 +180,10 @@ function Found() {
               class="min-h-8 flex-row items-center gap-3"
               onPress={() => openSettings(place().section, place().group)}
             >
-              <Label class="flex-1">{t(place().name)}</Label>
-              <Label kind="note">{`${sectionOf(place())} · ${t(place().group)}`}</Label>
+              <Baseline>
+                <Label class="flex-1">{t(place().name)}</Label>
+                <Label kind="note">{`${sectionOf(place())} · ${t(place().group)}`}</Label>
+              </Baseline>
               <Icon name="chevronRight" />
             </Tile>
           )}

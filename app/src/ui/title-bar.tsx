@@ -2,19 +2,41 @@
 import { View, type JSX } from "nsh";
 import { TitleBar as BaseTitleBar } from "nsh/base";
 import type { WindowOptions } from "nsh/desktop";
+import { Baseline, Label } from "./label";
 
 /** Of a window with a `Toolbar`: as tall as it, with the buttons as far from the side as from the top. */
 export const TITLE_BAR: WindowOptions["titleBar"] = { style: "hidden", height: 52, controlsOffset: { x: 19, y: 19 } };
 
-/** What a page is worked with, in the first row of the window. `narrow` is that of a narrow `Page`,
- * so both start at one line. */
-export function Toolbar(props: { narrow?: boolean; children?: JSX.Element }) {
+/** The name of a page, what there is to say of all of it, and what is done with it, in the first row of the
+ * window. `below` finds and chooses what the page shows, in a row of its own. `narrow` is that of a narrow
+ * `Page`, so both start at one line. */
+export function Toolbar(props: {
+  title: string;
+  about?: string;
+  narrow?: boolean;
+  below?: JSX.Element;
+  children?: JSX.Element;
+}) {
+  const width = () => (props.narrow ? "mx-auto w-full max-w-4xl" : "");
   return (
-    <BaseTitleBar class="h-13 items-center">
-      <View class={`flex-1 flex-row items-center gap-2 px-4 ${props.narrow ? "mx-auto max-w-2xl" : ""}`}>
-        {props.children}
-      </View>
-    </BaseTitleBar>
+    <View>
+      <BaseTitleBar class="h-13 items-center">
+        <View class={`flex-1 flex-row items-center gap-2 px-4 ${width()}`}>
+          <Baseline class="flex-1 gap-2">
+            <Label kind="page" class="shrink-0">
+              {props.title}
+            </Label>
+            <Label kind="note" class="min-w-0 flex-1 truncate ps-1 tabular-nums">
+              {props.about ?? ""}
+            </Label>
+          </Baseline>
+          {props.children}
+        </View>
+      </BaseTitleBar>
+      <If when={props.below}>
+        <View class={`flex-row items-center gap-3 px-4 pb-2.5 ${width()}`}>{props.below}</View>
+      </If>
+    </View>
   );
 }
 
@@ -23,7 +45,7 @@ export function SideBar(props: { compact: boolean; children?: JSX.Element }) {
   return (
     <View class={`border-e border-border bg-sidebar/60 ${props.compact ? "w-24" : "w-56"}`}>
       <BaseTitleBar class="h-13" />
-      <View class={`flex-1 gap-6 pb-3 ${props.compact ? "px-1.5" : "px-3"}`}>{props.children}</View>
+      <View class={`flex-1 pb-3 ${props.compact ? "gap-3 px-1.5" : "gap-6 px-3"}`}>{props.children}</View>
     </View>
   );
 }

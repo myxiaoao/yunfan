@@ -34,11 +34,20 @@ import { Button } from "./ui/button";
 import { Notice } from "./ui/notice";
 import { Toolbar } from "./ui/title-bar";
 
-export function PageBar(props: { narrow?: boolean; children?: JSX.Element }) {
+/** `about` stands beside the title, `below` in a row under it, and what it holds at the end of the first row. */
+export function PageBar(props: {
+  title: string;
+  about?: string;
+  narrow?: boolean;
+  below?: JSX.Element;
+  children?: JSX.Element;
+}) {
   return (
     <View>
-      <Toolbar narrow={props.narrow}>{props.children}</Toolbar>
-      <View class={props.narrow ? "mx-auto w-full max-w-2xl" : ""}>
+      <Toolbar title={props.title} about={props.about} narrow={props.narrow} below={props.below}>
+        {props.children}
+      </Toolbar>
+      <View class={props.narrow ? "mx-auto w-full max-w-4xl" : ""}>
         <If when={reason()}>{(text) => <KernelNotice reason={text()} />}</If>
         <If when={failed()}>
           {(f) => (

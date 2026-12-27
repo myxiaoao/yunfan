@@ -64,7 +64,7 @@ export function PolicyEditor() {
 function Editor(props: { of: Draft }) {
   onEscape(() => void leaveDraft());
   return (
-    <Card class="gap-4 p-3">
+    <Card class="gap-4 p-4">
       <View class="flex-row items-center gap-2">
         <TextField
           testID="policy-name"

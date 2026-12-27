@@ -41,12 +41,12 @@ This affects Yunfan alone and changes none of the security settings of macOS. Ho
 
 ## First use
 
-Open Yunfan. Its window appears by itself as long as there is no kernel or subscription. The main button of the Nodes page is always the next step:
+Open Yunfan. Its window appears by itself as long as there is no kernel or subscription. The main button of the Overview is always the next step:
 
 1. **Download and Install** the sing-box kernel, about 30 MB. Yunfan takes the latest stable version of the 1.14 series, which it was tested with, from sing-box’s releases on GitHub, and checks its SHA-256.
 2. **Add Subscription…**: enter its link, or add nodes by hand. Only the nodes of a subscription are used. If it comes with rules and policy groups, “Has N rules…” on its card shows them first, and you can then import them.
 3. **Start** the kernel. The default policy group `PROXY` uses the node with the lowest delay. To stay on one node, click it on the Nodes page. Sites in mainland China and the local network connect directly, and everything else uses a node. The rule sets for China are downloaded within a minute or two of having a node; until then, those sites use a node too.
-4. Choose which apps use the proxy. Both switches are always in the sidebar as well:
+4. Choose which apps use the proxy. Both switches are always in the Overview as well:
    - **System proxy**: for apps that follow the system’s settings. It needs no administrator password.
    - **TUN mode**: takes all IPv4 traffic of this Mac. The first time, it needs an administrator password to let the kernel run as root. Read [what that means](../SECURITY.en.md#the-kernels-permission) and the [limits of TUN mode](guide.en.md#limits-of-tun-mode) first.
    - **Proxy port only**: with both switches off, only apps that you set to the proxy `127.0.0.1:7890` use it.

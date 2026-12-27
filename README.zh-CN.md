@@ -20,8 +20,8 @@ macOS 上的代理客户端，使用 [sing-box](https://github.com/SagerNet/sing
 </div>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/nodes-dark.png">
-  <img src="docs/images/nodes-light.png" alt="节点页：按策略组列出节点，显示延迟、出口国家和可用的服务">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/overview-dark.png">
+  <img src="docs/images/overview-light.png" alt="总览：流量走的线路、最近一分钟的网速和今天的流量">
 </picture>
 
 给有多个订阅、需要让不同的软件和浏览器固定走不同地区的 Mac 用户。云帆本身不提供节点，需要自备订阅或节点链接。界面有简体中文和英文。
@@ -86,9 +86,9 @@ brew install --cask myxiaoao/yunfan/yunfan
 
 ## 界面
 
-| 连接 | 规则 |
+| 节点 | 规则 |
 | --- | --- |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/connections-dark.png"><img src="docs/images/connections-light.png" alt="连接页"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/rules-dark.png"><img src="docs/images/rules-light.png" alt="规则页"></picture> |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/nodes-dark.png"><img src="docs/images/nodes-light.png" alt="节点页"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/rules-dark.png"><img src="docs/images/rules-light.png" alt="规则页"></picture> |
 
 截图中的节点和数据都是虚构的。
 

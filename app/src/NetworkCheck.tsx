@@ -193,7 +193,7 @@ export function NetworkCheck() {
 
 function Line(props: { name: string; of: Quality }) {
   return (
-    <View class="flex-row items-center gap-3">
+    <View class="flex-row items-baseline gap-3">
       <Label class="flex-1 truncate">{props.name}</Label>
       <Label kind="note" class="tabular-nums">
         {t("networkCheck.quality", { jitter: props.of.jitter, lost: props.of.lost, asked: props.of.asked })}

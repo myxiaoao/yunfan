@@ -1,5 +1,5 @@
 // Rows to compare, with columns to sort by.
-import { split, Text, type JSX } from "nsh";
+import { split, Text, View, type JSX } from "nsh";
 import {
   Button,
   DataTable,
@@ -14,6 +14,7 @@ import { Icon } from "./icon";
 import { Label } from "./label";
 import { Empty } from "./layout";
 import { TINT } from "./motion";
+import { WayMark, type Way } from "./way";
 
 export type { DataTableColumn, DataTableContextMenu, DataTableSort } from "nsh/base";
 
@@ -26,21 +27,29 @@ export function Table(
     columns: DataTableColumn[];
     /** By column, the part of its text that is said by the way. */
     faint?: Record<string, RegExp>;
+    /** By column, the way whose mark stands before the text, for a row. */
+    marks?: Record<string, (row: number) => Way>;
     /** By column, what its cells have in the place of text, for a row. */
     cells?: Record<string, (row: number) => JSX.Element>;
     sort: DataTableSort | null;
     onSortChange: (sort: DataTableSort | null) => void;
   },
 ) {
-  const [own, rest] = split(props, ["empty", "onClear", "columns", "faint", "cells", "sort", "onSortChange"]);
+  const [own, rest] = split(props, ["empty", "onClear", "columns", "faint", "marks", "cells", "sort", "onSortChange"]);
   // The table's own sort button has no name for screen readers, and is a small target.
   const columns = () =>
     own.columns.map((column) => {
       const cell = own.cells?.[column.key];
       const part = own.faint?.[column.key];
-      const renderCell = cell
-        ? (value: DataTableCell) => cell(value.row)
-        : part && ((value: DataTableCell) => <Partly text={value.text} faint={part} />);
+      const mark = own.marks?.[column.key];
+      const text = (value: DataTableCell) => <Partly text={value.text} faint={part ?? NEVER} />;
+      const marked = (value: DataTableCell) => (
+        <View class="w-full min-w-0 flex-row items-center gap-2">
+          <WayMark of={mark!(value.row)} />
+          {text(value)}
+        </View>
+      );
+      const renderCell = cell ? (value: DataTableCell) => cell(value.row) : mark ? marked : part && text;
       return { ...column, sortable: false, ...(renderCell ? { renderCell } : {}) };
     });
   return (
@@ -64,13 +73,16 @@ export function Table(
   );
 }
 
+/** Matches nothing. */
+const NEVER = /(?!)/;
+
 /** A text on one line, a part of which is fainter. */
 function Partly(props: { text: string; faint: RegExp }) {
   const at = () => props.faint.exec(props.text);
   const from = () => at()?.index ?? props.text.length;
   const to = () => from() + (at()?.[0].length ?? 0);
   return (
-    <Text class="truncate text-sm text-foreground tabular-nums">
+    <Text class="min-w-0 shrink truncate text-sm text-foreground tabular-nums">
       {props.text.slice(0, from())}
       <Text class="text-muted-foreground">{props.text.slice(from(), to())}</Text>
       {props.text.slice(to())}

@@ -1,26 +1,42 @@
 // Every control in every look and state, to judge a change of `ui` before the pages use it. It is no
 // part of the app: `nsh dev src/Gallery.tsx` shows it.
 import { mount, setColorScheme, signal, View, type JSX } from "nsh";
-import { Button, CardsTitle, ChosenMark, Disclosure, IconButton, Option, Options, Tile } from "./ui/button";
-import { ChartKey, Marks, RateChart } from "./ui/chart";
+import {
+  Button,
+  CardsTitle,
+  ChosenMark,
+  Disclosure,
+  Entries,
+  Entry,
+  IconButton,
+  Option,
+  Options,
+  Tile,
+} from "./ui/button";
+import { Bar, ChartKeys, DayChart, Marks, Spark, Split, WayIcon } from "./ui/chart";
 import { Choices, NavTabs, Switch, Tabs } from "./ui/choice";
 import { Clipped } from "./ui/clipped";
 import { Dialog } from "./ui/dialog";
 import { Field, TextField } from "./ui/field";
 import { Icon, ICONS, type IconName } from "./ui/icon";
 import { Journey } from "./ui/journey";
-import { Label } from "./ui/label";
+import { Figure, Label } from "./ui/label";
 import { Empty, Page, Problem } from "./ui/layout";
 import { ListRow, ListTitle } from "./ui/list";
 import { Dropdown } from "./ui/menu";
 import { Check, Notice, Toast } from "./ui/notice";
-import { Scene } from "./ui/scene";
+import { Steps } from "./ui/steps";
+import { Route } from "./ui/route";
+import { Scene, Voyage } from "./ui/scene";
 import { Combobox, Select } from "./ui/select";
-import { Bar, Card, Group, Item, Meter, OpenForm, Row } from "./ui/surface";
+import { Card, Group, Item, Meter, OpenForm, Panel, Row } from "./ui/surface";
+import { WayMark } from "./ui/way";
 
 const VARIANTS = ["primary", "secondary", "danger", "ghost"] as const;
-const KINDS = ["title", "heading", "body", "detail", "note"] as const;
+const KINDS = ["display", "page", "title", "heading", "body", "detail", "note"] as const;
 const THREE = ["第一项", "第二项", "第三项"].map((label, value) => ({ value, label }));
+/** A minute of speeds that come and go. */
+const WAVES = Array.from({ length: 60 }, (_, i) => 200_000 * (1 + Math.sin(i / 3)) * (1 + Math.cos(i / 7)));
 const LOOKS = [
   { value: "light" as const, label: "浅色" },
   { value: "dark" as const, label: "深色" },
@@ -174,7 +190,7 @@ function Gallery() {
           </Item>
         </Group>
         <Card class="p-3">
-          <Label>侧栏上的面板</Label>
+          <Label>卡片</Label>
         </Card>
         <Card class="gap-4 p-3">
           <Field title="编辑中的卡片" detail="填写说明。">
@@ -193,7 +209,7 @@ function Gallery() {
           </ListRow>
           <ListRow divided>
             <Label class="w-40">图表的条</Label>
-            <Bar share={0.6} />
+            <Bar share={0.6} down={3} up={1} />
           </ListRow>
         </View>
         <OpenForm>
@@ -209,15 +225,42 @@ function Gallery() {
             { size: 1, tone: "danger" },
           ]}
         />
-        <ChartKey of="down" />
-        <ChartKey of="up" />
-        <RateChart
-          accessibilityLabel="网速"
-          of={[4, 8, 6, 9, 3].map((down) => ({ down, up: down / 3 }))}
-          length={8}
-          every={1000}
-          most={10}
+        <ChartKeys />
+        <WayIcon of="down" />
+        <WayIcon of="up" />
+        <DayChart
+          accessibilityLabel="按日期"
+          mostText="9 GB"
+          of={[4, 0, 9].map((amount, i) => ({ name: `12-0${i + 1}`, down: amount, up: 1, hint: `${amount} GB` }))}
         />
+        <DayChart
+          accessibilityLabel="按日期，写出数量"
+          of={[4, 0, 9].map((amount, i) => ({
+            name: `0${i + 1}`,
+            down: amount,
+            up: 1,
+            hint: `${amount} GB`,
+            text: `${amount} GB`,
+          }))}
+        />
+        <Panel icon="chartColumn" title="一张卡片" about="说明" class="w-60">
+          <Figure text="6.7 GB" />
+        </Panel>
+        <Spark way="down" of={WAVES} length={60} every={1000} />
+        <Spark way="up" of={WAVES} length={60} every={1000} />
+        <Steps at={1} of={THREE.map(({ label }) => ({ name: label, accessibilityLabel: label }))} />
+        <Section title="WayMark">
+          <Each of={["node", "direct", "blocked"] as const}>{(way) => <WayMark of={way()} />}</Each>
+        </Section>
+        <Entries accessibilityLabel="列表">
+          <Each of={THREE}>
+            {(item) => (
+              <Entry selected={item().value === at()} onPress={() => at.set(item().value)}>
+                <Label>{item().label}</Label>
+              </Entry>
+            )}
+          </Each>
+        </Entries>
         <View class="flex-row gap-6">
           <Each of={[false, true]}>
             {(compact) => (
@@ -238,8 +281,22 @@ function Gallery() {
         </Empty>
         <Switch accessibilityLabel="扬帆" checked={on()} onChange={({ checked }) => on.set(checked)} />
         <Scene size="large" sailing={on()} />
+        <Card>
+          <Voyage title="流量经过 东京 02" detail="说明。" sailing={on()}>
+            <Button variant="light" label="启动" onPress={() => {}} />
+          </Voyage>
+          <View class="px-4 pb-4">
+            <Route
+              tone={on() ? "node" : "off"}
+              of={[
+                { icon: "laptop", kind: "来源", name: "这台 Mac", detail: "TUN 模式" },
+                { icon: "anchor", kind: "节点", name: "东京 02", detail: "71 ms", onPress: () => {} },
+                { icon: "globe", kind: "出口", name: "日本 东京" },
+              ]}
+            />
+          </View>
+        </Card>
         <Card class="w-50">
-          <Scene size="band" sailing={on()} />
           <Tile accessibilityLabel="能点的一块" onPress={() => {}}>
             <Label>能点的一块</Label>
           </Tile>

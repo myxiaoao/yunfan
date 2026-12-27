@@ -1,20 +1,20 @@
 // How much went through the kernel in the last days, by node, by program and by day.
 import { cleanup, resource, signal, View, type JSX } from "nsh";
 import { Traffic, type Share } from "app-native";
-import { bytes, rate } from "./format";
+import { bytes, date } from "./format";
 import { t } from "./i18n";
 import { PageBar } from "./PageBar";
-import { REFRESH_MS as POLL_MS } from "./kernel";
-import { rates, RATE_SECONDS } from "./rates";
 import { targetName } from "./rules";
+import { SpeedCard } from "./SpeedCard";
 import { Button } from "./ui/button";
-import { ChartKey, RateChart } from "./ui/chart";
+import { Bar, ChartKeys, DayChart, WayIcon } from "./ui/chart";
 import { Hint } from "./ui/clipped";
 import { confirm } from "./ui/dialog";
 import { Label } from "./ui/label";
-import { Empty, Page } from "./ui/layout";
+import { Beside, Empty, Page } from "./ui/layout";
 import { Select } from "./ui/select";
-import { Bar, Card } from "./ui/surface";
+import { Card } from "./ui/surface";
+import { WayMark, type Way } from "./ui/way";
 
 const REFRESH_MS = 5000;
 /** The names shown one by one; the others are one line. */
@@ -41,7 +41,8 @@ const RANGES = [
 ];
 const range = signal(1);
 
-const sum = (s: Share) => s.upload + s.download;
+export const sum = (s: { upload: number; download: number }) => s.upload + s.download;
+export const mostOf = (days: { down: number; up: number }[]) => Math.max(0, ...days.map((d) => d.down + d.up));
 
 /** `tabs` are those of the page it is a view of. */
 export function TrafficView(props: { tabs: JSX.Element }) {
@@ -59,12 +60,12 @@ export function TrafficView(props: { tabs: JSX.Element }) {
     summary.refetch();
   };
   const total = () => ({ upload: summary()?.upload ?? 0, download: summary()?.download ?? 0 });
+  const span = () => RANGES.find((r) => r.value === range())?.label ?? "";
+  const days = () => daysOf(summary()?.days ?? [], range());
   const hasAny = () => total().download + total().upload > 0;
   return (
     <View class="flex-1">
-      <PageBar>
-        {props.tabs}
-        <View class="flex-1" />
+      <PageBar title={t("page.connections")} below={props.tabs}>
         <Select
           testID="traffic-range"
           accessibilityLabel={t("trafficView.span")}
@@ -75,88 +76,46 @@ export function TrafficView(props: { tabs: JSX.Element }) {
         <Button testID="clear-traffic" label={t("trafficView.clearAll")} onPress={clear} />
       </PageBar>
       <Page>
-        <LastMinute />
+        <Beside>
+          <SpeedCard wide of="down" span={span()} moved={total().download} />
+          <SpeedCard wide of="up" span={span()} moved={total().upload} />
+        </Beside>
         <If when={summary() && !hasAny()}>
           <Empty text={t("trafficView.none")} />
         </If>
         <If when={hasAny()}>
-          <View class="flex-row gap-3">
-            <Total title={t("trafficView.download")} of={total().download} />
-            <Total title={t("trafficView.upload")} of={total().upload} />
-          </View>
           <If when={range() > 1}>
-            <Bars title={t("trafficView.byDay")} of={[...(summary()?.days ?? [])].reverse()} name={(s) => s.name} />
+            <Card class="gap-2 p-4">
+              <View class="flex-row items-center justify-between">
+                <Label kind="heading">{t("trafficView.byDay")}</Label>
+                <ChartKeys />
+              </View>
+              <DayChart accessibilityLabel={t("trafficView.byDay")} of={days()} mostText={bytes(mostOf(days()))} />
+            </Card>
           </If>
-          <Bars
-            title={t("trafficView.byNode")}
-            of={folded(summary()?.nodes ?? [])}
-            name={(s) => targetName(s.name) || t("trafficView.unknown")}
-          />
-          <Bars
-            title={t("trafficView.byProgram")}
-            of={folded(summary()?.programs ?? [])}
-            name={(s) => s.name || t("trafficView.unknown")}
-          />
+          <Beside>
+            <Card class="min-w-0 flex-1 p-4">
+              <Bars
+                title={t("trafficView.byNode")}
+                of={folded(summary()?.nodes ?? [])}
+                name={nameOfNode}
+                way={wayOfNode}
+                empty={t("overview.tooShort")}
+              />
+            </Card>
+            <Card class="min-w-0 flex-1 p-4">
+              <Bars
+                title={t("trafficView.byProgram")}
+                of={folded(summary()?.programs ?? [])}
+                name={nameOfProgram}
+                empty={t("overview.tooShort")}
+              />
+            </Card>
+          </Beside>
           <Label kind="note">{t("trafficView.detail")}</Label>
         </If>
       </Page>
     </View>
-  );
-}
-
-/** The speed of the last minute, which shows a stop that the number of now does not. */
-function LastMinute() {
-  const peak = (key: "up" | "down") => Math.max(0, ...rates().map((r) => r[key]));
-  const now = () => rates().at(-1) ?? { up: 0, down: 0 };
-  const figures = [
-    { key: "down", name: () => t("trafficView.download") },
-    { key: "up", name: () => t("trafficView.upload") },
-  ] as const;
-  return (
-    <Card class="gap-2 p-3">
-      <View class="flex-row items-center gap-4">
-        <Label kind="note" class="flex-1">
-          {t("trafficView.lastMinute")}
-        </Label>
-        <Each of={figures}>
-          {(figure) => (
-            <View class="flex-row items-center gap-1.5">
-              <ChartKey of={figure().key} />
-              <Label kind="note" class="tabular-nums">
-                {t("trafficView.speed", {
-                  name: figure().name(),
-                  now: rate(now()[figure().key]),
-                  peak: rate(peak(figure().key)),
-                })}
-              </Label>
-            </View>
-          )}
-        </Each>
-      </View>
-      <RateChart
-        accessibilityLabel={t("trafficView.lastMinute")}
-        of={rates()}
-        length={RATE_SECONDS}
-        every={POLL_MS}
-        most={roomFor(Math.max(peak("up"), peak("down")))}
-      />
-    </Card>
-  );
-}
-
-/** A top that holds still while the speed changes a little: 1, 2, 4 and so on, from 16 KB on. */
-function roomFor(most: number): number {
-  let top = 16 * 1024;
-  while (top < most) top *= 2;
-  return top;
-}
-
-function Total(props: { title: string; of: number }) {
-  return (
-    <Card class="flex-1 gap-1 p-3">
-      <Label kind="note">{props.title}</Label>
-      <Label kind="figure">{bytes(props.of)}</Label>
-    </Card>
   );
 }
 
@@ -171,27 +130,82 @@ function folded(shares: Share[]): Share[] {
   ];
 }
 
-/** A line for each, as long as its traffic beside the most. */
-function Bars(props: { title: string; of: Share[]; name: (share: Share) => string }) {
+export const nameOfNode = (s: Share) => targetName(s.name) || t("trafficView.unknown");
+export const nameOfProgram = (s: Share) => s.name || t("trafficView.unknown");
+
+/** By its own name, as the groups may be others by now. */
+export function wayOfNode(s: Share): Way {
+  if (s.name === "DIRECT") return "direct";
+  return s.name === "REJECT" ? "blocked" : "node";
+}
+
+/** A line for each, as long as its traffic beside the most. `way` marks where it went. */
+export function Bars(props: {
+  title?: string;
+  of: Share[];
+  name: (share: Share) => string;
+  way?: (share: Share) => Way;
+  /** What it says without any. */
+  empty?: string;
+}) {
   const most = () => Math.max(1, ...props.of.map(sum));
   return (
-    <Card class="gap-1 p-3">
-      <Label kind="heading">{props.title}</Label>
-      <Each of={props.of} key={(s: Share) => s.name}>
-        {(share) => (
-          <View
-            class="flex-row items-center gap-3 py-1"
-            accessibilityLabel={`${props.name(share())} ${bytes(sum(share()))}`}
-            tooltip={
-              <Hint text={t("trafficView.moved", { down: bytes(share().download), up: bytes(share().upload) })} />
-            }
-          >
-            <Label class="w-56 truncate">{props.name(share())}</Label>
-            <Bar share={sum(share()) / most()} />
-            <Label class="w-20 text-end tabular-nums">{bytes(sum(share()))}</Label>
-          </View>
-        )}
-      </Each>
-    </Card>
+    <View class="gap-2">
+      <If when={props.title}>{(title) => <Label kind="heading">{title()}</Label>}</If>
+      <If when={props.of.length} else={<Label kind="detail">{props.empty ?? ""}</Label>}>
+        <Each of={props.of} key={(s: Share) => s.name}>
+          {(share) => (
+            <View
+              class="gap-1 py-0.5"
+              accessibilityLabel={`${props.name(share())} ${bytes(sum(share()))}`}
+              tooltip={
+                <Hint text={t("trafficView.moved", { down: bytes(share().download), up: bytes(share().upload) })} />
+              }
+            >
+              <View class="flex-row items-center gap-3">
+                <View class="min-w-0 flex-1 flex-row items-center gap-2">
+                  <If when={props.way?.(share())}>{(way) => <WayMark of={way()} />}</If>
+                  <Label class="min-w-0 flex-1 truncate">{props.name(share())}</Label>
+                </View>
+                <Moved of="down" amount={share().download} />
+                <Moved of="up" amount={share().upload} />
+              </View>
+              <Bar share={sum(share()) / most()} down={share().download} up={share().upload} />
+            </View>
+          )}
+        </Each>
+      </If>
+    </View>
   );
+}
+
+const Moved = (props: { of: "down" | "up"; amount: number }) => (
+  <View class="w-18 flex-row items-center justify-end gap-1">
+    <WayIcon of={props.of} size="sm" />
+    <Label kind="note" class="tabular-nums">
+      {bytes(props.amount)}
+    </Label>
+  </View>
+);
+
+/** The days up to today, also those without traffic, which are not among the ones counted. `isShort` names them
+ * by the day of the month alone. */
+export function daysOf(counted: Share[], length: number, isShort = false) {
+  const byName = new Map(counted.map((s) => [s.name, s]));
+  // Few enough names to stand beside each other, and always that of today.
+  const apart = length > 7 ? 5 : 1;
+  return Array.from({ length }, (_, i) => {
+    const back = length - 1 - i;
+    const at = new Date();
+    at.setDate(at.getDate() - back);
+    const name = date(at.getTime());
+    const share = byName.get(name) ?? { name, upload: 0, download: 0 };
+    const moved = t("trafficView.moved", { down: bytes(share.download), up: bytes(share.upload) });
+    return {
+      name: back % apart ? "" : name.slice(isShort ? 8 : 5),
+      down: share.download,
+      up: share.upload,
+      hint: `${name}  ${moved}`,
+    };
+  });
 }

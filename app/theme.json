@@ -2,10 +2,10 @@
   "cssVars": {
     "light": {
       "background": "oklch(0.995 0.002 230)",
-      "canvas": "oklch(0.972 0.011 230)",
-      "glow": "oklch(0.937 0.028 232)",
+      "canvas": "oklch(0.965 0.014 232)",
+      "glow": "oklch(0.927 0.036 232)",
       "foreground": "oklch(0.22 0.035 252)",
-      "primary": "oklch(0.44 0.095 246)",
+      "primary": "oklch(0.49 0.115 243)",
       "primary-foreground": "oklch(0.995 0.002 230)",
       "secondary": "color-mix(in oklab, var(--sky) 12%, transparent)",
       "secondary-foreground": "oklch(0.25 0.04 252)",
@@ -15,7 +15,7 @@
       "accent-foreground": "oklch(0.25 0.04 252)",
       "popover": "oklch(0.995 0.002 230)",
       "popover-foreground": "oklch(0.22 0.035 252)",
-      "border": "oklch(0.905 0.014 234)",
+      "border": "oklch(0.898 0.016 234)",
       "input": "oklch(0.64 0.03 240)",
       "ring": "oklch(0.6 0.09 240)",
       "sidebar": "oklch(0.965 0.016 232)",
@@ -34,15 +34,21 @@
       "alert": "color-mix(in oklab, var(--destructive) 10%, var(--background))",
       "overlay": "rgb(0 0 0 / 40%)",
       "raised": "var(--background)",
-      "hull": "#17375e"
+      "hull": "#17375e",
+      "direct": "oklch(0.63 0.108 183)",
+      "chosen": "color-mix(in oklab, var(--primary) 10%, transparent)",
+      "deep": "#17375e",
+      "amount": "oklch(0.72 0.035 240)",
+      "lit": "#7fe0b0",
+      "up": "oklch(0.66 0.13 68)"
     },
     "dark": {
       "background": "oklch(0.215 0.03 251)",
       "canvas": "oklch(0.175 0.03 253)",
-      "glow": "oklch(0.285 0.055 244)",
+      "glow": "oklch(0.29 0.062 242)",
       "foreground": "oklch(0.965 0.008 230)",
-      "primary": "oklch(0.8 0.078 226)",
-      "primary-foreground": "oklch(0.21 0.04 252)",
+      "primary": "oklch(0.73 0.115 238)",
+      "primary-foreground": "oklch(0.18 0.04 252)",
       "secondary": "color-mix(in oklab, var(--primary) 13%, transparent)",
       "secondary-foreground": "oklch(0.965 0.008 230)",
       "muted": "oklch(0.265 0.033 250)",
@@ -70,7 +76,13 @@
       "warning": "oklch(0.828 0.189 84.429)",
       "alert": "color-mix(in oklab, var(--destructive) 10%, var(--background))",
       "overlay": "rgb(0 0 0 / 60%)",
-      "hull": "#8fb6cd"
+      "hull": "#8fb6cd",
+      "direct": "oklch(0.58 0.102 180)",
+      "chosen": "color-mix(in oklab, var(--primary) 16%, transparent)",
+      "deep": "#0a1a33",
+      "amount": "oklch(0.5 0.035 247)",
+      "lit": "#7fe0b0",
+      "up": "oklch(0.68 0.12 72)"
     }
   }
 }

@@ -89,6 +89,19 @@ export function sharedExit(nodes: string[]): string {
   return line && lines.size === 1 ? `${flagOf(found[0]!.country)} ${line}`.trim() : "";
 }
 
+/** What a service said to a visitor from a node: `works` is `null` where the answer was not clear. */
+export interface Service {
+  name: string;
+  works: boolean | null;
+}
+
+export function servicesOf(node: string): Service[] {
+  const exit = exits().get(node);
+  if (!exit) return [];
+  const all = (names: string[], works: boolean | null) => names.map((name) => ({ name, works }));
+  return [...all(exit.works, true), ...all(exit.refused, false), ...all(exit.unknown, null)];
+}
+
 /** What a search can find a node by: its place, and what takes visitors from there. */
 export function exitWords(node: string): string {
   const exit = exits().get(node);

@@ -10,7 +10,7 @@ import { changing, setKeepAwake, settings } from "./settings";
 import { Button } from "./ui/button";
 import { Switch } from "./ui/choice";
 import { Check } from "./ui/notice";
-import { Label } from "./ui/label";
+import { Baseline, Label } from "./ui/label";
 import { Item, Row } from "./ui/surface";
 
 const REFRESH_MS = 5000;
@@ -86,15 +86,17 @@ function Value(props: { name: string; value: string; note?: string }) {
   };
   return (
     <View class="min-h-7 flex-row items-center gap-3">
-      <Label kind="detail" class="w-32">
-        {props.name}
-      </Label>
-      <If when={props.value}>
-        <Label class="tabular-nums select-text">{props.value}</Label>
-      </If>
-      <Label kind="note" class="flex-1">
-        {props.note ?? ""}
-      </Label>
+      <Baseline>
+        <Label kind="detail" class="w-32">
+          {props.name}
+        </Label>
+        <If when={props.value}>
+          <Label class="tabular-nums select-text">{props.value}</Label>
+        </If>
+        <Label kind="note" class="flex-1">
+          {props.note ?? ""}
+        </Label>
+      </Baseline>
       <If when={props.value}>
         <Button
           size="sm"

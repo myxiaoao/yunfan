@@ -20,7 +20,7 @@ import { Switch, Tabs } from "./ui/choice";
 import { confirm } from "./ui/dialog";
 import { TextField } from "./ui/field";
 import { onEscape } from "./ui/keys";
-import { Label } from "./ui/label";
+import { Baseline, Label } from "./ui/label";
 import { Columns, Empty, Page, Problem } from "./ui/layout";
 import { glide } from "./ui/motion";
 import { Dropdown } from "./ui/menu";
@@ -101,15 +101,18 @@ export function SubscriptionsPage() {
   const downloaded = () => subscriptions().filter((s) => s.enabled && !s.manual);
   return (
     <View class="flex-1">
-      <PageBar narrow>
-        <Label kind="detail" class="flex-1 truncate px-1 tabular-nums">
-          {subscriptions().length
+      <PageBar
+        narrow
+        title={t("page.subscriptions")}
+        about={
+          subscriptions().length
             ? t("subscriptionsPage.summary", {
                 sources: counted("source", subscriptions().length),
                 nodes: counted("node", nodes()),
               })
-            : ""}
-        </Label>
+            : ""
+        }
+      >
         <If when={downloaded().length > 1}>
           <Button
             testID="update-all"
@@ -298,7 +301,7 @@ function Card(props: { of: Subscription }) {
     { label: t("common.remove"), destructive: true, onSelect: () => void remove() },
   ];
   return (
-    <Frame class="gap-3 p-3">
+    <Frame class="gap-3 p-4">
       <View class="flex-row items-center gap-2">
         <Switch
           testID={`enable-${props.of.name}`}
@@ -307,12 +310,14 @@ function Card(props: { of: Subscription }) {
           disabled={working()}
           onChange={({ checked }) => run(() => Subscriptions.setEnabled(id(), checked))}
         />
-        <Label kind="title" class="ps-1">
-          {props.of.name}
-        </Label>
-        <Label kind="detail" class="flex-1 truncate">
-          {props.of.manual ? t("subscriptionsPage.manual") : props.of.host}
-        </Label>
+        <Baseline class="flex-1 gap-2">
+          <Label kind="title" class="ps-1">
+            {props.of.name}
+          </Label>
+          <Label kind="detail" class="flex-1 truncate">
+            {props.of.manual ? t("subscriptionsPage.manual") : props.of.host}
+          </Label>
+        </Baseline>
         <If when={!props.of.manual}>
           <Button
             testID={`update-${props.of.name}`}

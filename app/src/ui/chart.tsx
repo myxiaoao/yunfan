@@ -1,70 +1,194 @@
 // Lines over time.
 import { signal, View } from "nsh";
 import { Area, Line, Plot } from "nsh/base/plot";
-import { Hint } from "./clipped";
-import { flow } from "./motion";
+import { Clipped, Hint } from "./clipped";
+import { Label } from "./label";
+import { t } from "../i18n";
+import { Icon } from "./icon";
+import { AHEAD, flow, rescale } from "./motion";
+import { drawn, heightOf, roomFor, wave } from "./wave";
+import { WAY, type Way } from "./way";
 
-/** Points drawn from one amount to the next, for a line without corners. */
-const FINE = 6;
+/** The colors of what comes and what goes, wherever the two stand beside each other. */
+const LOOK = {
+  down: { key: "bg-primary", back: "fill-primary/20", front: "from-primary/40 to-primary/10", line: "stroke-primary" },
+  up: { key: "bg-up", back: "fill-up/20", front: "from-up/40 to-up/10", line: "stroke-up" },
+};
 
-/** From one amount to the next as a wave, which never goes past either: no speed is below nothing. */
-function smooth(all: (number | null)[]): number[] {
-  const fine = all.slice(1).flatMap((to, i) => {
-    const from = all[i] ?? 0;
-    return Array.from({ length: FINE }, (_, k) => {
-      const share = k / FINE;
-      return to == null ? NaN : from + (to - from) * share * share * (3 - 2 * share);
-    });
-  });
-  return [...fine, all.at(-1) ?? NaN];
-}
-
-/** Two amounts over time, from the oldest at the start to now at the end, with a new one each `every`
- * milliseconds. `length` is how many there are when it is full, so the first ones begin at the end and not
- * across all of it. */
-export function RateChart(props: {
-  accessibilityLabel: string;
-  of: { up: number; down: number }[];
-  length: number;
-  every: number;
-  /** The top of it. */
-  most: number;
-}) {
+/** A speed over the last while as water along the end of a card, from the oldest at the start to now at the end, with
+ * a new one each `every` milliseconds. `length` is how many there are when it is full. It has no words: it only shows
+ * how lively it is. */
+export function Spark(props: { way: "down" | "up"; of: number[]; length: number; every: number }) {
   const width = signal(0);
-  // One is always outside: the oldest that leaves, or the newest that comes.
-  const step = () => width() / (props.length - 2);
+  const step = () => width() / (drawn(props.length) - AHEAD);
   const x = flow(() => props.of, step, props.every);
-  const rows = () => {
-    const missing = Array.from({ length: Math.max(0, props.length - props.of.length) }, () => null);
-    const down = smooth([...missing, ...props.of.map((rate) => rate.down)]);
-    const up = smooth([...missing, ...props.of.map((rate) => rate.up)]);
-    return down.map((amount, i) => ({ down: amount, up: up[i]! }));
-  };
+  const scaleY = rescale(() => heightOf(1, roomFor(props.of, props.length)));
+  const look = () => LOOK[props.way];
   return (
-    <View class="h-24 overflow-hidden" onLayout={(e) => width.set(e.bounds.size.width)}>
-      <View class="absolute inset-0 justify-between">
-        <Each of={[0, 1, 2]}>{() => <View class="h-px bg-border" />}</Each>
-      </View>
+    <View
+      class="min-h-20 flex-1 overflow-hidden rounded-b-2xl"
+      onLayout={(e) => width.set(e.bounds.size.width)}
+      style={{ pointerEvents: "none" }}
+    >
       <Plot
-        data={rows()}
-        y="down"
-        yScale={{ type: "linear", domain: [0, props.most] }}
-        accessibilityLabel={props.accessibilityLabel}
+        data={wave(props.of, props.length)}
+        y="front"
+        yScale={{ type: "linear", domain: [0, 1.15] }}
         interactive={false}
-        class="h-full"
-        style={{ width: width() + step(), transform: [{ translateX: x }] }}
+        class="h-full origin-bottom"
+        style={{ width: width() + AHEAD * step(), transform: [{ translateX: x }, { scaleY }] }}
       >
-        <Area curve="linear" backgroundClass="bg-linear-to-b from-primary/30 via-primary/10 to-transparent" />
-        <Line y="up" curve="linear" class="stroke-muted-foreground stroke-[1.5]" />
-        <Line curve="linear" class="stroke-primary stroke-2" />
+        <Area y1="back" curve="linear" class={look().back} />
+        <Area curve="linear" backgroundClass={`bg-linear-to-b ${look().front}`} />
+        <Line curve="linear" class={`stroke-2 ${look().line}`} />
       </Plot>
     </View>
   );
 }
 
-/** Which line is which. */
-export const ChartKey = (props: { of: "down" | "up" }) => (
-  <View class={`h-0.5 w-3 rounded-full ${props.of === "down" ? "bg-primary" : "bg-muted-foreground"}`} />
+/** A part of a whole, in the color of where it went; `rest` is what nobody can tell of. */
+export interface Part {
+  way: Way | "rest";
+  name: string;
+  /** What the name leaves out. */
+  detail?: string;
+  /** Its amount in words. */
+  text: string;
+  amount: number;
+}
+
+const PART = { ...WAY, rest: "bg-amount/55" };
+
+/** How a whole divides, with each part named below. `tight` leaves out the percents, which the bar says too. */
+export function Split(props: { of: Part[]; tight?: boolean }) {
+  const all = () => props.of.reduce((sum, p) => sum + p.amount, 0) || 1;
+  const percent = (p: Part) => {
+    const share = (p.amount / all()) * 100;
+    return share > 0 && share < 1 ? "< 1%" : `${Math.round(share)}%`;
+  };
+  return (
+    <View class="gap-3">
+      <View class="h-2.5 flex-row gap-0.5 overflow-hidden rounded-full">
+        <Each of={props.of.filter((p) => p.amount > 0)} key={(p: Part) => p.way}>
+          {(part) => <View class={`min-w-1 ${PART[part().way]}`} style={{ flexGrow: part().amount, flexBasis: 0 }} />}
+        </Each>
+      </View>
+      <View class="gap-1.5">
+        <Each of={props.of} key={(p: Part) => p.way}>
+          {(part) => (
+            <View class="flex-row items-baseline gap-2">
+              <View class={`size-2 shrink-0 self-center rounded-full ${PART[part().way]}`} />
+              <Clipped kind="detail" class="min-w-0 flex-1" text={part().name} detail={part().detail} />
+              <Label class="tabular-nums">{part().text}</Label>
+              <If when={!props.tight}>
+                <Label kind="note" class="w-10 text-end tabular-nums">
+                  {percent(part())}
+                </Label>
+              </If>
+            </View>
+          )}
+        </Each>
+      </View>
+    </View>
+  );
+}
+
+/** What came and what went on each of some days, one over the other, the last day at the end. `name` is under some of
+ * them only. `text` stands over a day, where there is room for that, and says more than the most of them alone. */
+export function DayChart(props: {
+  accessibilityLabel: string;
+  of: { name: string; down: number; up: number; hint: string; text?: string }[];
+  mostText?: string;
+}) {
+  const most = () => Math.max(1, ...props.of.map((d) => d.down + d.up));
+  return (
+    <View class="grow gap-1.5" accessibilityLabel={props.accessibilityLabel}>
+      <If when={props.mostText}>
+        {(text) => (
+          <Label kind="note" class="tabular-nums">
+            {text()}
+          </Label>
+        )}
+      </If>
+      <View class={`min-h-28 grow flex-row items-stretch gap-1 border-b border-border ${props.mostText ? "" : "pt-5"}`}>
+        <Each of={props.of} key="index">
+          {(day) => (
+            <View class="flex-1 items-center justify-end" tooltip={<Hint text={day().hint} />}>
+              <View
+                class={`w-full max-w-10 items-center ${day().down + day().up ? "min-h-0.5" : ""}`}
+                style={{ height: `${((day().down + day().up) / most()) * 100}%` }}
+              >
+                <Label kind="note" class="absolute -top-5 whitespace-nowrap tabular-nums">
+                  {day().text ?? ""}
+                </Label>
+                <View class="w-full flex-1 overflow-hidden rounded-t-sm">
+                  <Both down={day().down} up={day().up} upFirst />
+                </View>
+              </View>
+            </View>
+          )}
+        </Each>
+      </View>
+      <View class="flex-row gap-1">
+        <Each of={props.of} key="index">
+          {(day) => (
+            <View class="h-4 flex-1 items-center">
+              <Label kind="note" class="absolute whitespace-nowrap tabular-nums">
+                {day().name}
+              </Label>
+            </View>
+          )}
+        </Each>
+      </View>
+    </View>
+  );
+}
+
+/** What came and what went, as the two parts of a bar with a gap between them. */
+function Both(props: { down: number; up: number; upFirst?: boolean }) {
+  const part = (way: "down" | "up") => (
+    <If when={props[way] > 0}>
+      <View class={LOOK[way].key} style={{ flexGrow: props[way], flexBasis: 0 }} />
+    </If>
+  );
+  return (
+    <View class={`flex-1 gap-0.5 ${props.upFirst ? "" : "flex-row"}`}>
+      {part(props.upFirst ? "up" : "down")}
+      {part(props.upFirst ? "down" : "up")}
+    </View>
+  );
+}
+
+/** A bar of a chart, `share` of its place long, that divides into what came and what went. */
+export function Bar(props: { share: number; down: number; up: number }) {
+  return (
+    <View class="h-2 min-w-0.5 flex-row overflow-hidden rounded-e-sm" style={{ width: `${props.share * 100}%` }}>
+      <Both down={props.down} up={props.up} />
+    </View>
+  );
+}
+
+/** Which color is which. */
+export const ChartKeys = () => (
+  <View class="flex-row items-center gap-4">
+    <Each of={["down", "up"] as const}>
+      {(way) => (
+        <View class="flex-row items-center gap-1.5">
+          <View class={`size-2 rounded-full ${LOOK[way()].key}`} />
+          <Label kind="note">{way() === "down" ? t("trafficView.download") : t("trafficView.upload")}</Label>
+        </View>
+      )}
+    </Each>
+  </View>
+);
+
+/** The arrow of what comes or goes, in its color. */
+export const WayIcon = (props: { of: "down" | "up"; size?: "sm" }) => (
+  <Icon
+    name={props.of === "down" ? "arrowDown" : "arrowUp"}
+    size={props.size}
+    class={props.of === "down" ? "tint-primary" : "tint-up"}
+  />
 );
 
 /** How something did the last times, one beside the other: taller is slower, and red is no answer. */

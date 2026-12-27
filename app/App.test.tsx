@@ -1,4 +1,5 @@
 // The UI over stand-ins for the Rust side, which has tests of its own.
+import { drawn, wave } from "./src/ui/wave";
 import type { Group, Member, Port, Switch } from "app-native";
 import { expect, open as openApp, test } from "nsh/test";
 import { type Native, backend, connection, node } from "./stand-in";
@@ -196,6 +197,7 @@ test("does not take a system proxy that could not be set for one", async () => {
   await app.waitFor("id:step-system-proxy");
   // Another switch that fails has its own words and its own button.
   state.denied = true;
+  await app.press("id:page-overview");
   await app.press("id:side-tun");
   await app.waitFor("text:已取消授权");
   expect(app.texts()).toContain("设置系统代理失败：requires admin privileges");
@@ -298,7 +300,7 @@ test("shows the memory of the kernel and the app, and starts the kernel anew", a
   await app.waitFor("text:内存 82.0 MB");
   await expect(app.press("id:restart-kernel")).rejects.toMatchObject({ code: "ERR_NSH_TEST_DISABLED" });
   // The switches stay under the pointer as the kernel comes and goes.
-  const places = () => ["toggle", "side-tun", "mode"].map((id) => app.layout(`id:${id}`)?.y);
+  const places = () => ["toggle", "side-tun", "mode-rule"].map((id) => app.layout(`id:${id}`)?.y);
   const before = places();
   await app.press("id:toggle");
   await app.waitFor("text:内存 41.0 MB");
@@ -352,9 +354,7 @@ test("goes on after the app was restarted as it was before", async () => {
 test("holds the whole sidebar in the smallest window, and in the lowest that names all of it", async () => {
   for (const [width, height, last] of [
     [760, 440, "text:HK"],
-    [1080, 590, "id:restart-app"],
-    // The lowest that has the picture too.
-    [1080, 690, "id:restart-app"],
+    [1080, 590, "id:side-speed"],
   ] as const) {
     const { state, options } = backend();
     state.settings.systemProxy = true;
@@ -364,7 +364,7 @@ test("holds the whole sidebar in the smallest window, and in the lowest that nam
     await app.waitFor("text:HK");
     const box = app.layout(last)!;
     expect(box.y + box.height).toBeLessThanOrEqual(height);
-    expect(app.layout("id:side-tun") === null).toBe(width === 760);
+    expect(app.layout("id:side-speed") === null).toBe(width === 760);
   }
 });
 
@@ -538,6 +538,7 @@ test("takes a new user from step to step", async () => {
   await app.waitUntil(() => state.settings.systemProxy);
   await app.waitUntil(() => app.layout("id:step-system-proxy") === null);
   // Once through, it does not come back.
+  await app.press("id:page-overview");
   await app.press("id:side-system-proxy");
   await app.waitUntil(() => !state.settings.systemProxy);
   expect(app.layout("id:step-system-proxy")).toBeNull();
@@ -731,7 +732,7 @@ test("lists, searches and adds rules", async () => {
   expect(state.rules[0]!.value).toBe("ads");
   await app.keyboard.press("mod+f");
   for (const key of "office") await app.keyboard.press(key);
-  await app.waitFor("text:1 条");
+  await app.waitFor("text:1 条，从上往下匹配");
   await app.clear("id:search");
 });
 
@@ -1183,8 +1184,9 @@ test("sums the traffic by day, node and program", async () => {
   expect(app.texts()).not.toContain("按日期");
   await app.press("id:traffic-range");
   await app.press("role:option[最近 7 天]");
-  await app.waitFor("text:2026-01-02");
-  expect(app.texts()).toContain("28.0 KB");
+  await app.waitFor("text:按日期");
+  // The unit stands beside the number by itself.
+  expect(app.texts()).toContain("28.0");
   app.onDialog(() => "清空");
   await app.press("id:clear-traffic");
   await app.waitFor("text:这段时间还没有流量，统计在云帆运行时进行。");
@@ -1242,6 +1244,7 @@ test("stays quick with hundreds of nodes", async () => {
   ];
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:toggle");
+  await app.press("id:page-nodes");
   await app.waitFor("id:all-NODE");
   // The one in use shows though it is the slowest.
   expect(app.layout("id:member-Air / Node 0")).not.toBeNull();
@@ -1381,8 +1384,10 @@ test("lets other devices of the network in", async () => {
   await choose("作为网关（实验）");
   await app.waitFor("text:作为网关需要先开启 TUN 模式");
   expect(state.settings.share).toBe("proxy");
+  await app.press("id:page-overview");
   await app.press("id:side-tun");
   await app.waitUntil(() => state.settings.tun);
+  await app.press("id:page-settings");
   await choose("作为网关（实验）");
   await says("保持设备现在的地址不变");
   expect(app.layout("id:forward")).toBeNull();
@@ -1402,10 +1407,14 @@ test("lets other devices of the network in", async () => {
 
   // A restart of the Mac turns the forwarding off, and leaving the TUN makes it a proxy.
   state.settings.forwarding = false;
+  await app.press("id:page-overview");
   await app.press("id:side-system-proxy");
+  await app.press("id:page-settings");
   await app.press("id:forward");
   await app.waitUntil(() => state.settings.forwarding);
+  await app.press("id:page-overview");
   await app.press("id:side-tun");
+  await app.press("id:page-settings");
   await says("暂时不能作为网关");
 });
 
@@ -1583,6 +1592,7 @@ test("makes, changes and removes policy groups", async () => {
   const { state, options } = backend();
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:toggle");
+  await app.press("id:page-nodes");
   await app.waitFor("id:nodes-more");
   await app.press("id:nodes-more");
   await app.press("role:menuitem[新建策略组…]");
@@ -1610,11 +1620,11 @@ test("makes, changes and removes policy groups", async () => {
   await app.waitUntil(() => app.texts().some((t) => t.includes("每天约用 100 MB")));
   await app.press("id:save-policy");
   await app.waitFor("text:A / HK（下载最快）");
-  await app.press("id:group-Fast");
   await app.waitFor("text:下载 2.0 MB/s");
 
   // What was saved comes back as it was put in.
   const choose = async (group: string, label: string) => {
+    await app.press(`id:group-${group}`);
     await app.press(`id:policy-more-${group}`);
     await app.press(`role:menuitem[${label}]`);
     await app.clock!.runFor(200);
@@ -1636,6 +1646,7 @@ test("makes, changes and removes policy groups", async () => {
 test("finds nodes by their names", async () => {
   const app = await open("./src/Preview.tsx", backend().options);
   await app.press("id:toggle");
+  await app.press("id:page-nodes");
   await app.waitFor("id:member-A / JP");
   await app.type("id:search", "jp");
   await app.waitUntil(() => !app.texts().includes("PROXY"));
@@ -1742,6 +1753,7 @@ test("asks before typed text is lost, and closes on Escape", async () => {
     return answer;
   });
   await app.press("id:toggle");
+  await app.press("id:page-nodes");
   await app.waitFor("id:nodes-more");
   await app.press("id:nodes-more");
   await app.press("role:menuitem[新建策略组…]");
@@ -1860,16 +1872,19 @@ test("asks the same of each form, by whatever closes it", async () => {
 });
 
 test("closes what is in front on Escape, and leaves the form behind it", async () => {
-  const app = await open("./src/Preview.tsx", backend().options);
+  const { state, options } = backend();
+  state.settings.agent = "control";
+  const app = await open("./src/Preview.tsx", options);
   await app.press("id:toggle");
   await app.waitFor("text:运行中");
   await app.press("id:page-rules");
   await app.press("id:open-add");
   await app.type("id:rule-value", "typed.example");
-  await app.press("id:check-network");
-  await app.waitFor("id:close-check");
+  // It comes up by itself, over whatever the user does.
+  state.proposal = { id: 1, reason: "", changes: ["删除「域名 a.example」"], closesConnections: false };
+  await app.waitFor("id:decline-changes");
   await app.keyboard.press("escape");
-  await app.waitUntil(() => app.layout("id:close-check") === null);
+  await app.waitUntil(() => app.layout("id:decline-changes") === null);
   expect(app.layout("id:rule-value")).not.toBeNull();
   await app.keyboard.press("escape");
   await app.waitUntil(() => app.layout("id:rule-value") === null);
@@ -2024,6 +2039,7 @@ test("tests one node alone", async () => {
   const { state, options } = backend();
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:toggle");
+  await app.press("id:page-nodes");
   await app.waitFor("id:member-A / JP");
   await app.rightClick("id:member-A / JP");
   await app.chooseMenuItem("测速");
@@ -2055,6 +2071,7 @@ test("says when a node could not be chosen", async () => {
   const native: Native = { ...options.modules["app-native"], "Kernel.select": refuse };
   const app = await open("./src/Preview.tsx", { ...options, modules: { ...options.modules, "app-native": native } });
   await app.press("id:toggle");
+  await app.press("id:page-nodes");
   await app.waitFor("id:member-A / JP");
   await app.press("id:member-A / JP");
   await app.waitFor("text:「NODE」没有切换到「A / JP」");
@@ -2204,6 +2221,7 @@ test("locks a policy group", async () => {
   const { state, options } = backend();
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:toggle");
+  await app.press("id:page-nodes");
   await app.waitFor("text:HK");
   await app.press("id:nodes-more");
   await app.press("role:menuitem >> nth=0");
@@ -2386,7 +2404,8 @@ test("shows the last minute, what an update changed, and a report to copy", asyn
   await app.waitFor("text:HK");
   await app.press("id:page-connections");
   await app.press("id:show-traffic");
-  await app.waitFor("text:最近 60 秒");
+  // How fast it is, once the kernel runs.
+  await app.waitFor("text:B/s");
   await app.press("id:page-subscriptions");
   await app.waitUntil(() => app.texts().some((t) => t.includes("新增 a、b、c、d、e 等 6 个；改名 x → y")));
   await app.press("id:page-settings");
@@ -2449,6 +2468,7 @@ test("chooses a node and tests delays", async () => {
   const { state, options } = backend();
   state.mode = "global";
   const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-nodes");
   expect(app.texts()).toContain("启动内核后可以查看和切换节点。");
   await app.press("id:toggle");
   await app.waitFor("text:超时");
@@ -2459,15 +2479,18 @@ test("chooses a node and tests delays", async () => {
   // A node stands under its subscription, and a group says where it leads.
   const inside = (id: string) => app.texts(`id:member-${id}`).join();
   expect(inside("A / JP")).toBe("JP超时");
+  await app.press("id:group-PROXY");
+  await app.waitFor("id:member-NODE");
   expect(inside("NODE")).toContain("当前：HK");
   expect(inside("DIRECT")).toBe("直连不经过节点");
+  await app.press("id:group-NODE");
   await app.press("id:member-A / JP");
   expect(state.groups[1]!.now).toBe("A / JP");
   await app.press("id:test-NODE");
   await app.waitFor("text:100 ms");
   // The first one does not answer and is no longer in use, so it makes room.
   await app.waitFor("text:显示没有响应的 1 个节点");
-  expect(app.texts()).not.toContain("超时");
+  expect(app.layout("id:member-A / HK")).toBeNull();
 });
 
 test("leaves out nodes that do not answer until they do", async () => {
@@ -2482,6 +2505,7 @@ test("leaves out nodes that do not answer until they do", async () => {
   };
   const app = await open("./src/Preview.tsx", { ...options, modules: { ...options.modules, "app-native": native } });
   await app.press("id:toggle");
+  await app.press("id:page-nodes");
   // The one in use stays, whatever it does.
   await app.waitFor("text:显示没有响应的 1 个节点");
   expect(app.layout("id:member-A / HK")).not.toBeNull();
@@ -2531,6 +2555,8 @@ test("puts fast nodes first and folds groups that are all alike", async () => {
   ];
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:toggle");
+  await app.press("id:page-nodes");
+  await app.press("id:group-NODE");
   await app.waitFor("id:member-A / fast");
   await app.clock!.runFor(1000);
   const order = () =>
@@ -2563,9 +2589,10 @@ test("leads from the sidebar to where the node is chosen, and to the connections
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:toggle");
   await app.waitFor("id:side-node");
+  await app.press("id:page-nodes");
   // A group says which node it comes to in the end.
+  await app.press("id:group-PROXY");
   await app.waitFor("text:NODE → HK");
-  await app.press("id:group-NODE");
   expect(app.shows("id:member-A / JP")).toBe(false);
   await app.type("id:search", "nothing like it");
   await app.press("id:side-speed");
@@ -2588,12 +2615,15 @@ test("lets groups that hold only others choose from the nodes", async () => {
   const withJP = (g: Group) => ({ ...g, members: [...g.members, { name: "A / JP" }] });
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:toggle");
+  await app.press("id:page-nodes");
   await app.waitFor("id:group-NODE");
   // What holds nodes, or chooses by itself, needs none.
   expect(app.layout("id:add-nodes-NODE")).toBe(null);
   await app.press("id:group-AUTO");
+  await app.waitFor("id:test-AUTO");
   expect(app.layout("id:add-nodes-AUTO")).toBe(null);
 
+  await app.press("id:group-PROXY");
   await app.press("id:add-nodes-PROXY");
   await app.waitUntil(() => app.layout("id:add-nodes-PROXY") === null);
   expect(state.calls).toContain("nodes for PROXY");
@@ -2602,10 +2632,8 @@ test("lets groups that hold only others choose from the nodes", async () => {
   await app.clock!.runFor(1000);
   expect(app.texts().indexOf("不经过节点")).toBeLessThan(app.texts().indexOf("JP"));
   // The nodes start a line of their own.
-  await app.press("id:group-NODE");
   const [other, node] = ["DIRECT", "A / JP"].map((m) => app.layout(`id:member-${m}`)!);
   expect(node!.y).toBeGreaterThan(other!.y + other!.height);
-  await app.press("id:group-NODE");
 
   // The others at once, and only when the user agrees.
   state.groups = [...state.groups, ...followers];
@@ -2644,12 +2672,15 @@ test("keeps the button for nodes from groups that are made to hold some", async 
   state.policies = [...state.policies, { name: "AI", choice: "user", members: ["NODE"], nodes: null, locked: false }];
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:toggle");
+  await app.press("id:page-nodes");
   await app.waitFor("id:add-nodes-to-all");
   await app.press("id:alike");
-  await app.press("id:group-TV");
   await app.press("id:group-Mail");
   await app.waitFor("id:add-nodes-Mail");
+  await app.press("id:group-TV");
+  await app.waitFor("id:test-TV");
   expect(app.layout("id:add-nodes-TV")).toBe(null);
+  await app.press("id:group-AI");
   // Nor is one changed behind its editor.
   await app.press("id:policy-more-AI");
   await app.press("role:menuitem[编辑策略组…]");
@@ -2773,11 +2804,11 @@ test("moves among nodes with the arrow keys without choosing one", async () => {
   state.settings.systemProxy = true;
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:toggle");
+  await app.press("id:page-nodes");
   await app.waitFor("id:member-A / JP");
-  // From the search, each group of nodes is one stop: its title, its two buttons, and all its nodes. The
-  // first has a button to take nodes in too.
+  // From the search: all groups are one stop, then the two buttons of the one that shows, and all its nodes.
   await app.keyboard.press("mod+f");
-  for (let stop = 0; stop < 11; stop++) await app.keyboard.press("tab");
+  for (let stop = 0; stop < 4; stop++) await app.keyboard.press("tab");
   await app.keyboard.press("right");
   await app.clock!.runFor(300);
   expect(state.groups[1]!.now).toBe("A / HK");
@@ -2875,6 +2906,7 @@ test("names the node of the way that most traffic takes", async () => {
   expect(app.texts()).not.toContain("NO-NODE");
   const line = { asked: 6, lost: 0, average: 18, jitter: 3 };
   state.check = { verdict: "good", local: line, node: null };
+  await app.press("id:page-overview");
   await app.press("id:check-network");
   await app.waitFor("text:没有可用的节点");
 });
@@ -2921,7 +2953,8 @@ test("asks the kernel for less while nothing shows it", async () => {
   expect(await polled()).toBe(2);
   // Whether it runs is looked at as often as ever.
   expect(state.polls.length).toBe(10);
-  await app.keyboard.press("mod+1");
+  // On the first page the chart moves, and the clock of the test goes by its frames.
+  await app.keyboard.press("mod+2");
   expect(await polled()).toBe(10);
 });
 
@@ -2967,7 +3000,6 @@ test("tells whether the network or the node is slow", async () => {
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:toggle");
   await app.waitFor("text:HK");
-  await app.press("id:page-logs");
   await app.press("id:check-network");
   await app.waitFor("text:节点不稳定");
   expect(state.calls).toContain("check A / HK");
@@ -3030,6 +3062,7 @@ test("keeps where nodes come out as their subscription gets another name", async
   const { state, options } = backend();
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:toggle");
+  await app.press("id:page-nodes");
   await app.waitFor("id:nodes-more");
   await app.press("id:nodes-more");
   await app.press("role:menuitem[检测出口和服务]");
@@ -3133,6 +3166,7 @@ test("finds where nodes come out and what works there", async () => {
   state.settings.systemProxy = true;
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:toggle");
+  await app.press("id:page-nodes");
   await app.waitFor("id:nodes-more");
   await app.press("id:nodes-more");
   await app.press("role:menuitem[检测出口和服务]");
@@ -3167,6 +3201,7 @@ test("shows the nodes of one place", async () => {
   ];
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:toggle");
+  await app.press("id:page-nodes");
   await app.waitFor("text:🇭🇰 香港");
   await app.press("id:place-JP");
   await app.waitUntil(() => app.layout("id:member-A / HK") === null);
@@ -3176,7 +3211,7 @@ test("shows the nodes of one place", async () => {
   // Clearing goes back to all, not to half of them.
   await app.press("id:clear-search");
   await app.waitFor("id:member-A / HK");
-  await app.waitFor("id:member-NODE");
+  await app.waitFor("id:member-A / JP");
 });
 
 test("puts nodes under their subscriptions, and says once what those have in common", async () => {
@@ -3188,6 +3223,7 @@ test("puts nodes under their subscriptions, and says once what those have in com
   state.exits = members.map(({ name }) => ({ ...exit, node: name, country: country(name) }));
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:toggle");
+  await app.press("id:page-nodes");
   await app.waitFor("id:member-B / b2");
   // The mock gives 0, 100, 200 and 300 ms: the subscription of the fastest comes first.
   await app.press("id:test-NODE");
@@ -3212,6 +3248,7 @@ test("keeps the subscriptions in their places when a node far down is in use", a
   state.groups = state.groups.map((g) => (g.name === "NODE" ? { ...g, now: "B / B39", members } : g));
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:toggle");
+  await app.press("id:page-nodes");
   await app.waitFor("id:member-B / B39");
   const titles = () => app.texts().filter((t) => /^[AB]$/.test(t));
   expect(titles().slice(-2)).toEqual(["A", "B"]);
@@ -3238,6 +3275,7 @@ test("shows a flag once, and a city without a Chinese name as it is", async () =
   ];
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:toggle");
+  await app.press("id:page-nodes");
   await app.waitFor("text:🇯🇵 日本 Nagano");
   await app.waitFor("text:日本 大阪");
   await app.waitFor("text:台湾");
@@ -3252,6 +3290,7 @@ test("claims no more of a service than its answer", async () => {
   ];
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:toggle");
+  await app.press("id:page-nodes");
   await app.waitFor("text:🇯🇵 日本 东京 · 支持 Netflix");
   expect(app.texts()).toContain("🇯🇵 日本 东京 · 服务都支持");
 });
@@ -3366,4 +3405,115 @@ test("lets the user decide on the changes an AI tool wants", async () => {
   expect(app.texts()).toContain("规则已经变化，请重新读取规则");
   await app.press("id:decline-changes");
   await app.waitUntil(() => app.layout("id:decline-changes") === null);
+});
+
+test("says on the first page which way the traffic takes", async () => {
+  const { state, options } = backend();
+  const app = await open("./src/Preview.tsx", options);
+  await app.waitFor("text:未运行");
+  const says = () => app.texts("id:headline").join();
+  const shows = (text: string) => app.waitUntil(() => app.texts().some((t) => t.includes(text)));
+  expect(says()).toBe("未运行");
+  await app.press("id:start");
+  await app.waitFor("text:没有接管流量，仅代理端口可用");
+  expect(says()).toBe("运行中");
+  await app.press("id:side-system-proxy");
+  await app.waitUntil(() => says() === "流量经过 HK");
+  // Nobody looked yet where the node comes out, and that only happens when it is asked for.
+  await app.press("id:check-exits");
+  await shows("203.0.113.7");
+  await app.waitFor("text:Netflix");
+  expect(app.layout("id:check-exits")).toBeNull();
+  await app.press("id:mode-direct");
+  await app.waitUntil(() => state.mode === "direct");
+  state.mainWay = "DIRECT";
+  await app.waitFor("text:全部流量直接出去，不经过节点。");
+  // Those on the default route are named too, as there is room for a name.
+  state.groups = [
+    ...state.groups,
+    ...["甲", "乙", "丙", "丁"].map((name) => ({
+      ...state.groups[0]!,
+      name,
+      now: "PROXY",
+      members: [{ name: "PROXY" }],
+    })),
+  ];
+  await app.waitFor("id:see-group-丁");
+  // From each card to what it is about.
+  await app.press("id:see-group-PROXY");
+  await app.waitFor("id:member-NODE");
+  await app.press("id:page-overview");
+  await app.press("id:way-rules");
+  await app.waitFor("text:a.example");
+});
+
+test("divides the traffic of today by where it went, and leaves nothing out", async () => {
+  const { state, options } = backend();
+  const share = (name: string, download: number) => ({ name, upload: 0, download });
+  const all = { upload: 0, programs: [], days: [] };
+  state.traffic = () => ({ ...all, download: 4000, nodes: [share("A / HK", 2000), share("DIRECT", 1000)] });
+  const app = await open("./src/Preview.tsx", options);
+  await app.waitFor("text:经过节点");
+  const texts = app.texts();
+  const after = (name: string) => texts.slice(texts.indexOf(name) + 1).slice(0, 2);
+  expect(after("经过节点")).toEqual(["2.0 KB", "50%"]);
+  expect(after("短连接")).toEqual(["1.0 KB", "25%"]);
+  // A day without any says so, in the lists too.
+  state.traffic = () => ({ ...all, download: 0, nodes: [] });
+  await app.clock!.runFor(5000);
+  await app.press("id:feed-programs");
+  await app.waitUntil(() => app.texts().filter((t) => t === "今天还没有流量").length === 2);
+  await app.press("id:feed-week");
+  await app.waitFor("text:这段时间还没有流量，统计在云帆运行时进行。");
+  await app.press("id:feed-connections");
+});
+
+test("draws the speeds as a wave that keeps its shape as it goes by", () => {
+  const speeds = Array.from({ length: 61 }, (_, i) => (i % 9 ? 2_000 : 900_000));
+  const [before, after] = [wave(speeds.slice(0, 60), 60), wave(speeds.slice(1), 60)];
+  // It went on by one second, which is a few points.
+  const step = (before.length - 1) / drawn(60);
+  after.slice(0, -step).forEach((point, i) => expect(point.front).toBeCloseTo(before[i + step]!.front, 6));
+  // Without any the water is still, and never below the ground.
+  expect(new Set(wave([], 60).map((p) => p.front)).size).toBe(1);
+  expect(Math.min(...before.map((p) => p.back))).toBeGreaterThan(0);
+});
+
+test("lists all at once on the first page of a high window", async () => {
+  const { state, options } = backend();
+  const app = await open("./src/Preview.tsx", { ...options, width: 1400, height: 1400 });
+  await app.waitFor("text:今天的软件");
+  expect(app.layout("id:feed-programs")).toBeNull();
+  expect(app.texts()).toContain("最近 7 天");
+  await app.press("id:toggle");
+  // The connections are asked for, though no list of them was chosen.
+  await app.waitFor("text:a.example:443");
+  // There is room for more of them, and only so many are drawn.
+  const many = Array.from({ length: 60 }, (_, i) => ({ ...connection, id: `m${i}`, host: `m${i}.example:443` }));
+  state.poll = () => ({ upload: 0, download: 0, uploadRate: 0, downloadRate: 0, connections: many });
+  const hosts = () => app.texts().filter((t) => /^m\d+\.example:443$/.test(t)).length;
+  await app.waitUntil(() => hosts() > 7);
+  expect(hosts()).toBeLessThan(30);
+});
+
+test("leads from the first page to what needs the user", async () => {
+  const { state, options } = backend();
+  state.subscriptions = state.subscriptions.map((s) => ({ ...s, failures: 3 }));
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:see-subscriptions");
+  await app.waitFor("id:update-A");
+});
+
+test("lists on the first page what moved the most, and how much of the subscription is left", async () => {
+  const { state, options } = backend();
+  const more = { ...connection, id: "c2", host: "b.example:443", downloadTotal: 9_000_000 };
+  state.poll = () => ({ upload: 0, download: 0, uploadRate: 0, downloadRate: 0, connections: [connection, more] });
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:toggle");
+  await app.waitFor("text:2 个连接");
+  const hosts = () => app.texts().filter((t) => /^[ab]\.example:443$/.test(t));
+  expect(hosts()).toEqual(["b.example:443", "a.example:443"]);
+  expect(app.texts()).toContain("剩余，共 2.0 KB");
+  await app.press("id:see-all-subscriptions");
+  await app.waitFor("id:update-A");
 });

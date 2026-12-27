@@ -12,7 +12,7 @@ export function Notice(props: { text: string; detail?: string; tone?: keyof type
   const motion = createMotion({ enter: ARRIVE });
   return (
     <View
-      class={`flex-row items-center gap-2 rounded-lg border border-border px-3 py-2 ${SURFACE[tone()]}`}
+      class={`flex-row items-center gap-2 rounded-lg border border-border px-4 py-2 ${SURFACE[tone()]}`}
       style={motion.style}
       accessibilityLiveRegion="polite"
     >

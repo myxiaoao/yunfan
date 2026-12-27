@@ -26,7 +26,7 @@ import { Button } from "./ui/button";
 import { Switch } from "./ui/choice";
 import { Clipped } from "./ui/clipped";
 import { confirm } from "./ui/dialog";
-import { Label } from "./ui/label";
+import { Baseline, Label } from "./ui/label";
 import { Above, Empty, Problem } from "./ui/layout";
 import { List, MovableRow } from "./ui/list";
 import { Dropdown } from "./ui/menu";
@@ -85,13 +85,13 @@ export function GroupsPage() {
   };
   return (
     <View class="flex-1">
-      <PageBar>
-        <ViewTabs />
-        <Label kind="detail" class="flex-1 truncate px-1 tabular-nums">
-          {saving()
-            ? t("common.saving")
-            : t("groupsPage.summary", { groups: counted("ruleGroup", ruleGroups().length) })}
-        </Label>
+      <PageBar
+        title={t("page.rules")}
+        about={
+          saving() ? t("common.saving") : t("groupsPage.summary", { groups: counted("ruleGroup", ruleGroups().length) })
+        }
+        below={<ViewTabs />}
+      >
         <Button testID="new-group" label={t("groupsPage.create")} onPress={addGroup} />
       </PageBar>
       <Above when={areRulesOff() || rulesProblem() !== ""}>
@@ -129,16 +129,18 @@ function GroupRow(props: { of: Run; onMove: (key: string, isAfter: boolean) => v
       menu={saving() ? undefined : groupActions(props.of)}
       onMove={props.onMove}
     >
-      <Clipped
-        kind="heading"
-        tone={!name() || isPaused(name()) ? "muted" : undefined}
-        class="w-48"
-        text={name() || t("common.ungrouped")}
-      />
-      <Clipped kind="note" class="flex-1" text={detailOf(name())} />
-      <Label kind="note" class="tabular-nums">
-        {summaryOf(props.of)}
-      </Label>
+      <Baseline>
+        <Clipped
+          kind="heading"
+          tone={!name() || isPaused(name()) ? "muted" : undefined}
+          class="w-48"
+          text={name() || t("common.ungrouped")}
+        />
+        <Clipped kind="note" class="flex-1" text={detailOf(name())} />
+        <Label kind="note" class="tabular-nums">
+          {summaryOf(props.of)}
+        </Label>
+      </Baseline>
       <If when={name()}>
         <Button
           testID={`see-${name()}`}

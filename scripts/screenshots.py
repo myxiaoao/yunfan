@@ -71,10 +71,31 @@ state.poll = () => ({
   upload: sum("upload") * 9, download: sum("download") * 11,
   uploadRate: sum("upload"), downloadRate: sum("download"), connections,
 });
+const day = (back: number, download: number) => {
+  const at = new Date(Date.now() - back * 86_400_000);
+  const two = (n: number) => String(n).padStart(2, "0");
+  return moved(`${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`, download, download / 14);
+};
+const moved = (name: string, download: number, upload: number) => ({ name, download: download * 1e6, upload: upload * 1e6 });
+state.traffic = () => ({
+  download: 5_240e6, upload: 412e6,
+  days: [day(6, 3100), day(5, 6020), day(4, 1450), day(3, 3260), day(2, 5110), day(1, 2380), day(0, 5240)],
+  nodes: [
+    moved(tag(3), 2610, 190), moved("DIRECT", 1480, 96), moved(tag(0), 742, 61), moved(tag(6), 214, 30), moved(tag(4), 96, 12),
+  ],
+  programs: [
+    moved("Google Chrome", 2180, 120), moved("Safari", 1105, 64), moved("Git", 702, 88), moved("NeteaseMusic", 640, 18),
+    moved("Code Helper", 412, 96),
+  ],
+});
 state.ports = [
   { port: 7901, target: tag(6), note: "工作用的浏览器", rules: [], user: "", down: 0, up: 0 },
   { port: 7902, target: tag(2), note: "下载", rules: [], user: "me", down: 50, up: 10 },
 ];
+state.subscriptions = state.subscriptions.map((s: any) => ({
+  ...s, name: "主力", used: 42e9, total: 100e9, expire: Date.now() + 30 * 86_400_000, updated: Date.now() - 3_600_000,
+}));
+state.groups.push(group("流媒体", tag(4), all), group("GitHub", "DIRECT", [{ name: "DIRECT" }, { name: "节点选择" }]));
 Object.assign(state.settings, { tun: true, authorized: true, language: "LANGUAGE" });
 state.update = { installed: "1.14.11", latest: "1.14.11", newer: false };
 native["Kernel.test"] = () => {};
@@ -82,10 +103,16 @@ native["Ports.targets"] = () => ["DIRECT", "PROXY", ...all.map((n) => n.name)];
 native["Rules.targets"] = () => ["DIRECT", "REJECT", "PROXY", "节点选择", "自动选择"];
 """
 
+# The speeds of the last minute, as if the window had been open for it.
+MINUTE = """state<Rate[]>(Array.from({ length: 58 }, (_, i) => {
+  const wave = 0.55 + 0.3 * Math.sin(i / 5) + 0.15 * Math.sin(i / 1.7);
+  return { at: Date.now() - (58 - i) * 1000, down: 9.8e6 * wave, up: 4e5 * (1.1 - wave) };
+}))"""
+
 # The same data for the English pictures.
 ENGLISH = {
     "香港": "Hong Kong", "东京": "Tokyo", "新加坡": "Singapore", "首尔": "Seoul", "洛杉矶": "Los Angeles",
-    "法兰克福": "Frankfurt", "伦敦": "London", "备用": "Backup", "主力": "Main", "节点选择": "Select",
+    "法兰克福": "Frankfurt", "伦敦": "London", "备用": "Backup", "主力": "Main", "流媒体": "Streaming", "节点选择": "Select",
     "自动选择": "Auto", "域名包含": "Domain contains", "域名": "Domain", "规则集": "Rule set", "软件": "App",
     "其他流量": "Other traffic", "家里的 NAS": "NAS at home", "办公室": "Office", "自己的设备": "My devices",
     "ChatGPT、Claude 等": "ChatGPT, Claude and more", "编辑器插件": "Editor plug-ins", "广告拦截": "Ad blocking",
@@ -97,18 +124,20 @@ SHOTS = """
 import { open, test } from "nsh/test";
 for (const scheme of ["light", "dark"] as const) {
   test(scheme, async () => {
-    const app = await open("./src/Preview.tsx", { width: 1080, height: 700 } as never);
+    const app = await open("./src/Preview.tsx", { width: 1280, height: 830 } as never);
     await app.setColorScheme(scheme);
     const shot = async (name: string) => {
       await app.wait(500);
       await app.screenshot(`OUT/${name}-${scheme}.png`);
     };
     await app.press("id:toggle");
-    await app.waitFor("text:东京 02");
-    await app.press("id:group-PROXY");
-    await app.press("id:group-节点选择");
-    await app.hover("id:page-nodes");
+    await app.waitFor("id:way-node");
+    await app.hover("id:page-overview");
     await app.wait(1200);
+    await shot("overview");
+    await app.press("id:page-nodes");
+    await app.waitFor("id:group-节点选择");
+    await app.hover("id:page-nodes");
     await shot("nodes");
     await app.press("id:page-connections");
     await shot("connections");
@@ -148,11 +177,16 @@ def draw(language, out, translate):
         (mock / "nsh.json").write_text(json.dumps(meta | {"id": "local.yunfan.screenshots", "name": "YunfanScreenshots"}))
         for file in (mock / "src").rglob("*.ts*"):
             file.write_text(file.read_text().replace('from "app-native"', 'from "./stub"'))
-        # A picture is taken once all is still, which the boat never is.
+        # A picture is taken once all is still, which the boat and the chart never are.
         motion = mock / "src/ui/motion.ts"
-        moving = "const isWatched = () => focusedWindow() !== null && !reduceMotion();"
+        moving = 'const isWatched = () => lifecycle() !== "background" && !reduceMotion();'
         assert moving in motion.read_text()
         motion.write_text(motion.read_text().replace(moving, "const isWatched = () => false;"))
+        # Nor does it wait a minute for the speeds of one.
+        rates = mock / "src/rates.ts"
+        empty = "state<Rate[]>([])"
+        assert empty in rates.read_text()
+        rates.write_text(rates.read_text().replace(empty, MINUTE))
         quiet = "export const notify = (..._: unknown[]) => {};\nexport const askToNotify = async () => {};\n"
         (mock / "src/notify.ts").write_text(quiet)
         (mock / "src/stub.ts").write_text(translate(stub()).replace("LANGUAGE", language))

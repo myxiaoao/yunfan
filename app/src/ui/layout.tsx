@@ -28,16 +28,40 @@ export function Stage(props: { lit: boolean; children?: JSX.Element }) {
 }
 
 /** A page that scrolls as a whole. `narrow` keeps what belongs together in reach of the eye in a wide
- * window. */
-export function Page(props: { narrow?: boolean; children?: JSX.Element }) {
+ * window. `fill` lets what grows in it reach the end of the window. */
+export function Page(props: { narrow?: boolean; fill?: boolean; children?: JSX.Element }) {
   return (
     <Scroll
       class="flex-1"
-      contentClass={`gap-3 px-4 pb-4 ${props.narrow ? "mx-auto w-full max-w-2xl" : ""}`}
+      contentClass={`gap-3 px-4 pb-4 ${props.fill ? "min-h-full" : ""} ${props.narrow ? "mx-auto w-full max-w-4xl" : ""}`}
       fadingEdgeLength={FADE}
     >
       {props.children}
     </Scroll>
+  );
+}
+
+/** Cards on a grid of four columns, or of two where there is no room for four. One can take two: `col-span-2`. */
+export function Board(props: { wide: boolean; children?: JSX.Element }) {
+  return <View class={`grid gap-3 ${props.wide ? "grid-cols-4" : "grid-cols-2"}`}>{props.children}</View>;
+}
+
+/** Cards beside each other, which share the width by their `class`. */
+export function Beside(props: { children?: JSX.Element }) {
+  return <View class="flex-row gap-3">{props.children}</View>;
+}
+
+/** A list of things, and beside it the one of them that shows in full. Each scrolls by itself. */
+export function Halves(props: { list: JSX.Element; children?: JSX.Element }) {
+  return (
+    <View class="min-h-0 flex-1 flex-row border-t border-border bg-background">
+      <Scroll class="w-52 shrink-0 border-e border-border bg-canvas" contentClass="gap-2 p-2">
+        {props.list}
+      </Scroll>
+      <Scroll class="min-w-0 flex-1" contentClass="gap-4 p-4" fadingEdgeLength={FADE}>
+        {props.children}
+      </Scroll>
+    </View>
   );
 }
 

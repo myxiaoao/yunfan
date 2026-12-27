@@ -19,9 +19,13 @@ export function Hint(props: { text: string }) {
 }
 
 /** The pointer resting on it shows all of it, or `detail`. */
-export function Clipped(props: LabelLook & { text: string; detail?: string }) {
+export function Clipped(props: LabelLook & { text: string; detail?: string; testID?: string }) {
   return (
-    <Text class={`${labelClass(props)} truncate`} tooltip={<Hint text={props.detail ?? props.text} />}>
+    <Text
+      testID={props.testID}
+      class={`${labelClass(props)} truncate`}
+      tooltip={<Hint text={props.detail ?? props.text} />}
+    >
       {props.text}
     </Text>
   );

@@ -7,10 +7,17 @@ import { read } from "./settings";
 import { state } from "./state";
 import type { IconName } from "./ui/icon";
 
-export type Page = "nodes" | "connections" | "rules" | "subscriptions" | "logs" | "settings";
+export type Page = "overview" | "nodes" | "connections" | "rules" | "subscriptions" | "logs" | "settings";
 
-/** In their order: what says where the traffic goes, what became of it, and the settings. */
+/** In their order: how it stands, what says where the traffic goes, what became of it, and the settings. */
 export const PAGES: { value: Page; label: string; icon: IconName }[] = [
+  {
+    value: "overview",
+    get label() {
+      return t("page.overview");
+    },
+    icon: "compass",
+  },
   {
     value: "nodes",
     get label() {
@@ -55,7 +62,7 @@ export const PAGES: { value: Page; label: string; icon: IconName }[] = [
   },
 ];
 
-const [page, setPage] = state<Page>("nodes");
+const [page, setPage] = state<Page>("overview");
 /** What the rules page shows: the rules, their groups, the programs with their own, or the lists rules
  * name. */
 export type RulesView = "rules" | "groups" | "programs" | "sets";

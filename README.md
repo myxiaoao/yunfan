@@ -21,8 +21,8 @@ English · [简体中文](README.zh-CN.md)
 </div>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/en/nodes-dark.png">
-  <img src="docs/images/en/nodes-light.png" alt="The Nodes page: nodes listed by group, with their delay, exit country and the services that work">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/en/overview-dark.png">
+  <img src="docs/images/en/overview-light.png" alt="The Overview: the route the traffic takes, the speed of the last minute, and today’s traffic">
 </picture>
 
 Yunfan is for Mac users who have several subscriptions and need different apps and browsers to always exit in different regions. It does not provide any nodes: bring your own subscription or node links. The interface is in English and Simplified Chinese.
@@ -87,9 +87,9 @@ Tell me what to click when something has to be done in Yunfan, and ask me before
 
 ## Screenshots
 
-| Connections | Rules |
+| Nodes | Rules |
 | --- | --- |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/en/connections-dark.png"><img src="docs/images/en/connections-light.png" alt="The Connections page"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/en/rules-dark.png"><img src="docs/images/en/rules-light.png" alt="The Rules page"></picture> |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/en/nodes-dark.png"><img src="docs/images/en/nodes-light.png" alt="The Nodes page"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/en/rules-dark.png"><img src="docs/images/en/rules-light.png" alt="The Rules page"></picture> |
 
 The nodes and data in the screenshots are made up.
 

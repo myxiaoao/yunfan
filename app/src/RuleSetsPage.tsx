@@ -1,5 +1,5 @@
 // The lists the rules name: those the user writes, and those that are downloaded and how old they are.
-import { signal, View, windowSize } from "nsh";
+import { signal, View } from "nsh";
 import type { MenuItem } from "nsh/desktop";
 import type { RuleSet } from "app-native";
 import { recent } from "./format";
@@ -33,7 +33,7 @@ import { Clipped } from "./ui/clipped";
 import { confirm } from "./ui/dialog";
 import { TextField } from "./ui/field";
 import { onEscape } from "./ui/keys";
-import { Label } from "./ui/label";
+import { Baseline, Label } from "./ui/label";
 import { Above, Empty, Problem } from "./ui/layout";
 import { List, ListRow } from "./ui/list";
 import { Dropdown } from "./ui/menu";
@@ -61,8 +61,6 @@ const INTERVALS: { value: number | null; label: string }[] = [
     },
   },
 ];
-/** The width of the window that holds the number of sets beside the buttons. */
-const ROOM_FOR_COUNT = 960;
 /** What the kernel sees nothing of in a set the user writes. */
 const COMMENT = /^\s*($|#|;|\/\/)/;
 /** More conditions than fit in the widest row. */
@@ -72,11 +70,7 @@ const isUpdating = (name: string) => updating().includes(ALL_SETS) || updating()
 export function RuleSetsPage() {
   return (
     <View class="flex-1">
-      <PageBar>
-        <ViewTabs />
-        <Label kind="detail" class="flex-1 truncate px-1 tabular-nums">
-          {windowSize().width < ROOM_FOR_COUNT ? "" : counted("ruleSet", ruleSets().length)}
-        </Label>
+      <PageBar title={t("page.rules")} about={counted("ruleSet", ruleSets().length)} below={<ViewTabs />}>
         <Select
           testID="sets-interval"
           accessibilityLabel={t("ruleSetsPage.interval")}
@@ -252,11 +246,13 @@ function SetRow(props: { of: RuleSet }) {
   return (
     <View>
       <ListRow divided menu={isBusy() ? undefined : actions()}>
-        <Clipped class="w-48" text={props.of.name} />
-        <Clipped kind="note" class="flex-1" text={props.of.url ?? listed(lines()?.slice(0, MOST_SHOWN) ?? [])} />
-        <Label kind="note" class="tabular-nums">
-          {about()}
-        </Label>
+        <Baseline>
+          <Clipped class="w-48" text={props.of.name} />
+          <Clipped kind="note" class="flex-1" text={props.of.url ?? listed(lines()?.slice(0, MOST_SHOWN) ?? [])} />
+          <Label kind="note" class="tabular-nums">
+            {about()}
+          </Label>
+        </Baseline>
         <If when={props.of.text != null}>
           <Button
             testID={`edit-set-${props.of.name}`}

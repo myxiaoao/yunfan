@@ -6,6 +6,7 @@ import { devices, devicesProblem, loadDevices, saveDevice, savingDevice, titleOf
 import { showMaker } from "./connection-view";
 import { newDraft } from "./drafts";
 import { bytes, dateTime, rate } from "./format";
+import { kindOfWay } from "./groups";
 import { counted, t } from "./i18n";
 import { openSettings } from "./navigation";
 import { PageBar } from "./PageBar";
@@ -15,11 +16,12 @@ import { Button } from "./ui/button";
 import { Clipped } from "./ui/clipped";
 import { TextField } from "./ui/field";
 import { onEscape } from "./ui/keys";
-import { Label } from "./ui/label";
+import { Baseline, Label } from "./ui/label";
 import { Above, Empty, Problem } from "./ui/layout";
 import { List, ListEditor, ListRow } from "./ui/list";
 import { Dropdown } from "./ui/menu";
 import { Select } from "./ui/select";
+import { WayMark } from "./ui/way";
 
 const REFRESH_MS = 2000;
 
@@ -41,24 +43,20 @@ export function DevicesView(props: { tabs: JSX.Element }) {
   };
   return (
     <View class="flex-1">
-      <PageBar>
-        {props.tabs}
-        <Label kind="detail" class="flex-1 px-1 tabular-nums">
-          {devices()?.length ? counted("device", devices()!.length) : ""}
-        </Label>
+      <PageBar
+        title={t("page.connections")}
+        about={devices()?.length ? counted("device", devices()!.length) : ""}
+        below={props.tabs}
+      >
         <Button testID="open-share" label={t("devicesView.settings")} onPress={() => openSettings("sharing")} />
       </PageBar>
       <Above when={devicesProblem() !== "" || !!devices()?.length}>
         <Problem text={devicesProblem()} />
         <If when={isShared() && devices()?.length}>
-          <Label kind="note" class="px-1">
-            {t("devicesView.effect")}
-          </Label>
+          <Label kind="note">{t("devicesView.effect")}</Label>
         </If>
         <If when={!isShared() && devices()?.length}>
-          <Label kind="note" class="px-1">
-            {t("devicesView.closed")}
-          </Label>
+          <Label kind="note">{t("devicesView.closed")}</Label>
         </If>
       </Above>
       <List
@@ -113,27 +111,30 @@ function DeviceRow(props: { of: Device }) {
   ];
   return (
     <ListRow divided menu={savingDevice() ? undefined : actions()}>
-      <Clipped class="flex-1" text={titleOf(props.of)} />
-      <Clipped
-        kind="note"
-        class="flex-1"
-        text={about()
-          .filter((p) => p !== "")
-          .join(" · ")}
-      />
-      <Label kind="note" class="w-20 text-end tabular-nums">
-        {now()}
-      </Label>
-      <Label kind="note" class="w-20 text-end tabular-nums">
-        {rate(props.of.download)}
-      </Label>
-      <Clipped
-        kind="note"
-        class="w-28 text-end tabular-nums"
-        text={today() ? t("devicesView.today", { traffic: bytes(today()) }) : ""}
-        detail={t("connections.moved", { down: bytes(props.of.todayDownload), up: bytes(props.of.todayUpload) })}
-      />
-      <View class="w-28 items-end">
+      <Baseline>
+        <Clipped class="flex-1" text={titleOf(props.of)} />
+        <Clipped
+          kind="note"
+          class="flex-1"
+          text={about()
+            .filter((p) => p !== "")
+            .join(" · ")}
+        />
+        <Label kind="note" class="w-20 text-end tabular-nums">
+          {now()}
+        </Label>
+        <Label kind="note" class="w-20 text-end tabular-nums">
+          {rate(props.of.download)}
+        </Label>
+        <Clipped
+          kind="note"
+          class="w-28 text-end tabular-nums"
+          text={today() ? t("devicesView.today", { traffic: bytes(today()) }) : ""}
+          detail={t("connections.moved", { down: bytes(props.of.todayDownload), up: bytes(props.of.todayUpload) })}
+        />
+      </Baseline>
+      <View class="w-36 flex-row items-center">
+        <WayMark of={kindOfWay(props.of.target)} off={!props.of.target} />
         <Select
           testID={`device-target-${props.of.key}`}
           accessibilityLabel={t("devicesView.route", { name: titleOf(props.of) })}

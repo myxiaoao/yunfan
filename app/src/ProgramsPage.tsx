@@ -3,7 +3,7 @@ import { resource, signal, View } from "nsh";
 import { Traffic, type Rule } from "app-native";
 import { DoneNotice } from "./DoneNotice";
 import { bytes } from "./format";
-import { linesOf } from "./groups";
+import { kindOfWay, linesOf } from "./groups";
 import { counted, listed, t } from "./i18n";
 import { snapshot } from "./kernel";
 import { PageBar } from "./PageBar";
@@ -12,10 +12,11 @@ import { areRulesOff, isBlind, ModeNotice, RightsNotice, ViewTabs } from "./Rule
 import { matches } from "./search";
 import { Clipped } from "./ui/clipped";
 import { SearchField } from "./ui/field";
-import { Label } from "./ui/label";
+import { Baseline, Label } from "./ui/label";
 import { Above, Empty, Problem } from "./ui/layout";
 import { List, ListRow } from "./ui/list";
 import { Select } from "./ui/select";
+import { WayMark } from "./ui/way";
 
 const KIND = "process_name";
 /** The days whose programs are listed. */
@@ -61,19 +62,24 @@ export function ProgramsPage() {
   };
   return (
     <View class="flex-1">
-      <PageBar>
-        <ViewTabs />
-        <SearchField
-          value={search()}
-          placeholder={t("programsPage.search")}
-          onChange={({ value }) => search.set(value)}
-        />
-        <Label kind="detail" class="px-1 tabular-nums">
-          {saving()
+      <PageBar
+        title={t("page.rules")}
+        about={
+          saving()
             ? t("common.saving")
-            : t("programsPage.recent", { programs: counted("program", programs().length), days: DAYS })}
-        </Label>
-      </PageBar>
+            : t("programsPage.recent", { programs: counted("program", programs().length), days: DAYS })
+        }
+        below={
+          <>
+            <ViewTabs />
+            <SearchField
+              value={search()}
+              placeholder={t("programsPage.search")}
+              onChange={({ value }) => search.set(value)}
+            />
+          </>
+        }
+      />
       <Above when={areRulesOff() || isBlind() || rulesProblem() !== ""}>
         <ModeNotice />
         <RightsNotice />
@@ -105,12 +111,15 @@ function ProgramRow(props: { of: Program }) {
   ];
   return (
     <ListRow divided>
-      <Clipped class="w-56" text={name()} />
-      <Clipped kind="note" class="flex-1" text={ways() ? t("programsPage.now", { ways: ways() }) : ""} />
-      <Label kind="note" class="w-20 text-end tabular-nums">
-        {props.of.moved ? bytes(props.of.moved) : ""}
-      </Label>
-      <View class="w-32 items-end">
+      <Baseline>
+        <Clipped class="w-56" text={name()} />
+        <Clipped kind="note" class="flex-1" text={ways() ? t("programsPage.now", { ways: ways() }) : ""} />
+        <Label kind="note" class="w-20 text-end tabular-nums">
+          {props.of.moved ? bytes(props.of.moved) : ""}
+        </Label>
+      </Baseline>
+      <View class="w-36 flex-row items-center">
+        <WayMark of={kindOfWay(ruleOf(name())?.target ?? "")} off={!ruleOf(name())} />
         <Select
           testID={`program-${name()}`}
           accessibilityLabel={t("programsPage.routeOf", { name: name() })}

@@ -1,5 +1,6 @@
 // What the app does while it runs, whether its window shows or not.
 import { keepAnswering } from "./agent";
+import { feed, showsAll } from "./connection-view";
 import { loadExits } from "./exits";
 import { keepLookingAtGateway } from "./gateway";
 import { keepHealthy } from "./health";
@@ -15,7 +16,10 @@ import { loadFirst } from "./subscriptions";
 export function start(shown: () => Page | null) {
   void loadFirst();
   void open();
-  const listed = () => shown() === "connections" || (shown() === "rules" && rulesView() === "programs");
+  const listed = () => {
+    if (shown() === "overview") return showsAll() || feed() === "connections";
+    return shown() === "connections" || (shown() === "rules" && rulesView() === "programs");
+  };
   keepFresh(shown, listed, () => settings().traySpeed);
   keepHealthy(() => shown() !== null);
   keepRuleSets();

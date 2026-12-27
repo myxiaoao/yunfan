@@ -8,7 +8,7 @@ import { addSite, culprit, didOpen, loadSites, own, removeSite, results, sites, 
 import { Button, IconButton } from "./ui/button";
 import { Clipped } from "./ui/clipped";
 import { TextField } from "./ui/field";
-import { Label } from "./ui/label";
+import { Baseline, Label } from "./ui/label";
 import { Problem, Tall } from "./ui/layout";
 
 export function SiteCheck() {
@@ -94,11 +94,13 @@ function Site(props: { host: string }) {
   return (
     <View class="gap-0.5">
       <View class="min-h-6 flex-row items-center gap-3" testID={`site-${props.host}`}>
-        <Label class="w-44 truncate">{props.host}</Label>
-        <Clipped kind="note" class="flex-1" text={way()} />
-        <Label tone={isBad() ? "danger" : didOpen(result()) && !isBusy() ? "success" : "muted"} class="tabular-nums">
-          {answer()}
-        </Label>
+        <Baseline>
+          <Label class="w-44 truncate">{props.host}</Label>
+          <Clipped kind="note" class="flex-1" text={way()} />
+          <Label tone={isBad() ? "danger" : didOpen(result()) && !isBusy() ? "success" : "muted"} class="tabular-nums">
+            {answer()}
+          </Label>
+        </Baseline>
         <If when={isBad()}>
           <IconButton quiet small icon="scrollText" label={t("connections.log")} onPress={seeLog} />
         </If>

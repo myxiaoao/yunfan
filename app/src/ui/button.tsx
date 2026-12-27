@@ -3,6 +3,7 @@ import { createMotion, effect, Text, View, type ContextMenuEvent, type JSX } fro
 import { Button as BaseButton, Toggle, ToggleGroup } from "nsh/base";
 import { Hint } from "./clipped";
 import { Icon, type IconName } from "./icon";
+import { Baseline } from "./label";
 import { PRESS, PRESS_ICON, SWAP, TINT } from "./motion";
 
 /** The ring the keyboard's focus shows, the same on every control. */
@@ -15,18 +16,22 @@ export const SURFACE = {
   secondary: "bg-secondary hover:bg-secondary-hover active:bg-secondary-active aria-expanded:bg-secondary-active",
   danger: "bg-destructive/10 hover:bg-destructive/20 active:bg-destructive/30",
   ghost: QUIET,
+  /** Over a picture. */
+  light: "bg-white/90 hover:bg-white active:bg-white/80",
 };
 const LABEL = {
   primary: "text-primary-foreground",
   secondary: "text-secondary-foreground",
   danger: "text-destructive",
   ghost: "text-foreground",
+  light: "text-deep",
 };
 const SPINNER = {
   primary: "tint-primary-foreground",
   secondary: "tint-secondary-foreground",
   danger: "tint-destructive",
   ghost: "tint-foreground",
+  light: "tint-deep",
 };
 /** Those of a control that takes no presses now. It is not faded: the text stays as easy to read as any. */
 export const OFF = { surface: "bg-muted", text: "text-muted-foreground" };
@@ -146,7 +151,7 @@ export function Disclosure(props: { expanded: boolean; testID?: string; children
       class={`min-h-6 flex-1 flex-row items-center gap-3 rounded-md px-1 hover:bg-secondary-hover active:bg-secondary-active ${TINT} ${FOCUS_RING}`}
     >
       <Icon name="chevronRight" turned={props.expanded} />
-      {props.children}
+      <Baseline>{props.children}</Baseline>
     </BaseButton>
   );
 }
@@ -185,7 +190,7 @@ export function Options(props: {
     <ToggleGroup
       accessibilityLabel={props.accessibilityLabel}
       disabled={props.disabled}
-      class={props.cards ? "grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-2" : "flex-row flex-wrap gap-2"}
+      class={props.cards ? "grid grid-cols-[repeat(auto-fill,minmax(190px,1fr))] gap-2" : "flex-row flex-wrap gap-2"}
     >
       {props.children}
     </ToggleGroup>
@@ -194,7 +199,7 @@ export function Options(props: {
 
 /** Among `cards`: what those after it have in common, on a line of its own. */
 export function CardsTitle(props: { children?: JSX.Element }) {
-  return <View class="col-span-full flex-row items-center gap-2 px-1 pt-2 first:pt-0">{props.children}</View>;
+  return <View class="col-span-full flex-row items-center gap-2 pt-2 first:pt-0">{props.children}</View>;
 }
 
 /** One of several things to choose from, which shows more than a label. Disabled, it only informs. A
@@ -218,7 +223,37 @@ export function Option(props: {
       pressed={props.selected}
       disabled={props.disabled}
       onChange={props.onPress}
-      class={`group rounded-md border border-border bg-background/60 px-3 hover:bg-secondary-hover active:bg-secondary-active aria-pressed:border-primary aria-pressed:bg-secondary disabled:border-transparent ${props.card ? "min-w-0 gap-1 py-2" : "min-h-8 flex-row items-center gap-3"} ${TINT} ${FOCUS_RING}`}
+      class={`group rounded-md border border-border bg-background px-3 hover:bg-secondary-hover active:bg-secondary-active aria-pressed:border-primary aria-pressed:bg-chosen disabled:border-transparent ${props.card ? "min-w-0 gap-1 py-2" : "min-h-8 flex-row items-center gap-3"} ${TINT} ${FOCUS_RING}`}
+    >
+      {props.children}
+    </Toggle>
+  );
+}
+
+/** Holds the `Entry`s of a list that shows one of them in full beside it. */
+export function Entries(props: { accessibilityLabel: string; children?: JSX.Element }) {
+  return (
+    <ToggleGroup accessibilityLabel={props.accessibilityLabel} class="gap-0.5">
+      {props.children}
+    </ToggleGroup>
+  );
+}
+
+/** One of them, its lines one below the other. */
+export function Entry(props: {
+  selected: boolean;
+  onContextMenu?: (e: ContextMenuEvent) => void;
+  testID?: string;
+  children?: JSX.Element;
+  onPress: () => void;
+}) {
+  return (
+    <Toggle
+      testID={props.testID}
+      onContextMenu={props.onContextMenu}
+      pressed={props.selected}
+      onChange={props.onPress}
+      class={`min-w-0 gap-0.5 rounded-md px-2 py-2 hover:bg-secondary-hover active:bg-secondary-active aria-pressed:bg-chosen ${TINT} ${FOCUS_RING}`}
     >
       {props.children}
     </Toggle>

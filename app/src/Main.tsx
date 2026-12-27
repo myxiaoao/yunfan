@@ -4,6 +4,7 @@ import { Logs } from "./Logs";
 import { page } from "./navigation";
 import { NetworkCheck } from "./NetworkCheck";
 import { Nodes } from "./Nodes";
+import { Overview } from "./Overview";
 import { ImportDialog } from "./ImportDialog";
 import { ProposalDialog } from "./ProposalDialog";
 import { ReportDialog } from "./ReportDialog";
@@ -22,6 +23,9 @@ export function Main() {
     <View class="flex-1 flex-row">
       <Sidebar />
       <Stage lit={statusTone() === "success"}>
+        <If when={page() === "overview"}>
+          <Overview />
+        </If>
         <If when={page() === "nodes"}>
           <Nodes />
         </If>

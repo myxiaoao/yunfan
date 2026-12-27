@@ -18,7 +18,7 @@ import { search, view, type Shown } from "./connection-view";
 import { devices, loadDevices } from "./devices";
 import { DevicesView } from "./DevicesView";
 import { bytes, duration, rate } from "./format";
-import { linesOf } from "./groups";
+import { kindOfWay, linesOf } from "./groups";
 import { DoneNotice } from "./DoneNotice";
 import { clauses, counted, t } from "./i18n";
 import { disconnect, disconnectAll, snapshot, status } from "./kernel";
@@ -31,7 +31,6 @@ import { IconButton } from "./ui/button";
 import { Tabs } from "./ui/choice";
 import { confirm, Dialog } from "./ui/dialog";
 import { SearchField } from "./ui/field";
-import { Label } from "./ui/label";
 import { Above, Problem } from "./ui/layout";
 import { Dropdown } from "./ui/menu";
 import { Table, type DataTableColumn, type DataTableContextMenu, type DataTableSort } from "./ui/table";
@@ -131,6 +130,8 @@ const MOVED: DataTableColumn = {
   sortable: true,
 };
 const END: DataTableColumn = { key: "end", title: "", width: 48, sortable: false, resizable: false };
+/** What the mark before a node takes, which the program gives where there is little room. */
+const MARK = 20;
 /** The widths of the window that leave the other columns what they need to be read. */
 const ROOM_FOR = { rule: 1000, end: 1000, port: 1200, all: 1400 };
 function columns(): DataTableColumn[] {
@@ -142,10 +143,14 @@ function columns(): DataTableColumn[] {
     // Where the rule has no room, the site and the program share its place: the details have the rule.
     hasRule ? { ...host, grow: 2 } : { ...host, width: host.width! + rule!.width! / 2 },
     ...(hasAll ? [NETWORK] : []),
-    hasRule ? process : { ...process!, width: process!.width! + rule!.width! / 2 },
+    hasRule ? process : { ...process!, width: process!.width! + rule!.width! / 2 - MARK },
     ...(width >= ROOM_FOR.port ? [PORT] : []),
     // Before the node its group, which has to have room.
-    width >= ROOM_FOR.port ? { ...node!, title: t("connections.groupAndNode"), width: 160 } : node,
+    width >= ROOM_FOR.port
+      ? { ...node!, title: t("connections.groupAndNode"), width: 160 }
+      : hasRule
+        ? node
+        : { ...node!, width: node!.width! + MARK },
     ...(hasRule ? [rule] : []),
     download,
     upload,
@@ -161,6 +166,8 @@ const PORT_PART = /:\d+$/;
 const GROUP_PART = /^.* · /;
 
 const sort = signal<DataTableSort | null>(null);
+/** The first of its chain is where it went out. */
+const wayOfChain = (c?: Connection) => kindOfWay(c?.chain[0] ?? "");
 const showClosed = () => view() === "closed";
 
 const VIEWS: { value: Shown; label: string; testID: string }[] = [
@@ -329,16 +336,20 @@ function ConnectionTable() {
   };
   return (
     <View class="flex-1">
-      <PageBar>
-        <ViewTabs />
-        <SearchField
-          value={search()}
-          placeholder={t("connections.search")}
-          onChange={({ value }) => search.set(value)}
-        />
-        <Label kind="detail" class="px-1 tabular-nums">
-          {clauses([counted("connection", shown().length), order() && sort() ? t("connections.held") : ""])}
-        </Label>
+      <PageBar
+        title={t("page.connections")}
+        about={clauses([counted("connection", shown().length), order() && sort() ? t("connections.held") : ""])}
+        below={
+          <>
+            <ViewTabs />
+            <SearchField
+              value={search()}
+              placeholder={t("connections.search")}
+              onChange={({ value }) => search.set(value)}
+            />
+          </>
+        }
+      >
         <Dropdown testID="connections-more" accessibilityLabel={t("connections.more")} items={more()} />
       </PageBar>
       <Above when={rulesProblem() !== ""}>
@@ -360,6 +371,7 @@ function ConnectionTable() {
           onRowActivate={(e) => selected.set(shown()[e.row] ?? null)}
           onContextMenu={openMenu}
           faint={{ host: PORT_PART, node: GROUP_PART }}
+          marks={{ node: (row) => wayOfChain(shown()[row]) }}
           cells={{
             end: (row) => (
               <IconButton

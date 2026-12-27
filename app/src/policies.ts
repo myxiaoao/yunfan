@@ -61,6 +61,9 @@ export const { now: draft, change: changeDraft, leave: leaveDraft, close: closeD
 /** What a group can hold besides nodes. */
 const [candidates, setCandidates] = state<string[]>([]);
 const [savingPolicy, setSavingPolicy] = state(false);
+/** The group the page shows in full, or empty for the one that decides where most of the traffic goes. */
+const [shownGroup, showGroup] = state("");
+export { showGroup, shownGroup };
 /** Why the last action failed, and whether it was the change of `draft`. */
 const [policyProblem, setPolicyProblem] = state<{ inDraft: boolean; text: string } | null>(null);
 export { candidates, policyProblem, savingPolicy };
@@ -119,7 +122,9 @@ export async function savePolicy() {
   if (!now) return;
   const { old, name, choice, members, hasNodes, subscriptions, countries, services, locked } = now;
   const nodes = hasNodes ? { pattern: patternOf(now), subscriptions, countries, services } : null;
-  if (await act(true, () => Policies.save(old, { name, choice, members, nodes, locked }))) closeDraft();
+  if (!(await act(true, () => Policies.save(old, { name, choice, members, nodes, locked })))) return;
+  showGroup(name.trim());
+  closeDraft();
 }
 
 /** Lets these groups choose from all nodes too; whether it could. */

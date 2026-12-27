@@ -1,0 +1,165 @@
+_version: 2
+
+overview.seeTraffic:
+  en: "Details"
+  zh: "详情"
+
+overview.see:
+  en: "View"
+  zh: "查看"
+
+overview.through:
+  en: "Traffic goes through %{node}"
+  zh: "流量经过 %{node}"
+
+overview.direct:
+  en: "All traffic goes out directly, without a node."
+  zh: "全部流量直接出去，不经过节点。"
+
+overview.ownNetwork:
+  en: "Your own network"
+  zh: "本地网络"
+
+overview.notChecked:
+  en: "Not checked yet for this node."
+  zh: "这个节点还没有检测。"
+
+overview.checkExits:
+  en: "Check Exits"
+  zh: "检测出口"
+
+overview.today:
+  en: "Today"
+  zh: "今天"
+
+overview.byNode:
+  en: "Through nodes"
+  zh: "经过节点"
+
+overview.rest:
+  en: "Short-lived"
+  zh: "短连接"
+
+overview.restDetail:
+  en: "Connections shorter than a second: where they went is not counted."
+  zh: "不到一秒的连接，没有统计它们走哪里。"
+
+overview.noTraffic:
+  en: "No traffic today yet."
+  zh: "今天还没有流量"
+
+overview.programs:
+  en: "Apps today"
+  zh: "今天的软件"
+
+overview.tooShort:
+  en: "Only connections shorter than a second so far."
+  zh: "目前只有不到一秒的连接。"
+
+overview.peak:
+  en: "Peak %{rate}"
+  zh: "最高 %{rate}"
+
+overview.seeRules:
+  en: "See the rules"
+  zh: "查看规则"
+
+overview.leftOf:
+  en: "left of %{total}"
+  zh: "剩余，共 %{total}"
+
+overview.allSubscriptions:
+  en: "All Subscriptions"
+  zh: "全部订阅"
+
+overview.services:
+  en: "Services from here"
+  zh: "可用的服务"
+
+overview.needsNode:
+  en: "Shown while a node is in use."
+  zh: "使用节点时显示。"
+
+overview.refused:
+  en: "No"
+  zh: "不支持"
+
+overview.unclear:
+  en: "Unclear"
+  zh: "不确定"
+
+overview.memory:
+  en: "Memory %{size}"
+  zh: "内存 %{size}"
+
+overview.app:
+  en: "Yunfan"
+  zh: "云帆"
+
+overview.lists:
+  en: "Lists"
+  zh: "列表"
+
+overview.allGroups:
+  en: "All"
+  zh: "全部"
+
+overview.needsKernel:
+  en: "Shown once the kernel runs."
+  zh: "启动后显示策略组。"
+
+overview.seeGroup:
+  en: "See policy group %{name}"
+  zh: "查看策略组 %{name}"
+
+overview.moreGroups:
+  en: "%{count} more"
+  zh: "另有 %{count} 个策略组"
+
+overview.all:
+  en: "All traffic takes this route."
+  zh: "全部流量都走这条线路。"
+
+overview.byRules:
+  en: "%{rules} come first; everything else takes this route."
+  zh: "先看 %{rules}，没有命中的都走这条线路。"
+
+overview.from:
+  en: "From"
+  zh: "来源"
+
+overview.thisMac:
+  en: "This Mac"
+  zh: "这台 Mac"
+
+overview.onlyPort:
+  en: "Only port %{port}"
+  zh: "只有端口 %{port}"
+
+overview.choice:
+  en: "Routing"
+  zh: "分流"
+
+overview.node:
+  en: "Node"
+  zh: "节点"
+
+overview.exit:
+  en: "Exit"
+  zh: "出口"
+
+overview.exitUnknown:
+  en: "Not checked yet"
+  zh: "还没有检测"
+
+overview.lastMinute:
+  en: "Last 60 seconds"
+  zh: "最近 60 秒"
+
+overview.quickest:
+  en: "Fastest node %{delay}"
+  zh: "最快的节点 %{delay}"
+
+overview.usedToday:
+  en: "%{size} used today"
+  zh: "今天用了 %{size}"

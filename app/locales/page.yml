@@ -1,5 +1,9 @@
 _version: 2
 
+page.overview:
+  en: "Overview"
+  zh: "总览"
+
 page.nodes:
   en: "Nodes"
   zh: "节点"

@@ -1,6 +1,8 @@
 // The picture the app is named after: a boat that sails over the clouds. It says again what the state
 // says in words, so it has no name for the screen reader.
-import { Image, View } from "nsh";
+import { Image, View, type JSX } from "nsh";
+import { Clipped } from "./clipped";
+import { Label } from "./label";
 import { fading } from "./light";
 import { drift, RAISE, sway } from "./motion";
 import cloudBack from "./scene/cloud-back.svg";
@@ -9,43 +11,43 @@ import foreSail from "./scene/fore-sail.svg";
 import furled from "./scene/furled.svg";
 import hull from "./scene/hull.svg";
 import mainSail from "./scene/main-sail.svg";
+import water from "./scene/water.svg";
 
 const SIZE = {
-  /** Over the panel of the sidebar. */
-  band: { frame: "h-20 rounded-t-lg", boat: "mb-1 h-16", back: "h-8", front: "h-4.5", scale: 1 },
+  /** Across the top of a card, with words over its start: the boat keeps to the end. */
+  wide: { frame: "h-44 items-end pe-[16%]", boat: "mb-3 h-36", copies: 3 },
   /** By itself on a page. */
-  large: { frame: "h-44 w-full rounded-t-lg", boat: "mb-3 h-36", back: "h-16", front: "h-9", scale: 1.6 },
+  large: { frame: "h-44 items-center", boat: "mb-3 h-36", copies: 1 },
 };
-const CLOUD = "absolute start-0 bottom-0 object-cover object-top tint-background";
 const HALO = `bg-[radial-gradient(circle_closest-side,${fading("moon", 55)})]`;
 /** A sail set and taken in, from the side of the boat. */
 const SAIL = `absolute inset-x-0 top-0 h-[75.8%] w-full origin-bottom ${RAISE}`;
 const DOWN = "scale-y-0 opacity-0";
+/** Dark enough under words for them to be read over the lightest part of the sky. The clouds are before it. */
+const SHADE = `bg-[linear-gradient(to_right,${fading("deep", 78)})]`;
 /** The clouds repeat after this, and their pictures hold them twice. */
-const CLOUDS = 400;
+const CLOUDS = 640;
 /** The near ones go by faster. */
 const BACK_MS = 100_000;
 const FRONT_MS = 50_000;
 
 /** The clouds have the color of the page, and go over into it. `sailing` sets the sails, and the boat
- * goes on while the user is at the window. */
+ * goes on while the window can be seen. */
 export function Scene(props: { size: keyof typeof SIZE; sailing: boolean }) {
   const size = () => SIZE[props.size];
   const isSailing = () => props.sailing;
-  const width = () => CLOUDS * size().scale;
-  const back = drift(isSailing, width, BACK_MS);
-  const front = drift(isSailing, width, FRONT_MS);
+  const back = drift(isSailing, () => CLOUDS, BACK_MS);
+  const front = drift(isSailing, () => CLOUDS, FRONT_MS);
   const heave = sway(isSailing, 1.5, 5000);
   const roll = sway(isSailing, 1.5, 7000);
   return (
     <View
-      class={`items-center justify-end overflow-hidden bg-linear-to-b from-sky via-dawn via-55% to-horizon to-90% ${size().frame}`}
+      class={`w-full justify-end overflow-hidden rounded-t-2xl bg-linear-to-b from-sky via-dawn via-55% to-horizon to-90% ${size().frame}`}
     >
-      <Image
-        src={cloudBack}
-        class={`opacity-50 ${CLOUD} ${size().back}`}
-        style={{ width: width() * 2, transform: [{ translateX: back }] }}
-      />
+      <If when={props.size === "wide"}>
+        <View class={`absolute inset-0 ${SHADE}`} />
+      </If>
+      <Clouds src={cloudBack} x={back} copies={size().copies} class="h-16 opacity-50" />
       <View class={`aspect-[632/768] ${size().boat}`}>
         <View
           class={`absolute top-[10%] left-[57%] aspect-square w-[44%] ${RAISE} ${props.sailing ? "delay-300" : "translate-y-1/2 opacity-0"}`}
@@ -60,11 +62,58 @@ export function Scene(props: { size: keyof typeof SIZE; sailing: boolean }) {
           <Image src={foreSail} class={`${SAIL} ${props.sailing ? "delay-150" : DOWN}`} />
         </View>
       </View>
-      <Image
-        src={cloudFront}
-        class={`${CLOUD} ${size().front}`}
-        style={{ width: width() * 2, transform: [{ translateX: front }] }}
-      />
+      <Clouds src={cloudFront} x={front} copies={size().copies} class="h-9" />
+    </View>
+  );
+}
+
+/** A row of clouds, in as many pictures as reach across, that goes by as one. */
+function Clouds(props: { src: typeof cloudBack; x: ReturnType<typeof drift>; copies: number; class: string }) {
+  return (
+    <View
+      class={`absolute start-0 bottom-0 flex-row ${props.class}`}
+      style={{ width: CLOUDS * 2 * props.copies, transform: [{ translateX: props.x }] }}
+    >
+      <Each of={Array.from({ length: props.copies }, (_, i) => i)}>
+        {() => <Image src={props.src} class="h-full flex-1 object-cover object-top tint-background" />}
+      </Each>
+    </View>
+  );
+}
+
+/** The top of a card: the sky the boat sails under, with what a page says before all else written in it. The
+ * clouds go over into what is below. */
+export function Voyage(props: {
+  title: string;
+  detail: string;
+  sailing: boolean;
+  testID?: string;
+  children?: JSX.Element;
+}) {
+  return (
+    <View>
+      <Scene size="wide" sailing={props.sailing} />
+      <View class="absolute inset-0 max-w-[66%] gap-1 p-4">
+        <Clipped testID={props.testID} kind="display" tone="onPicture" text={props.title} />
+        <Label kind="detail" tone="onPicture">
+          {props.detail}
+        </Label>
+        <View class="flex-row gap-2 pt-2">{props.children}</View>
+      </View>
+    </View>
+  );
+}
+
+/** Water in a card, as high as the `share` that is left of something, behind what the card says of it. */
+export function Water(props: { share: number; short: boolean }) {
+  return (
+    <View class="absolute inset-0 justify-end overflow-hidden rounded-2xl" style={{ pointerEvents: "none" }}>
+      <View class={`min-h-5 ${RAISE}`} style={{ height: `${Math.min(1, Math.max(0, props.share)) * 100}%` }}>
+        <Image src={water} class={`h-5 w-full object-fill ${props.short ? "tint-warning/20" : "tint-primary/15"}`} />
+        <View
+          class={`flex-1 bg-linear-to-b ${props.short ? "from-warning/20 to-warning/10" : "from-primary/15 to-primary/5"}`}
+        />
+      </View>
     </View>
   );
 }

@@ -1,7 +1,15 @@
 // The app's motion: how long things take, how they ease, and how far they go. Nothing else names a
 // duration. All of it is still when the user asks for less motion.
-import { createAnimatedValue, Easing, effect, LayoutAnimation, reduceMotion, type MotionSpec } from "nsh";
-import { focusedWindow } from "nsh/desktop";
+import {
+  createAnimatedValue,
+  Easing,
+  effect,
+  LayoutAnimation,
+  lifecycle,
+  reduceMotion,
+  type MotionSpec,
+  untracked,
+} from "nsh";
 
 /** Milliseconds, for what is not a class. */
 const FAST_MS = 180;
@@ -59,8 +67,9 @@ export function glide() {
 const SLOW_HZ = 30;
 const SETTLE_MS = 600;
 
-/** Whether what moves by itself may: only while the user is at the window, as it costs power. */
-const isWatched = () => focusedWindow() !== null && !reduceMotion();
+/** Whether what moves by itself may: only while the window can be seen, also beside the one the user is at, as it
+ * costs power. */
+const isWatched = () => lifecycle() !== "background" && !reduceMotion();
 
 /** Goes on to the left by `width` each `duration`, over and over, while `when`. It rests where it is, and
  * goes on from there. */
@@ -83,16 +92,55 @@ export function drift(when: () => boolean, width: () => number, duration: number
   return x;
 }
 
-/** Lets a picture of the last while flow on to the left by one `step` in `duration`, each time `next` changes:
- * what is new begins outside, at the right. */
+/** How many steps a picture that flows is longer than what shows of it. */
+export const AHEAD = 2;
+/** What is new may come this much later than it should before the flow has to stand and wait for it. */
+const LATE = 1.15;
+
+/** Lets a picture of the last while flow on to the left by one `step` in `duration`, each time `next` changes: what
+ * is new begins outside, at the right. It goes on from where it is, as what is new never comes quite on time. */
 export function flow(next: () => unknown, step: () => number, duration: number) {
   const x = createAnimatedValue(0);
+  const all = duration * LATE;
+  let from = -AHEAD;
+  let since = 0;
+  const gone = () => Math.min(1, (Date.now() - since) / all);
+  const at = () => from + (-AHEAD - from) * gone();
+  const go = (width: number) => {
+    if (!untracked(isWatched)) return x.set(-AHEAD * width);
+    void x.keyframes([at() * width, -AHEAD * width], {
+      duration: all * (1 - gone()),
+      easing: Easing.linear,
+      frameRate: SLOW_HZ,
+    });
+  };
   effect(() => {
     next();
-    if (isWatched()) void x.keyframes([0, -step()], { duration, easing: Easing.linear, frameRate: SLOW_HZ });
-    else x.set(-step());
+    // The picture itself is one step further now.
+    from = Math.min(0, at() + 1);
+    since = Date.now();
+    go(untracked(step));
   });
+  // Another width, as when the page has just come.
+  effect(() => go(step()));
   return x;
+}
+
+/** How much higher a picture is drawn for a moment after its scale changed, so that it goes over into the new one.
+ * `height` is how high the same thing is in it. */
+export function rescale(height: () => number) {
+  const scale = createAnimatedValue(1);
+  let before = height();
+  effect(() => {
+    const now = height();
+    if (now === before) return;
+    if (untracked(isWatched)) {
+      scale.set(before / now);
+      void scale.timing(1, { duration: SETTLE_MS, easing: Easing.out(Easing.sin), frameRate: SLOW_HZ });
+    }
+    before = now;
+  });
+  return scale;
 }
 
 /** Sways to both sides of its place by `size`, over and over, while `when`, and settles there after. */

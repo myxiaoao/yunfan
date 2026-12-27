@@ -71,11 +71,3 @@ trafficView.others:
 trafficView.moved:
   en: "%{down} down · %{up} up"
   zh: "下载 %{down} · 上传 %{up}"
-
-trafficView.lastMinute:
-  en: "Last 60 seconds"
-  zh: "最近 60 秒"
-
-trafficView.speed:
-  en: "%{name} %{now}, peak %{peak}"
-  zh: "%{name} %{now}，最高 %{peak}"

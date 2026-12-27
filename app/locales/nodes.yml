@@ -203,3 +203,15 @@ nodes.foldSilent:
 nodes.openBackups:
   en: "Open Backups"
   zh: "打开备份"
+
+nodes.groups:
+  en: "Policy groups"
+  zh: "策略组"
+
+nodes.answering:
+  en: "%{count} answering"
+  zh: "%{count} 个有响应"
+
+nodes.quickest:
+  en: "fastest %{delay}"
+  zh: "最快 %{delay}"

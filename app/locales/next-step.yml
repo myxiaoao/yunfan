@@ -35,3 +35,23 @@ nextStep.tun:
 nextStep.systemProxy:
   en: "System Proxy"
   zh: "系统代理"
+
+nextStep.stepKernel:
+  en: "Kernel"
+  zh: "下载内核"
+
+nextStep.stepNodes:
+  en: "Nodes"
+  zh: "添加节点"
+
+nextStep.stepStart:
+  en: "Start"
+  zh: "启动"
+
+nextStep.done:
+  en: "%{step}, done"
+  zh: "%{step}，已完成"
+
+nextStep.current:
+  en: "%{step}, now"
+  zh: "%{step}，当前"

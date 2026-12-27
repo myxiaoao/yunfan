@@ -4,6 +4,7 @@ import { t } from "./i18n";
 import { groups, mainWay } from "./kernel";
 import { NOWHERE, targetName } from "./names";
 import { subscriptions } from "./subscriptions";
+import type { Way } from "./ui/way";
 
 /** Fewer groups than this show one by one, though they are all alike. */
 const MIN_FOLDED = 3;
@@ -160,6 +161,13 @@ export function nodeBehind(name: string): string {
     at = next;
   }
   return at;
+}
+
+/** Whether what is sent to this name goes through a node, straight on, or nowhere. */
+export function kindOfWay(name: string): Way {
+  const end = nodeBehind(name);
+  if (end === "DIRECT") return "direct";
+  return end === "REJECT" || end === NOWHERE ? "blocked" : "node";
 }
 
 /** The node most of the traffic goes through, with its delay; none while no group is known. */

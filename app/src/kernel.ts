@@ -2,6 +2,7 @@
 import { batch, cleanup } from "nsh";
 import { focusedWindow } from "nsh/desktop";
 import { Kernel, Settings, type Group, type Memory, type Snapshot } from "app-native";
+import { rate } from "./format";
 import { t } from "./i18n";
 import { targetName } from "./names";
 import type { Page } from "./navigation";
@@ -352,3 +353,6 @@ function end(next: Status) {
 }
 
 export const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** A speed of now. A dash would look like something is missing while the kernel runs and nothing goes through. */
+export const rateNow = (n: number) => (isRunning() && !n ? "0 B/s" : rate(n));

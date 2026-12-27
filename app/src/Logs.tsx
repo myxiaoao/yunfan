@@ -92,20 +92,24 @@ export function Logs() {
   };
   return (
     <View class="flex-1">
-      <PageBar>
-        <Tabs
-          accessibilityLabel={t("logs.sources")}
-          of={SOURCES}
-          value={source()}
-          onChange={({ value }) => {
-            source.set(value);
-            paused.set(false);
-          }}
-        />
-        <SearchField value={search()} placeholder={t("logs.search")} onChange={({ value }) => search.set(value)} />
-        <Label kind="detail" class="px-1 tabular-nums">
-          {count()}
-        </Label>
+      <PageBar
+        title={t("page.logs")}
+        about={count()}
+        below={
+          <>
+            <Tabs
+              accessibilityLabel={t("logs.sources")}
+              of={SOURCES}
+              value={source()}
+              onChange={({ value }) => {
+                source.set(value);
+                paused.set(false);
+              }}
+            />
+            <SearchField value={search()} placeholder={t("logs.search")} onChange={({ value }) => search.set(value)} />
+          </>
+        }
+      >
         <Button
           testID="log-pause"
           label={paused() ? t("logs.resume") : t("logs.pause")}

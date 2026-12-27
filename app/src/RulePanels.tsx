@@ -435,7 +435,7 @@ export function Lookup() {
       </View>
       <If when={way()}>
         {(found) => (
-          <Label testID="way" class="px-1 select-text" live>
+          <Label testID="way" class="select-text" live>
             {t("rulePanels.found", { condition: found().condition, way: found().path.map(targetName).join(" → ") })}
           </Label>
         )}

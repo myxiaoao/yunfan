@@ -44,25 +44,13 @@ sidebar.check:
   en: "Check Network…"
   zh: "检查网络…"
 
-sidebar.kernel:
-  en: "Kernel"
-  zh: "内核"
-
 sidebar.restartKernel:
   en: "Restart the kernel; existing connections close"
   zh: "重启内核，现有连接会断开"
 
-sidebar.app:
-  en: "Yunfan"
-  zh: "云帆"
-
 sidebar.restartApp:
   en: "Restart Yunfan and the kernel"
   zh: "重启云帆，内核会一起重启"
-
-sidebar.memory:
-  en: "%{size}"
-  zh: "内存 %{size}"
 
 sidebar.sharedMemory:
   en: "Includes what is shared with other programs, so it really uses less. The kernel runs as root, and this is all the system tells about it."

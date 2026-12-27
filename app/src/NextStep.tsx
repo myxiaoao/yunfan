@@ -8,6 +8,7 @@ import { finishSteps, step } from "./steps";
 import { Button } from "./ui/button";
 import { Label } from "./ui/label";
 import { Empty } from "./ui/layout";
+import { Steps } from "./ui/steps";
 import { Scene } from "./ui/scene";
 import { Notice } from "./ui/notice";
 import { Card } from "./ui/surface";
@@ -75,11 +76,21 @@ export function NextStep() {
 
 /** The page before there is anything to choose: the boat waits for its sails. */
 function Welcome(props: { text: string; children?: JSX.Element }) {
+  const at = () => ["install", "subscribe", "start"].indexOf(step() ?? "start");
+  const names = () =>
+    [t("nextStep.stepKernel"), t("nextStep.stepNodes"), t("nextStep.stepStart")].map((name, i) => ({
+      name,
+      accessibilityLabel:
+        i < at() ? t("nextStep.done", { step: name }) : i === at() ? t("nextStep.current", { step: name }) : name,
+    }));
   return (
     <View class="items-center pt-4">
       {/* The clouds go over into it. */}
       <Card class="w-full max-w-md">
         <Scene size="large" sailing={isRunning()} />
+        <View class="pt-4">
+          <Steps of={names()} at={at()} />
+        </View>
         <Empty text={props.text}>{props.children}</Empty>
       </Card>
     </View>

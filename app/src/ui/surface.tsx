@@ -1,6 +1,7 @@
 // What holds things together: cards, and groups of settings.
-import { View, type JSX, type ViewProps, type ViewRef } from "nsh";
+import { View, type JSX, type ViewRef } from "nsh";
 import { Progress } from "nsh/base";
+import { Icon, type IconName } from "./icon";
 import { Label } from "./label";
 
 /** A frame around what belongs together, which lies on the water. */
@@ -11,15 +12,49 @@ export function Card(props: {
   children?: JSX.Element;
 }) {
   return (
-    <View ref={props.ref} class={`rounded-lg border border-border bg-background ${props.class ?? ""}`}>
+    <View ref={props.ref} class={`rounded-2xl border border-border bg-background ${props.class ?? ""}`}>
       {props.children}
     </View>
   );
 }
 
+/** A card about one thing: what that is in small print at its top, with what leads on at the end. */
+export function Panel(props: {
+  icon: IconName;
+  title: string;
+  /** Beside the title, as how much of it there is. */
+  about?: string;
+  end?: JSX.Element;
+  /** Lies under all it says. */
+  behind?: JSX.Element;
+  class?: string;
+  children?: JSX.Element;
+}) {
+  return (
+    <Card class={`min-w-0 gap-2 p-4 ${props.class ?? ""}`}>
+      {props.behind}
+      <View class="h-6 flex-row items-center gap-2">
+        <Icon name={props.icon} />
+        <Label kind="detail" class="min-w-0 flex-1 truncate">
+          {props.title}
+        </Label>
+        <If when={props.about}>
+          {(about) => (
+            <Label kind="note" class="tabular-nums">
+              {about()}
+            </Label>
+          )}
+        </If>
+        {props.end}
+      </View>
+      {props.children}
+    </Card>
+  );
+}
+
 /** What opens under the first row of a page, to put something in. */
 export function OpenForm(props: { children?: JSX.Element }) {
-  return <Card class="p-3">{props.children}</Card>;
+  return <Card class="p-4">{props.children}</Card>;
 }
 
 /** Settings in one frame, each an `Item`, under what they have in common. */
@@ -28,14 +63,12 @@ export function Group(props: { title?: string; ref?: (view: ViewRef) => void; ch
     <View ref={props.ref} class={props.title ? "gap-1.5 pt-2 first:pt-1" : ""}>
       <If when={props.title}>
         {(title) => (
-          <View class="px-3">
-            <Label kind="heading" tone="muted">
-              {title()}
-            </Label>
-          </View>
+          <Label kind="heading" tone="muted">
+            {title()}
+          </Label>
         )}
       </If>
-      <Card class="px-3">{props.children}</Card>
+      <Card class="px-4">{props.children}</Card>
     </View>
   );
 }
@@ -74,17 +107,5 @@ export function Meter(props: { accessibilityLabel: string; share: number; short:
       trackClass="h-1.5 overflow-hidden rounded-full bg-track"
       indicatorClass={`h-full rounded-full ${props.short ? "bg-warning" : "bg-primary"}`}
     />
-  );
-}
-
-/** A bar of a chart, `share` of its place long. */
-export function Bar(props: { share: number }) {
-  return (
-    <View class="flex-1">
-      <View
-        class="h-2 min-w-0.5 rounded-e-sm bg-primary/70"
-        style={{ width: `${props.share * 100}%` } satisfies ViewProps["style"]}
-      />
-    </View>
   );
 }

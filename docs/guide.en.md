@@ -8,14 +8,18 @@ Not installed yet? See [Installation](install.en.md).
 
 Yunfan lives in the menu bar and has no Dock icon. Closing the window does not stop the proxy. To quit, choose “Quit Yunfan” from the menu of the menu bar icon, or press ⌘Q in the window, which asks first while the kernel runs. The icon is solid while the kernel runs, and hollow while it does not.
 
-The lower part of the sidebar always shows whether the proxy runs, the node in use, its exit and the speed, with switches for the system proxy and TUN mode. The color of the status:
+The window opens with the Overview: which node the traffic of this Mac goes through and where it comes out, the speed, how much of today’s traffic went through nodes, what is left of the subscription, the connections that moved the most, where each policy group leads, and the services that work from the node. The system proxy, TUN mode, the mode and “Check Network…” are here too. Click “Routing” or the node on the route to open the Rules or Nodes page. The exit and the services show once they were checked; until then, click “Check Exits”.
+
+Blue stands for traffic through a node, teal for a direct connection, and red for what is blocked, on every page.
+
+The lower part of the sidebar always shows whether the proxy runs, the node in use, its exit and the speed. The color of the status:
 
 - **Green**: traffic goes the way you chose.
 - **Gray**: not running, traffic not captured, or the mode is “All direct”.
 - **Orange**: traffic does not go through a node, for example because `PROXY` is set to Direct.
 - **Red**: the kernel has an error.
 
-The last two lines show the memory the kernel and Yunfan use, updated every 3 seconds, as “Memory” in Activity Monitor. While the kernel runs as root, macOS only tells a number that includes shared memory, so it starts with “≤”; the kernel usually uses about half of that. The buttons beside them restart each one, and are also in the menu of the menu bar icon:
+The end of the Overview shows the memory the kernel and Yunfan use, updated every 3 seconds, as “Memory” in Activity Monitor. While the kernel runs as root, macOS only tells a number that includes shared memory, so it starts with “≤”; the kernel usually uses about half of that. The buttons beside them restart each one, and are also in the menu of the menu bar icon:
 
 - **Restart Kernel**: existing connections close and are back after a few seconds.
 - **Restart Yunfan**: restarts the kernel too, and starts it again if it was running.
@@ -24,7 +28,7 @@ A dot beside the name of a page means that something needs your attention. Rest 
 
 | Shortcut | What it does |
 | --- | --- |
-| ⌘1 to ⌘6 | Open Nodes, Subscriptions, Rules, Connections, Logs or Settings |
+| ⌘1 to ⌘7 | Open Overview, Nodes, Subscriptions, Rules, Connections, Logs or Settings |
 | ⌘, | Open Settings |
 | ⌘F | Find |
 | ⌘W | Close the window |
@@ -51,7 +55,7 @@ On the Subscriptions page, choose “Add Subscription…” and enter a link, or
 
 ## Nodes and policy groups
 
-The Nodes page lists nodes by policy group. Click one to switch to it. Within a group, nodes are sorted by subscription, and then by delay or in their default order. `PROXY` is the default route: traffic that matches no rule goes there. A new installation uses the node with the lowest delay. Without any nodes, `PROXY` connects directly, so you stay online. “Other traffic” at the end of the Rules page can be sent elsewhere, and the sidebar then shows that node.
+The Nodes page has the policy groups on the left, with the node each one uses now. Click a group to see its nodes on the right, and click a node to switch to it. Within a group, nodes are sorted by subscription, and then by delay or in their default order. `PROXY` is the default route: traffic that matches no rule goes there. A new installation uses the node with the lowest delay. Without any nodes, `PROXY` connects directly, so you stay online. “Other traffic” at the end of the Rules page can be sent elsewhere, and the sidebar then shows that node.
 
 - **When a group only offers other policy groups**: if YouTube only has NODE, AUTO and Direct, for example, “Choose Specific Nodes” lists all nodes. Once you choose one, the group no longer follows NODE; choose NODE again to go back. When several policy groups are on the default route, “Add All Nodes…” does it for all of them. Neither changes the current choice, but existing connections close once.
 - **When the chosen node is gone**: if the provider renames or removes it, the policy group uses its first member. Yunfan sends a notification and says at the top of the page what is used now. When a node of that name returns, it is used again.
@@ -119,7 +123,7 @@ Restore an earlier backup in “Settings → Data & Tools → Backups”; “Ope
 
 ### A site does not open
 
-1. Choose “Check Network…” in the sidebar to see whether the local network or the node is to blame. Then choose “Check Common Sites” to open sites in China, elsewhere, for AI and for developers by the rules in use. It lists the delay, the rule and the route of each, and whether a site fails because no address was found, or with a timeout, a refusal or a certificate problem. You can add sites of your own.
+1. Choose “Check Network…” in the Overview to see whether the local network or the node is to blame. Then choose “Check Common Sites” to open sites in China, elsewhere, for AI and for developers by the rules in use. It lists the delay, the rule and the route of each, and whether a site fails because no address was found, or with a timeout, a refusal or a certificate problem. You can add sites of your own.
 2. Use “Look Up…” on the Rules page to check that the site matches the rule and uses the node you expect.
 3. On the Connections page, open the connection and choose “View Log” to see where it fails. Connections that ended are under “Closed”. The Logs page also lists all problems.
 
