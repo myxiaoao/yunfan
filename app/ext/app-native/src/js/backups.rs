@@ -2,6 +2,8 @@
 
 use super::in_dir;
 use crate::{backups, rules};
+use anyhow::bail;
+use core_lib::tr;
 use nsh_core::prelude::*;
 use std::path::Path;
 
@@ -45,6 +47,16 @@ impl Backups {
 
     /// Restores from such a file.
     pub async fn import_from(path: String) -> Result<(), String> {
-        in_dir(move |dir| rules::restore(dir, &core_lib::backup::Backup::read(Path::new(&path))?)).await
+        in_dir(move |dir| {
+            let backup = core_lib::backup::Backup::read(Path::new(&path))?;
+            if let Some(what) = backup.stranger() {
+                bail!(tr!(
+                    "没有导入：文件里有云帆不会写入的内容（{what}），它可能让内核运行程序或读取本机文件",
+                    "Not imported: the file has something Yunfan never writes ({what}). It could have the kernel run a program or read files of this Mac"
+                ));
+            }
+            rules::restore(dir, &backup)
+        })
+        .await
     }
 }

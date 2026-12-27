@@ -1,6 +1,8 @@
 //! Copies of what the user cannot download again: the rules with their groups, the subscriptions,
 //! and the settings.
 
+use crate::chain;
+use crate::parse;
 use crate::rules;
 use crate::subscription::{Subscription, write_private};
 use crate::tr;
@@ -42,7 +44,9 @@ impl Backup {
         let chosen = |b: &Backup| -> Vec<_> {
             // Nodes put in by hand are the user's too.
             let own = |s: &Subscription| s.is_manual().then(|| json!(s.nodes));
-            b.subscriptions.iter().map(|s| (s.name.clone(), s.url.clone(), s.enabled, s.interval, own(s))).collect()
+            let chosen =
+                |s: &Subscription| (s.name.clone(), s.url.clone(), s.enabled, s.interval, s.hidden.clone(), own(s));
+            b.subscriptions.iter().map(chosen).collect()
         };
         self.template == other.template && self.settings == other.settings && chosen(self) == chosen(other)
     }
@@ -60,6 +64,58 @@ impl Backup {
             bail!(tr!("备份中没有策略组", "The backup has no policy groups"));
         }
         Ok(backup)
+    }
+}
+
+impl Backup {
+    /// What in it Yunfan never writes, and could have the kernel run a program or read a file of this Mac. For a
+    /// file, which somebody else may have made.
+    pub fn stranger(&self) -> Option<String> {
+        const KEYS: [&str; 12] = [
+            "log",
+            "dns",
+            "inbounds",
+            "outbounds",
+            "route",
+            "ports",
+            "devices",
+            "networks",
+            "names",
+            "rule_groups",
+            "paused_groups",
+            "experimental",
+        ];
+        const OWN: [&str; 6] = ["direct", "selector", "urltest", "block", "mixed", "tun"];
+        let fields = self.template.as_object().into_iter().flatten();
+        let mut keys = fields.map(|(key, _)| key.as_str()).filter(|key| !KEYS.contains(key));
+        if let Some(key) = keys.next() {
+            return Some(key.to_owned());
+        }
+        let all = ["outbounds", "inbounds"].iter().filter_map(|key| self.template[*key].as_array()).flatten();
+        let mut kinds = all.map(|o| o["type"].as_str().unwrap_or_default()).filter(|kind| !OWN.contains(kind));
+        if let Some(kind) = kinds.next() {
+            return Some(tr!("类型 {kind}", "type {kind}"));
+        }
+        if let Some(key) = file_key(&self.template) {
+            return Some(key.to_owned());
+        }
+        let nodes = self.subscriptions.iter().flat_map(|s| &s.nodes).filter_map(|n| n.outbound.as_ref().ok());
+        nodes.filter(|n| chain::ends(n).is_none()).find_map(parse::refusal)
+    }
+}
+
+/// A key that names a file of this Mac.
+fn file_key(value: &Value) -> Option<&str> {
+    match value {
+        Value::Object(all) => {
+            // A DNS server has one that is a part of its address, and rules have those of programs.
+            let is_address = ["https", "h3"].iter().any(|kind| value["type"] == *kind);
+            let is_file =
+                |key: &str| (key == "path" && !is_address) || (key.ends_with("_path") && key != "process_path");
+            all.keys().find(|key| is_file(key)).map(String::as_str).or_else(|| all.values().find_map(file_key))
+        }
+        Value::Array(all) => all.iter().find_map(file_key),
+        _ => None,
     }
 }
 
@@ -142,6 +198,50 @@ mod tests {
         let entries = list(dir.path());
         assert_eq!(entries.len(), 2);
         assert_eq!(load(dir.path(), entries[0].time).unwrap().template["route"]["final"], "B");
+    }
+
+    #[test]
+    fn keeps_what_the_user_hid() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = crate::subscription::Store::default();
+        store.add("A", "https://a.example").unwrap();
+        let mut one = Backup { subscriptions: store.subscriptions, ..backup("A") };
+        save(dir.path(), &one).unwrap();
+        one.subscriptions[0].hidden.push("n".into());
+        save(dir.path(), &one).unwrap();
+        assert_eq!(load(dir.path(), list(dir.path())[0].time).unwrap().subscriptions[0].hidden, ["n"]);
+    }
+
+    #[test]
+    fn finds_what_yunfan_never_writes() {
+        let shipped: Value = serde_json::from_str(include_str!("../../app/ext/app-native/src/template.json")).unwrap();
+        let with = |change: &dyn Fn(&mut Value)| {
+            let mut template = shipped.clone();
+            change(&mut template);
+            Backup { template, ..backup("A") }.stranger()
+        };
+        assert_eq!(with(&|_| {}), None);
+        // A DNS server has a path that is no file, and a rule that of a program.
+        let fine = json!({ "type": "https", "tag": "x", "server": "192.0.2.1", "path": "/dns-query" });
+        assert_eq!(with(&|t| t["dns"]["servers"].as_array_mut().unwrap().push(fine.clone())), None);
+        let rule = json!({ "process_path": ["/usr/bin/curl"], "action": "reject" });
+        assert_eq!(with(&|t| t["route"]["rules"].as_array_mut().unwrap().push(rule.clone())), None);
+        let push = |key: &'static str, value: Value| with(&move |t| t[key].as_array_mut().unwrap().push(value.clone()));
+        assert!(push("outbounds", json!({ "type": "tor", "tag": "x", "executable_path": "/bin/x" })).is_some());
+        assert!(push("inbounds", json!({ "type": "http", "tls": { "key_path": "/x" } })).is_some());
+        assert!(with(&|t| t["services"] = json!([])).is_some());
+        let hosts = json!({ "type": "hosts", "tag": "x", "path": ["/etc/hosts"] });
+        assert!(with(&|t| t["dns"]["servers"].as_array_mut().unwrap().push(hosts.clone())).is_some());
+        // Nor do nodes get by that a subscription could not bring, and chains and plain ones do.
+        let node = |outbound: Value| {
+            let mut store = crate::subscription::Store::default();
+            store.add_manual("A", "trojan://p@a.example:443#n").unwrap();
+            store.subscriptions[0].nodes[0].outbound = Ok(outbound);
+            Backup { subscriptions: store.subscriptions, template: shipped.clone(), settings: None }.stranger()
+        };
+        assert_eq!(node(json!({ "type": "chain", "entry": "a", "landing": "b" })), None);
+        assert_eq!(node(json!({ "type": "trojan", "server": "a.example" })), None);
+        assert!(node(json!({ "type": "tor" })).is_some());
     }
 
     #[test]

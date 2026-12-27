@@ -26,6 +26,7 @@ pub struct Node {
 
 /// The nodes of a Clash config that is read already.
 pub(crate) use clash::{node as clash_node, parse as clash_nodes};
+pub(crate) use singbox::refusal;
 
 pub fn parse(body: &str) -> Result<Vec<Node>> {
     let body = body.trim_start_matches('\u{feff}').trim();
