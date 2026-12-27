@@ -215,5 +215,35 @@ fn reads_what_other_clients_take_for_granted() {
         "proxies:\n  - {{name: a, type: trojan, server: a.example, port: 1, password: {}}}",
         "1".repeat(1 << 20)
     );
-    assert!(parse(&long).is_ok());
+    parse(&long).unwrap();
+}
+
+#[test]
+fn reads_yaml_as_the_programs_that_write_it_mean_it() {
+    let text = "base: &base { type: trojan, server: a.example, port: 443 }\nproxies:\n\
+        \x20 - { <<: *base, name: no, password: !<str> 0123 }\n\
+        \x20 - { <<: *base, name: on, password: yes, port: 444 }\n\
+        \x20 - { <<: *base, name: \"\\U0001F1ED\\U0001F1F0 HK\", password: 1.10 }\n";
+    let nodes = parse(text).unwrap();
+    let shown: Vec<_> = nodes
+        .iter()
+        .map(|n| (n.name.as_str(), n.outbound.as_ref().unwrap()))
+        .map(|(name, o)| (name, o["password"].as_str().unwrap(), o["server_port"].as_u64().unwrap()))
+        .collect();
+    assert_eq!(shown, [("no", "0123", 443), ("on", "yes", 444), ("🇭🇰 HK", "1.10", 443)]);
+    // One odd value costs no node, and a mistake does not show the password next to it.
+    let odd =
+        "proxies:\n  - { name: 0123, name: 1_000, type: trojan, server: a.example, port: 1, password: p, x: 1e999 }\n";
+    assert_eq!(parse(odd).unwrap()[0].name, "1_000");
+    let odd = odd.replace("name: 1_000, ", "");
+    assert_eq!(parse(&odd).unwrap()[0].name, "0123");
+    let torn = "proxies:\n  - { name: a, type: trojan, server: a.example, password: secret\n  - b: [";
+    assert!(!format!("{:#}", parse(torn).err().unwrap()).contains("secret"));
+    // Many nodes that share what they have, and one text that would grow without an end.
+    let many: String = (0..5000).map(|i| format!("  - {{ <<: *base, name: n{i}, password: p }}\n")).collect();
+    let many = format!("base: &base {{ type: trojan, server: a.example, port: 443 }}\nproxies:\n{many}");
+    assert_eq!(parse(&many).unwrap().len(), 5000);
+    let bomb: String =
+        (1..12).map(|i| format!("a{i}: &a{i} [{}]\n", vec![format!("*a{}", i - 1); 9].join(","))).collect();
+    assert!(parse(&format!("a0: &a0 [x]\n{bomb}proxies: []\n")).is_err());
 }

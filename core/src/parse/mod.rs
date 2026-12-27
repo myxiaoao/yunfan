@@ -56,9 +56,27 @@ pub(crate) fn yaml(text: &str) -> Result<Value> {
     // One too long for the pattern stays as it is.
     let quoted = number.try_replacen(text, 0, r#"$1"$2""#).unwrap_or(Cow::Borrowed(text));
     // The words can also stand in the middle of a text that has quotes of its own.
-    let mut doc: serde_yaml_ng::Value = serde_yaml_ng::from_str(&quoted).or_else(|_| serde_yaml_ng::from_str(text))?;
-    doc.apply_merge()?;
-    Ok(serde_json::to_value(doc)?)
+    Ok(document(&quoted).or_else(|_| document(text))?)
+}
+
+fn document(text: &str) -> Result<Value, serde_saphyr::Error> {
+    let options = serde_saphyr::options! {
+        // `no` is a country, and `on` a name.
+        strict_booleans: true,
+        // Neither is `0123` or `1_000` a number to the programs that write these.
+        leading_zero_numbers_as_strings: true,
+        allow_numeric_underscores: false,
+        lowercase_radix_prefixes_only: true,
+        // Thousands of nodes may share one anchor. What they grow to has a limit of its own.
+        budget: serde_saphyr::budget! { enforce_alias_anchor_ratio: false },
+        // One odd value must not cost the other nodes.
+        duplicate_keys: serde_saphyr::options::DuplicateKeyPolicy::LastWins,
+        non_finite_float_policy: serde_saphyr::options::NonFiniteFloatPolicy::PassThrough,
+        // The lines around a mistake have passwords in them.
+        with_snippet: false,
+    };
+    // Converters mark a password of digits so, which is another way to write `!!str`.
+    serde_saphyr::from_str_with_options(&text.replace("!<str> ", "!!str "), options)
 }
 
 /// How much of a Clash config is not nodes. Other bodies have nothing the app could bring in.
@@ -66,8 +84,8 @@ pub fn extras(body: &str) -> Extras {
     if !body.lines().any(|l| l.starts_with("rules:") || l.starts_with("proxy-groups:")) {
         return Extras::default();
     }
-    let doc: serde_yaml_ng::Value = serde_yaml_ng::from_str(body).unwrap_or_default();
-    let count = |key: &str| doc.get(key).and_then(|v| v.as_sequence()).map_or(0, Vec::len);
+    let doc = document(body).unwrap_or_default();
+    let count = |key: &str| doc[key].as_array().map_or(0, Vec::len);
     Extras { rules: count("rules"), groups: count("proxy-groups") }
 }
 
