@@ -110,7 +110,7 @@ const comesOutIn = (country) => (globalThis.fetch = async () => new Response(`ip
 
 test("opens pages only from the chosen country", async () => {
   // The module takes the browser's functions as it loads.
-  const { check, listen, setCountry } = await import("./guard.js?guard");
+  const { check, goThrough, listen, setCountry } = await import("./guard.js?guard");
   listen();
   comesOutIn("US");
   await turnOn(7901);
@@ -130,6 +130,13 @@ test("opens pages only from the chosen country", async () => {
   comesOutIn("US");
   await state.onAlarm();
   assert.deepEqual([isOpen(), state.badge, state.reloaded], [true, "7901", [5]]);
+
+  // Another port may come out elsewhere, so nothing opens before that is known.
+  await goThrough(7902);
+  assert.deepEqual([isOpen(), state.proxy.rules.singleProxy.port], [false, 7902]);
+  await goThrough(7901);
+  await check();
+  assert.equal(isOpen(), true);
 
   // A browser that starts has forgotten the pass, so nothing opens before the check.
   state.passing = [];
@@ -160,4 +167,13 @@ test("opens pages only from the chosen country", async () => {
   comesOutIn("JP");
   await check();
   assert.deepEqual([isOpen(), state.lasting, state.alarm, state.badge], [true, [], false, ""]);
+});
+
+test("takes only addresses of the local network for local", async () => {
+  const { LOCAL } = await import("./guard.js?guard");
+  const isLocal = (url) => new RegExp(LOCAL).test(url);
+  for (const url of ["http://localhost:3000/", "http://127.0.0.1/x", "https://10.0.0.8", "ws://192.168.1.1:80/", "http://172.31.0.1/"])
+    assert.ok(isLocal(url), url);
+  for (const url of ["https://10.example.com/", "https://localhost.example.com/", "http://127.0.0.1.example.com/", "http://172.32.0.1/"])
+    assert.ok(!isLocal(url), url);
 });

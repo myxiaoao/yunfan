@@ -1,6 +1,6 @@
 // The switch and the port, where that comes out, and the country it has to stay in.
-import { check, setCountry } from "./guard.js";
-import { isPort, obstacle, saved, say, turnOff, turnOn } from "./route.js";
+import { check, goThrough, setCountry } from "./guard.js";
+import { isPort, obstacle, saved, say, turnOff } from "./route.js";
 
 const at = (id) => document.getElementById(id);
 const [form, on, port, status, button, only, onlyTitle, guard] = [
@@ -47,7 +47,7 @@ async function apply() {
     return tell(problem, true);
   }
   try {
-    if (on.checked) await turnOn(Number(port.value));
+    if (on.checked) await goThrough(Number(port.value));
     else await turnOff();
   } catch (error) {
     on.checked = (await saved()).on;

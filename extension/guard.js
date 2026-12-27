@@ -2,7 +2,7 @@
 //
 // A rule that stays blocks everything, and one that the browser forgets as it closes lets it through
 // again. So a browser that starts, or a check that never ran, opens nothing.
-import { exit, mark, saved, say } from "./route.js";
+import { exit, mark, saved, say, turnOn } from "./route.js";
 
 const ALARM = "exit";
 /** The shortest time a browser takes for something that repeats is half of this. */
@@ -24,7 +24,8 @@ const ALL = [
   "webbundle",
   "other",
 ];
-const LOCAL = String.raw`^\w+://(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)`;
+/** Whole addresses: a public site can have a name that begins like one. */
+export const LOCAL = String.raw`^\w+://(localhost|127(\.\d+){3}|10(\.\d+){3}|192\.168(\.\d+){2}|172\.(1[6-9]|2\d|3[01])(\.\d+){2})(:|/|$)`;
 const BLOCK = [
   { id: 1, priority: 1, action: { type: "block" }, condition: { resourceTypes: ALL } },
   // What the check itself asks, and what does not go through the port.
@@ -63,6 +64,12 @@ export async function check() {
   await mark(isRight ? "" : say("badge"));
   if (isRight) await reopen();
   return found && { ...found, isWrong: !isRight };
+}
+
+/** Sends the profile through another port. Pages wait for the look at where that comes out. */
+export async function goThrough(port) {
+  if ((await saved()).country) await Promise.all([setBlock(true), setPass(false)]);
+  await turnOn(port);
 }
 
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
