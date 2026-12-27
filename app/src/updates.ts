@@ -28,7 +28,8 @@ const [appRelease, setAppRelease] = state<AppRelease | null>(null);
 /** What the update of the app is doing, or why it did not go on. */
 const [appNote, setAppNote] = state("");
 const [updatingApp, setUpdatingApp] = state(false);
-export { appNote, appRelease, available, installed, isMissing, updateNote, updating, updatingApp };
+const [checkingApp, setCheckingApp] = state(false);
+export { appNote, appRelease, available, checkingApp, installed, isMissing, updateNote, updating, updatingApp };
 
 function setVersion(version: string) {
   setInstalled(version);
@@ -103,11 +104,22 @@ export async function updateApp() {
   }
 }
 
-/** Looks for a new version of the app. Through the kernel too, which the update itself cannot use. */
-export async function checkApp() {
+/** Looks for a new version of the app. Through the kernel too, which the update itself cannot use.
+ *  A `quiet` one says nothing of what goes wrong: nobody asked for it. */
+export async function checkApp(quiet = false) {
   const version = appInfo().version;
-  // Before the first release, or without a network, there is nothing to tell.
-  if (version) setAppRelease((await Updates.app(version).catch(() => null)) ?? null);
+  if (!version || checkingApp() || updatingApp()) return;
+  setCheckingApp(true);
+  setAppNote("");
+  try {
+    const found = (await Updates.app(version)) ?? null;
+    setAppRelease(found);
+    if (!found && !quiet) setAppNote(t("updates.latest"));
+  } catch (e) {
+    if (!quiet) setAppNote(t("updates.checkFailed", { reason: message(e) }));
+  } finally {
+    setCheckingApp(false);
+  }
 }
 
 /** Looks for a new version once a day, while the caller lives, and tells of each once. */
@@ -116,7 +128,7 @@ export function keepChecking() {
   const look = async () => {
     // A new user is asked to install one, and needs no news of it.
     if (!isMissing()) await check(true);
-    await checkApp();
+    await checkApp(true);
     await tell("kernel", isMissing() ? "" : available(), t("updates.kernel"), t("updates.kernelHow"));
     await tell("app", appRelease()?.version ?? "", t("updates.app"), t("updates.appHow"));
   };

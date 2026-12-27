@@ -116,9 +116,9 @@ settingsPage.updateApp:
   en: "Update and Restart"
   zh: "更新并重启"
 
-settingsPage.releaseNone:
-  en: "Checks for a new version once a day."
-  zh: "每天检查一次新版本。"
+settingsPage.feedback:
+  en: "Diagnosis and feedback"
+  zh: "诊断和反馈"
 
 settingsPage.version:
   en: "Yunfan %{version}"

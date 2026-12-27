@@ -59,6 +59,8 @@ import {
   appRelease,
   available,
   check,
+  checkApp,
+  checkingApp,
   install,
   installed,
   isMissing,
@@ -296,8 +298,25 @@ function AboutRow() {
       <Row
         title={t("settingsPage.version", { version: appInfo().version ?? "" })}
         subtitle={<Verse />}
-        detail={appRelease() ? "" : t("settingsPage.releaseNone")}
+        detail={appRelease() ? "" : appNote() || t("settingsPage.updatesDaily")}
       >
+        <If when={!appRelease()}>
+          <Button
+            testID="check-app"
+            label={t("settingsPage.checkUpdates")}
+            busy={checkingApp()}
+            onPress={() => void checkApp()}
+          />
+        </If>
+      </Row>
+    </Item>
+  );
+}
+
+function ReportRow() {
+  return (
+    <Item>
+      <Row title={t("settingsPage.feedback")}>
         <Button testID="diagnosis" label={t("menus.diagnosis")} onPress={() => setReportShown(true)} />
         <Button testID="report-issue" label={t("settingsPage.report")} onPress={reportIssue} />
       </Row>
@@ -358,6 +377,7 @@ function General() {
       <Settings title="settingsPage.about">
         <NewVersion />
         <AboutRow />
+        <ReportRow />
       </Settings>
     </>
   );

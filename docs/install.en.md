@@ -71,9 +71,9 @@ Then open Yunfan again. The file must be named `sing-box`. Yunfan is tested with
 
 ## Updating
 
-Yunfan looks for new versions of itself and of the kernel once a day, and notifies you once about each.
+Yunfan looks for new versions of itself and of the kernel once a day, and notifies you once about each. To look right away, click “Check for Updates” in either of the two places below.
 
-- **Yunfan**: choose “Update and Restart” in “Settings → General → About”. It downloads the new version from GitHub, verifies it, replaces itself and opens again. A kernel that was running goes on, and connections break for a few seconds. If the update fails, everything stays as it was.
+- **Yunfan**: when there is a new version, choose “Update and Restart” in “Settings → General → About”. It downloads the new version from GitHub, verifies it, replaces itself and opens again. A kernel that was running goes on, and connections break for a few seconds. If the update fails, everything stays as it was.
 
   You can also use Homebrew: `brew upgrade --cask yunfan`. It quits Yunfan and opens it again afterwards, which stops the proxy for some ten seconds. Older versions of Homebrew leave it closed, so open it yourself then. `2026.12.27` has no “Update and Restart” yet: update it once with Homebrew, or replace it by hand.
 - **The kernel** is updated in “Settings → Kernel & Nodes”. Connections break for a few seconds, and an authorized kernel needs the password again. If the new kernel does not start, the old one comes back by itself.

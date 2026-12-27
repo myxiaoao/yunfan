@@ -595,6 +595,31 @@ test("tells once of a new version of the app, and leads to it", async () => {
   expect(app.openedUrls()).toEqual(["https://releases.example/v9.0.0"]);
 });
 
+test("looks for a new version of the app when asked, and says how it went", async () => {
+  const { state, options } = backend();
+  let isOffline = true;
+  const native: Native = {
+    ...options.modules["app-native"],
+    "Updates.app": () => {
+      if (isOffline) throw new Error("连不上 GitHub");
+      return state.release;
+    },
+  };
+  const app = await open("./App.tsx", { ...options, modules: { ...options.modules, "app-native": native } });
+  await app.reopen();
+  await app.press("id:page-settings");
+  await app.press("id:settings-general");
+  await app.press("id:check-app");
+  await app.waitFor("text:检查更新失败：连不上 GitHub");
+  isOffline = false;
+  await app.press("id:check-app");
+  await app.waitFor("text:已是最新版本");
+  state.release = { version: "9.0.0", url: "https://releases.example/v9.0.0" };
+  await app.press("id:check-app");
+  await app.waitFor("id:update-app");
+  await app.waitFor("text:更新时云帆会重启，连接断开几秒。");
+});
+
 test("puts a new version of the app in its place, and stays as it was when that fails", async () => {
   const { state, options } = backend();
   const found = { version: "9.0.0", url: "https://releases.example/a.tar.gz", canInstall: true, shell: false };
