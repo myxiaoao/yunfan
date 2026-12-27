@@ -33,8 +33,9 @@ cask "yunfan" do
 
     It lives in the menu bar and has no icon in the Dock.
 
-    Before you uninstall it, turn off "登录时打开云帆" in its settings, and
-    if you used TUN mode, take back the kernel's permission to run as root
-    with "撤销授权…" under "设置 → 内核和节点".
+    Before you uninstall it, turn off "Open Yunfan at login" (登录时打开云帆)
+    in its settings, and if you used TUN mode, take back the kernel's
+    permission to run as root with "Revoke…" (撤销授权…) under "Settings →
+    Kernel & Nodes" (设置 → 内核和节点).
   EOS
 end

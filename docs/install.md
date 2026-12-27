@@ -1,5 +1,7 @@
 # 安装
 
+[English](install.en.md) · 简体中文
+
 需要 Apple 芯片的 Mac 和 macOS 14 或更高版本。
 
 ## 用 Homebrew 安装

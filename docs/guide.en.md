@@ -2,7 +2,7 @@
 
 English · [简体中文](guide.md)
 
-Not installed yet? See [Install](../README.md#install).
+Not installed yet? See [Installation](install.en.md).
 
 ## Window and menu bar
 
@@ -78,7 +78,7 @@ Rules are matched from top to bottom, and the first match counts. What matches n
 - **Look Up**: enter a URL to see which rule it matches and which node it uses.
 - **Match counts**: shown beside each rule. “Show Only Rules That Never Matched” helps you tidy up.
 - **Blocked rules**: “Show Only Rules That Are Blocked” in the “…” menu lists the rules that can never match, and the rules that take their traffic first. The contents of rule sets count too. Only what is certain is listed: rules with several conditions, temporary rules and disabled rules are left out.
-- **Apps**: give one app its own route. A name that ends in `.app`, such as `WeChat.app`, includes all helpers in the app; a process name only matches that process. Safari’s pages are loaded by the system’s `com.apple.WebKit.Networking`, so a rule for `Safari.app` does not affect them. Rules by app need an authorized kernel and have no effect without it.
+- **Apps**: give one app its own route. A name that ends in `.app`, such as `WeChat.app`, includes all helpers in the app; a process name only matches that process. Safari’s pages are loaded by the system’s `com.apple.WebKit.Networking`, so a rule for `Safari.app` does not affect them. Rules by app need an authorized kernel and have no effect without it; see [what this allows](../SECURITY.en.md#the-kernels-permission).
 - **Rule sets**: a set of conditions that rules use by name. Sets added by URL are downloaded and updated regularly, and can also be Clash or Surge rule lists. “Change URL…” in the “…” menu keeps the rules as they are. Your own sets come first; “Edit…” changes their entries, one per line: `example.com` only matches that domain, `+.example.com` includes its subdomains, `10.0.0.0/8` matches IPs, and `DOMAIN-KEYWORD,ads`, `DST-PORT,443` and `PROCESS-NAME,curl` work too. Lines that start with `#` are comments. If a line is wrong, its number is shown and nothing is saved.
 
 Changes to ordinary rules and to your own rule sets only affect new connections. They do not close existing ones.
@@ -94,7 +94,7 @@ Add them in “Settings → Ports & Sharing”. Apps that connect to such a port
 - **Its own rules** only affect this port.
 - **Password**: without a user name no password is needed. The browser extension does not support ports with a password.
 - **Speed limit** (experimental): shared by all connections to the port, TCP only. Yunfan relays the traffic to limit it, so the Connections page shows Yunfan as the app, and rules by app do not work for this port.
-- **Browser extension**: keeps a browser profile on one port. “Browser Extension…” shows its folder and how to install it.
+- **Browser extension**: keeps a browser profile on one port. See [its page](../extension/README.en.md).
 
 If the chosen node or policy group no longer exists, connections are refused. They never take another route.
 
@@ -108,14 +108,14 @@ Yunfan recognizes a network by the MAC address of its router, as macOS only tell
 
 Both are in “Settings → Data & Tools”:
 
-- **Import from another app**: reads Clash, mihomo and Surge configs, and the rules in Surge modules. You first see what will be added and what will be skipped. It only adds, and does not change your own rules and policy groups; you can choose whether “Other traffic” takes the route of the original config. Nodes imported from a URL become a subscription and update by themselves, those from a file do not. Rules and policy groups do not update by themselves: choose “Import Rules and Policy Groups Again…” in the “…” menu of the subscription, or import the same file again. This replaces the rules imported from there last time and no others. Rules you changed or moved to another group count as your own and stay.
-- **Backups**: made automatically before each change to rules, subscriptions, policy groups, ports, DNS and similar settings. Restoring replaces rules, policy groups, ports, subscriptions and settings such as the appearance and automatic start, after backing up what is there now. The TUN, system proxy and sharing switches stay as they are. Backups contain subscription links and passwords, unencrypted. Do not share them, and only restore files you exported yourself.
+- **Import from another app**: reads Clash, mihomo and Surge configs, and the rules in Surge modules. You first see what will be added and what will be skipped. A policy group starts with the node it used by default. It only adds, and does not change your own rules and policy groups; you can choose whether “Other traffic” takes the route of the original config. Nodes imported from a URL become a subscription and update by themselves, those from a file do not. Rules and policy groups do not update by themselves: choose “Import Rules and Policy Groups Again…” in the “…” menu of the subscription, or import the same file again. This replaces the rules imported from there last time and no others. Rules you changed or moved to another group count as your own and stay.
+- **Backups**: made automatically before each change to rules, subscriptions, policy groups, ports, DNS and similar settings. Restoring replaces rules, policy groups, ports, subscriptions and settings such as the appearance and automatic start, after backing up what is there now. The TUN, system proxy and sharing switches stay as they are. Backups contain subscription links and passwords, unencrypted. Do not share them, and only restore files you exported yourself. A file with settings that Yunfan never writes is refused.
 
 ## Common problems
 
 ### A config file is damaged
 
-Restore an earlier backup in “Settings → Data & Tools → Backups”. Damaged files are not deleted; they are renamed and stay in the data folder.
+Restore an earlier backup in “Settings → Data & Tools → Backups”; “Open Backups” on the Nodes page takes you there. Damaged files are not deleted; they are renamed and stay in the data folder.
 
 ### A site does not open
 
@@ -186,3 +186,7 @@ The kernel can only see which app a connection belongs to while it runs as root.
 ### No network after quitting
 
 Look in “System Settings → Network → Details → Proxies” for a proxy at `127.0.0.1`, and turn it off. If you used “Use public DNS”, also check whether the DNS server is still `223.5.5.5`. Yunfan restores both when it quits normally. If that failed or it was forced to quit, it does so the next time it opens.
+
+### Other devices have no network
+
+See [LAN devices](lan.en.md).

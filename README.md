@@ -53,7 +53,7 @@ brew tap myxiaoao/yunfan https://github.com/myxiaoao/yunfan
 brew install --cask myxiaoao/yunfan/yunfan
 ```
 
-Yunfan is not notarized by Apple, so macOS refuses to open it by default. The commands above take care of this by removing the quarantine attribute during installation. If you download it manually, follow the [installation guide](docs/install.md#手动安装).
+Yunfan is not notarized by Apple, so macOS refuses to open it by default. The commands above take care of this by removing the quarantine attribute during installation. If you download it manually, follow the [installation guide](docs/install.en.md#installing-by-hand).
 
 A window opens on first launch. Follow its buttons step by step:
 
@@ -64,7 +64,7 @@ A window opens on first launch. Follow its buttons step by step:
 
 You are all set when the sidebar shows a green **Running** and you can open sites that were unreachable before. Yunfan lives in the menu bar and has no Dock icon; open its window from there.
 
-See the [installation guide](docs/install.md) for detailed steps and how to uninstall.
+See the [installation guide](docs/install.en.md) for detailed steps and how to uninstall.
 
 ## Screenshots
 
@@ -76,21 +76,21 @@ The nodes and data in the screenshots are made up.
 
 ## Documentation
 
-The user guide is in English. The other documents are in Simplified Chinese.
+The architecture, contributing and changelog pages are in Simplified Chinese; the others are in English.
 
 | Document | Contents |
 | --- | --- |
-| [Installation](docs/install.md) | Installing, updating, adding the kernel by hand, uninstalling |
+| [Installation](docs/install.en.md) | Installing, updating, adding the kernel by hand, uninstalling |
 | [User guide](docs/guide.en.md) | Subscriptions, nodes, rules, ports, backups and common problems |
-| [LAN devices](docs/lan.md) | Sharing the proxy, acting as a gateway, routing by device (experimental) |
-| [Command line and AI tools](docs/agent.md) | The `yunfan` command, MCP and HTTP |
-| [Browser extension](extension/README.md) | Keeping a browser profile on one route |
-| [Privacy](docs/privacy.md) | Which services Yunfan contacts and what it stores on your Mac |
+| [LAN devices](docs/lan.en.md) | Sharing the proxy, acting as a gateway, routing by device (experimental) |
+| [Command line and AI tools](docs/agent.en.md) | The `yunfan` command, MCP and HTTP |
+| [Browser extension](extension/README.en.md) | Keeping a browser profile on one route |
+| [Privacy](docs/privacy.en.md) | Which services Yunfan contacts and what it stores on your Mac |
 | [Architecture](docs/architecture.md) | Code structure and main design decisions |
 | [Contributing](CONTRIBUTING.md) | Building, testing and committing |
 | [Changelog](CHANGELOG.md) | What changed in each version |
 
-Please report security issues as described in [SECURITY.md](SECURITY.md), not in a public issue.
+Please report security issues as described in [the security notes](SECURITY.en.md), not in a public issue.
 
 ## Terms of use
 

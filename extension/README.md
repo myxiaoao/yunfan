@@ -1,5 +1,7 @@
 # 云帆 · 固定线路
 
+[English](README.en.md) · 简体中文
+
 一个 Chromium 浏览器扩展（Chrome、Edge、Arc、Dia 等，版本 116 以上），让当前浏览器 Profile 只走云帆的某个端口。不同 Profile 可以走不同节点。
 
 ## 安装
