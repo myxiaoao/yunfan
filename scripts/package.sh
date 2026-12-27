@@ -9,7 +9,13 @@ rm -rf "$out/Yunfan.app"
 export RUSTFLAGS="--remap-path-prefix=$HOME=/build"
 export CFLAGS="-ffile-prefix-map=$HOME=/build" CXXFLAGS="-ffile-prefix-map=$HOME=/build"
 cargo build --release --manifest-path "$root/cli/Cargo.toml"
+# nsh would take the newest of all crates the first time. Those that were tested are kept beside the app, and
+# what a new version of nsh needs is put back there.
+made=$root/app/.nsh/rust-describe
+mkdir -p "$made"
+cp "$root/app/nsh-rust.lock" "$made/Cargo.lock"
 (cd "$root/app" && nsh package . --target macos --sign - --out "$out")
+cp "$made/Cargo.lock" "$root/app/nsh-rust.lock"
 app="$out/Yunfan.app"
 mkdir -p "$app/Contents/Helpers"
 cp "$root/target/release/yunfan" "$app/Contents/Helpers/yunfan"

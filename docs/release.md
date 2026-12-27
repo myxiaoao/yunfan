@@ -14,7 +14,7 @@
 1. 修改 `Cargo.toml` 和 `app/nsh.json` 中的 `version`，并把 `app/nsh.json` 的 `build` 加 1。浏览器扩展有改动时，把 `extension/manifest.json` 中的版本也改成这一天。
 2. 在 `CHANGELOG.md` 中写好这个版本的变化，标题是 `## [版本号]`，它会成为发布说明。
 3. 运行[全部检查](../CONTRIBUTING.md#检查)，包括需要真实内核的测试。GitHub 上没有自动检查。
-4. 用 `scripts/package.sh` 和 `scripts/install.sh` 从上一个版本升级一次，升级时开着 TUN 模式。
+4. 用 `scripts/package.sh` 和 `scripts/install.sh` 从上一个版本升级一次，升级时开着 TUN 模式。`app/nsh-rust.lock` 有变化时一起提交，它记录应用用到的全部 crate 的版本，GitHub 上打包时用同样的版本。
 5. 首次使用、授权或卸载有改动时，在新建的 macOS 用户里从头走一遍：打开后自动出现窗口，下载内核，添加订阅，启动，打开系统代理和 TUN 模式，停止后网络正常，撤销授权，卸载。
 6. 提交，打 tag，推送：
 

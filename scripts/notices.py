@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Writes the licenses of all that is built into Yunfan.app.
-Usage: scripts/notices.py FILE   (after `nsh package` has made app/.nsh/rust)"""
+Usage: scripts/notices.py FILE   (after `nsh package`)"""
 import json
 import subprocess
 import sys
@@ -9,7 +9,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 #: What runs in the app, and the command beside it.
-PARTS = [(ROOT / "app/.nsh/rust/Cargo.toml", "nsh-app-app-native-macos-app"), (ROOT / "Cargo.toml", "yunfan-cli")]
+PARTS = [
+    (ROOT / "app/.nsh/rust-describe/Cargo.toml", "nsh-app-app-native-macos-app"),
+    (ROOT / "Cargo.toml", "yunfan-cli"),
+]
 NAMES = ("licen", "copying", "notice", "unlicense")
 #: Icons in app/src/ui/icons and app/tray.svg.
 LUCIDE = """Lucide icons (https://lucide.dev)
@@ -30,7 +33,7 @@ def linked(manifest, name):
     """The packages of others that `name` is linked from: no build scripts, no tests."""
     command = ["cargo", "metadata", "--format-version", "1", "--manifest-path", str(manifest)]
     command += ["--filter-platform", "aarch64-apple-darwin"]
-    data = json.loads(subprocess.run(command, check=True, capture_output=True).stdout)
+    data = json.loads(subprocess.run(command, check=True, stdout=subprocess.PIPE).stdout)
     packages = {p["id"]: p for p in data["packages"]}
     nodes = {n["id"]: n["deps"] for n in data["resolve"]["nodes"]}
     found, todo = set(), [i for i, p in packages.items() if p["name"] == name]
