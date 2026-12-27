@@ -2,6 +2,7 @@
 //! in the same words.
 
 use super::rule::{fields, plain, unquote, wildcard};
+use crate::rules::lower_domains;
 use crate::tr;
 use anyhow::{Result, anyhow, bail};
 use serde_json::{Map, Value, json};
@@ -44,7 +45,9 @@ pub fn to_rules(text: &str) -> Result<Vec<Value>> {
         let Some(line) = entry(line) else { continue };
         let wrong = |why: String| anyhow!(tr!("第 {} 行：{why}", "Line {}: {why}", i + 1));
         if line.starts_with('{') {
-            others.push(serde_json::from_str(line).map_err(|_| wrong(tr!("JSON 格式错误", "Malformed JSON")))?);
+            let mut rule = serde_json::from_str(line).map_err(|_| wrong(tr!("JSON 格式错误", "Malformed JSON")))?;
+            lower_domains(&mut rule);
+            others.push(rule);
             continue;
         }
         let rest = parts(line).get(2).copied().filter(|r| !r.eq_ignore_ascii_case("no-resolve"));
@@ -132,7 +135,7 @@ fn condition(line: &str) -> Result<Value, String> {
     let found = match parts(line).as_slice() {
         [kind, value, ..] => plain(&kind.to_uppercase(), unquote(value))?,
         _ if line.split('/').next().is_some_and(|a| a.parse::<IpAddr>().is_ok()) => plain("IP-CIDR", line)?,
-        _ => domain(line),
+        _ => domain(&line.to_lowercase()),
     };
     found.filter(is_plain).ok_or_else(|| tr!("无法识别「{line}」", "Cannot make sense of “{line}”"))
 }

@@ -34,6 +34,33 @@ fn file_key(value: &Value) -> Option<&str> {
     }
 }
 
+/// An option of a plugin that can do more than say how the traffic looks: some name a file.
+fn unknown_option(outbound: &Value) -> Option<&str> {
+    const KNOWN: [&str; 7] = ["obfs", "obfs-host", "mode", "host", "path", "tls", "mux"];
+    let options = outbound["plugin_opts"].as_str()?;
+    // A backslash would hide where an option ends.
+    if options.contains('\\') {
+        return Some(options);
+    }
+    let mut keys = options.split(';').map(|o| o.split('=').next().unwrap_or_default().trim());
+    keys.find(|key| !key.is_empty() && !KNOWN.contains(key))
+}
+
+/// Why the kernel is not to have a node that somebody else made, though it would take it.
+pub(crate) fn refusal(outbound: &Value) -> Option<String> {
+    if !outbound["type"].as_str().is_some_and(|t| PROTOCOLS.contains(&t)) {
+        return Some(tr!("不支持 {} 协议", "the protocol {} is not supported", outbound["type"]));
+    }
+    if let Some(key) = file_key(outbound) {
+        return Some(tr!(
+            "不支持读取本机文件的节点（{key}）",
+            "nodes that read files of this Mac are not supported ({key})"
+        ));
+    }
+    let option = unknown_option(outbound)?;
+    Some(tr!("不支持插件参数 {option}", "the plugin option {option} is not supported"))
+}
+
 pub fn parse(doc: &Value) -> Vec<Node> {
     let outbounds = doc["outbounds"].as_array().map(Vec::as_slice).unwrap_or_default();
     let mut nodes: Vec<Node> = outbounds
@@ -45,14 +72,7 @@ pub fn parse(doc: &Value) -> Vec<Node> {
             Some(Node {
                 name: o["tag"].as_str().unwrap_or(protocol).to_owned(),
                 protocol: protocol.to_owned(),
-                outbound: if let Some(key) = file_key(o) {
-                    Err(tr!(
-                        "不支持读取本机文件的节点（{key}）",
-                        "nodes that read files of this Mac are not supported ({key})"
-                    ))
-                } else {
-                    Ok(outbound)
-                },
+                outbound: refusal(o).map_or(Ok(outbound), Err),
             })
         })
         .collect();

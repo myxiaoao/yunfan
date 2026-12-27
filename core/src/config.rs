@@ -83,7 +83,14 @@ pub fn build(template: &Value, subscriptions: &[Subscription], skipped: &[Skippe
         if let Some(selection) = group.as_object_mut().and_then(|g| g.shift_remove("nodes")) {
             let tag = group["tag"].as_str().unwrap_or_default().to_owned();
             let mut members = group["outbounds"].as_array().cloned().unwrap_or_default();
-            members.extend(select(&selection, &entries).with_context(|| tr!("策略组 {tag}", "Policy group {tag}"))?);
+            let mut nodes = select(&selection, &entries).with_context(|| tr!("策略组 {tag}", "Policy group {tag}"))?;
+            // The kernel starts with the first member, from [`groups::start_with`], and so with another node when
+            // that one is gone.
+            if let Some(first) = selection["first"].as_str() {
+                nodes.sort_by_key(|node| node != first);
+                nodes.append(&mut members);
+            }
+            members.append(&mut nodes);
             group["outbounds"] = Value::Array(members);
         }
         if let Some(members) = group.get_mut("outbounds").and_then(Value::as_array_mut).filter(|m| m.is_empty()) {

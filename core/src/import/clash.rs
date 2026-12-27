@@ -63,14 +63,40 @@ fn read_group(group: &Value, draft: &mut Draft) {
             );
         }
     };
+    if !text("exclude-type").is_empty() {
+        draft.skip(
+            tr!("策略组 {name} 的 exclude-type", "The exclude-type of policy group {name}"),
+            tr!("不支持按类型排除节点，这些节点仍在组里", "nodes cannot be left out by type; they stay in the group"),
+        );
+    }
+    let filter = filter_of(&text("filter"), &text("exclude-filter")).unwrap_or_else(|| {
+        draft.skip(
+            tr!("策略组 {name} 的节点筛选", "The node filter of policy group {name}"),
+            tr!("无法识别，组里会有全部节点", "it makes no sense here; the group holds all nodes"),
+        );
+        String::new()
+    });
     draft.groups.push(Group {
         name,
         choice,
         members: strings(&group["proxies"]),
         providers: strings(&group["use"]),
         all: is_on("include-all") || is_on("include-all-proxies"),
-        filter: text("filter"),
+        filter,
     });
+}
+
+/// One pattern for the names that `wanted` finds and `left_out` does not; each can be several with a backquote
+/// between. `None` when that is no pattern.
+fn filter_of(wanted: &str, left_out: &str) -> Option<String> {
+    let any = |patterns: &str| patterns.split('`').filter(|p| !p.is_empty()).collect::<Vec<_>>().join("|");
+    let (wanted, left_out) = (any(wanted), any(left_out));
+    let filter = match (wanted.is_empty(), left_out.is_empty()) {
+        (_, true) => wanted,
+        (true, false) => format!("^(?!.*(?:{left_out}))"),
+        (false, false) => format!("^(?!.*(?:{left_out}))(?=.*(?:{wanted}))"),
+    };
+    fancy_regex::Regex::new(&filter).is_ok().then_some(filter)
 }
 
 fn address(provider: &Value) -> Option<String> {

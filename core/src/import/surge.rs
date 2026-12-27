@@ -100,6 +100,8 @@ fn proxy(name: String, value: &str, draft: &mut Draft) {
         "socks5-tls" => ("socks5", true),
         "https" => ("http", true),
         "tuic-v5" => ("tuic", true),
+        // The server takes nothing without it.
+        _ if get("shadow-tls-password").is_some() => ("shadow-tls", false),
         other => (other, is_on("tls")),
     };
     // Surge writes the header as `Host:a.example`, and several with `|` between.
@@ -108,6 +110,8 @@ fn proxy(name: String, value: &str, draft: &mut Draft) {
         "name": name, "type": protocol, "server": placed.first(), "port": placed.get(1),
         "uuid": get("uuid").or(user), "username": user, "password": password,
         "cipher": get("encrypt-method"), "tls": tls, "sni": get("sni"), "skip-cert-verify": is_on("skip-cert-verify"),
+        "fingerprint": get("server-cert-fingerprint-sha256"),
+        "obfs": get("salamander-password").map(|_| "salamander"), "obfs-password": get("salamander-password"),
         "alpn": get("alpn").map(|a| a.split(',').collect::<Vec<_>>()), "down": get("download-bandwidth"),
         "network": is_on("ws").then_some("ws"),
         "ws-opts": { "path": get("ws-path"), "headers": host.map(|h| json!({ "Host": h.trim().trim_matches('"') })) },

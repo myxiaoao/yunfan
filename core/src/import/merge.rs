@@ -1,6 +1,7 @@
 //! Adds what a file has to the user's own template and subscriptions.
 
 use super::{Draft, Group, Rule, Skipped, rest_stays};
+use crate::config::tag_prefix;
 use crate::groups::{self, Choice, Nodes};
 use crate::rule_groups;
 use crate::rule_sets;
@@ -81,6 +82,7 @@ pub fn merge(mut draft: Draft, name: &str, wish: &Wish, template: &mut Value, st
     let name = clean(draft.name.as_deref().filter(|n| !n.is_empty()).unwrap_or(name));
     let mut report = Report { skipped: std::mem::take(&mut draft.skipped), ..Report::default() };
     let source = rules::source(wish.from);
+    let refused = draft.nodes.iter().filter(|n| n.outbound.is_err()).map(|n| n.name.clone()).collect();
     let owner = add_nodes(&mut draft, &name, wish, &source, store, &mut report)?;
     let name = owner.clone().unwrap_or(name);
     let before = rules::rules(template).iter().find(|r| r[FROM] == source.as_str());
@@ -90,8 +92,9 @@ pub fn merge(mut draft: Draft, name: &str, wish: &Wish, template: &mut Value, st
     let providers = add_subscriptions(&draft, store, &mut report)?;
     let others = store.subscriptions.iter().map(|s| s.name.clone()).filter(|name| owner.as_ref() != Some(name));
     let others = others.collect();
-    let names = Names { nodes: draft.nodes.iter().map(|n| n.name.clone()).collect(), owner, others, providers };
-    add_groups(&mut draft, &names, template, &mut report);
+    let names =
+        Names { nodes: draft.nodes.iter().map(|n| n.name.clone()).collect(), refused, owner, others, providers };
+    add_groups(&mut draft, &names, template, &mut report)?;
     let sets = add_sets(&draft, template, &mut report)?;
     add_rules(&draft, &rule_group, &source, &sets, template, &mut report)?;
     report.rest = rest(&draft, template);
@@ -111,6 +114,8 @@ fn rest(draft: &Draft, template: &Value) -> Option<String> {
 /// What the file's names became.
 struct Names {
     nodes: HashSet<String>,
+    /// The nodes that cannot be used.
+    refused: HashSet<String>,
     /// The subscription that holds the file's own nodes.
     owner: Option<String>,
     /// The other subscriptions there are.
@@ -170,7 +175,7 @@ fn add_subscriptions(draft: &Draft, store: &mut Store, report: &mut Report) -> R
     Ok(names)
 }
 
-fn add_groups(draft: &mut Draft, names: &Names, template: &mut Value, report: &mut Report) {
+fn add_groups(draft: &mut Draft, names: &Names, template: &mut Value, report: &mut Report) -> Result<()> {
     let mut left = std::mem::take(&mut draft.groups);
     // What is only a name for refusing is no group here.
     left.retain(|g| {
@@ -192,6 +197,16 @@ fn add_groups(draft: &mut Draft, names: &Names, template: &mut Value, report: &m
         for group in ready {
             let name = clean(&group.name);
             let mut new = group_of(&group, &name, draft, names, template);
+            // It held nodes, and what is left of it would only go directly.
+            let direct = direct_index(template).and_then(|i| groups::choices(template).get(i).cloned());
+            if new.nodes.is_none()
+                && group.members.iter().any(|m| names.refused.contains(m))
+                && new.members.iter().all(|m| Some(m) == direct.as_ref())
+            {
+                let why = tr!("其中的节点都不能使用", "none of its nodes can be used");
+                report.skipped.push(Skipped { what: tr!("策略组 {name}", "Policy group {name}"), why });
+                continue;
+            }
             let by_name = |g: &groups::Group| g.nodes.as_ref().is_some_and(|nodes| is_by_name(nodes, names));
             let known = groups::list(template).into_iter().find(|g| g.name == name);
             // One that came from here before looks for its nodes by the names they had then.
@@ -212,7 +227,16 @@ fn add_groups(draft: &mut Draft, names: &Names, template: &mut Value, report: &m
             report.picks_by_name |= by_name(&new);
             match groups::save(template, old.as_ref().map(|g| g.name.as_str()), &new) {
                 Ok(()) if old.is_some() => {}
-                Ok(()) => report.groups.push(NewGroup { name, choice: new.choice, members: words(&group) }),
+                Ok(()) => {
+                    // The file's first member is the one in use there until somebody chooses.
+                    let first =
+                        group.members.first().filter(|m| new.choice == Choice::User && names.nodes.contains(*m));
+                    if let (Some(first), Some(owner)) = (first, &names.owner) {
+                        groups::start_with(template, &name, &format!("{}{first}", tag_prefix(owner)))?;
+                    }
+                    let members = words(&group, names);
+                    report.groups.push(NewGroup { name, choice: new.choice, members });
+                }
                 Err(e) => report
                     .skipped
                     .push(Skipped { what: tr!("策略组 {name}", "Policy group {name}"), why: format!("{e:#}") }),
@@ -224,12 +248,14 @@ fn add_groups(draft: &mut Draft, names: &Names, template: &mut Value, report: &m
         why: tr!("互相包含", "they contain each other"),
     });
     report.skipped.extend(circular);
+    Ok(())
 }
 
-fn words(group: &Group) -> Vec<String> {
+fn words(group: &Group, names: &Names) -> Vec<String> {
     let all = group.all.then(|| tr!("全部节点", "all nodes"));
     let filter = Some(&group.filter).filter(|f| !f.is_empty()).map(|f| tr!("名称匹配 {f}", "names like {f}"));
-    group.members.iter().chain(&group.providers).cloned().chain(all).chain(filter).collect()
+    let members = group.members.iter().filter(|m| !names.refused.contains(*m));
+    members.chain(&group.providers).cloned().chain(all).chain(filter).collect()
 }
 
 fn group_of(group: &Group, name: &str, draft: &Draft, names: &Names, template: &Value) -> groups::Group {
@@ -247,6 +273,12 @@ fn group_of(group: &Group, name: &str, draft: &Draft, names: &Names, template: &
         if subscriptions.is_empty() && !group.all && own.len() < names.nodes.len() {
             let names: Vec<_> = own.iter().map(|n| fancy_regex::escape(n).into_owned()).collect();
             filter = format!("{BY_NAME}{})$", names.join("|"));
+        } else if !group.all && filter.is_empty() && own.len() < names.nodes.len() {
+            // A pattern is for all of its subscriptions, so it says which of the file's nodes are not in.
+            let mut others: Vec<_> = names.nodes.iter().filter(|n| !own.contains(n)).collect();
+            others.sort();
+            let others: Vec<_> = others.iter().map(|n| fancy_regex::escape(n).into_owned()).collect();
+            filter = format!("^(?!(?:{})$)", others.join("|"));
         }
         subscriptions.push(owner.clone());
     }
@@ -317,9 +349,10 @@ fn add_rules(
     template: &mut Value,
     report: &mut Report,
 ) -> Result<()> {
-    let before = rules_mut(template)?.len();
+    // The user may have moved those that were there.
+    let place = rules_mut(template)?.iter().position(|r| r[FROM] == source);
     rules_mut(template)?.retain(|r| r[FROM] != source);
-    report.replaces = rules_mut(template)?.len() < before;
+    report.replaces = place.is_some();
     // What comes in anew counts, also where the one before was paused.
     rule_groups::set_on(template, name, true)?;
     let mut counting = template.clone();
@@ -359,13 +392,14 @@ fn add_rules(
     }
     let rules = rules_mut(template)?;
     let end = rules.iter().rposition(|r| target(r).is_some()).map_or(rules.len(), |i| i + 1);
+    let at = place.map_or(end, |place| place.min(end));
     let new = new.into_iter().map(|(mut rule, to)| {
         write(&mut rule, GROUP, name);
         write(&mut rule, FROM, source);
         rules::set(&mut rule, &to);
         rule
     });
-    rules.splice(end..end, new);
+    rules.splice(at..at, new);
     Ok(())
 }
 

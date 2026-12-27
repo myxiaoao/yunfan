@@ -81,19 +81,25 @@ fn shadowsocks(p: &Value, o: &mut Map<String, Value>) -> Convert<()> {
     }
     let Some(plugin) = text(p, "plugin") else { return Ok(()) };
     let opts = &p["plugin-opts"];
-    let mode = text(opts, "mode").unwrap_or_default();
+    let mode = text(opts, "mode");
     let host = text(opts, "host").unwrap_or_default();
     let (name, options) = match plugin.as_str() {
-        "obfs" => ("obfs-local", format!("obfs={mode};obfs-host={host}")),
+        "obfs" => ("obfs-local", vec![("obfs", mode.unwrap_or_default()), ("obfs-host", host)]),
         "v2ray-plugin" => {
             let path = text(opts, "path").unwrap_or("/".into());
-            let tls = if flag(opts, "tls") { ";tls" } else { "" };
-            ("v2ray-plugin", format!("mode={mode};host={host};path={path}{tls}"))
+            let mode = mode.unwrap_or("websocket".into());
+            ("v2ray-plugin", vec![("mode", mode), ("host", host), ("path", path)])
         }
         other => return Err(tr!("不支持 {other} 插件", "the plugin {other} is not supported")),
     };
+    // They end an option, and another could name a file of this Mac.
+    if options.iter().any(|(_, value)| value.contains([';', '\\'])) {
+        return Err(tr!("{name} 插件的参数无效", "invalid options for the plugin {name}"));
+    }
+    let mut options: Vec<String> = options.into_iter().map(|(key, value)| format!("{key}={value}")).collect();
+    options.extend((name == "v2ray-plugin" && flag(opts, "tls")).then(|| "tls".into()));
     o.insert("plugin".into(), json!(name));
-    o.insert("plugin_opts".into(), json!(options));
+    o.insert("plugin_opts".into(), json!(options.join(";")));
     Ok(())
 }
 
@@ -165,7 +171,9 @@ fn tls(p: &Value, protocol: &str) -> Convert<Option<Value>> {
     put(&mut t, "server_name", text(p, "sni").or_else(|| text(p, "servername")).or_else(host));
     put(&mut t, "insecure", flag(p, "skip-cert-verify").then_some(true));
     put(&mut t, "disable_sni", flag(p, "disable-sni").then_some(true));
-    put(&mut t, "alpn", p.get("alpn").filter(|a| a.as_array().is_some_and(|a| !a.is_empty())).cloned());
+    let alpn = p.get("alpn").filter(|a| a.as_array().is_some_and(|a| !a.is_empty())).cloned();
+    // Other clients ask a TUIC server for this one, and it refuses who asks for none.
+    put(&mut t, "alpn", alpn.or_else(|| (protocol == "tuic").then(|| json!(["h3"]))));
 
     let reality = &p["reality-opts"];
     let mut utls = text(p, "client-fingerprint").filter(|f| f != "none");

@@ -245,6 +245,8 @@ pub fn move_before(template: &mut Value, key: &str, before: Option<&str>) -> Res
 fn condition(template: &Value, kind: &str, value: &str) -> Result<Value> {
     let value = value.trim();
     let value = if matches!(kind, "domain_suffix" | "domain") { domain(value) } else { value };
+    let lower = value.to_lowercase();
+    let value = if DOMAINS.contains(&kind) { &lower } else { value };
     if value.is_empty() {
         bail!(tr!("请填写规则内容", "Enter what to match"));
     }
@@ -485,7 +487,31 @@ pub(crate) fn set(rule: &mut Value, target: &str) {
 pub fn domain(text: &str) -> &str {
     let text = text.split_once("://").map_or(text, |(_, rest)| rest);
     let text = text.split(['/', '?', ':']).next().unwrap_or_default();
-    text.trim_start_matches("*.").trim_start_matches('.')
+    text.trim_start_matches("*.").trim_start_matches("+.").trim_start_matches('.')
+}
+
+/// The kinds that hold domains, which the kernel compares with the name in small letters.
+const DOMAINS: [&str; 3] = ["domain", "domain_suffix", "domain_keyword"];
+
+/// Writes all domains of a template or a rule in small letters: with others the kernel never finds them.
+pub fn lower_domains(value: &mut Value) {
+    let lower = |value: &mut Value| {
+        let lower = value.as_str().filter(|text| text.chars().any(char::is_uppercase)).map(str::to_lowercase);
+        lower.into_iter().for_each(|lower| *value = json!(lower));
+    };
+    match value {
+        Value::Object(fields) => {
+            for (key, value) in fields {
+                match value {
+                    Value::Array(all) if DOMAINS.contains(&key.as_str()) => all.iter_mut().for_each(lower),
+                    value if DOMAINS.contains(&key.as_str()) => lower(value),
+                    value => lower_domains(value),
+                }
+            }
+        }
+        Value::Array(all) => all.iter_mut().for_each(lower_domains),
+        _ => {}
+    }
 }
 
 /// The rule in words: `域名 a.example`.

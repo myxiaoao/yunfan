@@ -244,13 +244,16 @@ pub(super) fn put_in((active, next_end): (Active, Option<u64>)) {
 /// The user's `template.json`, or the one that comes with the app: the fastest node for everything but
 /// the local network and mainland China.
 pub fn load_template(dir: &Path) -> anyhow::Result<Value> {
-    Ok(match std::fs::read(dir.join(TEMPLATE_FILE)) {
+    let mut template: Value = match std::fs::read(dir.join(TEMPLATE_FILE)) {
         Ok(bytes) => {
             serde_json::from_slice(&bytes).context(tr!("template.json 格式错误", "template.json is damaged"))?
         }
         Err(e) if e.kind() == ErrorKind::NotFound => serde_json::from_str(include_str!("../template.json"))?,
         Err(e) => return Err(e).context(tr!("无法读取 template.json", "Could not read template.json")),
-    })
+    };
+    // Those from before the app wrote them so itself.
+    rules::lower_domains(&mut template);
+    Ok(template)
 }
 
 /// Whether what no rule takes still goes the way that came with the app, through a group nobody changed.

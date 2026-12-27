@@ -1,5 +1,6 @@
 //! Rules as Clash and Surge write them: `DOMAIN-SUFFIX,a.example,PROXY`.
 
+use crate::rules::lower_domains;
 use crate::tr;
 use fancy_regex::Regex;
 use serde_json::{Value, json};
@@ -98,7 +99,9 @@ pub fn plain(kind: &str, value: &str) -> Result<Option<Value>, String> {
         "DOMAIN-SUFFIX" | "HOST-SUFFIX" => "domain_suffix",
         "DOMAIN-KEYWORD" | "HOST-KEYWORD" => "domain_keyword",
         "DOMAIN-REGEX" => "domain_regex",
-        "DOMAIN-WILDCARD" | "HOST-WILDCARD" => return Ok(Some(json!({ "domain_regex": [wildcard(value)] }))),
+        "DOMAIN-WILDCARD" | "HOST-WILDCARD" => {
+            return Ok(Some(json!({ "domain_regex": [wildcard(&value.to_lowercase())] })));
+        }
         "IP-CIDR" | "IP-CIDR6" => return Ok(Some(json!({ "ip_cidr": [network(value)?] }))),
         "SRC-IP-CIDR" | "SRC-IP" => return Ok(Some(json!({ "source_ip_cidr": [network(value)?] }))),
         "DST-PORT" | "DEST-PORT" => return Ok(Some(ports(value, "port")?)),
@@ -119,7 +122,9 @@ pub fn plain(kind: &str, value: &str) -> Result<Option<Value>, String> {
         }
         _ => return Err(tr!("不支持 {kind} 规则", "{kind} rules are not supported")),
     };
-    Ok(Some(json!({ field: [value] })))
+    let mut condition = json!({ field: [value] });
+    lower_domains(&mut condition);
+    Ok(Some(condition))
 }
 
 /// The commas outside brackets and quotes part the fields.

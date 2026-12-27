@@ -14,6 +14,7 @@ use base64::engine::{DecodePaddingMode, GeneralPurpose, GeneralPurposeConfig};
 use fancy_regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::borrow::Cow;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Node {
@@ -51,7 +52,8 @@ pub fn parse(body: &str) -> Result<Vec<Node>> {
 pub(crate) fn yaml(text: &str) -> Result<Value> {
     let number =
         Regex::new(r#"((?:password|short-id|username)"?\s*:[ \t]+)([-+.]?\d[\w.+-]*)(?=[ \t]*(?:[,}\r\n]|[ \t]#|$))"#)?;
-    let quoted = number.replace_all(text, r#"$1"$2""#);
+    // One too long for the pattern stays as it is.
+    let quoted = number.try_replacen(text, 0, r#"$1"$2""#).unwrap_or(Cow::Borrowed(text));
     // The words can also stand in the middle of a text that has quotes of its own.
     let mut doc: serde_yaml_ng::Value = serde_yaml_ng::from_str(&quoted).or_else(|_| serde_yaml_ng::from_str(text))?;
     doc.apply_merge()?;

@@ -176,3 +176,44 @@ fn counts_what_comes_besides_the_nodes() {
     assert_eq!(count("proxies: []\n"), (0, 0));
     assert_eq!(count("trojan://p@h.example:443#rules:"), (0, 0));
 }
+
+#[test]
+fn keeps_plugins_from_naming_files() {
+    let ss = |plugin: &str| {
+        let link = format!("ss://YWVzLTEyOC1nY206cA==@a.example:1?plugin={plugin}#a");
+        parse(&link).unwrap()[0].outbound.clone()
+    };
+    // Nothing said of the mode means a WebSocket.
+    let usual = ss("v2ray-plugin%3Btls%3Bhost%3Dh.example").unwrap();
+    assert_eq!(usual["plugin_opts"], "mode=websocket;host=h.example;path=/;tls");
+    let clash = |host: &str| {
+        let node = format!(
+            "proxies:\n  - {{name: a, type: ss, server: a.example, port: 1, cipher: aes-128-gcm, password: p, \
+             plugin: v2ray-plugin, plugin-opts: {{mode: websocket, host: '{host}'}}}}"
+        );
+        parse(&node).unwrap()[0].outbound.clone()
+    };
+    assert!(clash("h.example").is_ok() && clash("h;cert=/etc/x").is_err() && clash("h\\").is_err());
+    let own = |opts: &str| {
+        let node = json!({ "type": "shadowsocks", "tag": "a", "server": "a.example", "server_port": 1, "method": "aes-128-gcm",
+                           "password": "p", "plugin": "v2ray-plugin", "plugin_opts": opts });
+        parse(&json!({ "outbounds": [node] }).to_string()).unwrap()[0].outbound.clone()
+    };
+    assert!(own("mode=websocket;tls;host=a").is_ok());
+    assert!(own("tls;cert=/etc/x").is_err() && own("tls;a\\;cert=/etc/x").is_err());
+}
+
+#[test]
+fn reads_what_other_clients_take_for_granted() {
+    let one = |link: &str| parse(link).unwrap()[0].outbound.clone().unwrap();
+    let http = one("vless://u@a.example:1?type=tcp&headerType=http&host=h.example&path=/x#b");
+    assert_eq!(http["transport"], json!({ "type": "http", "host": "h.example", "path": "/x" }));
+    assert_eq!(one("tuic://u:p@a.example:1#c")["tls"]["alpn"], json!(["h3"]));
+    assert_eq!(one("tuic://u:p@a.example:1?alpn=x#c")["tls"]["alpn"], json!(["x"]));
+    // One no pattern can take is only a wrong password.
+    let long = format!(
+        "proxies:\n  - {{name: a, type: trojan, server: a.example, port: 1, password: {}}}",
+        "1".repeat(1 << 20)
+    );
+    assert!(parse(&long).is_ok());
+}

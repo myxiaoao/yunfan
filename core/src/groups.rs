@@ -22,6 +22,8 @@ const REFERENCES: [&str; 4] = ["outbound", "detour", "download_detour", "default
 const PICK: &str = "pick";
 /// The key of a group whose traffic never goes directly.
 const LOCKED: &str = "locked";
+/// The key of the node a group starts with, by its tag, among what says which nodes it holds.
+const FIRST: &str = "first";
 /// What only a group that chooses by itself has.
 const AUTOMATIC: [&str; 4] = ["url", "interval", "tolerance", "idle_timeout"];
 
@@ -151,6 +153,16 @@ pub fn save(template: &mut Value, old: Option<&str>, group: &Group) -> Result<()
         rename(template, old, name);
     }
     check_circle(template, name)
+}
+
+/// Has a group whose member the user chooses start with this node, and with others when it is gone, not with the
+/// members that are no nodes. Until the user changes the group.
+pub(crate) fn start_with(template: &mut Value, name: &str, node: &str) -> Result<()> {
+    let index = find(template, name)?;
+    if let Some(nodes) = template["outbounds"][index].get_mut("nodes").and_then(Value::as_object_mut) {
+        nodes.insert(FIRST.into(), json!(node));
+    }
+    Ok(())
 }
 
 /// Lets these groups hold all nodes too, after what they have. One that holds some keeps to those.
@@ -294,8 +306,19 @@ pub fn rename_subscription(template: &mut Value, old: &str, new: &str) -> bool {
     let mut any = ports::rename_subscription(template, old, new);
     any |= devices::rename_subscription(template, old, new);
     any |= networks::rename_subscription(template, old, new);
+    let (before, after) = (config::tag_prefix(old), config::tag_prefix(new));
     for group in template["outbounds"].as_array_mut().into_iter().flatten() {
-        let Some(names) = group.get_mut("nodes").and_then(|n| n.get_mut("subscriptions")) else { continue };
+        let Some(nodes) = group.get_mut("nodes") else { continue };
+        let first = nodes
+            .get(FIRST)
+            .and_then(Value::as_str)
+            .and_then(|n| n.strip_prefix(&before))
+            .map(|n| format!("{after}{n}"));
+        if let Some(first) = first {
+            nodes[FIRST] = json!(first);
+            any = true;
+        }
+        let Some(names) = nodes.get_mut("subscriptions") else { continue };
         for name in names.as_array_mut().into_iter().flatten().filter(|n| *n == old) {
             *name = json!(new);
             any = true;

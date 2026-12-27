@@ -1086,7 +1086,9 @@ fn takes_each_change() {
     let report = crate::import::bring_in(dir, false).unwrap();
     assert_eq!((report.name.as_str(), report.rules, report.sets.clone()), ("other", 2, vec!["three".to_owned()]));
     assert_eq!((way("a.three.example"), way("d.example")), ("规则集 three".into(), "完整域名 d.example".into()));
-    assert_eq!(super::groups().unwrap().iter().find(|g| g.name == "Mine").unwrap().members, ["DIRECT", "other / N"]);
+    // The first is the one in use there.
+    let mine = super::groups().unwrap().into_iter().find(|g| g.name == "Mine").unwrap();
+    assert_eq!((mine.members, mine.now.as_str()), (vec!["other / N".to_owned(), "DIRECT".into()], "other / N"));
     crate::rules::change(dir, |t| core_lib::rule_groups::remove(t, "other")).unwrap();
     assert_eq!(way("b.example"), "完整域名 b.example");
 

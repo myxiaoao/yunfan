@@ -342,3 +342,79 @@ fn refuses_what_is_no_config() {
         assert!(read(text).is_err(), "{text}");
     }
 }
+
+#[test]
+fn starts_a_group_where_the_file_does() {
+    let text = "proxies:\n  - { name: US, type: trojan, server: a.example, port: 443, password: p }\n  - { name: HK, type: trojan, server: b.example, port: 443, password: p }\n  - { name: WG, type: wireguard, server: c.example, port: 1 }\n\
+        proxy-groups:\n  - { name: AI, type: select, proxies: [HK, DIRECT, WG] }\n  - { name: Home, type: select, proxies: [DIRECT, HK] }\n  - { name: Gone, type: select, proxies: [WG, DIRECT] }\n\
+        rules:\n  - DOMAIN,ai.example,AI\n  - DOMAIN,gone.example,Gone\n";
+    let (mut t, mut store) = (template(), Store::default());
+    let report = import(text, &mut t, &mut store);
+    let members = |t: &Value, store: &Store, name: &str| {
+        let config = build(t, &store.subscriptions, &[]).unwrap().config;
+        config["outbounds"].as_array().unwrap().iter().find(|o| o["tag"] == name).map(|o| o["outbounds"].clone())
+    };
+    // The kernel uses the first, until somebody chooses.
+    assert_eq!(members(&t, &store, "AI"), Some(json!(["file / HK", "DIRECT"])));
+    assert_eq!(members(&t, &store, "Home"), Some(json!(["DIRECT", "file / HK"])));
+    // What has no node left would go directly, so it does not come in, and neither do its rules.
+    assert_eq!(members(&t, &store, "Gone"), None);
+    assert!(!shown(&t).iter().any(|r| r.contains("gone.example")));
+    assert!(report.skipped.iter().any(|s| s.what.contains("Gone")));
+    assert_eq!(report.groups[0].members, ["HK", "DIRECT"]);
+    // It follows a new name, and goes on with another node rather than directly.
+    let id = store.subscriptions[0].id.clone();
+    store.edit(&id, "B", None).unwrap();
+    assert!(groups::rename_subscription(&mut t, "file", "B"));
+    assert_eq!(members(&t, &store, "AI"), Some(json!(["B / HK", "DIRECT"])));
+    // What the user makes of the group counts.
+    let group = groups::list(&t).into_iter().find(|g| g.name == "AI").unwrap();
+    groups::save(&mut t, Some("AI"), &group).unwrap();
+    assert_eq!(members(&t, &store, "AI"), Some(json!(["DIRECT", "B / HK"])));
+}
+
+#[test]
+fn leaves_out_the_nodes_the_file_does() {
+    let text = "proxies:\n  - { name: US 01, type: trojan, server: a.example, port: 443, password: p }\n  - { name: HK 01, type: trojan, server: b.example, port: 443, password: p }\n  - { name: US HK, type: trojan, server: c.example, port: 443, password: p }\n\
+        proxy-providers:\n  air: { type: http, url: 'https://sub.example/x' }\n\
+        proxy-groups:\n  - { name: Out, type: url-test, include-all: true, exclude-filter: 'HK`TW' }\n  - { name: Both, type: url-test, include-all: true, filter: US, exclude-filter: HK, exclude-type: ss }\n  - { name: Mixed, type: select, proxies: [US 01], use: [air] }\n  - { name: Odd, type: select, include-all: true, exclude-filter: '(' }\n\
+        rules:\n  - DOMAIN,a.example,Out\n";
+    let (mut t, mut store) = (template(), Store::default());
+    let report = import(text, &mut t, &mut store);
+    let config = build(&t, &store.subscriptions, &[]).unwrap().config;
+    let members = |name: &str| {
+        config["outbounds"].as_array().unwrap().iter().find(|o| o["tag"] == name).unwrap()["outbounds"].clone()
+    };
+    assert_eq!((members("Out"), members("Both")), (json!(["file / US 01"]), json!(["file / US 01"])));
+    // One node of the file is no reason to have all of them.
+    assert_eq!(members("Mixed"), json!(["file / US 01"]));
+    let told = |what: &str| report.skipped.iter().any(|s| s.what.contains(what));
+    assert!(told("Both") && told("Odd") && !told("Out"));
+}
+
+#[test]
+fn brings_rules_back_where_the_user_put_them() {
+    let (mut t, mut store) = (template(), Store::default());
+    let text = "rules:\n  - DOMAIN,a.example,DIRECT\n  - DOMAIN,b.example,DIRECT\n";
+    import(text, &mut t, &mut store);
+    let keys: Vec<String> = list(&t).into_iter().map(|r| r.key).collect();
+    // The user's own rule goes after them.
+    rules::move_before(&mut t, &keys[0], None).unwrap();
+    let before = shown(&t);
+    assert!(before[2].contains("mine.example"));
+    assert!(import(text, &mut t, &mut store).replaces);
+    assert_eq!(shown(&t), before);
+}
+
+#[test]
+fn refuses_surge_nodes_that_would_lose_their_guard() {
+    let text = "[Proxy]\npin = trojan, a.example, 443, password=p, skip-cert-verify=true, server-cert-fingerprint-sha256=AABB\n\
+        shadow = ss, a.example, 443, encrypt-method=aes-128-gcm, password=p, shadow-tls-password=x, shadow-tls-sni=b.example\n\
+        hy = hysteria2, a.example, 443, password=p, salamander-password=x\n[Rule]\nDOMAIN,a.example,DIRECT\n";
+    let (mut t, mut store) = (template(), Store::default());
+    let report = import(text, &mut t, &mut store);
+    let skipped = |name: &str| report.skipped.iter().any(|s| s.what.ends_with(name));
+    assert!(skipped("pin") && skipped("shadow") && !skipped("hy"));
+    let hy = store.subscriptions[0].nodes[0].outbound.as_ref().unwrap();
+    assert_eq!(hy["obfs"], json!({ "type": "salamander", "password": "x" }));
+}

@@ -252,3 +252,23 @@ fn some_rules_end() {
     assert_eq!(shown(&t), [proxy(None), proxy(None)]);
     assert_eq!(list(&t)[0].note, "own");
 }
+
+#[test]
+fn writes_domains_as_the_kernel_compares_them() {
+    let mut t = template();
+    add(&mut t, "domain_keyword", "OpenAI", "DIRECT", "", "").unwrap();
+    add(&mut t, "domain_suffix", "https://Bank.Example.com/x", "DIRECT", "", "").unwrap();
+    add(&mut t, "domain_suffix", "+.b.example", "DIRECT", "", "").unwrap();
+    let values: Vec<String> = list(&t).into_iter().map(|r| r.value).take(3).collect();
+    assert_eq!(values, ["b.example", "bank.example.com", "openai"]);
+    // Those from before, wherever they are. Names of programs keep their letters.
+    let mut old = json!({
+        "route": { "rules": [{ "rules": [{ "domain": "A.Example" }, { "process_name": ["Safari"] }] }],
+                   "rule_set": [{ "tag": "Mine", "rules": [{ "domain_suffix": ["B.Example"] }] }] },
+        "dns": { "rules": [{ "domain_keyword": ["ADS"], "server": "CN" }] },
+    });
+    rules::lower_domains(&mut old);
+    assert_eq!(old["route"]["rules"][0]["rules"], json!([{ "domain": "a.example" }, { "process_name": ["Safari"] }]));
+    assert_eq!(old["route"]["rule_set"][0], json!({ "tag": "Mine", "rules": [{ "domain_suffix": ["b.example"] }] }));
+    assert_eq!(old["dns"]["rules"][0], json!({ "domain_keyword": ["ads"], "server": "CN" }));
+}

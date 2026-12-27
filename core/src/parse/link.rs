@@ -70,7 +70,10 @@ fn standard(link: &str, scheme: &str) -> Option<Value> {
     let name = url.fragment().map(decode).filter(|n| !n.is_empty()).unwrap_or_else(|| server.clone());
     let security = get(&["security"]).unwrap_or_default();
     let ws_host = get(&["host"]);
+    let looks_like_http = get(&["headerType"]).is_some_and(|h| h == "http");
     let network = get(&["type"]).map(|t| if t == "raw" { "tcp".into() } else { t });
+    let network =
+        if looks_like_http && network.as_deref().is_none_or(|n| n == "tcp") { Some("http".into()) } else { network };
     let upgrade = network.as_deref() == Some("httpupgrade");
     let path = get(&["path"]);
 
