@@ -39,6 +39,8 @@ node --test extension
 (cd app && nsh check && nsh test App.test.tsx)
 ```
 
+这些检查只在本地运行，GitHub 上没有自动检查。
+
 界面代码用 `npx prettier@3 --print-width 120 --write` 格式化。
 
 改动内核的配置、规则或端口时，再用真实的内核测试。它在临时目录中运行，不影响正在使用的代理，但这些测试要分开运行：
@@ -59,7 +61,7 @@ OLD_SING_BOX=/path/to/older/sing-box cargo test replaces_one -- --ignored
 
 ## 约定
 
-- 代码注释用英文，文档用简体中文，界面有简体中文和英文。用户看到的文字要同时写两种：界面在 `app/locales/`，Rust 用 `tr!`，浏览器扩展在 `extension/_locales/`。使用指南也有两份。README 有两份，默认的 `README.md` 是英文，`README.zh-CN.md` 是中文，改动时两份一起改。
+- 代码注释用英文，文档用简体中文，界面有简体中文和英文。用户看到的文字要同时写两种：界面在 `app/locales/`，Rust 用 `tr!`，浏览器扩展在 `extension/_locales/`。使用指南、安装、局域网设备、命令行和 AI 工具、隐私和安全这几份文档也有两份，英文的文件名以 `.en.md` 结尾。README 有两份，默认的 `README.md` 是英文，`README.zh-CN.md` 是中文，改动时两份一起改。
 - 提交信息的格式是 `type(scope): description`，正文逐行写明改了什么、为什么。
 - 不要提交真实的订阅链接、节点、域名和 IP。测试用 `example.com`、`203.0.113.0/24` 这类保留的名称和地址。
 - 参考其他项目时注意许可证，不要复制来源不明的代码。

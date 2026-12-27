@@ -8,7 +8,8 @@
 - [ ] 在仓库的 Settings → Security 中开启 Private vulnerability reporting，[SECURITY.md](../SECURITY.md) 用到它。
 - [ ] 填写仓库的说明和 Topics，例如 `macos`、`proxy`、`sing-box`、`tun`、`rust`。
 - [ ] 在 Settings → General → Social preview 中上传 `docs/images/social-preview.png`。
-- [ ] 添加 issue 模板：云帆、sing-box 和 macOS 的版本，警告和错误日志，已去掉订阅链接。
+- [ ] 需要时加入 GitHub Actions，只用来打包，只在发布时运行：检查都在本地做过，不重复占用额度。`scripts/release.sh` 每次生成的 SHA-256 不同，cask 里要写实际上传的那一个。
+- [ ] 用 issue 模板试着提一个问题，确认链接和标签可用。
 - [ ] 在[TUN 模式的限制](guide.md#tun-模式的限制)中的两种网络上实测：系统 DNS 自动获取，以及有 IPv6 的网络。
 - [ ] 找 5 个没有用过云帆的人，在自己的 Mac 上只看 README 安装。至少 4 个人能在 10 分钟内让浏览器从节点出去，再公开。
 - [ ] 第一次发布完成后，删除 `README.md` 和 `README.zh-CN.md` 中“还没有发布”的提示。
@@ -17,7 +18,7 @@
 
 1. 修改 `app/nsh.json` 中的 `version`，并把 `build` 加 1。浏览器扩展有改动时，也修改 `extension/manifest.json` 中的版本。
 2. 在 `CHANGELOG.md` 中写好这个版本的变化和日期。
-3. 运行[全部检查](../CONTRIBUTING.md#检查)。
+3. 运行[全部检查](../CONTRIBUTING.md#检查)，包括需要真实内核的测试。GitHub 上没有自动检查。
 4. 在新建的 macOS 用户里，从头走一遍：打开后自动出现窗口，下载内核，添加订阅，启动，打开系统代理和 TUN 模式，停止后网络正常，撤销授权，卸载。
 5. 从上一个版本升级一次，升级时开着 TUN 模式。
 6. 生成发布文件：

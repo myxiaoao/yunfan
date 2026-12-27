@@ -1,0 +1,34 @@
+name: 问题 / Bug
+description: 云帆没有按预期工作 / Yunfan does not work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        先看看[常见问题](https://github.com/myxiaoao/yunfan/blob/main/docs/guide.md#常见问题)。这里的内容是公开的：不要贴订阅链接、节点、密码和备份文件。
+
+        Please look at the [common problems](https://github.com/myxiaoao/yunfan/blob/main/docs/guide.en.md#common-problems) first. Everything here is public: leave out subscription links, nodes, passwords and backups.
+  - type: textarea
+    id: what
+    attributes:
+      label: 发生了什么 / What happened
+      description: 做了什么，看到什么，本来应该怎样。 What you did, what you saw, and what you expected.
+    validations:
+      required: true
+  - type: textarea
+    id: diagnosis
+    attributes:
+      label: 诊断报告 / Diagnosis
+      description: |
+        在“帮助 → 诊断报告…”里复制，其中有云帆、sing-box 和 macOS 的版本，以及最近的警告和错误。打不开云帆的，写明这三个版本。
+        Copy it from “Help → Diagnosis…”. It has the versions of Yunfan, sing-box and macOS, and recent problems. If Yunfan does not open, write the three versions.
+      render: text
+    validations:
+      required: true
+  - type: checkboxes
+    id: private
+    attributes:
+      label: 提交之前 / Before you submit
+      options:
+        - label: 我看过上面的内容，里面没有订阅链接、节点、密码和不想公开的域名。 I looked through the above, and it has no subscription links, nodes, passwords or domains I want to keep private.
+          required: true
