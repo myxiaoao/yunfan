@@ -1,10 +1,12 @@
 // New versions of the kernel, and of the app itself.
 import { appInfo, cleanup, Storage } from "nsh";
+import { checkForUpdate, downloadUpdate, installAndRestart } from "nsh/updater";
 import { Updates, type AppRelease } from "app-native";
 import { bytes } from "./format";
 import { clauses, t } from "./i18n";
 import { message, refreshGroups } from "./kernel";
 import { notify } from "./notify";
+import { relaunch } from "./relaunch";
 import { state } from "./state";
 
 const CHECK_MS = 24 * 60 * 60_000;
@@ -23,7 +25,10 @@ const [updateNote, setUpdateNote] = state("");
 const [isMissing, setMissing] = state(false);
 /** A newer version of the app. */
 const [appRelease, setAppRelease] = state<AppRelease | null>(null);
-export { appRelease, available, installed, isMissing, updateNote, updating };
+/** What the update of the app is doing, or why it did not go on. */
+const [appNote, setAppNote] = state("");
+const [updatingApp, setUpdatingApp] = state(false);
+export { appNote, appRelease, available, installed, isMissing, updateNote, updating, updatingApp };
 
 function setVersion(version: string) {
   setInstalled(version);
@@ -79,7 +84,26 @@ const progressText = (done: number, total: number) =>
 const problemText = (reason: string) =>
   /连不上|not reach/.test(reason) ? t("updates.unreachable", { reason }) : reason;
 
-/** Looks for a new version of the app. It cannot replace itself, so this only tells. */
+/** Puts the new version in the place of this one, and goes on with it. */
+export async function updateApp() {
+  if (updatingApp()) return;
+  setUpdatingApp(true);
+  setAppNote(t("updates.connecting"));
+  try {
+    const found = await checkForUpdate();
+    if (!found) throw new Error(t("updates.noFile"));
+    if (!found.canInstall) throw new Error(t("updates.notHere"));
+    await downloadUpdate(({ received, total }) => setAppNote(progressText(received, total ?? 0)));
+    setAppNote(t("updates.verifying"));
+    await relaunch(installAndRestart);
+  } catch (e) {
+    setAppNote(t("updates.appFailed", { reason: message(e) }));
+  } finally {
+    setUpdatingApp(false);
+  }
+}
+
+/** Looks for a new version of the app. Through the kernel too, which the update itself cannot use. */
 export async function checkApp() {
   const version = appInfo().version;
   // Before the first release, or without a network, there is nothing to tell.

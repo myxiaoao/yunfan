@@ -16,6 +16,8 @@ mkdir -p "$made"
 cp "$root/app/nsh-rust.lock" "$made/Cargo.lock"
 (cd "$root/app" && nsh package . --target macos --sign - --out "$out")
 cp "$made/Cargo.lock" "$root/app/nsh-rust.lock"
+# Its archive for updates lacks what comes into the app below. `release.sh` makes the one to publish.
+rm -f "$out"/Yunfan-*.tar.gz(N)
 app="$out/Yunfan.app"
 mkdir -p "$app/Contents/Helpers"
 cp "$root/target/release/yunfan" "$app/Contents/Helpers/yunfan"

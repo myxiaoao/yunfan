@@ -580,19 +580,56 @@ test("tells outside the window that the kernel did not start, and shows it in th
   expect(told.length).toBe(1);
 });
 
-test("tells once of a new version of the app, and how to get it", async () => {
+test("tells once of a new version of the app, and leads to it", async () => {
   const { state, options } = backend();
   const told: string[] = [];
   const nsh = { "Notifications.show": (n: { title: string; body: string }) => void told.push(`${n.title} ${n.body}`) };
   const app = await open("./App.tsx", { ...options, modules: { ...options.modules, nsh } });
   state.release = { version: "9.0.0", url: "https://releases.example/v9.0.0" };
   await app.clock!.runFor(2 * 60_000);
-  expect(told).toEqual(["云帆有新版本 9.0.0，点击后查看怎样更新"]);
+  expect(told).toEqual(["云帆有新版本 9.0.0，点击后可以更新"]);
   await app.reopen();
   await app.press("id:page-settings");
   await app.press("id:settings-general");
   await app.press("id:see-release");
   expect(app.openedUrls()).toEqual(["https://releases.example/v9.0.0"]);
+});
+
+test("puts a new version of the app in its place, and stays as it was when that fails", async () => {
+  const { state, options } = backend();
+  const found = { version: "9.0.0", url: "https://releases.example/a.tar.gz", canInstall: true, shell: false };
+  let isBroken = true;
+  let installs = 0;
+  let proceed = () => {};
+  const updater = {
+    checkForUpdate: () => found,
+    downloadUpdate: () => new Promise<void>((done) => (proceed = done)),
+    installAndRestart: () => {
+      installs++;
+      if (isBroken) throw new Error("the code signature is not valid");
+    },
+  };
+  state.release = { version: "9.0.0", url: "https://releases.example/v9.0.0" };
+  const app = await open("./App.tsx", { ...options, modules: { ...options.modules, "nsh/updater": updater } });
+  await app.clock!.runFor(2 * 60_000);
+  await app.reopen();
+  await app.press("id:toggle");
+  await app.waitFor("text:运行中");
+  await app.press("id:page-settings");
+  await app.press("id:settings-general");
+  await app.press("id:update-app");
+  await app.waitFor("text:正在连接 GitHub");
+  expect(installs).toBe(0);
+  proceed();
+  await app.waitFor("text:没有更新：the code signature is not valid。云帆保持原样，也可以在“更新内容”里下载。");
+  // The next start is one of the user's, and has nothing to go on with.
+  expect(app.storage()["restart.kept"]).toBe(undefined);
+  isBroken = false;
+  await app.press("id:update-app");
+  await app.waitFor("text:正在连接 GitHub");
+  proceed();
+  await app.waitUntil(() => installs === 2);
+  expect(JSON.parse(app.storage()["restart.kept"]!)).toEqual({ kernel: true, window: true });
 });
 
 test("follows the kernel while an update downloads", async () => {

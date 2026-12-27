@@ -45,5 +45,17 @@ updates.app:
   zh: "云帆有新版本"
 
 updates.appHow:
-  en: "click to see how to update"
-  zh: "点击后查看怎样更新"
+  en: "click to update"
+  zh: "点击后可以更新"
+
+updates.noFile:
+  en: "the new version has no file for this yet"
+  zh: "新版本还没有可用的更新文件"
+
+updates.notHere:
+  en: "this copy cannot replace itself; it has to be in Applications"
+  zh: "这份云帆不能替换自己，要先放进“应用程序”"
+
+updates.appFailed:
+  en: "Not updated: %{reason}. Yunfan stays as it was. You can also download it under “What’s New”."
+  zh: "没有更新：%{reason}。云帆保持原样，也可以在“更新内容”里下载。"

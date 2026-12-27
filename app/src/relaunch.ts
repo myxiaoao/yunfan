@@ -12,12 +12,20 @@ interface Kept {
 /** Where that is stored until the next start. */
 const KEPT = "restart.kept";
 
-/** The kernel ends with the app, and starts with it again when it was on. */
-export async function restartApp() {
+export const restartApp = () => relaunch(() => Application.restart());
+
+/** The kernel ends with the app, and starts with it again when it was on. `restart` only comes back to say why
+ * it did not. */
+export async function relaunch(restart: () => void | Promise<void>) {
   // Also one that is only on its way there, or that the user wanted and did not get.
   const kept: Kept = { kernel: status().kind !== "stopped" || restarting(), window: Window.get("main") != null };
   await Storage.setItem(KEPT, JSON.stringify(kept)).catch(() => {});
-  Application.restart();
+  try {
+    await restart();
+  } catch (e) {
+    await Storage.removeItem(KEPT).catch(() => {});
+    throw e;
+  }
 }
 
 let found: Promise<Kept | null> | undefined;

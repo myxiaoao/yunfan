@@ -51,6 +51,8 @@ They are in `~/Library/Application Support/io.github.myxiaoao.yunfan`, unencrypt
 
 Importing a backup replaces your rules and nodes, and so decides where your traffic goes. Only import files you exported yourself. Yunfan refuses a backup with something it never writes itself, such as a setting that starts another program or reads a file of this Mac.
 
-## The signature of the app
+## Updates and the signature of the app
+
+“Update and Restart” only downloads from the latest release of this repository. Yunfan checks the size, the SHA-256 and that the signature is intact before it replaces itself, and never goes back to an older version. The checksum comes from GitHub like the file, so this trusts the repository, just as Homebrew does.
 
 Releases are only signed locally and not notarized by Apple. See [Installation](docs/install.en.md#about-the-signature).

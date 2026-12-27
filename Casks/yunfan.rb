@@ -8,6 +8,7 @@ cask "yunfan" do
   desc "Proxy client with rules, groups and TUN, on top of sing-box"
   homepage "https://github.com/myxiaoao/yunfan"
 
+  auto_updates true
   depends_on arch: :arm64
   depends_on macos: :sonoma
 

@@ -54,7 +54,19 @@ import { Label } from "./ui/label";
 import { Empty, Page } from "./ui/layout";
 import { Combobox } from "./ui/select";
 import { Card, Item, Row } from "./ui/surface";
-import { appRelease, available, check, install, installed, isMissing, updateNote, updating } from "./updates";
+import {
+  appNote,
+  appRelease,
+  available,
+  check,
+  install,
+  installed,
+  isMissing,
+  updateApp,
+  updateNote,
+  updating,
+  updatingApp,
+} from "./updates";
 
 const SECTIONS: { value: SettingsSection; label: string; testID: string }[] = [
   {
@@ -249,26 +261,43 @@ function AutoSwitch() {
   );
 }
 
-/** The app's own version. It cannot replace itself, so it says how that is done. */
-function AboutRow() {
-  const detail = () =>
-    appRelease() ? t("settingsPage.release", { version: appRelease()!.version }) : t("settingsPage.releaseNone");
+/** A version of the app newer than this one. A row of its own, as four buttons leave no room for the rest. */
+function NewVersion() {
   return (
-    <Item>
-      <Row
-        title={t("settingsPage.version", { version: appInfo().version ?? "" })}
-        subtitle={<Verse />}
-        detail={detail()}
-      >
-        <If when={appRelease()}>
-          {(release) => (
+    <If when={appRelease()}>
+      {(release) => (
+        <Item>
+          <Row
+            title={t("settingsPage.release", { version: release().version })}
+            detail={appNote() || t("settingsPage.releaseDetail")}
+          >
             <Button
               testID="see-release"
               label={t("settingsPage.seeRelease")}
               onPress={() => void openUrl(release().url)}
             />
-          )}
-        </If>
+            <Button
+              testID="update-app"
+              variant="primary"
+              label={t("settingsPage.updateApp")}
+              busy={updatingApp()}
+              onPress={() => void updateApp()}
+            />
+          </Row>
+        </Item>
+      )}
+    </If>
+  );
+}
+
+function AboutRow() {
+  return (
+    <Item>
+      <Row
+        title={t("settingsPage.version", { version: appInfo().version ?? "" })}
+        subtitle={<Verse />}
+        detail={appRelease() ? "" : t("settingsPage.releaseNone")}
+      >
         <Button testID="diagnosis" label={t("menus.diagnosis")} onPress={() => setReportShown(true)} />
         <Button testID="report-issue" label={t("settingsPage.report")} onPress={reportIssue} />
       </Row>
@@ -327,6 +356,7 @@ function General() {
         </Setting>
       </Settings>
       <Settings title="settingsPage.about">
+        <NewVersion />
         <AboutRow />
       </Settings>
     </>
@@ -428,11 +458,11 @@ async function askToRevoke() {
 function Verse() {
   return (
     <View class="flex-row flex-wrap items-baseline">
-      <Label kind="detail" class="pe-1">
+      <Label kind="detail" class="max-w-full pe-1">
         {t("settingsPage.poem1")}
       </Label>
       {/* The system's font leaves no room after a comma at the end. */}
-      <Label class="pe-2">{t("settingsPage.poem2")}</Label>
+      <Label class="max-w-full pe-2">{t("settingsPage.poem2")}</Label>
       <Label kind="note">{t("settingsPage.poet")}</Label>
     </View>
   );

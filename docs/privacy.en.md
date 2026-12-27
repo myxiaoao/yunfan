@@ -10,7 +10,7 @@ Besides your own nodes and subscription links, Yunfan only connects to other ser
 
 | Service | When | What for |
 | --- | --- | --- |
-| `api.github.com`, `github.com` | When installing the kernel; after Yunfan opens, and once a day from then on | To look for new versions of Yunfan and sing-box, and to download sing-box |
+| `api.github.com`, `github.com` | When installing the kernel; after Yunfan opens, and once a day from then on | To look for new versions of Yunfan and sing-box, and to download them when you update |
 | The addresses of rule sets, often `raw.githubusercontent.com` | For the default rule sets for China, once there is a first node; when you add a rule set or a rule for a common service; then once a day, which you can change | To update rule sets |
 | `www.gstatic.com` | When testing delays, also after the kernel starts and for automatic policy groups; while the kernel runs, once a minute for the nodes in use. While the window is closed, nodes that just received data or that nothing uses are skipped | To test delays. You can change the address |
 | `connect.rom.miui.com` | When you check the network, and when a node does not respond | To see whether the local network is to blame |
