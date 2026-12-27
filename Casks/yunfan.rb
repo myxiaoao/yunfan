@@ -1,6 +1,6 @@
 cask "yunfan" do
-  version "2026.12.27"
-  sha256 "5482ca155cb65c4f3650b52fce6ed91e75cec17fa0724fd262b376eff764ba63"
+  version "2026.12.28"
+  sha256 "611df609237f2c72d6e67f23a62ccbc6876db99b3e2401a301a1518bdeaee8b6"
 
   url "https://github.com/myxiaoao/yunfan/releases/download/v#{version}/Yunfan-#{version}-arm64.zip"
   name "Yunfan"
