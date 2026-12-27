@@ -16,19 +16,24 @@
 3. 运行[全部检查](../CONTRIBUTING.md#检查)，包括需要真实内核的测试。GitHub 上没有自动检查。
 4. 用 `scripts/package.sh` 和 `scripts/install.sh` 从上一个版本升级一次，升级时开着 TUN 模式。`app/nsh-rust.lock` 有变化时一起提交，它记录应用用到的全部 crate 的版本，GitHub 上打包时用同样的版本。
 5. 首次使用、授权或卸载有改动时，在新建的 macOS 用户里从头走一遍：打开后自动出现窗口，下载内核，添加订阅，启动，打开系统代理和 TUN 模式，停止后网络正常，撤销授权，卸载。
-6. 提交，打 tag，推送：
+6. 提交并推送，再在 GitHub 上发布：
 
    ```bash
-   git commit -am "chore(release): 2026.12.27"
-   git tag v2026.12.27
-   git push origin main v2026.12.27
+   git commit -am "chore(release): 2026.12.28"
+   git push origin main
+   gh workflow run release.yml -f publish=true
    ```
 
-推送 tag 后，`.github/workflows/release.yml` 会打包、创建 Release 并上传文件，再把版本号和 SHA-256 写进 `main` 的 `Casks/yunfan.rb`。大约要 20 分钟。完成后运行 `git pull`，再用 Homebrew 安装或更新一次，确认能打开。
+`.github/workflows/release.yml` 会打包，创建 tag 和 Release，上传文件，再把版本号和 SHA-256 写进 `main` 的 `Casks/yunfan.rb`。完成后运行 `git pull`，用 Homebrew 安装或更新一次，再从上一个版本里点一次“更新并重启”，确认都能打开。
 
-它只在推送 tag 时发布。改动打包方式后，可以在 Actions 页手动运行一次：只打包，不发布。
+不加 `-f publish=true` 时只打包，不发布，可以用来试改过的打包方式。
 
-GitHub 上不能打包时，可以在本地运行 `scripts/release.sh`，它在 `target/release-<版本>/` 生成同样的文件，并改好 cask。**每次运行得到的 SHA-256 都不同，上传的必须是最后一次生成的文件。** 先用 `gh release create` 上传，再推送 cask；不要标为预发布，否则云帆的新版本提醒查不到它。
+- 它在 `main` 上手动运行，不由 tag 触发：tag 触发的运行读不到其他 tag 存下的缓存。
+- 缓存的是其他人的 crate，编译云帆本身和最后的链接每次都要重做。一个星期没有用过的缓存会被 GitHub 删除，那一次就从头编译，大约 20 分钟。
+
+Release 里的 `latest.json` 和 `Yunfan-<版本>-macos-aarch64.tar.gz` 给应用自己更新用，`zip` 给 Homebrew 和手动安装用，三样都不能少。
+
+GitHub 上不能打包时，可以在本地运行 `scripts/release.sh`，它在 `target/release-<版本>/` 生成同样的文件，并改好 cask。**每次运行得到的 SHA-256 都不同，上传的必须是最后一次生成的文件。** 先用 `gh release create` 上传，再推送 cask；不要标为预发布，否则云帆查不到新版本。
 
 ## Homebrew
 

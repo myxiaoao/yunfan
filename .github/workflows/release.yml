@@ -1,39 +1,60 @@
-# Packages the app for a tag `v…`, publishes it, and has the cask name it. It runs for releases only, and no
-# tests: they were run before the tag. Started by hand, it only packages, to see whether that works.
+# Packages the app and, with `publish`, publishes it under a new tag and has the cask name it. Without `publish`
+# it only shows whether packaging works. It runs no tests: they were run before.
+#
+# Started by hand on `main` rather than by a tag: a run for a tag cannot see what one for another tag cached.
 name: release
 
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the version in app/nsh.json
+        type: boolean
+        default: false
 
 permissions:
   contents: read
+
+concurrency: release
 
 jobs:
   package:
     # The same SDK as on the Mac the app is tested on: the system draws an app by the SDK it was built with.
     runs-on: xcode-27
     timeout-minutes: 45
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
-      - name: Compare the tag with the version
-        if: github.ref_type == 'tag'
-        run: test "$GITHUB_REF_NAME" = "v$(plutil -extract version raw app/nsh.json)"
+      - id: version
+        name: Look whether this version can be published
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(plutil -extract version raw app/nsh.json)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if ${{ inputs.publish }}; then
+            test "$GITHUB_REF" = refs/heads/main || { echo "Only main is published"; exit 1; }
+            ! gh release view "v$version" > /dev/null 2>&1 || { echo "v$version is out already"; exit 1; }
+          fi
       - uses: native-shell/setup-nsh@1c198b17b9d7af36855917cf8c1934652c70e54c # v1.0.0
         with:
           version: "0.11.1"
+      # The crates of others. GitHub drops what nobody used for a week.
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target/release
+            app/.nsh/rust-describe/target
+          key: release-0.11.1-${{ hashFiles('Cargo.lock', 'app/nsh-rust.lock') }}
+          restore-keys: release-0.11.1-
       - run: scripts/release.sh
-      - name: Collect the files and the notes
+      - name: Collect the files
         run: |
-          version=$(plutil -extract version raw app/nsh.json)
           mkdir release
-          cp target/release-"$version"/* Casks/yunfan.rb release/
-          {
-            printf '```bash\nbrew tap myxiaoao/yunfan https://github.com/myxiaoao/yunfan\nbrew install --cask myxiaoao/yunfan/yunfan\n```\n\n'
-            printf '[安装说明](https://github.com/myxiaoao/yunfan/blob/main/docs/install.md) · [Installation](https://github.com/myxiaoao/yunfan/blob/main/docs/install.en.md)\n\n'
-            awk -v title="## [$version]" 'index($0, "## [") == 1 { on = index($0, title) == 1; next } on' CHANGELOG.md
-          } > release/notes.md
+          cp target/release-${{ steps.version.outputs.version }}/* Casks/yunfan.rb release/
       - uses: actions/upload-artifact@v7
         with:
           name: release
@@ -41,7 +62,7 @@ jobs:
           retention-days: 7
 
   publish:
-    if: github.ref_type == 'tag'
+    if: inputs.publish
     needs: package
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -49,6 +70,7 @@ jobs:
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.package.outputs.version }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -58,12 +80,15 @@ jobs:
           name: release
           path: release
       - run: cd release && sha256sum -c Yunfan-*.sha256
-      - run: gh release create "$GITHUB_REF_NAME" release/Yunfan-* --title "云帆 ${GITHUB_REF_NAME#v}" --notes-file release/notes.md --verify-tag
+      # This makes the tag too, so there is none for a version that could not be packaged.
+      - run: >
+          gh release create "v$VERSION" release/Yunfan-* release/latest.json
+          --target "$GITHUB_SHA" --title "云帆 $VERSION" --notes-file release/notes.md
       # Only now, so nobody is sent to a file that is not there yet.
       - name: Update the cask
         run: |
           cp release/yunfan.rb Casks/yunfan.rb
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "chore(release): pointed the cask to ${GITHUB_REF_NAME#v}" Casks/yunfan.rb
+          git commit -m "chore(release): pointed the cask to $VERSION" Casks/yunfan.rb
           git push origin main
