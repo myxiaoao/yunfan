@@ -75,7 +75,7 @@ cp "$(brew --prefix)/bin/sing-box" ~/Library/Application\ Support/io.github.myxi
 
 - **云帆**：在“设置 → 通用 → 关于”中点“更新并重启”。它从 GitHub 下载新版本，核对后替换自己，再重新打开；原来在运行的内核会接着运行，连接断开几秒。没有更新成功时保持原样。
 
-  也可以用 Homebrew：`brew upgrade --cask yunfan`。它会退出云帆，更新后要自己重新打开。`2026.12.27` 还没有“更新并重启”，要用 Homebrew 更新一次，或手动替换。
+  也可以用 Homebrew：`brew upgrade --cask yunfan`。它会退出云帆，更新后再打开，代理中断十几秒；旧版本的 Homebrew 不会重新打开，要自己打开。`2026.12.27` 还没有“更新并重启”，要用 Homebrew 更新一次，或手动替换。
 - **内核**：在“设置 → 内核和节点”中安装，连接会断开几秒，已授权的要再输入一次密码。新内核无法启动时会自动换回原来的版本。
 
 ## 卸载
