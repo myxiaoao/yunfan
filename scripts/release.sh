@@ -8,6 +8,8 @@ out=$root/target/release-$version
 zip=$out/Yunfan-$version-arm64.zip
 cask=$root/Casks/yunfan.rb
 
+# The app tells its version by the crates, and the system by nsh.json.
+grep -q "^version = \"$version\"" "$root/Cargo.toml" || { echo "Cargo.toml has another version than $version"; exit 1; }
 grep -q "^## \[$version\]" "$root/CHANGELOG.md" || { echo "CHANGELOG.md says nothing about $version"; exit 1; }
 "$root/scripts/package.sh"
 mkdir -p "$out"

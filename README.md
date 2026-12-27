@@ -18,9 +18,6 @@ English · [简体中文](README.zh-CN.md)
   <img src="docs/images/en/nodes-light.png" alt="The Nodes page: nodes listed by group, with their delay, exit country and the services that work">
 </picture>
 
-> [!NOTE]
-> The first version has not been released yet, so the Homebrew commands and downloads below will not work until then. For now, you can [build from source](CONTRIBUTING.md#构建).
-
 Yunfan is for Mac users who have several subscriptions and need different apps and browsers to always exit in different regions. It does not provide any nodes: bring your own subscription or node links. The interface is in English and Simplified Chinese.
 
 ## Highlights

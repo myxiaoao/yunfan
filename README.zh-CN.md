@@ -17,9 +17,6 @@ macOS 上的代理客户端，使用 [sing-box](https://github.com/SagerNet/sing
   <img src="docs/images/nodes-light.png" alt="节点页：按策略组列出节点，显示延迟、出口国家和可用的服务">
 </picture>
 
-> [!NOTE]
-> 第一个版本还没有发布，下面的 Homebrew 命令和下载地址要等发布后才能用。现在可以[从源码构建](CONTRIBUTING.md#构建)。
-
 给有多个订阅、需要让不同的软件和浏览器固定走不同地区的 Mac 用户。云帆本身不提供节点，需要自备订阅或节点链接。界面有简体中文和英文。
 
 ## 特点

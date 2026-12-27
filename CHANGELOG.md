@@ -1,8 +1,8 @@
 # 更新日志
 
-格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
+格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。版本号是发布的日期，只会变大，不表示改动的大小：需要留意的变化写在每个版本里。只维护最新的版本。
 
-## [0.1.0] - 未发布
+## [2026.12.27]
 
 第一个公开版本。
 
