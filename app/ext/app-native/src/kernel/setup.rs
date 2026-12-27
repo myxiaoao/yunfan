@@ -22,7 +22,9 @@ pub fn apply_template(dir: &Path, again: impl Fn(&Group) -> Option<Choosing>) ->
         return apply_choosing(dir, again);
     }
     let (api, test) = new_addresses()?;
-    write_config(dir, &api, &test).map(put_in)
+    write_config(dir, &api, &test).map(put_in)?;
+    choices::later(dir, again);
+    Ok(())
 }
 
 /// Listens at the new addresses once this Mac has kept them for a moment: a change of the network
@@ -73,6 +75,9 @@ pub type Choosing = (String, String);
 /// `again` says what is to be chosen again. The others stay as the kernel has them, so a node that went is
 /// used again once it is back.
 pub fn apply_choosing(dir: &Path, again: impl Fn(&Group) -> Option<Choosing>) -> anyhow::Result<()> {
+    if kernel().is_none() {
+        choices::later(dir, &again);
+    }
     let before = api().and_then(|a| a.groups()).unwrap_or_default();
     let (mut wanted, mut chosen) = (vec![], vec![]);
     for group in before.into_iter().filter(|g| g.selectable) {
@@ -85,21 +90,23 @@ pub fn apply_choosing(dir: &Path, again: impl Fn(&Group) -> Option<Choosing>) ->
     reload(dir)?;
     note_lost(chosen);
     if !wanted.is_empty() {
-        // The change is in use by now, and no reason to take it back.
-        let result = choose_again(wanted);
-        let _ = journal::failed(&tr!("没有选回原来的线路", "Could not choose the earlier routes again"), result);
+        choose_again(wanted);
     }
     Ok(())
 }
 
-fn choose_again(wanted: Vec<Choosing>) -> anyhow::Result<()> {
-    let api = api()?;
-    let groups = api.groups()?;
-    // One that is no longer a member, or no longer the user's to choose, stays as the kernel has it.
-    let can = |(name, member): &&Choosing| {
-        groups.iter().any(|g| g.selectable && g.name == *name && g.members.contains(member))
+/// The change that asks for it is in use by now, and a failure no reason to take it back.
+pub(super) fn choose_again(wanted: Vec<Choosing>) {
+    let choose = || {
+        let api = api()?;
+        let groups = api.groups()?;
+        // One that is no longer a member, or no longer the user's to choose, stays as the kernel has it.
+        let can = |(name, member): &&Choosing| {
+            groups.iter().any(|g| g.selectable && g.name == *name && g.members.contains(member))
+        };
+        wanted.iter().filter(can).try_for_each(|(name, member)| api.select(name, member))
     };
-    wanted.iter().filter(can).try_for_each(|(name, member)| api.select(name, member))
+    let _ = journal::failed(&tr!("没有选回原来的线路", "Could not choose the earlier routes again"), choose());
 }
 
 /// Puts the config to use, or leaves all as it was when the kernel does not take it.
@@ -148,11 +155,17 @@ pub(super) fn addresses() -> Option<(Api, TestEntry)> {
 /// Has the running kernel read the config again.
 pub(super) fn take_over(dir: &Path, api: &Api) -> anyhow::Result<()> {
     let from = core_lib::log::size(dir);
+    let mut before = None;
     if let Some(running) = kernel().as_mut() {
-        running.monitor = None;
+        before = running.monitor.take();
         running.process.reload()?;
     }
-    wait_until_ready(api, Some((dir, from)))
+    wait_until_ready(api, Some((dir, from))).inspect_err(|error| {
+        // It counts on from where it was, which a new monitor would take for new traffic.
+        if let Some(running) = kernel().as_mut().filter(|_| error.is::<Refused>()) {
+            running.monitor = before;
+        }
+    })
 }
 
 /// Uses the config before again, with a new kernel when the one there was has ended over the other.
@@ -164,6 +177,7 @@ pub(super) fn bring_back(dir: &Path, api: Api, test: TestEntry) -> anyhow::Resul
         return Ok(());
     }
     spawn(dir, api, test)?;
+    settings::forget_names(dir);
     journal::info(&tr!("内核用原来的配置重新启动了", "The kernel started again with the config before"));
     Ok(())
 }

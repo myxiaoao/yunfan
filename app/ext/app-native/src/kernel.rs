@@ -14,7 +14,7 @@ pub use nodes::*;
 pub use probe::*;
 pub use setup::*;
 
-use crate::{devices, gateway, journal, networks, records, relays, services, settings, speed};
+use crate::{choices, devices, gateway, journal, networks, records, relays, services, settings, speed};
 use anyhow::{Context, bail};
 use core_lib::api::{Api, Connection, Group, Monitor, Snapshot, is_new_connection, node_behind, path};
 use core_lib::config::{self, Skipped};
@@ -167,6 +167,7 @@ pub fn api() -> anyhow::Result<Api> {
 /// The groups. The user has nothing to choose in one that goes by speed, though the kernel would let them.
 pub fn groups() -> anyhow::Result<Vec<Group>> {
     let mut groups = api()?.groups()?;
+    choices::note(&groups);
     groups.iter_mut().for_each(|g| g.selectable &= !is_by_speed(&g.name));
     Ok(groups)
 }
@@ -241,6 +242,7 @@ pub fn poll(dir: &Path, only_alive: bool) -> Result<Option<Snapshot>, String> {
     let snapshot = running.monitor.as_mut().and_then(|m| m.poll().ok());
     drop(guard);
     let _ = core_lib::log::trim(dir);
+    choices::keep(dir);
     if let (Some(own), Some(snapshot)) = (active().shared.clone(), &snapshot) {
         devices::note(&own, snapshot);
     }
@@ -323,6 +325,11 @@ pub fn run(dir: &Path) -> anyhow::Result<()> {
         start.elapsed().as_secs_f32()
     ));
     settings::forget_names(dir);
+    let waiting = choices::waiting(dir);
+    if !waiting.is_empty() {
+        choose_again(waiting);
+        choices::done(dir);
+    }
     Ok(())
 }
 
@@ -471,6 +478,8 @@ pub fn stop() {
 
 /// For quitting, which waits 200 ms at most: signals without waiting for the end.
 pub fn terminate() {
+    // Or a change that goes on would take its end for a crash, and start another that nobody stops.
+    WANTED.store(false, Ordering::Relaxed);
     if let Some(running) = kernel().as_ref() {
         running.process.terminate();
     }

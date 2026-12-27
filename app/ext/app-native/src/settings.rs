@@ -180,10 +180,19 @@ pub fn forget_names(dir: &Path) {
     });
 }
 
-/// Whether the system asks the router for names, though a TUN is there to answer.
+/// Whether the system asks the router for names, though a TUN is there to answer. A network that is new to this
+/// Mac first gets the public server, when the user wants that.
 pub fn asks_router(dir: &Path) -> anyhow::Result<bool> {
+    let _settings = lock(&SETTINGS);
     let settings = load(dir)?;
-    Ok(settings.tun && !settings.public_dns && kernel::api().is_ok() && system_dns::is_local())
+    if !settings.tun || kernel::api().is_err() || !system_dns::is_local() {
+        return Ok(false);
+    }
+    // One this Mac has only since. What the user set themselves meanwhile stays.
+    if settings.public_dns && takeover::take_new_dns(dir)? {
+        return Ok(system_dns::is_local());
+    }
+    Ok(true)
 }
 
 /// Whether the system's proxy, which should be ours, is another one or off: other programs set it too.

@@ -287,7 +287,7 @@ pub fn scrub(text: &str, names: &[String]) -> String {
             // Four parts at least, as a time has three.
             (r"(?i)\b[0-9a-f:]*::[0-9a-f:]+|(?:\b[0-9a-f]{1,4}:){3,}[0-9a-f:]*", "<ip>"),
             (r"(?i)\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+", "<mail>"),
-            (r"(?i)\b(?:[\w-]+\.)+(?!(?:json|log|srs|app|db)\b)[a-z][a-z0-9-]+\b", "<host>"),
+            (r"(?i)\b(?:[\w-]+\.)+(?<!Yunfan\.)(?!(?:json|log|srs|db)\b)[a-z][a-z0-9-]+\b", "<host>"),
             // The port at this end is another each time.
             (r"<ip>\]?:\d+->", "<ip>->"),
         ]
@@ -331,6 +331,8 @@ mod tests {
             ("read udp 192.0.2.1:50429->192.0.2.53:53: refused", "read udp <ip>-><ip>:53: refused"),
             ("/Users/me/Library/template.json of 1.14.11", "~/Library/template.json of 1.14.11"),
             ("me@mail.example from 02:00:5e:10:00:01", "<mail> from <ip>"),
+            // Some domains end like programs.
+            ("www.pay.app:443 by Yunfan.app, cache.db", "<host>:443 by Yunfan.app, cache.db"),
         ] {
             assert_eq!(scrub(text, &names), shown);
         }

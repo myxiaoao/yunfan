@@ -56,6 +56,31 @@ static UNKNOWN: AtomicU32 = AtomicU32::new(0);
 /// Held while the change is made or undone.
 static TURN: Mutex<()> = Mutex::new(());
 
+/// Lets what is noted of a change for a network go on with other names while `change` makes them. `renamed`
+/// gives the new name of a member. After an error the names are the ones before.
+pub fn follow_names(
+    dir: &Path,
+    renamed: impl Fn(&str) -> Option<String>,
+    change: impl FnOnce() -> anyhow::Result<()>,
+) -> anyhow::Result<()> {
+    let _turn = lock(&TURN);
+    let Some(before) = load(dir) else { return change() };
+    let mut after = before.clone();
+    for name in [&mut after.network.outbound, &mut after.before.member, &mut after.after.member] {
+        if let Some(new) = renamed(name) {
+            *name = new;
+        }
+    }
+    if after == before {
+        return change();
+    }
+    note(dir, &after)?;
+    change().inspect_err(|_| {
+        let what = tr!("按网络切换的记录没有改回去", "The note of the network could not be changed back");
+        let _ = journal::failed(&what, note(dir, &before));
+    })
+}
+
 /// Looks again soon, after the user changed what they want.
 pub fn look_again() {
     *lock(&LOOKED) = None;

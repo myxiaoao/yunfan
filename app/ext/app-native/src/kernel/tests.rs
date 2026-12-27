@@ -282,6 +282,8 @@ fn from_start_to_stop() {
     assert_eq!((settings.font.as_str(), settings.tun), ("Menlo", false));
 
     follows_a_renamed_subscription(dir.path(), &store.subscriptions[0].id);
+    keeps_choices_by_other_names(dir.path(), &store.subscriptions[0].id);
+    counts_on_after_a_refusal(dir.path());
 
     // The mock has no inbounds: the node does not answer, and DIRECT is no node.
     test(dir.path(), Some("PROXY")).unwrap();
@@ -291,6 +293,8 @@ fn from_start_to_stop() {
     assert!(!answers(dir.path(), "A / n").unwrap());
 
     terminate();
+    // A change that goes on meanwhile starts no other.
+    assert!(!is_wanted());
     let deadline = Instant::now() + Duration::from_secs(5);
     while poll(dir.path(), false).is_ok() {
         assert!(Instant::now() < deadline);
@@ -350,6 +354,52 @@ fn follows_a_renamed_subscription(dir: &Path, id: &str) {
     crate::subscriptions::edit(dir, id, "A", None).unwrap();
     let after = known();
     assert_eq!((after.0, after.1, after.3), (before.0, before.1, before.3));
+}
+
+/// A part of the test above. What was chosen stays, also with new names and while no kernel can be asked.
+fn keeps_choices_by_other_names(dir: &Path, id: &str) {
+    let now = || super::groups().unwrap()[0].now.clone();
+    api().unwrap().select("PROXY", "A / n").unwrap();
+    assert_eq!(now(), "A / n");
+    poll(dir, false).unwrap();
+    halt();
+    crate::subscriptions::edit(dir, id, "B", None).unwrap();
+    crate::subscriptions::edit(dir, id, "D", None).unwrap();
+    start(dir).unwrap();
+    assert_eq!(now(), "D / n");
+    // Only once: from then on it is the kernel's to remember.
+    assert!(choices::waiting(dir).is_empty());
+    crate::subscriptions::edit(dir, id, "A", None).unwrap();
+
+    // Leaving a network brings back the node from before, whatever it is called by then.
+    let office = core_lib::networks::Network {
+        router: "work".into(),
+        name: "work".into(),
+        mode: String::new(),
+        outbound: "C / m".into(),
+    };
+    crate::rules::change(dir, |t| core_lib::networks::save(t, &office)).unwrap();
+    crate::networks::enter(dir, "work");
+    assert_eq!(now(), "C / m");
+    crate::subscriptions::edit(dir, id, "B", None).unwrap();
+    crate::networks::enter(dir, "work");
+    assert_eq!(now(), "C / m");
+    crate::networks::enter(dir, "away");
+    assert_eq!(now(), "B / n");
+    crate::subscriptions::edit(dir, id, "A", None).unwrap();
+    crate::rules::change(dir, |t| core_lib::networks::remove(t, "work")).unwrap();
+}
+
+/// A part of the test above. The kernel counts on when it refuses a config, and so does the app.
+fn counts_on_after_a_refusal(dir: &Path) {
+    assert!(poll(dir, false).unwrap().unwrap().download_total > 0);
+    let refused = crate::rules::change(dir, |t| {
+        t["mock"] = json!("refuse");
+        rules::set_target(t, "final", "DIRECT")
+    });
+    assert!(refused.is_err());
+    let next = poll(dir, false).unwrap().unwrap();
+    assert!(next.moved.1 < next.download_total);
 }
 
 /// A part of the test above: a kernel that runs would take these for its own.

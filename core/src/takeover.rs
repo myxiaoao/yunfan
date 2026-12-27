@@ -74,7 +74,18 @@ pub fn take_dns(dir: &Path) -> Result<()> {
     let lock = hold(dir)?;
     own(&lock)?;
     let keep = |before: &Before| write_private(&dir.join(DNS_FILE), &serde_json::to_vec(before)?);
-    system_dns::take(&run, &mut dns(dir).unwrap_or_default(), keep)
+    system_dns::take(&run, &mut dns(dir).unwrap_or_default(), keep, false)
+}
+
+/// The same for the services that are there only since; whether there were any.
+pub fn take_new_dns(dir: &Path) -> Result<bool> {
+    let lock = hold(dir)?;
+    own(&lock)?;
+    let mut before = dns(dir).unwrap_or_default();
+    let known = before.len();
+    let keep = |before: &Before| write_private(&dir.join(DNS_FILE), &serde_json::to_vec(before)?);
+    system_dns::take(&run, &mut before, keep, true)?;
+    Ok(before.len() > known)
 }
 
 /// Has the system forget the names it looked up while no kernel answered.

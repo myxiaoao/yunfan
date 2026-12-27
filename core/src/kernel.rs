@@ -9,15 +9,18 @@ use anyhow::{Context, Result, bail};
 use fancy_regex::Regex;
 use serde_json::{Value, json};
 use std::collections::HashMap;
+use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::sync::{Mutex, PoisonError};
-use std::time::SystemTime;
+use std::time::{Duration, Instant, SystemTime};
 
 /// Why the kernel refused nodes, by what they are, as long as it is the same file: each is asked about once.
 /// A subscription can have many of a kind.
 static REFUSED: Mutex<Option<(Stamp, HashMap<String, String>)>> = Mutex::new(None);
 type Stamp = (PathBuf, Option<SystemTime>);
+/// A big config takes a second. One that waits for something would keep all changes waiting too.
+const CHECK_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// Calls `f` with what this kernel refused so far.
 fn refused<R>(binary: &Path, f: impl FnOnce(&mut HashMap<String, String>) -> R) -> R {
@@ -108,15 +111,31 @@ pub fn write_config(
 
 /// `None` when the config is valid.
 pub fn check(binary: &Path, config: &Path) -> Result<Option<String>> {
-    let output = Command::new(binary)
-        .args(["check", "--disable-color", "-c"])
-        .arg(config)
-        .output()
-        .context(tr!("无法运行 sing-box", "Could not run sing-box"))?;
-    if output.status.success() {
+    let mut command = Command::new(binary);
+    command.args(["check", "--disable-color", "-c"]).arg(config).stdout(Stdio::null()).stderr(Stdio::piped());
+    let mut check = command.spawn().context(tr!("无法运行 sing-box", "Could not run sing-box"))?;
+    let mut stderr = check.stderr.take();
+    let said = std::thread::spawn(move || {
+        let mut said = vec![];
+        let _ = stderr.as_mut().map(|s| s.read_to_end(&mut said));
+        said
+    });
+    let start = Instant::now();
+    let status = loop {
+        if let Some(status) = check.try_wait()? {
+            break status;
+        }
+        if start.elapsed() > CHECK_TIMEOUT {
+            let _ = check.kill();
+            let _ = check.wait();
+            bail!(tr!("内核检查配置超时", "The kernel took too long to check the config"));
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    if status.success() {
         return Ok(None);
     }
-    Ok(Some(fatal(&output.stderr)))
+    Ok(Some(fatal(&said.join().unwrap_or_default())))
 }
 
 /// Why the kernel ended, from what it wrote.

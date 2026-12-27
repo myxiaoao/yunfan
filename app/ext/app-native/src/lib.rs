@@ -2,6 +2,7 @@
 
 mod agent;
 mod backups;
+mod choices;
 mod devices;
 mod gateway;
 mod groups;

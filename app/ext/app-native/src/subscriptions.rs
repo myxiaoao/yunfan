@@ -2,7 +2,7 @@
 //! running kernel, and is undone when that does not go on with it.
 
 use crate::kernel::{self, STORE_FILE, lock};
-use crate::{backups, journal, rules, services, updates};
+use crate::{backups, journal, networks, rules, services, updates};
 use anyhow::bail;
 use core_lib::api::Group;
 use core_lib::config::tag_prefix;
@@ -88,9 +88,11 @@ fn follow(dir: &Path, old: &(String, String), new: &(String, String)) -> anyhow:
         return rules::change_with(dir, mention, || Ok(()), || Ok(()));
     }
     let (from, to) = (tag_prefix(old), tag_prefix(new));
-    let again = |g: &Group| g.now.strip_prefix(&from).map(|node| (g.name.clone(), format!("{to}{node}")));
+    let renamed = |member: &str| member.strip_prefix(&from).map(|node| format!("{to}{node}"));
+    let again = |g: &Group| renamed(&g.now).map(|member| (g.name.clone(), member));
     services::rename(dir, old, new)?;
-    rules::change_with(dir, mention, || Ok(()), || kernel::apply_choosing(dir, again)).inspect_err(|_| {
+    let change = || rules::change_with(dir, mention, || Ok(()), || kernel::apply_choosing(dir, again));
+    networks::follow_names(dir, renamed, change).inspect_err(|_| {
         let what = tr!("节点的出口没有改回去", "The exits of nodes could not be changed back");
         let _ = journal::failed(&what, services::rename(dir, new, old));
     })

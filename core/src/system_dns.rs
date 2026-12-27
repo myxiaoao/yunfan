@@ -52,9 +52,13 @@ fn is_private(address: IpAddr) -> bool {
 }
 
 /// Has the network services ask a public server where they ask a local one or that of the network. Adds
-/// those it changes to `before`, and has `keep` store that first.
-pub(crate) fn take(run: Tool, before: &mut Before, keep: impl Fn(&Before) -> Result<()>) -> Result<()> {
+/// those it changes to `before`, and has `keep` store that first. With `only_new` it leaves out those that are
+/// there already: the user changed them since.
+pub(crate) fn take(run: Tool, before: &mut Before, keep: impl Fn(&Before) -> Result<()>, only_new: bool) -> Result<()> {
     for service in parse_services(&run(&["-listnetworkserviceorder"])?, false) {
+        if only_new && before.contains_key(&service) {
+            continue;
+        }
         let servers = parse_servers(&run(&["-getdnsservers", &service])?);
         if needs_change(&servers) {
             before.insert(service.clone(), servers);
@@ -214,7 +218,7 @@ mod tests {
         };
         let (was, mut before) = (mac.lock().unwrap().clone(), Before::new());
         let was_noted: Before = was.iter().map(|(name, servers)| (name.to_string(), servers.clone())).collect();
-        take(&run, &mut before, |_| Ok(())).unwrap();
+        take(&run, &mut before, |_| Ok(()), false).unwrap();
         assert!(mac.lock().unwrap().values().all(|s| s == &[PUBLIC]));
         // The adapter is unplugged meanwhile, so it waits.
         is_wifi_there.store(false, Relaxed);
@@ -233,7 +237,7 @@ mod tests {
         forget(&run, "en7", &mut before, |_| Ok(()), || changed("LAN")(list(&[PUBLIC]))).unwrap();
         forget(&run, "en9", &mut before, |_| Ok(()), || panic!("there is no such port")).unwrap();
         assert!(before.is_empty() && *mac.lock().unwrap() == was);
-        take(&run, &mut before, |_| Ok(())).unwrap();
+        take(&run, &mut before, |_| Ok(()), false).unwrap();
         forget(&run, "en0", &mut before, |_| Ok(()), || changed("Wi-Fi")(list(&[PUBLIC, OTHER]))).unwrap();
         assert_eq!((now("Wi-Fi"), &before), (list(&[PUBLIC]), &was_noted));
         // Cut off in between, it is given back as well.
@@ -243,6 +247,12 @@ mod tests {
             give_back(&run, &mut before).unwrap();
             assert_eq!(*mac.lock().unwrap(), was);
         }
+        // An adapter that is there only since is taken over too, and none that the user changed since.
+        before = Before::from([("LAN".to_owned(), vec![])]);
+        mac.lock().unwrap().insert("LAN", list(&["10.0.0.1"]));
+        take(&run, &mut before, |_| Ok(()), true).unwrap();
+        assert_eq!((now("Wi-Fi"), now("LAN"), before.len()), (list(&[PUBLIC]), list(&["10.0.0.1"]), 2));
+        *mac.lock().unwrap() = was.clone();
         // What the user set since stays.
         mac.lock().unwrap().insert("Wi-Fi", list(&["10.0.0.1"]));
         give_back(&run, &mut was_noted.clone()).unwrap();
