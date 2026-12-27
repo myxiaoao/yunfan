@@ -11,7 +11,9 @@ brew tap myxiaoao/yunfan https://github.com/myxiaoao/yunfan
 brew install --cask myxiaoao/yunfan/yunfan
 ```
 
-它会把 `Yunfan.app` 放进“应用程序”，并把 `yunfan` 命令链接到 Homebrew 的 `bin` 目录。
+它会把 `Yunfan.app` 放进“应用程序”，并把 `yunfan` 命令链接到 Homebrew 的 `bin` 目录。要写完整的名称，Homebrew 才会信任这个 cask，不影响其他第三方的 cask。
+
+已经手动安装过的，加上 `--force` 换成 Homebrew 的版本，再重新打开云帆。订阅和设置不变。
 
 ### 关于签名
 
@@ -71,7 +73,7 @@ cp "$(brew --prefix)/bin/sing-box" ~/Library/Application\ Support/io.github.myxi
 
 云帆每天检查一次自己和内核的新版本，有新版本时通知一次。
 
-- **云帆**：不会自己更新。用 Homebrew 安装的执行 `brew upgrade --cask yunfan`。手动安装的，先退出云帆，再用新版本替换。更新时代理会中断。
+- **云帆**：不会自己更新。用 Homebrew 安装的执行 `brew upgrade --cask yunfan`。手动安装的，先退出云帆，再用新版本替换。更新时云帆会退出，代理中断，更新后要重新打开云帆。
 - **内核**：在“设置 → 内核和节点”中安装，连接会断开几秒，已授权的要再输入一次密码。新内核无法启动时会自动换回原来的版本。
 
 ## 卸载

@@ -24,7 +24,7 @@
    git push origin main v2026.12.27
    ```
 
-推送 tag 后，`.github/workflows/release.yml` 会打包、创建 Release 并上传文件，再把版本号和 SHA-256 写进 `main` 的 `Casks/yunfan.rb`。完成后运行 `git pull`，再用 Homebrew 安装或更新一次，确认能打开。
+推送 tag 后，`.github/workflows/release.yml` 会打包、创建 Release 并上传文件，再把版本号和 SHA-256 写进 `main` 的 `Casks/yunfan.rb`。大约要 20 分钟。完成后运行 `git pull`，再用 Homebrew 安装或更新一次，确认能打开。
 
 它只在推送 tag 时发布。改动打包方式后，可以在 Actions 页手动运行一次：只打包，不发布。
 
