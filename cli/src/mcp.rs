@@ -1,7 +1,7 @@
 //! The Model Context Protocol over standard input and output: a JSON-RPC message to a line.
 
 use anyhow::Result;
-use core_lib::agent::{Access, TOOLS, Tool};
+use core_lib::agent::{Access, REACHES_OUT, TOOLS, Tool};
 use serde_json::{Value, json};
 use std::io::{BufRead, Write};
 
@@ -66,7 +66,8 @@ fn answer(message: &Value, ask: impl Fn(&str, Value) -> Result<Value>) -> Option
 }
 
 fn describe(tool: &Tool) -> Value {
-    let hints = json!({ "readOnlyHint": tool.needs != Access::Control, "openWorldHint": false });
+    let hints =
+        json!({ "readOnlyHint": tool.needs != Access::Control, "openWorldHint": REACHES_OUT.contains(&tool.name) });
     json!({ "name": tool.name, "description": tool.about, "inputSchema": tool.schema(), "annotations": hints })
 }
 
@@ -101,6 +102,9 @@ mod tests {
         let select = tools.iter().find(|t| t["name"] == "select").unwrap();
         assert_eq!(select["inputSchema"]["required"], json!(["group", "member"]));
         assert_eq!(select["annotations"]["readOnlyHint"], false);
+        assert_eq!(select["annotations"]["openWorldHint"], false);
+        let compare = tools.iter().find(|t| t["name"] == "compare").unwrap();
+        assert_eq!(compare["annotations"]["openWorldHint"], true);
         assert_eq!((&replies[2]["id"], &replies[2]["result"]["content"][0]["text"]), (&json!("c"), &json!("\"a\"")));
         assert_eq!(replies[3]["result"]["isError"], true);
         assert_eq!(replies[4]["error"]["code"], -32601);

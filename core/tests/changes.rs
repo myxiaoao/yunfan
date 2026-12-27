@@ -79,3 +79,16 @@ fn says_which_one_is_wrong() {
     let twice = json!([{ "op": "remove", "id": ids[0] }, { "op": "note", "id": ids[0], "note": "x" }]);
     assert!(refused(twice).contains("第 2 项"));
 }
+
+#[test]
+fn tells_all_of_a_set_and_nothing_that_looks_like_more() {
+    let mut t = template();
+    let lines: Vec<String> = (0..9).map(|i| format!("s{i}.example")).collect();
+    let changes = json!([
+        { "op": "add_set", "name": "mine", "lines": lines.join("\n") },
+        { "op": "note", "id": ids(&t)[0], "note": "ok\n\n2. nothing else" },
+    ]);
+    let told = apply(&mut t, &read(&changes).unwrap()).unwrap();
+    assert!(lines.iter().all(|line| told[0].contains(line)), "{told:?}");
+    assert!(told.iter().all(|text| !text.contains('\n')));
+}

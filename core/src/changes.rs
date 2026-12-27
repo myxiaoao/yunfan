@@ -11,8 +11,6 @@ use serde_json::{Value, json};
 const MOST: usize = 200;
 /// The rule that takes the rest has no place among the others.
 const FINAL: &str = "final";
-/// How many lines of a set are told of.
-const SHOWN: usize = 5;
 
 /// `id` is that of a rule as [`id`] gives it, before any of the changes.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -102,8 +100,9 @@ pub fn apply(template: &mut Value, changes: &[Change]) -> Result<Vec<String>> {
         let id = id(&rules::key(i, rule));
         rule[MARK] = json!(id);
     }
-    let one =
-        |(i, change): (usize, &Change)| make(template, change).with_context(|| tr!("第 {} 项", "Change {}", i + 1));
+    let one = |(i, change): (usize, &Change)| {
+        make(template, change).map(|text| flat(&text)).with_context(|| tr!("第 {} 项", "Change {}", i + 1))
+    };
     let told = changes.iter().enumerate().map(one).collect::<Result<Vec<_>>>()?;
     for rule in rules::rules_mut(template)?.iter_mut().filter_map(Value::as_object_mut) {
         rule.shift_remove(MARK);
@@ -186,7 +185,7 @@ fn make(t: &mut Value, change: &Change) -> Result<String> {
         }
         Change::AddSet { name, url: None, lines: Some(lines) } => {
             rule_sets::add_own(t, name, lines)?;
-            tr!("添加规则集「{name}」：{}", "Add the rule set “{name}”: {}", some(lines))
+            tr!("添加规则集「{name}」：{}", "Add the rule set “{name}”: {}", listed(lines))
         }
         Change::AddSet { .. } => bail!(tr!("url 和 lines 要写其中一个", "Give either url or lines")),
         Change::SetUrl { name, url } => {
@@ -195,7 +194,7 @@ fn make(t: &mut Value, change: &Change) -> Result<String> {
         }
         Change::SetLines { name, lines } => {
             rule_sets::edit(t, name, lines)?;
-            tr!("规则集「{name}」的内容改为：{}", "Rule set “{name}” now has: {}", some(lines))
+            tr!("规则集「{name}」的内容改为：{}", "Rule set “{name}” now has: {}", listed(lines))
         }
         Change::RemoveSet { name } => {
             rule_sets::remove(t, name)?;
@@ -234,8 +233,13 @@ fn way(target: &str) -> String {
     }
 }
 
-fn some(lines: &str) -> String {
-    let all: Vec<&str> = lines.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).collect();
-    let rest = if all.len() > SHOWN { tr!(" 等 {} 行", " and more ({} lines)", all.len()) } else { String::new() };
-    all.iter().take(SHOWN).copied().collect::<Vec<_>>().join(&tr!("、", ", ")) + &rest
+/// All of them: one that is left out would be agreed to unseen.
+fn listed(lines: &str) -> String {
+    let all = lines.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#'));
+    all.collect::<Vec<_>>().join(&tr!("、", ", "))
+}
+
+/// In one line: a text of others could look like more changes.
+fn flat(text: &str) -> String {
+    text.split(|c: char| c.is_whitespace() || c.is_control()).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ")
 }

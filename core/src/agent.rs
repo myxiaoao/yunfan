@@ -30,6 +30,9 @@ pub struct Tool {
     pub arguments: &'static [Argument],
 }
 
+/// Those that open connections, also to an address the caller names, which could carry something out in it.
+pub const REACHES_OUT: [&str; 5] = ["lookup", "compare", "check_network", "check_services", "test_delays"];
+
 /// The name, the type, whether it can be left out, and what it is.
 pub type Argument = (&'static str, &'static str, bool, &'static str);
 

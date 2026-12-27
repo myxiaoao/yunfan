@@ -165,7 +165,16 @@ fn list_sets(dir: &Path, address: &str) -> anyhow::Result<Value> {
     let sets = rule_sets::list(&template, dir).into_iter();
     let wanted = sets.filter(|s| with_it.as_ref().is_none_or(|names| names.contains(&s.name)));
     // What follows the question mark is often a key.
-    let shown = |url: String| url.split_once('?').map(|(url, _)| format!("{url}?…")).unwrap_or(url);
+    let shown = |url: String| {
+        let url = url.split_once('?').map(|(url, _)| format!("{url}?…")).unwrap_or(url);
+        // So is what stands before the host.
+        match url.split_once("://").map(|(scheme, rest)| (scheme, rest.split_once('/').unwrap_or((rest, "")))) {
+            Some((scheme, (host, path))) if host.contains('@') => {
+                format!("{scheme}://…@{}/{path}", host.rsplit('@').next().unwrap_or_default())
+            }
+            _ => url,
+        }
+    };
     let set = |s: rule_sets::RuleSet| {
         json!({
             "used_by": rule_sets::uses(&template, &s.name), "name": s.name, "url": s.url.map(shown), "lines": s.text,
