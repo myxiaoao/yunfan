@@ -1,52 +1,34 @@
 # 发布
 
-给维护者看的步骤。目前全部手动进行，没有自动发布。
+给维护者看的步骤。
 
-## 第一次公开之前
+版本号是发布的日期，例如 `2026.12.27`，月和日前面不补 0，只会变大。它不表示改动的大小，不兼容的变化写在更新日志里。修复只进 `main`，合并后就可以发布，不维护旧版本。一天只发一个版本；当天还要再发的，用下一天的日期。
 
-- [ ] 仓库改为公开。历史提交和作者邮箱会一起公开，先确认可以接受。
-- [ ] 在仓库的 Settings → Security 中开启 Private vulnerability reporting，[SECURITY.md](../SECURITY.md) 用到它。
-- [ ] 填写仓库的说明和 Topics，例如 `macos`、`proxy`、`sing-box`、`tun`、`rust`。
-- [ ] 在 Settings → General → Social preview 中上传 `docs/images/social-preview.png`。
-- [ ] 需要时加入 GitHub Actions，只用来打包，只在发布时运行：检查都在本地做过，不重复占用额度。`scripts/release.sh` 每次生成的 SHA-256 不同，cask 里要写实际上传的那一个。
-- [ ] 用 issue 模板试着提一个问题，确认链接和标签可用。
+## 还没有做的
+
 - [ ] 在[TUN 模式的限制](guide.md#tun-模式的限制)中的两种网络上实测：系统 DNS 自动获取，以及有 IPv6 的网络。
-- [ ] 找 5 个没有用过云帆的人，在自己的 Mac 上只看 README 安装。至少 4 个人能在 10 分钟内让浏览器从节点出去，再公开。
-- [ ] 第一次发布完成后，删除 `README.md` 和 `README.zh-CN.md` 中“还没有发布”的提示。
+- [ ] 找 5 个没有用过云帆的人，在自己的 Mac 上只看 README 安装。至少 4 个人能在 10 分钟内让浏览器从节点出去，再向更多人介绍。
 
 ## 发布一个版本
 
-1. 修改 `app/nsh.json` 中的 `version`，并把 `build` 加 1。浏览器扩展有改动时，也修改 `extension/manifest.json` 中的版本。
-2. 在 `CHANGELOG.md` 中写好这个版本的变化和日期。
+1. 修改 `Cargo.toml` 和 `app/nsh.json` 中的 `version`，并把 `app/nsh.json` 的 `build` 加 1。浏览器扩展有改动时，把 `extension/manifest.json` 中的版本也改成这一天。
+2. 在 `CHANGELOG.md` 中写好这个版本的变化，标题是 `## [版本号]`，它会成为发布说明。
 3. 运行[全部检查](../CONTRIBUTING.md#检查)，包括需要真实内核的测试。GitHub 上没有自动检查。
-4. 在新建的 macOS 用户里，从头走一遍：打开后自动出现窗口，下载内核，添加订阅，启动，打开系统代理和 TUN 模式，停止后网络正常，撤销授权，卸载。
-5. 从上一个版本升级一次，升级时开着 TUN 模式。
-6. 生成发布文件：
+4. 用 `scripts/package.sh` 和 `scripts/install.sh` 从上一个版本升级一次，升级时开着 TUN 模式。
+5. 首次使用、授权或卸载有改动时，在新建的 macOS 用户里从头走一遍：打开后自动出现窗口，下载内核，添加订阅，启动，打开系统代理和 TUN 模式，停止后网络正常，撤销授权，卸载。
+6. 提交，打 tag，推送：
 
    ```bash
-   scripts/release.sh
+   git commit -am "chore(release): 2026.12.27"
+   git tag v2026.12.27
+   git push origin main v2026.12.27
    ```
 
-   它在 `target/release-<版本>/` 生成 zip 和校验值，并把版本号和 SHA-256 写进 `Casks/yunfan.rb`。**每次运行得到的 SHA-256 都不同，上传的必须是最后一次生成的文件。**
+推送 tag 后，`.github/workflows/release.yml` 会打包、创建 Release 并上传文件，再把版本号和 SHA-256 写进 `main` 的 `Casks/yunfan.rb`。完成后运行 `git pull`，再用 Homebrew 安装或更新一次，确认能打开。
 
-7. 提交，打 tag，推送：
+它只在推送 tag 时发布。改动打包方式后，可以在 Actions 页手动运行一次：只打包，不发布。
 
-   ```bash
-   git add app/nsh.json CHANGELOG.md Casks/yunfan.rb
-   git commit -m "chore(release): 0.1.0"
-   git tag v0.1.0
-   git push origin main v0.1.0
-   ```
-
-8. 创建 Release 并上传文件。不要标为预发布，否则云帆的新版本提醒查不到它：
-
-   ```bash
-   gh release create v0.1.0 target/release-0.1.0/* --title "云帆 0.1.0" --notes-file <说明文件>
-   ```
-
-9. 在另一台 Mac 或另一个用户下，按[安装说明](install.md)安装一次，确认能打开。
-
-推送 cask 和上传文件之间，`brew install` 会因为找不到文件而失败，两步要接着做。
+GitHub 上不能打包时，可以在本地运行 `scripts/release.sh`，它在 `target/release-<版本>/` 生成同样的文件，并改好 cask。**每次运行得到的 SHA-256 都不同，上传的必须是最后一次生成的文件。** 先用 `gh release create` 上传，再推送 cask；不要标为预发布，否则云帆的新版本提醒查不到它。
 
 ## Homebrew
 

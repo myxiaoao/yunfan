@@ -39,7 +39,7 @@ node --test extension
 (cd app && nsh check && nsh test App.test.tsx)
 ```
 
-这些检查只在本地运行，GitHub 上没有自动检查。
+这些检查只在本地运行。GitHub 上只在发布时打包，见[发布](docs/release.md)。
 
 界面代码用 `npx prettier@3 --print-width 120 --write` 格式化。
 

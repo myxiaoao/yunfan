@@ -1,0 +1,69 @@
+# Packages the app for a tag `v…`, publishes it, and has the cask name it. It runs for releases only, and no
+# tests: they were run before the tag. Started by hand, it only packages, to see whether that works.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    # The same SDK as on the Mac the app is tested on: the system draws an app by the SDK it was built with.
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Compare the tag with the version
+        if: github.ref_type == 'tag'
+        run: test "$GITHUB_REF_NAME" = "v$(plutil -extract version raw app/nsh.json)"
+      - uses: native-shell/setup-nsh@1c198b17b9d7af36855917cf8c1934652c70e54c # v1.0.0
+        with:
+          version: "0.11.1"
+      - run: scripts/release.sh
+      - name: Collect the files and the notes
+        run: |
+          version=$(plutil -extract version raw app/nsh.json)
+          mkdir release
+          cp target/release-"$version"/* Casks/yunfan.rb release/
+          {
+            printf '```bash\nbrew tap myxiaoao/yunfan https://github.com/myxiaoao/yunfan\nbrew install --cask myxiaoao/yunfan/yunfan\n```\n\n'
+            printf '[安装说明](https://github.com/myxiaoao/yunfan/blob/main/docs/install.md) · [Installation](https://github.com/myxiaoao/yunfan/blob/main/docs/install.en.md)\n\n'
+            awk -v title="## [$version]" 'index($0, "## [") == 1 { on = index($0, title) == 1; next } on' CHANGELOG.md
+          } > release/notes.md
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: release
+          retention-days: 7
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: release
+      - run: cd release && sha256sum -c Yunfan-*.sha256
+      - run: gh release create "$GITHUB_REF_NAME" release/Yunfan-* --title "云帆 ${GITHUB_REF_NAME#v}" --notes-file release/notes.md --verify-tag
+      # Only now, so nobody is sent to a file that is not there yet.
+      - name: Update the cask
+        run: |
+          cp release/yunfan.rb Casks/yunfan.rb
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore(release): pointed the cask to ${GITHUB_REF_NAME#v}" Casks/yunfan.rb
+          git push origin main
