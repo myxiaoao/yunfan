@@ -1,4 +1,5 @@
 // What the views of the rules page share.
+import { hasLocked } from "./groups";
 import { t } from "./i18n";
 import { mode, modeLabel, setMode, status } from "./kernel";
 import { openSettings, rulesView, setRulesView, type RulesView } from "./navigation";
@@ -57,7 +58,7 @@ export const areRulesOff = () => status().kind === "running" && mode() !== "rule
 export function ModeNotice() {
   return (
     <If when={areRulesOff()}>
-      <Notice text={t("rulesTabs.unused", { mode: modeLabel() })}>
+      <Notice text={t(hasLocked() ? "rulesTabs.onlyLocked" : "rulesTabs.unused", { mode: modeLabel() })}>
         <Button testID="back-to-rules" label={t("rulesTabs.backToRules")} onPress={() => void setMode("rule")} />
       </Notice>
     </If>

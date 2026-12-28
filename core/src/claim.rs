@@ -28,7 +28,9 @@ pub fn claim(dir: &Path, program: &Path, patience: Duration) -> Result<Claim> {
             Err(TryLockError::WouldBlock) if start.elapsed() < patience => {
                 std::thread::sleep(Duration::from_millis(50))
             }
-            Err(TryLockError::WouldBlock) => return Ok(Claim::Of(fs::read_to_string(&path)?.into())),
+            Err(TryLockError::WouldBlock) => {
+                return Ok(Claim::Of(fs::read_to_string(&path).unwrap_or_default().into()));
+            }
         }
     }
     file.set_len(0)?;

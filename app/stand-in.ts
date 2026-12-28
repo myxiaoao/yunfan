@@ -420,7 +420,10 @@ export function backend() {
       return state.answers;
     },
     "Kernel.takeLost": () => state.lost.splice(0),
-    "Kernel.comeBack": (switches: Switch[]) => void state.calls.push(`back ${switches.map((s) => s.from)}`),
+    "Kernel.comeBack": (switches: Switch[]) => {
+      state.calls.push(`back ${switches.map((s) => s.from)}`);
+      return switches.some((s) => state.groups.some((g) => g.name === s.group && g.now === s.to));
+    },
     "Rules.hitsSince": () => Date.parse("2026-01-01T08:00:00"),
     "Rules.clearHits": () => {
       state.rules = state.rules.map((r) => ({ ...r, hits: 0 }));
@@ -570,6 +573,7 @@ export function backend() {
       state.settings.port = port;
     },
     "Settings.setRuleSetMinutes": (minutes) => {
+      if (state.denied) throw new Error("磁盘已满");
       state.settings.ruleSetMinutes = minutes;
     },
     "Settings.delayTest": () => state.delayTest,

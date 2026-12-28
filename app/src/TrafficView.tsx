@@ -162,7 +162,8 @@ function folded(shares: Share[]): Share[] {
 /** The node before its subscription, which is what a short line cuts off. */
 export function nameOfNode(s: Share): string {
   const { title, source } = splitTag(s.name);
-  return [targetName(title), source].filter((part) => part).join(" · ") || t("trafficView.unknown");
+  // One with a subscription is a node, whatever it is called.
+  return (source ? `${title} · ${source}` : targetName(title)) || t("trafficView.unknown");
 }
 export const nameOfProgram = (s: Share) => s.name || t("trafficView.unknown");
 

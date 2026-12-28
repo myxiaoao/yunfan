@@ -26,7 +26,8 @@ import {
   updating,
 } from "./rule-sets";
 import { ViewTabs } from "./RulesTabs";
-import { changing, setRuleSetMinutes, settings } from "./settings";
+import { ProblemOf } from "./SettingRow";
+import { changing, setRuleSetMinutes, settings, settingsProblem } from "./settings";
 import { Button } from "./ui/button";
 import { Tabs } from "./ui/choice";
 import { Clipped } from "./ui/clipped";
@@ -96,13 +97,14 @@ export function RuleSetsPage() {
           }}
         />
       </PageBar>
-      <Above when={isAdding() || ruleSetsProblem() !== ""}>
+      <Above when={isAdding() || ruleSetsProblem() !== "" || settingsProblem()?.of === "rule-sets"}>
         <If when={isAdding()}>
           <OpenForm>
             <AddSet />
           </OpenForm>
         </If>
         <Problem text={ruleSetsProblem()} />
+        <ProblemOf subject="rule-sets" />
       </Above>
       <List
         each={ruleSets()}

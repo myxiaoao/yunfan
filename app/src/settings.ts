@@ -124,9 +124,10 @@ export { changing, openAtLogin, settings, settingsProblem };
 export async function open() {
   try {
     await Kernel.cleanUp();
-    await read();
-    // A proxy left by an app that was killed points to no kernel until one starts.
+    // A proxy left by an app that was killed points to no kernel until one starts. Before the settings are read,
+    // which may be damaged.
     await syncProxy();
+    await read();
     if (settings().autoStart || (await kept())?.kernel) await toggle();
   } catch (e) {
     setSettingsProblem({ of: "page", text: message(e) });

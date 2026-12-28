@@ -189,12 +189,15 @@ export function SubscriptionsPage() {
 function AddForm() {
   onEscape(() => setAdding(false));
   const adding = () => busy().includes("add");
+  const typed = () => [newName(), url(), links()].join("\n");
   const add = async () => {
     const isLink = !byHand();
+    const sent = typed();
     const added = await act("add", () =>
       isLink ? Subscriptions.add(newName(), url()) : Subscriptions.addManual(newName(), links()),
     );
-    if (!added) return;
+    // While it downloads the user may go on with the next one.
+    if (!added || typed() !== sent) return;
     glide();
     setAdding(false);
     newName.set("");

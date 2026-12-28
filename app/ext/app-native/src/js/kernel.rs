@@ -265,8 +265,8 @@ impl Kernel {
         Ok(switches.into_iter().map(|s| Switch { group: s.group, from: s.from, to: s.to }).collect())
     }
 
-    /// Undoes what `leave` did, but for groups the user changed since.
-    pub async fn come_back(switches: Vec<Switch>) -> Result<(), String> {
+    /// Undoes what `leave` did, but for groups the user changed since. Whether there was any other.
+    pub async fn come_back(switches: Vec<Switch>) -> Result<bool, String> {
         let switch = |s: Switch| kernel::Switch { group: s.group, from: s.from, to: s.to };
         attempt(move || kernel::come_back(switches.into_iter().map(switch).collect())).await
     }

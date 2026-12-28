@@ -72,6 +72,10 @@ nodes.allTo:
   en: "all traffic goes to %{target} and policy groups are unused"
   zh: "全部流量走%{target}，策略组暂时不用"
 
+nodes.butLocked:
+  en: "%{what}, except for locked ones"
+  zh: "%{what}，锁定的除外"
+
 nodes.modeNote:
   en: "The mode is “%{mode}”: %{what}."
   zh: "现在是「%{mode}」，%{what}。"

@@ -96,10 +96,13 @@ async function check(isSeen: boolean) {
   misses = new Map(failing.map((node) => [node, (misses.get(node) ?? 0) + 1]));
   const node = failing.find((n) => (misses.get(n) ?? 0) >= MAX_MISSES);
   if (!node) return setFailure(null);
-  if (node === found()?.node) return;
-  void Kernel.noteFailure(node).catch(() => {});
+  // It was told already, but the user may let the automatic group take over since, or that can do so only now.
+  const isKnown = node === found()?.node;
+  if (isKnown && !settings().autoSwitch) return;
+  if (!isKnown) void Kernel.noteFailure(node).catch(() => {});
   const substitute = await Kernel.substitute(node).catch(() => null);
   if (substitute && settings().autoSwitch && (await switchFrom(node, substitute))) return;
+  if (isKnown) return;
   setFailureProblem("");
   setFailure({ node, substitute });
   notify(t("health.failed"), substitute ? t("health.failedDetail", { node, substitute }) : node, "node");
@@ -135,12 +138,15 @@ async function comeBack() {
 export async function returnTo(node: string) {
   const left = away().find((a) => a.node === node);
   if (!left) return;
+  let hasReturned = false;
+  const goBack = async () => void (hasReturned = await Kernel.comeBack(left.switches));
   // Still away, it is tried again at the next look.
-  if (!(await attempt(t("health.notReturned", { node }), () => Kernel.comeBack(left.switches)))) return;
+  if (!(await attempt(t("health.notReturned", { node }), goBack))) return;
   answered.delete(node);
   await remember(away().filter((a) => a.node !== node));
   await refreshGroups();
-  notify(t("health.returned"), node, "node");
+  // The user chose others meanwhile.
+  if (hasReturned) notify(t("health.returned"), node, "node");
 }
 
 /** Keeps them over a restart, after which the kernel still uses the automatic groups. */

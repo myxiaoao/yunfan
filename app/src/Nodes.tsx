@@ -7,7 +7,7 @@ import { checkExits, checkingExits, exitsProblem } from "./exits";
 import { delayText } from "./format";
 import { counted, listed, t } from "./i18n";
 import { ALL, groups, mainWay, mode, modeLabel, setMode, status, test } from "./kernel";
-import { alikeGroups, decidingGroup, delayOf, kindOfWay, lacksNodes, linesOf, nodeBehind } from "./groups";
+import { alikeGroups, decidingGroup, delayOf, hasLocked, kindOfWay, lacksNodes, linesOf, nodeBehind } from "./groups";
 import {
   byDelay,
   GroupCard,
@@ -274,7 +274,12 @@ function ModeNotice() {
   };
   return (
     <If when={mode() !== "rule"}>
-      <Notice text={t("nodes.modeNote", { mode: modeLabel(), what: what() })}>
+      <Notice
+        text={t("nodes.modeNote", {
+          mode: modeLabel(),
+          what: hasLocked() ? t("nodes.butLocked", { what: what() }) : what(),
+        })}
+      >
         <Button testID="back-to-rules" label={t("nodes.backToRules")} onPress={() => void setMode("rule")} />
       </Notice>
     </If>

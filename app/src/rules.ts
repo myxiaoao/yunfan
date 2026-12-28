@@ -260,22 +260,30 @@ export const undoChange = (undo: () => Promise<unknown>) => save(undo);
 /** Puts the removed rule back. */
 export const undoRemove = (key: string) => save(() => Rules.putBack(key));
 
+/** Counts what was asked, as an answer may come after the next question. */
+let questions = 0;
+
 export async function findWay(text: string) {
   if (finding()) return;
+  forgetWay();
+  const question = questions;
   setFinding(true);
-  setWay(null);
   setRulesProblem("");
-  try {
-    setWay(await Rules.lookup(text));
-  } catch (e) {
-    setRulesProblem(message(e));
-  } finally {
-    setFinding(false);
-  }
+  const answer = await Rules.lookup(text).then(
+    (found) => () => setWay(found),
+    (e) => () => setRulesProblem(message(e)),
+  );
+  if (question !== questions) return;
+  answer();
+  setFinding(false);
 }
 
 /** What was found is of another address, or of rules that changed since. */
-export const forgetWay = () => setWay(null);
+export function forgetWay() {
+  questions++;
+  setWay(null);
+  setFinding(false);
+}
 
 /** Says why something was not even tried. */
 export function refuse(reason: string): false {

@@ -154,9 +154,12 @@ pub fn restore(dir: &Path, preferences: &Value) -> anyhow::Result<()> {
 /// Makes the system's proxy follow the setting and whether the kernel runs.
 pub fn sync_proxy(dir: &Path) -> anyhow::Result<()> {
     let _settings = lock(&SETTINGS);
-    let settings = load(dir)?;
-    if settings.system_proxy && kernel::api().is_ok() {
-        return takeover::take_proxy(dir, kernel::port(dir)?, &settings.bypass);
+    // Without a kernel nothing depends on the settings, which may be damaged: a proxy that is left cuts programs off.
+    if kernel::api().is_ok() {
+        let settings = load(dir)?;
+        if settings.system_proxy {
+            return takeover::take_proxy(dir, kernel::port(dir)?, &settings.bypass);
+        }
     }
     if takeover::is_taken(dir) { takeover::give_back_proxy(dir) } else { Ok(()) }
 }
@@ -164,9 +167,11 @@ pub fn sync_proxy(dir: &Path) -> anyhow::Result<()> {
 /// Makes the system's DNS servers follow the setting and whether a TUN is there.
 pub fn sync_dns(dir: &Path) -> anyhow::Result<()> {
     let _settings = lock(&SETTINGS);
-    let settings = load(dir)?;
-    if settings.public_dns && settings.tun && kernel::api().is_ok() {
-        return takeover::take_dns(dir);
+    if kernel::api().is_ok() {
+        let settings = load(dir)?;
+        if settings.public_dns && settings.tun {
+            return takeover::take_dns(dir);
+        }
     }
     if takeover::is_taken(dir) { takeover::give_back_dns(dir) } else { Ok(()) }
 }
@@ -273,5 +278,19 @@ fn refused(what: &str, error: &str) -> anyhow::Error {
         anyhow!(tr!("已取消{what}", "Cancelled: {what}"))
     } else {
         anyhow!(tr!("{what}失败：{error}", "{what} failed: {error}"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn needs_no_settings_to_give_the_proxy_back() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join(FILE), "{ damaged").unwrap();
+        assert!(load(dir.path()).is_err());
+        sync_proxy(dir.path()).unwrap();
+        sync_dns(dir.path()).unwrap();
     }
 }

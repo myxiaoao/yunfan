@@ -1186,6 +1186,11 @@ test("shows how old the rule sets are, and updates them", async () => {
   await app.press("role:option[每周更新]");
   await app.clock!.runFor(200);
   await app.waitUntil(() => state.settings.ruleSetMinutes === 10_080);
+  state.denied = true;
+  await app.press("id:sets-interval");
+  await app.press("role:option[每天更新]");
+  await app.waitFor("text:磁盘已满");
+  state.denied = false;
   await app.press("id:open-add-set");
   await app.press("id:add-set");
   await app.waitFor("text:请填写规则集名称，不能有空格");
@@ -1332,6 +1337,7 @@ test("leaves a node that does not answer by itself, and comes back", async () =>
     "Kernel.comeBack": (switches: Switch[]) => {
       if (isDown) throw new Error("内核没有回应");
       state.calls.push(`back ${switches.map((s) => s.from)}`);
+      return true;
     },
   };
   const app = await open("./src/Preview.tsx", { ...options, modules: { ...options.modules, "app-native": native } });
@@ -1353,6 +1359,75 @@ test("leaves a node that does not answer by itself, and comes back", async () =>
   await app.clock!.runFor(2 * 60_000);
   await app.waitUntil(() => state.calls.includes("back NODE"));
   expect(app.layout(text)).toBeNull();
+});
+
+test("leaves a node that failed before once the user lets it", async () => {
+  const { state, options } = backend();
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:toggle");
+  await app.waitFor("text:运行中");
+  state.failing = ["A / HK"];
+  await app.clock!.runFor(3 * 60_000);
+  await app.waitFor("text:节点「A / HK」没有响应。");
+  expect(state.calls).not.toContain("leave A / HK");
+  await app.press("id:page-settings");
+  await app.press("id:settings-kernel");
+  await app.press("id:auto-switch");
+  await app.clock!.runFor(2 * 60_000);
+  await app.waitUntil(() => state.calls.includes("leave A / HK"));
+  expect(state.calls.filter((c) => c === "failed A / HK").length).toBe(1);
+});
+
+test("answers the last question only", async () => {
+  const { options } = backend();
+  const answers = new Map<string, (way: { condition: string; path: string[] }) => void>();
+  const native: Native = {
+    ...options.modules["app-native"],
+    "Rules.lookup": (text: string) => new Promise((done) => answers.set(text, done)),
+  };
+  const app = await open("./src/Preview.tsx", { ...options, modules: { ...options.modules, "app-native": native } });
+  await app.press("id:page-rules");
+  await app.press("id:open-lookup");
+  await app.type("id:lookup", "a");
+  await app.press("id:find-way");
+  await app.waitUntil(() => answers.has("a"));
+  await app.type("id:lookup", "b");
+  await app.press("id:find-way");
+  await app.waitUntil(() => answers.size === 2);
+  const [first, second] = [...answers.values()];
+  second!({ condition: "域名 b", path: ["DIRECT"] });
+  await app.waitFor("text:命中「域名 b」，走「直连」");
+  first!({ condition: "域名 a", path: ["REJECT"] });
+  await app.clock!.runFor(1000);
+  expect(app.texts()).toContain("命中「域名 b」，走「直连」");
+});
+
+test("keeps what is typed while a subscription is added", async () => {
+  const { state, options } = backend();
+  const add = options.modules["app-native"]["Subscriptions.add"]!;
+  let go = () => {};
+  const native: Native = {
+    ...options.modules["app-native"],
+    "Subscriptions.add": async (name: string, url: string) => {
+      await new Promise<void>((done) => (go = done));
+      return add(name, url);
+    },
+  };
+  const app = await open("./src/Preview.tsx", { ...options, modules: { ...options.modules, "app-native": native } });
+  await app.press("id:page-subscriptions");
+  await app.press("id:open-add-subscription");
+  await app.type("id:add-url", "https://b.example/token");
+  await app.press("id:add");
+  await app.clear("id:add-url");
+  await app.type("id:add-url", "https://c.example/token");
+  go();
+  await app.waitUntil(() => state.subscriptions.length === 2);
+  await app.clock!.runFor(1000);
+  expect(app.layout("id:add-url")).not.toBeNull();
+  await app.press("id:add");
+  go();
+  await app.waitUntil(() => state.subscriptions.length === 3);
+  await app.waitUntil(() => app.layout("id:add-url") === null);
 });
 
 test("stays quick with hundreds of nodes", async () => {
@@ -3223,6 +3298,8 @@ test("sends a program its own way and takes it back", async () => {
   // Rules mean nothing in the other modes, and the page says so.
   state.mode = "global";
   await app.waitFor("text:现在是「全局代理」，规则暂时不生效。");
+  state.groups = state.groups.map((g, i) => ({ ...g, locked: i === 0 }));
+  await app.waitFor("text:现在是「全局代理」，只有走锁定的策略组的规则还生效。");
   await app.press("id:back-to-rules");
   await app.waitUntil(() => state.mode === "rule");
   await app.press("id:show-rules");
@@ -3706,6 +3783,7 @@ test("says where it was asked for that something failed", async () => {
   await app.rightClick("id:member-A / HK");
   await app.chooseMenuItem("隐藏这个节点");
   await app.waitFor("text:磁盘已满");
+  state.denied = false;
   await app.press("id:page-settings");
   await app.press("id:settings-tools");
   await app.press("id:export");

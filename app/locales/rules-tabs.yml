@@ -24,6 +24,10 @@ rulesTabs.unused:
   en: "The mode is “%{mode}”, so rules have no effect right now."
   zh: "现在是「%{mode}」，规则暂时不生效。"
 
+rulesTabs.onlyLocked:
+  en: "The mode is “%{mode}”, so only rules that go to a locked policy group have an effect right now."
+  zh: "现在是「%{mode}」，只有走锁定的策略组的规则还生效。"
+
 rulesTabs.backToRules:
   en: "Back to Rules"
   zh: "改回按规则"

@@ -26,7 +26,9 @@ pub fn is_only(dir: &Path) -> anyhow::Result<bool> {
         Claim::Of(program) => {
             if let Some(app) = program.ancestors().find(|p| p.extension().is_some_and(|e| e == "app")) {
                 // Once this one is gone, or macOS may take it for the one that is meant.
-                Command::new("/bin/sh").args(["-c", "sleep 1; exec /usr/bin/open \"$0\""]).arg(app).spawn()?;
+                let show = Command::new("/bin/sh").args(["-c", "sleep 1; exec /usr/bin/open \"$0\""]).arg(app).spawn();
+                // Without it the other one still runs, only out of sight.
+                drop(show);
             }
             Ok(false)
         }

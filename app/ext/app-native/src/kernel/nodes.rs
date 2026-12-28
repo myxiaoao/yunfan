@@ -202,15 +202,17 @@ pub(super) fn leave_each(
     Ok(())
 }
 
-/// Gives groups back what they used, but for those the user changed since.
-pub fn come_back(switches: Vec<Switch>) -> anyhow::Result<()> {
+/// Gives groups back what they used, but for those the user changed since. Whether there were any.
+pub fn come_back(switches: Vec<Switch>) -> anyhow::Result<bool> {
     let api = api()?;
     let groups = api.groups()?;
     let is_as_left = |s: &Switch| groups.iter().any(|g| g.name == s.group && g.now == s.to);
-    switches.iter().filter(|s| is_as_left(s)).try_for_each(|s| {
+    let left: Vec<_> = switches.iter().filter(|s| is_as_left(s)).collect();
+    for s in &left {
         journal::info(&tr!("「{}」切回「{}」", "“{}” switched back to “{}”", s.group, s.from));
-        api.select(&s.group, &s.from)
-    })
+        api.select(&s.group, &s.from)?;
+    }
+    Ok(!left.is_empty())
 }
 
 /// Whether a node answers, as a delay test asks it.

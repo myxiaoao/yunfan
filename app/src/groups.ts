@@ -37,6 +37,9 @@ export const delayOf = (node: string) =>
     .flatMap((g) => g.members)
     .find((m) => m.name === node && m.delay != null)?.delay;
 
+/** Whether some keep what rules send them in every mode. */
+export const hasLocked = () => groups().some((g) => g.locked);
+
 export const isNode = (member: Member) => member.name.includes(NODE_MARK);
 
 /** Other groups and the direct way first, as they are. Then the fastest, then those that do not answer,
