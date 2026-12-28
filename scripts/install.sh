@@ -11,6 +11,11 @@ before=$(mktemp -d)/Yunfan.app
 codesign --verify --deep "$new"
 running() { pgrep -f "$app/Contents/MacOS" >/dev/null; }
 quit() {
+  # In front it would ask the user first, and be killed below before it could end properly.
+  if lsappinfo info -only bundleid "$(lsappinfo front)" | grep -q io.github.myxiaoao.yunfan; then
+    osascript -e 'tell application "Finder" to activate' >/dev/null 2>&1 || true
+    sleep 0.5
+  fi
   osascript -e 'tell application id "io.github.myxiaoao.yunfan" to quit' >/dev/null 2>&1 || true
   for _ in {1..10}; do running || return 0; sleep 0.5; done
   pkill -f "$app/Contents/MacOS" || true
