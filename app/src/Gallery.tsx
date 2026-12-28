@@ -23,7 +23,7 @@ import { Journey } from "./ui/journey";
 import { Figure, Label } from "./ui/label";
 import { Empty, Page, Problem } from "./ui/layout";
 import { ListRow, ListTitle } from "./ui/list";
-import { Dropdown } from "./ui/menu";
+import { Dropdown, MenuTile } from "./ui/menu";
 import { Check, Notice, Toast } from "./ui/notice";
 import { Steps } from "./ui/steps";
 import { Route } from "./ui/route";
@@ -297,6 +297,9 @@ function Gallery() {
           </View>
         </Card>
         <Card class="w-50">
+          <MenuTile accessibilityLabel="有菜单的一块" items={MENU}>
+            <Label>有菜单的一块</Label>
+          </MenuTile>
           <Tile accessibilityLabel="能点的一块" onPress={() => {}}>
             <Label>能点的一块</Label>
           </Tile>

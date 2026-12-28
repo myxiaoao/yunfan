@@ -41,6 +41,8 @@ pub struct Snapshot {
     pub moved_by: Vec<(String, String, Moved)>,
     /// The same by the address it came from.
     pub moved_from: Vec<(String, Moved)>,
+    /// The same by the host it went to, and the node.
+    pub moved_to: Vec<(String, String, Moved)>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -103,6 +105,13 @@ struct Metadata {
     source_port: String,
     #[serde(default)]
     network: String,
+}
+
+impl Metadata {
+    /// Where it goes, by its name when the kernel knows one.
+    fn target(&self) -> &str {
+        if self.host.is_empty() { &self.destination_ip } else { &self.host }
+    }
 }
 
 /// A policy group, in the order of the config.
@@ -295,7 +304,7 @@ impl Monitor {
         let rate =
             |now: u64, before: u64| (now.saturating_sub(before) as f64 / elapsed.as_secs_f64().max(0.001)) as u64;
         let mut before: HashMap<String, Connection> = self.previous.drain(..).map(|c| (c.id.clone(), c)).collect();
-        let (mut moved_by, mut moved_from) = (vec![], vec![]);
+        let (mut moved_by, mut moved_from, mut moved_to) = (vec![], vec![], vec![]);
         let connections: Vec<Connection> = raw_connections
             .into_iter()
             .map(|c| {
@@ -306,13 +315,13 @@ impl Monitor {
                 if moved != Moved::default() {
                     let node = c.chains.first().cloned().unwrap_or_default();
                     let path = &c.metadata.process_path;
+                    moved_to.push((c.metadata.target().to_owned(), node.clone(), moved));
                     moved_by.push((node, app_of(path).unwrap_or(process_name(path)).to_owned(), moved));
                     moved_from.push((c.metadata.source_ip.clone(), moved));
                 }
                 let m = c.metadata;
-                let host = if m.host.is_empty() { &m.destination_ip } else { &m.host };
                 Connection {
-                    host: format!("{host}:{}", m.destination_port),
+                    host: format!("{}:{}", m.target(), m.destination_port),
                     process: process_name(&m.process_path).to_owned(),
                     app: app_of(&m.process_path).unwrap_or_default().to_owned(),
                     process_path: m.process_path,
@@ -348,6 +357,7 @@ impl Monitor {
             moved: Moved(total.0.saturating_sub(old_up), total.1.saturating_sub(old_down)),
             moved_by,
             moved_from,
+            moved_to,
         }
     }
 }
@@ -420,6 +430,7 @@ mod tests {
         assert_eq!(first.connections[0].host, "1.2.3.4:443");
         assert_eq!(first.connections[0].process, "b c (Renderer)");
         assert_eq!((first.moved, &first.moved_by[0].2), (Moved(0, 0), &Moved(0, 1000)));
+        assert_eq!((first.moved_to[0].0.as_str(), first.moved_to[0].2), ("1.2.3.4", Moved(0, 1000)));
         let both = format!("[{},{}]", connection("b", "2", 5000), connection("a", "1", 9));
         let next = monitor.advance(raw(&both), second);
         assert_eq!(next.connections.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), ["a", "b"]);

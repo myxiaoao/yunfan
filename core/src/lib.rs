@@ -33,6 +33,7 @@ pub mod rule_sets;
 pub mod rules;
 pub mod services;
 pub mod share;
+pub mod sites;
 pub mod sleep;
 pub mod slots;
 pub mod speed;

@@ -61,8 +61,8 @@ trafficView.byProgram:
   zh: "按软件"
 
 trafficView.detail:
-  en: "Connections shorter than a second only count towards the total, not towards nodes and apps. Kept for 90 days, on this Mac only."
-  zh: "不到一秒的连接只计入总量，不计入节点和软件。数据保留 90 天，只存在这台电脑上。"
+  en: "Connections shorter than a second only count towards the total. Kept for 90 days, on this Mac only. Sites are never saved: they are counted for today, and gone when Yunfan quits."
+  zh: "不到一秒的连接只计入总量。数据保留 90 天，只存在这台电脑上。网站不保存，只统计今天的，退出云帆就清空。"
 
 trafficView.others:
   en: "%{count} others"
@@ -71,3 +71,19 @@ trafficView.others:
 trafficView.moved:
   en: "%{down} down · %{up} up"
   zh: "下载 %{down} · 上传 %{up}"
+
+trafficView.bySite:
+  en: "By site"
+  zh: "按网站"
+
+trafficView.untilQuit:
+  en: "Not saved. Click one to route it"
+  zh: "不保存，点一下可以指定线路"
+
+trafficView.noSites:
+  en: "Nothing since Yunfan was opened."
+  zh: "云帆打开以来还没有。"
+
+trafficView.route:
+  en: "Choose a route for %{name}"
+  zh: "给 %{name} 指定线路"

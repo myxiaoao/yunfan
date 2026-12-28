@@ -1,11 +1,11 @@
 // A menu at the control that opens it. Its items are those of `nsh/desktop`, so the tray, the menu
 // bar and the window can share them. To choose a value there is `Select`.
-import { Text, View } from "nsh";
+import { Text, View, type JSX } from "nsh";
 import { Menu, MenuItem as Item, MenuSeparator, Submenu } from "nsh/base";
 import type { MenuItem } from "nsh/desktop";
-import { FOCUS_RING, OFF, SIZE, SURFACE } from "./button";
+import { FOCUS_RING, OFF, QUIET, SIZE, SURFACE, WASH } from "./button";
 import { Icon } from "./icon";
-import { POP, PRESS, PRESS_ICON } from "./motion";
+import { POP, PRESS, PRESS_ICON, TINT } from "./motion";
 
 /** The surface of everything that pops up. */
 export const POPUP = "rounded-lg border border-border bg-popover p-1 shadow-lg";
@@ -26,11 +26,8 @@ export function Dropdown(props: DropdownProps) {
       ? `flex-row gap-1 ${props.disabled ? OFF.surface : SURFACE.secondary} ${SIZE.md} pe-2 ${PRESS}`
       : `size-8 justify-center rounded-md ${props.disabled ? "" : SURFACE.ghost} ${PRESS_ICON}`;
   return (
-    <Menu
-      align="end"
-      offset={4}
-      {...POP}
-      popupClass={`min-w-40 ${POPUP} ${POP.popupClass}`}
+    <Opens
+      items={props.items}
       trigger={
         <View
           role="button"
@@ -52,7 +49,37 @@ export function Dropdown(props: DropdownProps) {
           </If>
         </View>
       }
-    >
+    />
+  );
+}
+
+/** Something with a menu of its own, as `Tile` is something that leads elsewhere. */
+export function MenuTile(props: {
+  accessibilityLabel: string;
+  testID?: string;
+  items: MenuItem[];
+  children?: JSX.Element;
+}) {
+  return (
+    <Opens
+      items={props.items}
+      trigger={
+        <View
+          role="button"
+          testID={props.testID}
+          accessibilityLabel={props.accessibilityLabel}
+          class={`${WASH} ${QUIET} ${TINT} ${FOCUS_RING}`}
+        >
+          {props.children}
+        </View>
+      }
+    />
+  );
+}
+
+function Opens(props: { items: MenuItem[]; trigger: JSX.Element }) {
+  return (
+    <Menu align="end" offset={4} {...POP} popupClass={`min-w-40 ${POPUP} ${POP.popupClass}`} trigger={props.trigger}>
       <Each of={props.items} key="index">
         {(item) => <Entry of={item()} />}
       </Each>

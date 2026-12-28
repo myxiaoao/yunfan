@@ -1,17 +1,21 @@
 // How much went through the kernel in the last days, by node, by program and by day.
 import { cleanup, resource, signal, View, type JSX } from "nsh";
 import { Traffic, type Share } from "app-native";
+import { sendTo, whereTo } from "./ConnectionDetails";
+import { sitesOf } from "./domains";
 import { bytes, date } from "./format";
 import { t } from "./i18n";
 import { PageBar } from "./PageBar";
 import { targetName } from "./rules";
 import { SpeedCard } from "./SpeedCard";
+import type { MenuItem } from "nsh/desktop";
 import { Button } from "./ui/button";
 import { Bar, ChartKeys, DayChart, WayIcon } from "./ui/chart";
 import { Hint } from "./ui/clipped";
 import { confirm } from "./ui/dialog";
-import { Label } from "./ui/label";
+import { Baseline, Label } from "./ui/label";
 import { Beside, Empty, Page } from "./ui/layout";
+import { MenuTile } from "./ui/menu";
 import { Select } from "./ui/select";
 import { Card } from "./ui/surface";
 import { WayMark, type Way } from "./ui/way";
@@ -47,7 +51,12 @@ export const mostOf = (days: { down: number; up: number }[]) => Math.max(0, ...d
 /** `tabs` are those of the page it is a view of. */
 export function TrafficView(props: { tabs: JSX.Element }) {
   const summary = resource(range, (days) => Traffic.summary(days));
-  const timer = setInterval(() => summary.refetch(), REFRESH_MS);
+  const hosts = resource(() => Traffic.hosts());
+  const timer = setInterval(() => {
+    summary.refetch();
+    hosts.refetch();
+  }, REFRESH_MS);
+  const sites = () => sitesOf(hosts() ?? []).slice(0, NAMED);
   cleanup(() => clearInterval(timer));
   const clear = async () => {
     const goOn = await confirm({
@@ -58,6 +67,7 @@ export function TrafficView(props: { tabs: JSX.Element }) {
     if (!goOn) return;
     await Traffic.clear();
     summary.refetch();
+    hosts.refetch();
   };
   const total = () => ({ upload: summary()?.upload ?? 0, download: summary()?.download ?? 0 });
   const span = () => RANGES.find((r) => r.value === range())?.label ?? "";
@@ -94,23 +104,41 @@ export function TrafficView(props: { tabs: JSX.Element }) {
             </Card>
           </If>
           <Beside>
-            <Card class="min-w-0 flex-1 p-4">
-              <Bars
-                title={t("trafficView.byNode")}
-                of={folded(summary()?.nodes ?? [])}
-                name={nameOfNode}
-                way={wayOfNode}
-                empty={t("overview.tooShort")}
-              />
-            </Card>
-            <Card class="min-w-0 flex-1 p-4">
-              <Bars
-                title={t("trafficView.byProgram")}
-                of={folded(summary()?.programs ?? [])}
-                name={nameOfProgram}
-                empty={t("overview.tooShort")}
-              />
-            </Card>
+            <View class="min-w-0 flex-1 gap-3">
+              <Card class="p-4">
+                <Bars
+                  title={t("trafficView.byNode")}
+                  of={folded(summary()?.nodes ?? [])}
+                  name={nameOfNode}
+                  way={wayOfNode}
+                  empty={t("overview.tooShort")}
+                />
+              </Card>
+              {/* Those of the days before are kept nowhere. */}
+              <If when={range() === 1}>
+                <Card class="p-4">
+                  <Bars
+                    title={t("trafficView.bySite")}
+                    about={t("trafficView.untilQuit")}
+                    of={sites()}
+                    name={(s) => s.name}
+                    way={(s) => wayOfNode({ ...s, name: s.node })}
+                    menu={(s) => sendTo(whereTo(s.name))}
+                    empty={t("trafficView.noSites")}
+                  />
+                </Card>
+              </If>
+            </View>
+            <View class="min-w-0 flex-1">
+              <Card class="p-4">
+                <Bars
+                  title={t("trafficView.byProgram")}
+                  of={folded(summary()?.programs ?? [])}
+                  name={nameOfProgram}
+                  empty={t("overview.tooShort")}
+                />
+              </Card>
+            </View>
           </Beside>
           <Label kind="note">{t("trafficView.detail")}</Label>
         </If>
@@ -139,39 +167,61 @@ export function wayOfNode(s: Share): Way {
   return s.name === "REJECT" ? "blocked" : "node";
 }
 
-/** A line for each, as long as its traffic beside the most. `way` marks where it went. */
-export function Bars(props: {
+/** A line for each, as long as its traffic beside the most. `way` marks where it went, and `menu` is what a press
+ * offers to do about it. */
+export function Bars<T extends Share>(props: {
   title?: string;
-  of: Share[];
-  name: (share: Share) => string;
-  way?: (share: Share) => Way;
+  /** Beside the title. */
+  about?: string;
+  of: T[];
+  name: (share: T) => string;
+  way?: (share: T) => Way;
+  menu?: (share: T) => MenuItem[];
   /** What it says without any. */
   empty?: string;
 }) {
   const most = () => Math.max(1, ...props.of.map(sum));
+  const line = (share: () => T) => (
+    <View
+      class="gap-1 py-0.5"
+      accessibilityLabel={`${props.name(share())} ${bytes(sum(share()))}`}
+      tooltip={<Hint text={t("trafficView.moved", { down: bytes(share().download), up: bytes(share().upload) })} />}
+    >
+      <View class="flex-row items-center gap-3">
+        <View class="min-w-0 flex-1 flex-row items-center gap-2">
+          <If when={props.way?.(share())}>{(way) => <WayMark of={way()} />}</If>
+          <Label class="min-w-0 flex-1 truncate">{props.name(share())}</Label>
+        </View>
+        <Moved of="down" amount={share().download} />
+        <Moved of="up" amount={share().upload} />
+      </View>
+      <Bar share={sum(share()) / most()} down={share().download} up={share().upload} />
+    </View>
+  );
   return (
     <View class="gap-2">
-      <If when={props.title}>{(title) => <Label kind="heading">{title()}</Label>}</If>
+      <If when={props.title}>
+        {(title) => (
+          <Baseline class="gap-2">
+            <Label kind="heading">{title()}</Label>
+            <Label kind="note">{props.about ?? ""}</Label>
+          </Baseline>
+        )}
+      </If>
       <If when={props.of.length} else={<Label kind="detail">{props.empty ?? ""}</Label>}>
-        <Each of={props.of} key={(s: Share) => s.name}>
+        <Each of={props.of} key={(s: T) => s.name}>
           {(share) => (
-            <View
-              class="gap-1 py-0.5"
-              accessibilityLabel={`${props.name(share())} ${bytes(sum(share()))}`}
-              tooltip={
-                <Hint text={t("trafficView.moved", { down: bytes(share().download), up: bytes(share().upload) })} />
-              }
-            >
-              <View class="flex-row items-center gap-3">
-                <View class="min-w-0 flex-1 flex-row items-center gap-2">
-                  <If when={props.way?.(share())}>{(way) => <WayMark of={way()} />}</If>
-                  <Label class="min-w-0 flex-1 truncate">{props.name(share())}</Label>
-                </View>
-                <Moved of="down" amount={share().download} />
-                <Moved of="up" amount={share().upload} />
-              </View>
-              <Bar share={sum(share()) / most()} down={share().download} up={share().upload} />
-            </View>
+            <If when={props.menu} else={line(share)}>
+              {(menu) => (
+                <MenuTile
+                  testID={`share-${share().name}`}
+                  accessibilityLabel={t("trafficView.route", { name: props.name(share()) })}
+                  items={menu()(share())}
+                >
+                  {line(share)}
+                </MenuTile>
+              )}
+            </If>
           )}
         </Each>
       </If>

@@ -156,8 +156,10 @@ export function Disclosure(props: { expanded: boolean; testID?: string; children
   );
 }
 
-/** Lines that lead to where they are changed. The wash of the pointer reaches past them, so they stay in
- * line with what is around. */
+/** The wash of the pointer reaches past what it is on, which stays in line with what is around. */
+export const WASH = "-mx-1.5 rounded-md px-1.5";
+
+/** Lines that lead to where they are changed. */
 export function Tile(props: {
   accessibilityLabel: string;
   testID?: string;
@@ -171,7 +173,7 @@ export function Tile(props: {
       testID={props.testID}
       accessibilityLabel={props.accessibilityLabel}
       onPress={props.onPress}
-      class={`-mx-1.5 rounded-md px-1.5 ${QUIET} ${TINT} ${FOCUS_RING} ${props.class ?? ""}`}
+      class={`${WASH} ${QUIET} ${TINT} ${FOCUS_RING} ${props.class ?? ""}`}
     >
       {props.children}
     </BaseButton>

@@ -3,6 +3,7 @@
 use crate::kernel::lock;
 use core_lib::api::Snapshot;
 use core_lib::hits::Hits;
+use core_lib::sites::Sites;
 use core_lib::traffic::{Traffic, date};
 use std::path::Path;
 use std::sync::Mutex;
@@ -13,6 +14,8 @@ const SAVE_EVERY: Duration = Duration::from_secs(60);
 pub struct Records {
     pub hits: Hits,
     pub traffic: Traffic,
+    /// Never stored.
+    pub sites: Sites,
     saved: Instant,
 }
 
@@ -24,6 +27,7 @@ pub fn with<R>(dir: &Path, f: impl FnOnce(&mut Records) -> R) -> R {
     f(records.get_or_insert_with(|| Records {
         hits: Hits::load(dir),
         traffic: Traffic::load(dir),
+        sites: Sites::default(),
         saved: Instant::now(),
     }))
 }
@@ -32,6 +36,7 @@ pub fn with<R>(dir: &Path, f: impl FnOnce(&mut Records) -> R) -> R {
 pub fn add(dir: &Path, snapshot: &Snapshot, is_device: impl Fn(&str) -> bool) {
     let is_time = with(dir, |r| {
         r.traffic.add(&date(0), snapshot);
+        r.sites.add(&date(0), &snapshot.moved_to);
         r.traffic.add_devices(&date(0), snapshot.moved_from.iter().filter(|(from, _)| is_device(from)));
         r.saved.elapsed() > SAVE_EVERY
     });

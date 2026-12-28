@@ -5,6 +5,7 @@ import type {
   AppRelease,
   BackupEntry,
   Found,
+  HostShare,
   Condition,
   Connection,
   Covered,
@@ -102,6 +103,8 @@ interface State {
   /** Whether the nodes that were left answer again. */
   answers: boolean;
   traffic: (days: number) => TrafficSummary;
+  /** What moved by the host today. */
+  hosts: HostShare[];
   backups: BackupEntry[];
   /** The password of the file that is chosen, or empty. */
   lockedBy: string;
@@ -306,6 +309,7 @@ export function backend() {
       programs: Array.from({ length: 14 }, (_, i) => ({ name: `app${i}`, upload: 0, download: 2048 - i })),
       days: [{ name: "2026-01-02", upload: 1024, download: 4096 }],
     }),
+    hosts: [],
     backups: [{ time: Date.parse("2026-01-02T03:04:00"), rules: 2, subscriptions: 1 }],
     lockedBy: "",
     inPicture: null,
@@ -434,7 +438,9 @@ export function backend() {
       state.ruleSets = state.ruleSets.filter((s) => s.name !== name);
     },
     "Traffic.summary": (days: number) => state.traffic(days),
+    "Traffic.hosts": () => state.hosts,
     "Traffic.clear": () => {
+      state.hosts = [];
       state.traffic = () => ({ upload: 0, download: 0, nodes: [], programs: [], days: [] });
     },
     "Settings.setAutoSwitch": (on: boolean) => {

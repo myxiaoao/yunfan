@@ -3,7 +3,7 @@ import { computed, resource, View } from "nsh";
 import type { MenuItem } from "nsh/desktop";
 import { Kernel, type Connection } from "app-native";
 import { deviceAt } from "./devices";
-import { siteOf } from "./domains";
+import { isAddress, siteOf } from "./domains";
 import { exitPlace, exitIp } from "./exits";
 import { bytes, dateTime, delayText, duration, rate } from "./format";
 import { linesOf } from "./groups";
@@ -181,14 +181,17 @@ export interface Subject {
   site?: string;
 }
 
+/** The host as what a rule can send elsewhere. */
+export const whereTo = (host: string): Subject =>
+  isAddress(host)
+    ? { label: t("connections.sendAddress"), kind: "ip_cidr", value: host }
+    : { label: t("connections.sendSite"), kind: "domain_suffix", value: host, site: siteOf(host) };
+
 /** What a rule can send elsewhere: where the connection goes, and the program that made it. */
 export function subjects(c: Connection): Subject[] {
   const host = hostOf(c);
-  const isAddress = host.includes(":") || /^[\d.]+$/.test(host);
   return [
-    isAddress
-      ? { label: t("connections.sendAddress"), kind: "ip_cidr", value: host }
-      : { label: t("connections.sendSite"), kind: "domain_suffix", value: host, site: siteOf(host) },
+    whereTo(host),
     // With the helpers of the app, which often are what connects.
     ...(c.process ? [{ label: t("connections.sendApp"), kind: "process_name", value: c.app || c.process }] : []),
   ];

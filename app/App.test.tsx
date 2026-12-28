@@ -1270,6 +1270,32 @@ test("sums the traffic by day, node and program", async () => {
   await app.press("id:show-open");
 });
 
+test("sums the traffic of today by site, and routes one from there", async () => {
+  const { state, options } = backend();
+  const host = (host: string, node: string, download: number) => ({ host, node, upload: 0, download });
+  state.hosts = [
+    host("www.a.example.com", "DIRECT", 1024),
+    host("cdn.a.example.com", "A / HK", 3072),
+    host("203.0.113.7", "DIRECT", 2048),
+  ];
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-connections");
+  await app.press("id:show-traffic");
+  await app.waitFor("text:按网站");
+  // Those of one site are one line, and an address is no part of a name.
+  const texts = app.texts();
+  expect(texts.slice(texts.indexOf("example.com"))[1]).toBe("4.0 KB");
+  expect(texts.indexOf("example.com")).toBeLessThan(texts.indexOf("203.0.113.7"));
+  await app.press("id:share-example.com");
+  await app.press("role:menuitem[直连]");
+  await app.waitUntil(() => state.rules.some((r) => r.value === "example.com" && r.target === "DIRECT"));
+  // Of the days before there are none.
+  await app.press("id:traffic-range");
+  await app.press("role:option[最近 7 天]");
+  await app.waitFor("text:按日期");
+  expect(app.texts()).not.toContain("按网站");
+});
+
 test("leaves a node that does not answer by itself, and comes back", async () => {
   const { state, options } = backend();
   state.settings.autoSwitch = true;

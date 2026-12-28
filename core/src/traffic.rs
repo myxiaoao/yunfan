@@ -52,12 +52,12 @@ pub struct Summary {
 }
 
 impl Moved {
-    fn add(&mut self, other: Moved) {
+    pub(crate) fn add(&mut self, other: Moved) {
         self.0 += other.0;
         self.1 += other.1;
     }
 
-    fn sum(self) -> u64 {
+    pub(crate) fn sum(self) -> u64 {
         self.0 + self.1
     }
 }

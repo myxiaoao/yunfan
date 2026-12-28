@@ -2,7 +2,7 @@
 
 use super::in_dir;
 use crate::records;
-use core_lib::traffic::{Moved, Traffic as Stored, date};
+use core_lib::traffic::{Moved, date};
 use nsh_core::prelude::*;
 
 /// What moved by one name: a node, a program or a day.
@@ -31,6 +31,19 @@ pub struct TrafficSummary {
     pub days: Vec<Share>,
 }
 
+/// What moved to and from a host by way of a node.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct HostShare {
+    /// A name or an address.
+    pub host: String,
+    /// The node, or the direct way.
+    pub node: String,
+    /// Bytes.
+    pub upload: f64,
+    /// Bytes.
+    pub download: f64,
+}
+
 /// The traffic, counted while the app runs and kept for 90 days.
 #[module]
 pub struct Traffic;
@@ -52,10 +65,17 @@ impl Traffic {
         })
     }
 
+    /// That of today by the host, in no order. It is only in memory, and gone when the app quits.
+    pub async fn hosts() -> Result<Vec<HostShare>, String> {
+        let all = in_dir(|dir| Ok(records::with(dir, |r| r.sites.of(&date(0))))).await?;
+        let share = |(host, node, Moved(up, down))| HostShare { host, node, upload: up as f64, download: down as f64 };
+        Ok(all.into_iter().map(share).collect())
+    }
+
     /// Forgets all of it.
     pub async fn clear() -> Result<(), String> {
         in_dir(|dir| {
-            records::with(dir, |r| r.traffic = Stored::default());
+            records::with(dir, |r| (r.traffic, r.sites) = Default::default());
             records::save(dir);
             Ok(())
         })

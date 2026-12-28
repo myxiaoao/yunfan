@@ -37,7 +37,7 @@ All of it is in `~/Library/Application Support/io.github.myxiaoao.yunfan`:
 
 A diagnosis is only made when you open it. It is neither stored nor sent.
 
-The lists of open and closed connections are only in memory, and are gone after you quit.
+The lists of open and closed connections, and the traffic by site under Traffic, are only in memory and are gone after you quit. The traffic by site is also cleared when the day is over.
 
 ## Command line and AI tools
 
