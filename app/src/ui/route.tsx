@@ -60,19 +60,14 @@ export function Route(props: { of: Stop[]; tone: RouteTone }) {
       <Each of={props.of} key="index">
         {(stop, i) => (
           <View class={`min-w-0 gap-2 ${isLast(i()) ? "w-40 shrink-0" : "flex-1"}`}>
-            <View
-              class="flex-row items-center"
-              onLayout={(e) => i() === 0 && step.set(e.bounds.size.width)}
-            >
+            <View class="flex-row items-center" onLayout={(e) => i() === 0 && step.set(e.bounds.size.width)}>
               <View
                 class={`size-8 shrink-0 items-center justify-center rounded-full border-[1.5px] ${TINT} ${STOP[props.tone].frame}`}
               >
                 <Icon name={stop().icon} class={STOP[props.tone].icon} />
               </View>
               <If when={!isLast(i())}>
-                <View
-                  class={`mx-1.5 h-[3px] flex-1 overflow-hidden rounded-full ${TINT} ${LINE[props.tone].bed}`}
-                >
+                <View class={`mx-1.5 h-[3px] flex-1 overflow-hidden rounded-full ${TINT} ${LINE[props.tone].bed}`}>
                   <If when={LINE[props.tone].light}>
                     {(light) => (
                       <View
