@@ -74,14 +74,18 @@ pub fn read(dir: &Path, from: &str) -> Result<Usage> {
                     continue;
                 }
                 open.entry(id.to_owned()).or_default().to = to.to_owned();
-            } else if let Some(to) = target(message, "outbound/")
+            } else if let Some(to) = target(message, "outbound/").or_else(|| packets(message))
                 && let Some(found) = open.remove(id).filter(|o| !o.to.is_empty())
             {
                 let way =
                     message.split_once('[').and_then(|(_, rest)| rest.split_once("]: ")).map_or("", |(tag, _)| tag);
                 // By its name, when the kernel still had it: the program often only had the address.
                 let (asked, sent) = (host(&found.to).to_owned(), host(to));
-                let host = if names.contains_key(&asked) || is_address(sent) { asked } else { sent.to_owned() };
+                let host = if names.contains_key(&asked) || sent.is_empty() || is_address(sent) {
+                    asked
+                } else {
+                    sent.to_owned()
+                };
                 add(found, way, &host, &names);
             }
         }
@@ -110,6 +114,11 @@ fn parts(line: &str) -> Option<(&str, &str, &str)> {
 fn target<'a>(message: &'a str, side: &str) -> Option<&'a str> {
     let (_, to) = message.strip_prefix(side)?.split_once(" connection to ")?;
     Some(to.trim())
+}
+
+/// The same for one of packets, as UDP has: the kernel does not say where those lead.
+fn packets(message: &str) -> Option<&str> {
+    (message.starts_with("outbound/") && message.ends_with(": outbound packet connection")).then_some("")
 }
 
 /// The name behind a fake address, from `dns: exchanged A a.example. 1 IN A 198.19.0.2`.
@@ -157,6 +166,9 @@ mod tests {
                 "203.0.113.9:22",
                 "outbound/direct[DIRECT]: outbound connection to 203.0.113.9:22",
             ),
+            line("2026-01-02", "[7 0ms] inbound/tun[tun]: inbound packet connection to 203.0.113.8:123"),
+            line("2026-01-02", "[7 0ms] router: found process path: /usr/libexec/timed, user: me"),
+            line("2026-01-02", "[7 1ms] outbound/direct[DIRECT]: outbound packet connection"),
             line("2026-01-02", "[6 0ms] inbound/http[delay-test]: [node-0] inbound connection to www.example.com:443"),
             line("2026-01-02", "[6 1ms] outbound/vless[S / n]: outbound connection to www.example.com:443"),
             "not a line\n".into(),
@@ -164,7 +176,7 @@ mod tests {
         .concat();
         std::fs::write(log::path(dir.path()), text).unwrap();
         let usage = read(dir.path(), "2026-01-02").unwrap();
-        assert_eq!((usage.connections, usage.since.as_str()), (4, "2026-01-02 10:00:00"));
+        assert_eq!((usage.connections, usage.since.as_str()), (5, "2026-01-02 10:00:00"));
         let one = |program: &str, host: &str, way: &str, count| Use {
             program: program.into(),
             host: host.into(),
@@ -175,11 +187,12 @@ mod tests {
             usage.uses,
             [
                 one("A.app", "a.example", "S / n", 2),
+                one("timed", "203.0.113.8", "DIRECT", 1),
                 one("ssh", "203.0.113.9", "DIRECT", 1),
                 one("curl", "a.example", NOWHERE, 1),
             ]
         );
-        assert_eq!(read(dir.path(), "2026-01-01").unwrap().connections, 5);
+        assert_eq!(read(dir.path(), "2026-01-01").unwrap().connections, 6);
         assert_eq!(read(dir.path(), "2027-01-01").unwrap(), Usage::default());
     }
 }
