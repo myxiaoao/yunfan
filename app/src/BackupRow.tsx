@@ -1,5 +1,5 @@
 // Copies of the rules, the subscriptions and the settings: going back to one, and files to keep elsewhere.
-import { resource, signal } from "nsh";
+import { resource, signal, View, type Signal } from "nsh";
 import { FileDialog } from "nsh/desktop";
 import { Backups, type BackupEntry } from "app-native";
 import { date, dateTime, recent } from "./format";
@@ -8,8 +8,10 @@ import { message, syncProxy } from "./kernel";
 import { read } from "./settings";
 import { reloadAll } from "./subscriptions";
 import { Button } from "./ui/button";
-import { confirm } from "./ui/dialog";
+import { confirm, Dialog } from "./ui/dialog";
+import { TextField } from "./ui/field";
 import { Label } from "./ui/label";
+import { Problem } from "./ui/layout";
 import { Dropdown } from "./ui/menu";
 import { Item, Row } from "./ui/surface";
 
@@ -30,6 +32,8 @@ export function BackupRow() {
   const busy = signal(false);
   const note = signal("");
   const failed = signal(false);
+  /** Whether the password for a new file is asked for, or that of the one at `path`. */
+  const asking = signal<{ path?: string } | null>(null);
 
   /** `action` gives what to say after it, or nothing when the user cancelled. `changes` tells whether it is there
    * for another state of the app than the one that shows. */
@@ -67,28 +71,40 @@ export function BackupRow() {
       return t("backupRow.restored", { time: dateTime(entry.time) });
     });
   };
+  const cancel = () => asking.set(null);
+  /** Opens a file that has a password, or tells why not. */
+  const unlock = async (path: string, password: string) => {
+    await Backups.importFrom(path, password);
+    asking.set(null);
+    await run(true, async () => t("backupRow.restoredFile"));
+  };
   const importFile = () =>
     run(true, async () => {
       const path = await FileDialog.openFile({ filters: FILTERS });
       if (!path) return null;
+      if (await Backups.isLocked(path)) {
+        asking.set({ path });
+        return null;
+      }
       const goOn = await confirm({
         title: t("backupRow.askFile"),
         description: t("backupRow.askFileDetail", { replaces: replaces() }),
         action: t("backupRow.replace"),
       });
       if (!goOn) return null;
-      await Backups.importFrom(path);
+      await Backups.importFrom(path, "");
       return t("backupRow.restoredFile");
     });
-  const exportFile = () =>
+  const exportFile = (password: string) =>
     run(false, async () => {
       const path = await FileDialog.saveFile({
         fileName: t("backupRow.fileName", { date: date(Date.now()) }),
         filters: FILTERS,
       });
       if (!path) return null;
-      await Backups.exportTo(path);
-      return t("backupRow.exported");
+      await Backups.exportTo(path, password);
+      asking.set(null);
+      return password ? t("backupRow.exportedLocked") : t("backupRow.exported");
     });
   const choices = () =>
     entries().map((e) => ({
@@ -109,13 +125,107 @@ export function BackupRow() {
           items={choices()}
         />
         <Button testID="import" label={t("backupRow.fromFile")} disabled={busy()} onPress={importFile} />
-        <Button testID="export" label={t("backupRow.export")} disabled={busy()} onPress={exportFile} />
+        <Button testID="export" label={t("backupRow.export")} disabled={busy()} onPress={() => asking.set({})} />
       </Row>
       <If when={note() !== ""}>
         <Label kind="detail" tone={failed() ? "danger" : undefined}>
           {note()}
         </Label>
       </If>
+      <Dialog open={asking() !== null} accessibilityLabel={t("backupRow.password")} onClose={cancel}>
+        <If when={asking()}>
+          {(file) => (
+            <If when={file().path} else={<NewPassword onCancel={cancel} onDone={exportFile} />}>
+              {(path) => <OldPassword onCancel={cancel} onDone={(password) => unlock(path(), password)} />}
+            </If>
+          )}
+        </If>
+      </Dialog>
     </Item>
+  );
+}
+
+/** Asks for the password of a new file. Without any the file is as before. */
+function NewPassword(props: { onCancel: () => void; onDone: (password: string) => Promise<void> }) {
+  const password = signal("");
+  const again = signal("");
+  // Not while the second one is still being typed.
+  const differs = () => again().length >= password().length && password() !== again();
+  const isReady = () => password() === again();
+  const done = () => {
+    if (isReady()) void props.onDone(password());
+  };
+  return (
+    <>
+      <View class="gap-1">
+        <Label kind="title">{t("backupRow.exportTitle")}</Label>
+        <Label kind="detail">{t("backupRow.exportDetail")}</Label>
+      </View>
+      <Password id="backup-password" label={t("backupRow.passwordOptional")} of={password} onSubmit={done} autoFocus />
+      <If when={password()}>
+        <Password id="backup-password-again" label={t("backupRow.passwordAgain")} of={again} onSubmit={done} />
+      </If>
+      <Problem text={differs() ? t("backupRow.passwordsDiffer") : ""} />
+      <View class="flex-row justify-end gap-2">
+        <Button testID="cancel-password" label={t("common.cancel")} onPress={props.onCancel} />
+        <Button
+          testID="save-backup"
+          variant="primary"
+          label={t("backupRow.export")}
+          disabled={!isReady()}
+          onPress={done}
+        />
+      </View>
+    </>
+  );
+}
+
+/** Asks for the password of a file. With it the file takes the place of what there is, which is said here. */
+function OldPassword(props: { onCancel: () => void; onDone: (password: string) => Promise<void> }) {
+  const password = signal("");
+  const busy = signal(false);
+  const problem = signal("");
+  const done = async () => {
+    if (busy() || !password()) return;
+    busy.set(true);
+    problem.set("");
+    await props.onDone(password()).catch((e) => problem.set(message(e)));
+    busy.set(false);
+  };
+  return (
+    <>
+      <View class="gap-1">
+        <Label kind="title">{t("backupRow.askFile")}</Label>
+        <Label kind="detail">{t("backupRow.askFileDetail", { replaces: replaces() })}</Label>
+      </View>
+      <Password id="backup-password" label={t("backupRow.password")} of={password} onSubmit={done} autoFocus />
+      <Problem text={problem()} />
+      <View class="flex-row justify-end gap-2">
+        <Button testID="cancel-password" label={t("common.cancel")} onPress={props.onCancel} />
+        <Button
+          testID="unlock-backup"
+          variant="danger"
+          label={t("backupRow.replace")}
+          busy={busy()}
+          disabled={!password()}
+          onPress={done}
+        />
+      </View>
+    </>
+  );
+}
+
+function Password(props: { id: string; label: string; of: Signal<string>; onSubmit: () => void; autoFocus?: boolean }) {
+  return (
+    <TextField
+      testID={props.id}
+      masked
+      autoFocus={props.autoFocus}
+      accessibilityLabel={props.label}
+      placeholder={props.label}
+      value={props.of()}
+      onChange={({ value }) => props.of.set(value)}
+      onSubmit={props.onSubmit}
+    />
   );
 }

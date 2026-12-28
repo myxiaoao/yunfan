@@ -57,8 +57,8 @@ backupRow.title:
   zh: "备份"
 
 backupRow.detail:
-  en: "Made automatically before each change to rules or subscriptions. Exported files contain subscription links and passwords, unencrypted."
-  zh: "每次修改规则或订阅前自动备份。导出的文件里有订阅链接和密码，没有加密。"
+  en: "Made automatically before each change to rules or subscriptions. Exported files contain subscription links and passwords; set a password to encrypt them."
+  zh: "每次修改规则或订阅前自动备份。导出的文件里有订阅链接和密码，可以设密码加密。"
 
 backupRow.none:
   en: "Backups are made automatically before rules or subscriptions change. There are none yet."
@@ -75,3 +75,31 @@ backupRow.fromFile:
 backupRow.export:
   en: "Export…"
   zh: "导出…"
+
+backupRow.exportTitle:
+  en: "Export a backup"
+  zh: "导出备份"
+
+backupRow.exportDetail:
+  en: "The file contains subscription links and passwords. With a password it is encrypted, and restoring it asks for that. A forgotten password cannot be recovered."
+  zh: "文件里有订阅链接和密码。设了密码就会加密，恢复时要输入。密码忘了无法找回。"
+
+backupRow.password:
+  en: "Password"
+  zh: "密码"
+
+backupRow.passwordOptional:
+  en: "Password (optional)"
+  zh: "密码（可不填）"
+
+backupRow.passwordAgain:
+  en: "Password again"
+  zh: "再输一次"
+
+backupRow.passwordsDiffer:
+  en: "The passwords are not the same"
+  zh: "两次输入的密码不一样"
+
+backupRow.exportedLocked:
+  en: "Exported and encrypted. Restoring it needs the password."
+  zh: "已导出并加密，恢复时要输入密码。"

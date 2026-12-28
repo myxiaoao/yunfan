@@ -412,6 +412,34 @@ test("finds a setting by what people call it, and goes to its place", async () =
   }
 });
 
+test("keeps an exported backup behind a password", async () => {
+  const { state, options } = backend();
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-settings");
+  await app.press("id:settings-tools");
+  await app.press("id:export");
+  await app.type("id:backup-password", "secret");
+  // One that was mistyped could never be opened again.
+  await app.type("id:backup-password-again", "secrex");
+  await app.waitFor("text:两次输入的密码不一样");
+  await app.clear("id:backup-password-again");
+  await app.type("id:backup-password-again", "secret");
+  await app.press("id:save-backup");
+  await app.waitFor("text:已导出并加密，恢复时要输入密码。");
+  expect(state.calls).toContain("export /tmp/backup.json with secret");
+  // It is asked for again, and a wrong one leaves room for another try.
+  state.lockedBy = "secret";
+  await app.press("id:import");
+  await app.type("id:backup-password", "secre");
+  await app.press("id:unlock-backup");
+  await app.waitFor("text:密码不对，或文件已损坏");
+  expect(state.calls.some((c) => c.startsWith("import"))).toBe(false);
+  await app.type("id:backup-password", "t");
+  await app.press("id:unlock-backup");
+  await app.waitFor("text:已恢复。之前的内容也留了备份。");
+  expect(state.calls).toContain("import /tmp/other.json");
+});
+
 test("fills in what a QR code holds, and adds nothing by itself", async () => {
   const { state, options } = backend();
   const app = await open("./src/Preview.tsx", options);
@@ -479,6 +507,7 @@ test("goes back to a backup, exports and imports", async () => {
   await app.waitFor("text:已恢复到 2026-01-02 03:04。恢复前的内容也留了备份。");
   expect(state.calls).toContain(`restore ${state.backups[0]!.time}`);
   await app.press("id:export");
+  await app.press("id:save-backup");
   await app.waitFor("text:已导出。文件里有订阅链接和密码，不要发给别人。");
   expect(state.calls).toContain("export /tmp/backup.json");
   answer = "替换";
@@ -1994,6 +2023,7 @@ test("leaves the system's proxy alone as a backup is exported", async () => {
   await app.press("id:settings-tools");
   const before = state.calls.filter((c) => c === "proxy").length;
   await app.press("id:export");
+  await app.press("id:save-backup");
   await app.waitFor("text:已导出。文件里有订阅链接和密码，不要发给别人。");
   expect(state.calls.filter((c) => c === "proxy").length).toBe(before);
 });

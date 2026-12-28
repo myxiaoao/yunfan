@@ -103,6 +103,8 @@ interface State {
   answers: boolean;
   traffic: (days: number) => TrafficSummary;
   backups: BackupEntry[];
+  /** The password of the file that is chosen, or empty. */
+  lockedBy: string;
   /** What the QR codes of a picture hold; `null` when it has none. */
   inPicture: Found | null;
   rules: Rule[];
@@ -305,6 +307,7 @@ export function backend() {
       days: [{ name: "2026-01-02", upload: 1024, download: 4096 }],
     }),
     backups: [{ time: Date.parse("2026-01-02T03:04:00"), rules: 2, subscriptions: 1 }],
+    lockedBy: "",
     inPicture: null,
     rules: [
       {
@@ -439,10 +442,14 @@ export function backend() {
     },
     "Backups.list": () => state.backups,
     "Backups.restore": (time: number) => void state.calls.push(`restore ${time}`),
-    "Backups.importFrom": () => {
-      throw new Error("这不是云帆的备份文件");
+    "Backups.isLocked": () => state.lockedBy !== "",
+    "Backups.importFrom": (path: string, password: string) => {
+      if (!state.lockedBy) throw new Error("这不是云帆的备份文件");
+      if (password !== state.lockedBy) throw new Error("密码不对，或文件已损坏");
+      state.calls.push(`import ${path}`);
     },
-    "Backups.exportTo": (path: string) => void state.calls.push(`export ${path}`),
+    "Backups.exportTo": (path: string, password: string) =>
+      void state.calls.push(`export ${path}${password ? ` with ${password}` : ""}`),
     "Codes.read": () => read(),
     "Codes.readFile": (path: string) => {
       state.calls.push(`read ${path}`);

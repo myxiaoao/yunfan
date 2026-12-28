@@ -6,6 +6,7 @@ use crate::parse;
 use crate::rules;
 use crate::subscription::{Subscription, write_private};
 use crate::tr;
+use crate::vault;
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -56,8 +57,25 @@ impl Backup {
         write_private(path, &serde_json::to_vec_pretty(self)?)
     }
 
+    /// The same for a file to keep elsewhere, which nobody can read without the password. An empty one leaves
+    /// it open.
+    pub fn export(&self, path: &Path, password: &str) -> Result<()> {
+        if password.is_empty() {
+            return self.write(path);
+        }
+        write_private(path, &vault::lock(&serde_json::to_vec(self)?, password)?)
+    }
+
     pub fn read(path: &Path) -> Result<Self> {
-        let bytes = fs::read(path).context(tr!("无法读取备份", "Could not read the backup"))?;
+        Self::import(path, "")
+    }
+
+    /// Reads a file that may have a password.
+    pub fn import(path: &Path, password: &str) -> Result<Self> {
+        let mut bytes = read_bytes(path)?;
+        if vault::is_locked(&bytes) {
+            bytes = vault::unlock(&bytes, password)?;
+        }
         let backup: Self =
             serde_json::from_slice(&bytes).ok().context(tr!("这不是云帆的备份文件", "This is not a Yunfan backup"))?;
         if !backup.template["outbounds"].is_array() {
@@ -65,6 +83,15 @@ impl Backup {
         }
         Ok(backup)
     }
+}
+
+fn read_bytes(path: &Path) -> Result<Vec<u8>> {
+    fs::read(path).context(tr!("无法读取备份", "Could not read the backup"))
+}
+
+/// Whether the backup in a file needs a password.
+pub fn is_locked(path: &Path) -> Result<bool> {
+    Ok(vault::is_locked(&read_bytes(path)?))
 }
 
 impl Backup {
@@ -242,6 +269,20 @@ mod tests {
         assert_eq!(node(json!({ "type": "chain", "entry": "a", "landing": "b" })), None);
         assert_eq!(node(json!({ "type": "trojan", "server": "a.example" })), None);
         assert!(node(json!({ "type": "tor" })).is_some());
+    }
+
+    #[test]
+    fn keeps_an_exported_one_behind_a_password() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("a.json");
+        backup("secret.example").export(&file, "").unwrap();
+        assert!(!is_locked(&file).unwrap());
+        assert!(Backup::import(&file, "not needed").is_ok());
+        backup("secret.example").export(&file, "口令 1").unwrap();
+        assert!(is_locked(&file).unwrap());
+        assert!(!fs::read_to_string(&file).unwrap().contains("secret"));
+        assert_eq!(Backup::import(&file, "口令 1").unwrap().template["route"]["final"], "secret.example");
+        assert!(Backup::import(&file, "口令 2").is_err() && Backup::read(&file).is_err());
     }
 
     #[test]

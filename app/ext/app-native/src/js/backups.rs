@@ -40,15 +40,20 @@ impl Backups {
         in_dir(move |dir| rules::restore(dir, &core_lib::backup::load(dir, time as u64)?)).await
     }
 
-    /// Writes what there is now to a file.
-    pub async fn export_to(path: String) -> Result<(), String> {
-        in_dir(move |dir| backups::current(dir)?.write(Path::new(&path))).await
+    /// Writes what there is now to a file, which needs the `password` to be read again unless that is empty.
+    pub async fn export_to(path: String, password: String) -> Result<(), String> {
+        in_dir(move |dir| backups::current(dir)?.export(Path::new(&path), &password)).await
     }
 
-    /// Restores from such a file.
-    pub async fn import_from(path: String) -> Result<(), String> {
+    /// Whether such a file needs a password.
+    pub async fn is_locked(path: String) -> Result<bool, String> {
+        in_dir(move |_| core_lib::backup::is_locked(Path::new(&path))).await
+    }
+
+    /// Restores from such a file. The `password` is empty for one without.
+    pub async fn import_from(path: String, password: String) -> Result<(), String> {
         in_dir(move |dir| {
-            let backup = core_lib::backup::Backup::read(Path::new(&path))?;
+            let backup = core_lib::backup::Backup::import(Path::new(&path), &password)?;
             if let Some(what) = backup.stranger() {
                 bail!(tr!(
                     "没有导入：文件里有云帆不会写入的内容（{what}），它可能让内核运行程序或读取本机文件",
