@@ -40,7 +40,7 @@
       "deep": "#17375e",
       "amount": "oklch(0.72 0.035 240)",
       "lit": "#7fe0b0",
-      "up": "oklch(0.66 0.13 68)"
+      "up": "oklch(0.78 0.09 228)"
     },
     "dark": {
       "background": "oklch(0.215 0.03 251)",
@@ -82,7 +82,7 @@
       "deep": "#0a1a33",
       "amount": "oklch(0.5 0.035 247)",
       "lit": "#7fe0b0",
-      "up": "oklch(0.68 0.12 72)"
+      "up": "oklch(0.88 0.07 215)"
     }
   }
 }
