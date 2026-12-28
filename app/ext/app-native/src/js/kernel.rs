@@ -1,7 +1,7 @@
 //! The kernel, and the traffic through it.
 
 use super::{attempt, in_dir, run};
-use crate::{journal, kernel, records, settings, speed};
+use crate::{claim, journal, kernel, records, settings, speed};
 use core_lib::health::verdict;
 use core_lib::log::Search;
 use core_lib::process::Memory as Used;
@@ -170,6 +170,12 @@ pub struct Kernel;
 
 #[module]
 impl Kernel {
+    /// Whether no other Yunfan runs, to be asked before anything else. Otherwise the window of that one opens.
+    pub async fn is_only() -> Result<bool, String> {
+        let Some(dir) = nsh_core::data_dir() else { return Ok(true) };
+        attempt(move || claim::is_only(&dir)).await
+    }
+
     /// Starts it with the enabled subscriptions; resolves once it serves traffic.
     pub async fn start() -> Result<(), String> {
         in_dir(|dir| journal::failed(&tr!("内核启动失败", "The kernel did not start"), kernel::start(dir))).await

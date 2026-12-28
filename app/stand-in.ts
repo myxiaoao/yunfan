@@ -118,6 +118,8 @@ interface State {
   /** Whether the system's DNS server is the router. */
   asksRouter: boolean;
   denied: boolean;
+  /** Whether no other Yunfan runs. */
+  isOnly: boolean;
   poll: () => Snapshot | null;
 }
 
@@ -337,6 +339,7 @@ export function backend() {
     proxyTaken: false,
     asksRouter: false,
     denied: false,
+    isOnly: true,
     poll: () => ({ upload: 10, download: 4096, uploadRate: 0, downloadRate: 0, connections: [connection] }),
   };
   const find = (id: string) => state.subscriptions.find((s) => s.id === id)!;
@@ -345,6 +348,7 @@ export function backend() {
     return state.inPicture;
   };
   const native: Native = {
+    "Kernel.isOnly": () => state.isOnly,
     "Kernel.start": () => void state.calls.push(state.settings.tun ? "start tun" : "start"),
     "Kernel.stop": () => void state.calls.push("stop"),
     "Kernel.terminate": () => void state.calls.push("terminate"),

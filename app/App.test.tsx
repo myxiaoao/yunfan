@@ -597,6 +597,17 @@ test("finds and installs a new kernel", async () => {
   expect(app.texts()).toContain("sing-box 1.0.1");
 });
 
+test("leaves everything to the Yunfan that already runs", async () => {
+  const { state, options } = backend();
+  state.isOnly = false;
+  let quits = 0;
+  const desktop = { ...options.modules["nsh/desktop"], "Application.quit": () => void quits++ };
+  const app = await open("./App.tsx", { ...options, modules: { ...options.modules, "nsh/desktop": desktop } });
+  await app.clock!.runFor(5000);
+  expect(quits).toBe(1);
+  expect(state.calls).toEqual([]);
+});
+
 test("installs the first kernel before anything starts", async () => {
   const { state, options } = backend();
   state.update = { installed: "", latest: "1.2.0", newer: true };

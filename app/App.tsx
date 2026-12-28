@@ -87,4 +87,8 @@ function App() {
   );
 }
 
-mount(App);
+// A second one, as from another copy of the app, would end the kernel of the first.
+void Kernel.isOnly()
+  // What cannot be told is no reason not to open.
+  .catch(() => true)
+  .then((isOnly) => (isOnly ? mount(App) : Application.quit()));

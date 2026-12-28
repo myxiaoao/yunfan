@@ -3,6 +3,7 @@
 mod agent;
 mod backups;
 mod choices;
+mod claim;
 mod codes;
 mod devices;
 mod gateway;

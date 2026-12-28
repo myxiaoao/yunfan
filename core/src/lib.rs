@@ -5,6 +5,7 @@ pub mod api;
 pub mod backup;
 pub mod chain;
 pub mod changes;
+pub mod claim;
 pub mod config;
 pub mod covered;
 pub mod delay;
