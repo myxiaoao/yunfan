@@ -56,6 +56,8 @@ pub struct Settings {
     pub rule_set_minutes: Option<u64>,
     /// Whether an automatic group takes over from a node that does not answer.
     pub auto_switch: bool,
+    /// Whether the delay of a node counts the time to connect, as in most other apps.
+    pub delay_connects: bool,
     /// What other programs may ask of the app.
     pub agent: Access,
     /// Whether that includes a summary of what programs connected to.
@@ -86,6 +88,7 @@ impl Default for Settings {
             language: Choice::System,
             rule_set_minutes: Some(24 * 60),
             auto_switch: false,
+            delay_connects: false,
             agent: Access::Off,
             agent_usage: false,
             share: Share::Off,

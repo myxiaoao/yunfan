@@ -41,6 +41,7 @@ export const PLACES: Place[] = [
   }),
   ...at("kernel", "settingsPage.nodes", {
     "settingsPage.autoSwitch": "故障 转移 没有响应",
+    "settingsPage.delayWay": "测速 往返 握手 统一延迟 unified delay rtt handshake",
     "settingsForms.delayTest": "延迟 网址 间隔 容差 url test",
   }),
   ...at("kernel", "settingsPage.advanced", {

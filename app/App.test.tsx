@@ -1800,6 +1800,29 @@ test("changes the port and the delay test", async () => {
   expect(state.delayTest.url).toBe("https://t.example");
 });
 
+test("counts the time to connect in a delay, and tests all nodes anew", async () => {
+  const { state, options } = backend();
+  let tests = 0;
+  const native = options.modules["app-native"] as Native;
+  const testAll = native["Kernel.test"]!;
+  native["Kernel.test"] = (group?: string | null) => {
+    if (group === null) tests++;
+    return testAll(group);
+  };
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-settings");
+  await app.press("id:settings-kernel");
+  await app.press("id:delay-connects");
+  await app.waitUntil(() => state.settings.delayConnects);
+  // Without a kernel there is nothing to test with.
+  expect(tests).toBe(0);
+  await app.press("id:toggle");
+  await app.waitFor("text:运行中");
+  const before = tests;
+  await app.press("id:delay-round-trip");
+  await app.waitUntil(() => !state.settings.delayConnects && tests === before + 1);
+});
+
 test("tells when the traffic of a subscription runs out", async () => {
   const { state, options } = backend();
   const at = new Date(Date.now() + 5 * 24 * 60 * 60_000);

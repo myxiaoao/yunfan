@@ -4,7 +4,7 @@ import { Application, focusedWindow } from "nsh/desktop";
 import { setLocale } from "nsh/i18n";
 import { Gateway, Kernel, Settings, type DelayTest, type KernelOptions, type SettingsState } from "app-native";
 import { t } from "./i18n";
-import { message, refreshGroups, restart, syncDns, syncProxy, toggle } from "./kernel";
+import { ALL, isRunning, message, refreshGroups, restart, syncDns, syncProxy, test, toggle } from "./kernel";
 import theme from "../theme.json";
 import { notify } from "./notify";
 import { kept } from "./relaunch";
@@ -24,6 +24,7 @@ const [settings, setSettings] = state<SettingsState>({
   port: null,
   ruleSetMinutes: null,
   autoSwitch: false,
+  delayConnects: false,
   agent: "off",
   agentUsage: false,
   share: "off",
@@ -98,6 +99,7 @@ export type Subject =
   | "ports"
   | "share"
   | "networks"
+  | "delay-way"
   | "delay-test"
   | "rule-sets"
   | "auto-switch"
@@ -217,6 +219,11 @@ export const setShareLogin = (user: string, password: string) =>
 /** Whether this Mac stays awake while it is a gateway and has power. */
 export const setKeepAwake = (on: boolean) => change("share", () => Gateway.setKeepAwake(on));
 export const setAutoStart = (on: boolean) => change("auto-start", () => Settings.setAutoStart(on));
+/** The numbers of the other way are gone by then, so all nodes are tested anew. */
+export async function setDelayConnects(on: boolean) {
+  const isSet = await change("delay-way", () => Settings.setDelayConnects(on));
+  if (isSet && isRunning()) await test(ALL);
+}
 export const setTraySpeed = (on: boolean) => change("tray-speed", () => Settings.setTraySpeed(on));
 export const setOpenAtLogin = (on: boolean) => change("open-at-login", () => Application.setLaunchAtLogin(on));
 export const setFont = (family: string) => change("font", () => Settings.setFont(family));

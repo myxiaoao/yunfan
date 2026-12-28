@@ -133,6 +133,8 @@ pub struct SettingsState {
     pub rule_set_minutes: Option<u32>,
     /// Whether an automatic group takes over from a node that does not answer.
     pub auto_switch: bool,
+    /// Whether the delay of a node counts the time to connect, and not only that of an answer.
+    pub delay_connects: bool,
     /// What other programs may ask of the app: `off`, `read` or `control`.
     pub agent: String,
     /// Whether that includes a summary of what programs connected to.
@@ -175,6 +177,7 @@ impl Settings {
                 port: kernel::port(dir).ok().map(u32::from),
                 rule_set_minutes: settings.rule_set_minutes.map(|m| m as u32),
                 auto_switch: settings.auto_switch,
+                delay_connects: settings.delay_connects,
                 agent: serde_json::to_value(settings.agent)?.as_str().unwrap_or_default().to_owned(),
                 agent_usage: settings.agent_usage,
                 share: serde_json::to_value(settings.share)?.as_str().unwrap_or_default().to_owned(),
@@ -221,6 +224,16 @@ impl Settings {
     /// Shows the speed in the tray, or not.
     pub async fn set_tray_speed(on: bool) -> Result<(), String> {
         in_dir(move |dir| settings::change(dir, |s| s.tray_speed = on)).await
+    }
+
+    /// Counts the time to connect in the delay of a node, or not. The delays there are go.
+    pub async fn set_delay_connects(on: bool) -> Result<(), String> {
+        in_dir(move |dir| {
+            settings::change(dir, |s| s.delay_connects = on)?;
+            kernel::forget_delays();
+            Ok(())
+        })
+        .await
     }
 
     /// Sets the system's proxy while the kernel runs, or not. `sync_proxy` puts it to use.

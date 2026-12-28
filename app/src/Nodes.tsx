@@ -63,6 +63,7 @@ import { PageBar } from "./PageBar";
 import { PolicyEditor } from "./PolicyEditor";
 import { targetName } from "./rules";
 import { matches } from "./search";
+import { settings } from "./settings";
 import { step } from "./steps";
 import { Button, CardsTitle, ChosenMark, Disclosure, Entries, Entry, Option, Options } from "./ui/button";
 import { Marks } from "./ui/chart";
@@ -78,8 +79,8 @@ import { glide } from "./ui/motion";
 import { Notice } from "./ui/notice";
 import { WayMark } from "./ui/way";
 
-const FAST_MS = 200;
-const SLOW_MS = 500;
+/** Below the first a node is fast, and above the second it is slow. To connect takes a few answers more. */
+const limits = () => (settings().delayConnects ? { fast: 500, slow: 1200 } : { fast: 200, slow: 500 });
 /** The width of the window that holds the last tests beside a name. */
 const ROOM_FOR_TESTS = 1240;
 const HISTORY_MS = 5000;
@@ -655,7 +656,7 @@ function MemberCard(props: {
         <If when={tests().length && windowSize().width >= ROOM_FOR_TESTS}>
           <View class="self-center">
             <Marks
-              of={tests().map((ms) => ({ size: ms ? ms / SLOW_MS : 1, tone: toneOf(ms) }))}
+              of={tests().map((ms) => ({ size: ms ? ms / limits().slow : 1, tone: toneOf(ms) }))}
               hint={testsInWords(tests())}
             />
           </View>
@@ -684,6 +685,6 @@ function MemberCard(props: {
 const delayTone = (ms: number): LabelLook["tone"] => toneOf(ms);
 function toneOf(ms: number) {
   if (ms === 0) return "danger";
-  if (ms < FAST_MS) return "success";
-  return ms < SLOW_MS ? "muted" : "warning";
+  if (ms < limits().fast) return "success";
+  return ms < limits().slow ? "muted" : "warning";
 }

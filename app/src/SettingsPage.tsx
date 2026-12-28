@@ -32,6 +32,7 @@ import {
   setAutoStart,
   setAutoSwitch,
   setBlockIpv6,
+  setDelayConnects,
   setFont,
   setLanguage,
   setOpenAtLogin,
@@ -464,6 +465,17 @@ function KernelSettings() {
       </Settings>
       <Settings title="settingsPage.nodes">
         <AutoSwitch />
+        <Setting of="delay-way" title={t("settingsPage.delayWay")} detail={t("settingsPage.delayWayDetail")}>
+          <Choices
+            accessibilityLabel={t("settingsPage.delayWay")}
+            of={[
+              { value: false, label: t("settingsPage.roundTrip"), testID: "delay-round-trip" },
+              { value: true, label: t("settingsPage.withConnecting"), testID: "delay-connects" },
+            ]}
+            value={settings().delayConnects}
+            onChange={({ value }) => void setDelayConnects(value)}
+          />
+        </Setting>
         <DelayTestForm />
       </Settings>
       <Settings title="settingsPage.advanced">

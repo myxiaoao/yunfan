@@ -104,6 +104,22 @@ settingsPage.autoSwitchDetail:
   en: "When a node does not respond, uses the “Lowest delay” group in the same policy group, and switches back once the node recovers. Switching closes connections."
   zh: "节点没有响应时，改用同组的“延迟最低”策略组，恢复后切回。切换会断开连接。"
 
+settingsPage.delayWay:
+  en: "What a delay counts"
+  zh: "延迟怎么算"
+
+settingsPage.delayWayDetail:
+  en: "The round trip is closer to daily use. With connecting, numbers are higher, as in Clash."
+  zh: "往返时间更接近日常使用；包括建立连接时数字更大，和 Clash 默认一样。"
+
+settingsPage.roundTrip:
+  en: "Round trip"
+  zh: "往返时间"
+
+settingsPage.withConnecting:
+  en: "With connecting"
+  zh: "包括建立连接"
+
 settingsPage.release:
   en: "Yunfan %{version} is out"
   zh: "云帆 %{version} 已发布"

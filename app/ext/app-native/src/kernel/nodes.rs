@@ -29,6 +29,12 @@ pub fn history() -> Vec<(String, Vec<u32>)> {
     history.iter().map(|(node, all)| (node.clone(), all.iter().copied().collect())).collect()
 }
 
+/// Forgets all of them, as those of another way to count say nothing beside the next.
+pub fn forget_delays() {
+    lock(&DELAYS).clear();
+    lock(&HISTORY).clear();
+}
+
 /// Tests the nodes behind the members of a group, or every node. Results show as they come. A group
 /// that goes by speed chooses anew.
 pub fn test(dir: &Path, group: Option<&str>) -> anyhow::Result<()> {

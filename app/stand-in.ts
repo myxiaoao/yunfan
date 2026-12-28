@@ -208,6 +208,7 @@ export function backend() {
       port: 7890,
       ruleSetMinutes: 1440,
       autoSwitch: false,
+      delayConnects: false,
       agent: "off",
       agentUsage: false,
       share: "off",
@@ -718,6 +719,9 @@ export function backend() {
     "Updates.check": () => state.update,
     "Updates.install": () => {
       state.update = { ...state.update, installed: state.update.latest, newer: false };
+    },
+    "Settings.setDelayConnects": (on: boolean) => {
+      state.settings.delayConnects = on;
     },
     "Settings.setTraySpeed": (on: boolean) => {
       state.settings.traySpeed = on;

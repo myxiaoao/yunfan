@@ -38,9 +38,10 @@ impl Probe {
         is_wanted: impl Fn(&str) -> bool,
         done: impl Fn(&str, Option<u32>) + Sync,
     ) -> anyhow::Result<()> {
-        let url = options::read_test(&load_template(dir)?).url;
+        let connects = crate::settings::load(dir)?.delay_connects;
+        let test = delay::Test { url: options::read_test(&load_template(dir)?).url, connects };
         let wanted: Vec<usize> = (0..self.nodes.len()).filter(|i| is_wanted(&self.nodes[*i])).collect();
-        delay::measure_all(&self.entry, &url, &wanted, |i, delay| {
+        delay::measure_all(&self.entry, &test, &wanted, |i, delay| {
             if self.is_current() {
                 note_delay(&self.nodes[i], delay);
                 done(&self.nodes[i], delay);

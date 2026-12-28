@@ -1,7 +1,8 @@
 //! Delay tests of single nodes.
 //!
 //! The kernel's own test counts the time to connect. This one asks twice over one connection and
-//! times the second answer, which tells how fast the line is once it is open.
+//! times the second answer, which tells how fast the line is once it is open, unless the user wants
+//! the numbers that most other apps show.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
@@ -29,10 +30,20 @@ pub fn user(index: usize) -> String {
 /// The name that stands for the way downloads take.
 pub(crate) const DOWNLOAD: &str = "download";
 
-/// Measures the nodes at `indexes` by asking for `url`, many at a time, and reports each as it is done: milliseconds,
-/// or `None` for one that does not answer.
-pub fn measure_all(entry: &TestEntry, url: &str, indexes: &[usize], done: impl Fn(usize, Option<u32>) + Sync) {
-    for_each(WORKERS, indexes, |index| done(index, measure(entry, &user(index), url)));
+/// What is asked for, and whether the time to connect counts.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Test {
+    pub url: String,
+    pub connects: bool,
+}
+
+/// Measures the nodes at `indexes`, many at a time, and reports each as it is done: milliseconds, or `None` for one
+/// that does not answer.
+pub fn measure_all(entry: &TestEntry, test: &Test, indexes: &[usize], done: impl Fn(usize, Option<u32>) + Sync) {
+    for_each(WORKERS, indexes, |index| {
+        let agent = agent(entry, &user(index), TIMEOUT);
+        done(index, agent.and_then(|a| if test.connects { answer(&a, &test.url) } else { time(&a, &test.url) }))
+    });
 }
 
 /// Calls `f` for all indexes, some at a time.
@@ -144,14 +155,16 @@ fn measure(entry: &TestEntry, user: &str, url: &str) -> Option<u32> {
 
 /// How long the second answer on one connection takes.
 fn time(agent: &ureq::Agent, url: &str) -> Option<u32> {
-    let ask = || -> Option<Duration> {
-        let start = Instant::now();
-        // Read to its end, or the connection is not used again.
-        agent.get(url).call().ok()?.body_mut().read_to_vec().ok()?;
-        Some(start.elapsed())
-    };
-    ask()?;
-    ask().map(|d| (d.as_millis() as u32).max(1))
+    answer(agent, url)?;
+    answer(agent, url)
+}
+
+/// How long the next answer takes, with the time to connect when the agent has no connection yet.
+fn answer(agent: &ureq::Agent, url: &str) -> Option<u32> {
+    let start = Instant::now();
+    // Read to its end, or the connection is not used again.
+    agent.get(url).call().ok()?.body_mut().read_to_vec().ok()?;
+    Some((start.elapsed().as_millis() as u32).max(1))
 }
 
 #[cfg(test)]
@@ -203,10 +216,24 @@ mod tests {
     }
 
     #[test]
+    fn times_the_first_answer_where_connecting_counts() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let entry = TestEntry { port: listener.local_addr().unwrap().port(), password: "p".into() };
+        let server = std::thread::spawn(move || slow_start(listener));
+        let seen = std::sync::Mutex::new(vec![]);
+        let test = Test { url: "http://delay.test/".into(), connects: true };
+        measure_all(&entry, &test, &[0], |_, delay| seen.lock().unwrap().push(delay));
+        let delay = seen.into_inner().unwrap()[0].unwrap();
+        assert!(delay >= 400, "{delay}");
+        assert_eq!(server.join().unwrap(), 1);
+    }
+
+    #[test]
     fn reports_every_node_when_none_answers() {
         let free = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
         let seen = std::sync::Mutex::new(vec![]);
-        measure_all(&TestEntry { port: free, password: "p".into() }, URL, &[0, 3, 5], |i, d| {
+        let test = Test { url: URL.into(), connects: false };
+        measure_all(&TestEntry { port: free, password: "p".into() }, &test, &[0, 3, 5], |i, d| {
             seen.lock().unwrap().push((i, d))
         });
         let mut seen = seen.into_inner().unwrap();
