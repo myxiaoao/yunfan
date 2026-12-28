@@ -58,7 +58,7 @@ groupsPage.view:
 
 groupsPage.editOf:
   en: "Edit %{name}"
-  zh: "修改 %{name}"
+  zh: "编辑 %{name}"
 
 groupsPage.enableOf:
   en: "Enable %{name}"

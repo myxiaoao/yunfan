@@ -1281,7 +1281,7 @@ test("sums the traffic by day, node and program", async () => {
   await app.press("id:show-traffic");
   await app.waitFor("text:按软件");
   expect(app.texts()).toContain("4.0 KB");
-  expect(app.texts()).toContain("A / HK");
+  expect(app.texts()).toContain("HK · A");
   expect(app.texts()).toContain("app9");
   expect(app.texts()).not.toContain("app10");
   expect(app.texts()).toContain("其他 4 个");
@@ -1576,7 +1576,7 @@ test("sets a mode and a way for a network", async () => {
   await app.press("id:cancel-network");
   await app.press("id:network-more-公司");
   app.onDialog(() => "删除");
-  await app.press("role:menuitem[修改…]");
+  await app.press("role:menuitem[编辑…]");
   await app.waitFor("id:network-name");
   await app.press("id:network-more-公司");
   await app.press("role:menuitem[删除…]");
@@ -1681,7 +1681,7 @@ test("gives a port a way of its own", async () => {
     await app.press(`role:menuitem[${label}]`);
     await app.clock!.runFor(300);
   };
-  await choose("修改…");
+  await choose("编辑…");
   await app.clear("id:port-number");
   await app.type("id:port-number", "7950");
   await app.press("id:port-more-options");
@@ -2351,6 +2351,21 @@ test("hides a node, tells of its last tests, and makes a chain", async () => {
   await app.type("id:chain-name", "两跳");
   await app.press("id:add-chain");
   await app.waitUntil(() => state.calls.includes("chain 两跳: A / HK > A / JP"));
+});
+
+test("brings back a node that was put in by hand and then hidden", async () => {
+  const { state, options } = backend();
+  const first = state.subscriptions[0]!;
+  const nodes = [node("JP", "vless"), { ...node("KR", "vless"), hidden: true }];
+  state.subscriptions.push({ ...first, id: "3", name: "own", host: "", manual: true, nodes });
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-subscriptions");
+  await app.press("id:nodes-own");
+  await app.waitFor("id:remove-node-JP");
+  expect(app.layout("id:hide-node-JP")).toBeNull();
+  await app.press("label:恢复 KR");
+  await app.waitUntil(() => state.calls.includes("show KR"));
+  await app.waitUntil(() => app.layout("id:hide-node-KR") === null);
 });
 
 test("hides the nodes a search finds, and updates all subscriptions", async () => {

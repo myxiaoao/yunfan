@@ -43,7 +43,7 @@ const COLUMNS: DataTableColumn[] = [
     get title() {
       return t("connections.target");
     },
-    width: 124,
+    width: 116,
     grow: 1,
     sortable: true,
   },

@@ -332,7 +332,7 @@ function Card(props: { of: Subscription }) {
   };
   const actions = (): MenuItem[] => [
     {
-      label: t("subscriptionsPage.edit"),
+      label: t("common.edit"),
       disabled: isEdited(),
       onSelect: () => void edit.open({ id: id(), of: props.of.name, name: props.of.name, added: "" }),
     },
@@ -524,7 +524,8 @@ function NodeList(props: { of: Subscription; disabled: boolean; onRemove: (index
               disabled={props.disabled}
               onRemove={props.of.manual ? () => props.onRemove(entry().index, entry().node.name) : undefined}
               onHide={
-                entry().node.key != null && !props.of.manual
+                // One put in by hand is removed here, not hidden; the Nodes page hides those too.
+                entry().node.key != null && (!props.of.manual || entry().node.hidden)
                   ? () => void hideNodes(props.of.id, [entry().node.key!], !entry().node.hidden)
                   : undefined
               }

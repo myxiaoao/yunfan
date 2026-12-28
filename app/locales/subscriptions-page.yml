@@ -72,10 +72,6 @@ subscriptionsPage.askRemoveNodeDetail:
   en: "Its link is only stored here. You can restore it later from Backups in Settings."
   zh: "它的链接只在这里。之后可以在设置的“备份”中恢复。"
 
-subscriptionsPage.edit:
-  en: "Edit…"
-  zh: "编辑…"
-
 subscriptionsPage.importAgain:
   en: "Import Rules and Policy Groups Again…"
   zh: "重新导入规则和策略组…"

@@ -100,10 +100,6 @@ ruleSetsPage.update:
   en: "Update"
   zh: "更新"
 
-ruleSetsPage.editLines:
-  en: "Edit…"
-  zh: "编辑…"
-
 ruleSetsPage.editAddress:
   en: "Change URL…"
   zh: "修改网址…"

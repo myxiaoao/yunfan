@@ -122,6 +122,11 @@ export function linesOf(name: string): { title: string; source: string } {
   if (name === NOWHERE) return { title: targetName(name), source: t("groups.refused") };
   const node = nodeBehind(name);
   if (node !== name) return { title: name, source: t("groups.now", { name: linesOf(node).title }) };
+  return splitTag(name);
+}
+
+/** The name of a node and that of its subscription, also of one that is gone by now. */
+export function splitTag(name: string): { title: string; source: string } {
   const at = name.indexOf(NODE_MARK);
   return at < 0 ? { title: name, source: "" } : { title: name.slice(at + NODE_MARK.length), source: name.slice(0, at) };
 }

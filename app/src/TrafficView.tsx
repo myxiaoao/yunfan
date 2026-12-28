@@ -4,6 +4,7 @@ import { Traffic, type Share } from "app-native";
 import { sendTo, whereTo } from "./ConnectionDetails";
 import { sitesOf } from "./domains";
 import { bytes, date } from "./format";
+import { splitTag } from "./groups";
 import { t } from "./i18n";
 import { PageBar } from "./PageBar";
 import { targetName } from "./rules";
@@ -158,7 +159,11 @@ function folded(shares: Share[]): Share[] {
   ];
 }
 
-export const nameOfNode = (s: Share) => targetName(s.name) || t("trafficView.unknown");
+/** The node before its subscription, which is what a short line cuts off. */
+export function nameOfNode(s: Share): string {
+  const { title, source } = splitTag(s.name);
+  return [targetName(title), source].filter((part) => part).join(" · ") || t("trafficView.unknown");
+}
 export const nameOfProgram = (s: Share) => s.name || t("trafficView.unknown");
 
 /** By its own name, as the groups may be others by now. */

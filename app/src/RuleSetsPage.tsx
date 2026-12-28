@@ -231,7 +231,7 @@ function SetRow(props: { of: RuleSet }) {
           disabled: props.of.url == null,
           onSelect: () => void updateRuleSet(props.of.name),
         }
-      : { label: t("ruleSetsPage.editLines"), onSelect: edit },
+      : { label: t("common.edit"), onSelect: edit },
     ...(props.of.url == null
       ? []
       : [
@@ -258,7 +258,7 @@ function SetRow(props: { of: RuleSet }) {
             testID={`edit-set-${props.of.name}`}
             variant="ghost"
             accessibilityLabel={t("ruleSetsPage.editOf", { name: props.of.name })}
-            label={t("ruleSetsPage.editLines")}
+            label={t("common.edit")}
             disabled={isBusy()}
             onPress={edit}
           />

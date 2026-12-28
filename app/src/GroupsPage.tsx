@@ -22,6 +22,7 @@ import {
   summaryOf,
   type Run,
 } from "./rules";
+import { hasRoom } from "./side";
 import { Button } from "./ui/button";
 import { Switch } from "./ui/choice";
 import { Clipped } from "./ui/clipped";
@@ -133,7 +134,8 @@ function GroupRow(props: { of: Run; onMove: (key: string, isAfter: boolean) => v
         <Clipped
           kind="heading"
           tone={!name() || isPaused(name()) ? "muted" : undefined}
-          class="w-48"
+          // The note beside it needs the room more.
+          class={hasRoom() ? "w-48" : "w-28"}
           text={name() || t("common.ungrouped")}
         />
         <Clipped kind="note" class="flex-1" text={detailOf(name())} />

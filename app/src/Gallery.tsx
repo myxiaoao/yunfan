@@ -42,7 +42,7 @@ const LOOKS = [
   { value: "dark" as const, label: "深色" },
 ];
 const MENU = [
-  { label: "修改…", onSelect: () => {} },
+  { label: "编辑…", onSelect: () => {} },
   { label: "勾选的项", checked: true, onSelect: () => {} },
   { label: "不可用", disabled: true },
   { label: "移到", submenu: [{ label: "下一级", onSelect: () => {} }] },
@@ -179,7 +179,7 @@ function Gallery() {
         <Group>
           <Item>
             <Row title="设置" detail="说明这个设置。">
-              <Button label="修改…" onPress={() => {}} />
+              <Button label="编辑…" onPress={() => {}} />
             </Row>
           </Item>
           <Item>
