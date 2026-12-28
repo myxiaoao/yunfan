@@ -63,7 +63,8 @@ export function Group(props: { title?: string; ref?: (view: ViewRef) => void; ch
     <View ref={props.ref} class={props.title ? "gap-1.5 pt-2 first:pt-1" : ""}>
       <If when={props.title}>
         {(title) => (
-          <Label kind="heading" tone="muted">
+          // In line with the names of the settings, whose card has a border.
+          <Label kind="heading" tone="muted" class="mx-px px-4">
             {title()}
           </Label>
         )}
