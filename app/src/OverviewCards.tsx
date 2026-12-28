@@ -1,5 +1,5 @@
 // The cards of the first page that sum up another one, each with the way there.
-import { cleanup, effect, signal, View, windowSize, type JSX } from "nsh";
+import { cleanup, effect, signal, View, type JSX } from "nsh";
 import { Subscriptions, type Connection, type Group, type Share, type TrafficSummary } from "app-native";
 import { maker } from "./ConnectionDetails";
 import { feed, isTight, showsAll, view, type Feed } from "./connection-view";

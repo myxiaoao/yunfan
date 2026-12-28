@@ -13,7 +13,7 @@ import {
   Options,
   Tile,
 } from "./ui/button";
-import { Bar, ChartKeys, DayChart, Marks, Spark, Split, WayIcon } from "./ui/chart";
+import { Bar, ChartKeys, DayChart, Marks, Spark, WayIcon } from "./ui/chart";
 import { Choices, NavTabs, Switch, Tabs } from "./ui/choice";
 import { Clipped } from "./ui/clipped";
 import { Dialog } from "./ui/dialog";

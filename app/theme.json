@@ -33,14 +33,12 @@
       "warning": "oklch(0.51 0.15 48.998)",
       "alert": "color-mix(in oklab, var(--destructive) 10%, var(--background))",
       "overlay": "rgb(0 0 0 / 40%)",
-      "raised": "var(--background)",
       "hull": "#17375e",
       "whale": "#2f658f",
       "direct": "oklch(0.63 0.108 183)",
       "chosen": "color-mix(in oklab, var(--primary) 10%, transparent)",
       "deep": "#17375e",
       "amount": "oklch(0.72 0.035 240)",
-      "lit": "#7fe0b0",
       "up": "oklch(0.78 0.09 228)"
     },
     "dark": {
@@ -63,7 +61,6 @@
       "ring": "oklch(0.66 0.08 232)",
       "sidebar": "oklch(0.17 0.03 254)",
       "track": "oklch(0.29 0.034 250)",
-      "raised": "oklch(0.4 0.045 247)",
       "sky": "#0e2442",
       "dawn": "#1f4c74",
       "horizon": "#3f7fa6",
@@ -83,7 +80,6 @@
       "chosen": "color-mix(in oklab, var(--primary) 16%, transparent)",
       "deep": "#0a1a33",
       "amount": "oklch(0.5 0.035 247)",
-      "lit": "#7fe0b0",
       "up": "oklch(0.88 0.07 215)"
     }
   }

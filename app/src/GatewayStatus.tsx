@@ -1,6 +1,5 @@
 // Whether the gateway has all it needs, what to type in on other devices, and which of them came.
 import { cleanup, Clipboard, signal, View } from "nsh";
-import { Gateway } from "app-native";
 import { showDevices } from "./connection-view";
 import { loadDevices, titleOf } from "./devices";
 import { devicesThere, gateway, lookAtGateway } from "./gateway";

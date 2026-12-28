@@ -3,22 +3,10 @@ import { cleanup, resource, View, windowSize } from "nsh";
 import { Traffic } from "app-native";
 import { ROOM_FOR_FOUR, showsAll } from "./connection-view";
 import { exitIp, exitPlace } from "./exits";
-import { bytes, delayText, rate } from "./format";
+import { delayText } from "./format";
 import { currentNode, decidingGroup, kindOfWay, linesOf } from "./groups";
 import { clauses, counted, t } from "./i18n";
-import {
-  isRunning,
-  mode,
-  modeLabel,
-  MODES,
-  rateNow,
-  REFRESH_MS as POLL_MS,
-  restarting,
-  snapshot,
-  setMode,
-  status,
-  toggle,
-} from "./kernel";
+import { isRunning, mode, modeLabel, MODES, restarting, snapshot, setMode, status, toggle } from "./kernel";
 import { openPage, openSettings, setRulesView, type Page as PageName } from "./navigation";
 import { checkNetwork } from "./network";
 import { NextStep } from "./NextStep";
@@ -44,9 +32,7 @@ import { step } from "./steps";
 import { isLoaded, problem } from "./subscriptions";
 import { Button } from "./ui/button";
 import { Choices, Switch } from "./ui/choice";
-import { Hint } from "./ui/clipped";
-import { Icon } from "./ui/icon";
-import { Figure, Label } from "./ui/label";
+import { Label } from "./ui/label";
 import { Board, Page } from "./ui/layout";
 import { Notice } from "./ui/notice";
 import { Route, type RouteTone, type Stop } from "./ui/route";

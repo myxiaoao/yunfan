@@ -1,6 +1,6 @@
 // The UI over stand-ins for the Rust side, which has tests of its own.
 import { drawn, wave } from "./src/ui/wave";
-import type { Group, Member, Port, Switch } from "app-native";
+import type { Group, Member, Switch } from "app-native";
 import { expect, open as openApp, test } from "nsh/test";
 import { type Native, backend, connection, node } from "./stand-in";
 import { siteOf } from "./src/domains";
@@ -2190,7 +2190,7 @@ test("tests one node alone", async () => {
 });
 
 test("asks before the app quits with a kernel that runs", async () => {
-  const { state, options } = backend();
+  const { options } = backend();
   const app = await open("./App.tsx", options);
   await app.keyboard.press("mod+1");
   await app.waitUntil(() => app.window("main").state()?.focused === true);
