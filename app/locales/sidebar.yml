@@ -59,3 +59,11 @@ sidebar.sharedMemory:
 sidebar.ownMemory:
   en: "The memory it really uses, as “Memory” in Activity Monitor."
   zh: "实际占用的内存，同“活动监视器”里的“内存”。"
+
+sidebar.fold:
+  en: "Collapse Sidebar"
+  zh: "收起侧栏"
+
+sidebar.unfold:
+  en: "Expand Sidebar"
+  zh: "展开侧栏"

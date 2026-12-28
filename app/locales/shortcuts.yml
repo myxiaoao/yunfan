@@ -31,3 +31,7 @@ shortcuts.closeWindow:
 shortcuts.title:
   en: "Keyboard shortcuts"
   zh: "键盘快捷键"
+
+shortcuts.sidebar:
+  en: "Collapse or expand the sidebar"
+  zh: "收起或展开侧栏"

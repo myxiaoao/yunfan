@@ -1,6 +1,6 @@
 // What stays in sight on every page: the way to the pages, and at the end whether the traffic goes through
 // a node and which one.
-import { View, windowSize } from "nsh";
+import { View } from "nsh";
 import type { Member } from "app-native";
 import { exitDetail, exitPlace } from "./exits";
 import { delayText } from "./format";
@@ -9,9 +9,10 @@ import { t } from "./i18n";
 import { isRunning, rateNow, restarting, snapshot, status, toggle } from "./kernel";
 import { openPage, page, PAGES } from "./navigation";
 import { attentionOn } from "./reminders";
+import { flipSidebar, hasRoom, isCompact } from "./side";
 import { statusNote, statusText, statusTone } from "./status";
 import { openChoice } from "./Nodes";
-import { Tile } from "./ui/button";
+import { IconButton, Tile } from "./ui/button";
 import { WayIcon } from "./ui/chart";
 import { NavTabs, Switch } from "./ui/choice";
 import { Clipped } from "./ui/clipped";
@@ -20,14 +21,9 @@ import { Card } from "./ui/surface";
 import { SideBar } from "./ui/title-bar";
 import { isMissing } from "./updates";
 
-/** The window's size that holds the names beside the icons, and all of the state below them. */
-const ROOM = { width: 900, height: 590 };
-
-export const isCompact = () => windowSize().width < ROOM.width || windowSize().height < ROOM.height;
-
 export function Sidebar() {
   return (
-    <SideBar compact={isCompact()}>
+    <SideBar compact={isCompact()} fold={hasRoom() ? <Fold /> : undefined}>
       <NavTabs
         compact={isCompact()}
         accessibilityLabel={t("sidebar.pages")}
@@ -63,6 +59,16 @@ export function Sidebar() {
     </SideBar>
   );
 }
+
+const Fold = () => (
+  <IconButton
+    quiet
+    testID="fold-sidebar"
+    icon="panelLeft"
+    label={isCompact() ? t("sidebar.unfold") : t("sidebar.fold")}
+    onPress={flipSidebar}
+  />
+);
 
 function Power() {
   return (

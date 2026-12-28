@@ -41,11 +41,21 @@ export function Toolbar(props: {
 }
 
 /** The side of the window that stays while its pages change. The window's material shows through it. */
-export function SideBar(props: { compact: boolean; children?: JSX.Element }) {
+export function SideBar(props: {
+  compact: boolean;
+  /** The button that folds it. It stands beside those of the window, or below them where they take all of the row. */
+  fold?: JSX.Element;
+  children?: JSX.Element;
+}) {
   return (
     <View class={`border-e border-border bg-sidebar/60 ${props.compact ? "w-24" : "w-56"}`}>
-      <BaseTitleBar class="h-13" />
-      <View class={`flex-1 pb-3 ${props.compact ? "gap-3 px-1.5" : "gap-6 px-3"}`}>{props.children}</View>
+      <BaseTitleBar class="h-13 items-center justify-end px-3">{props.compact ? null : props.fold}</BaseTitleBar>
+      <View class={`flex-1 pb-3 ${props.compact ? "gap-3 px-1.5" : "gap-6 px-3"}`}>
+        <If when={props.compact && props.fold}>
+          <View class="items-center">{props.fold}</View>
+        </If>
+        {props.children}
+      </View>
     </View>
   );
 }

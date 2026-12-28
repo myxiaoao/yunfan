@@ -31,6 +31,7 @@ A dot beside the name of a page means that something needs your attention. Rest 
 | ⌘1 to ⌘7 | Open Overview, Nodes, Subscriptions, Rules, Connections, Logs or Settings |
 | ⌘, | Open Settings |
 | ⌘F | Find |
+| ⌃⌘S | Collapse or expand the sidebar, as the icon beside the window buttons does |
 | ⌘W | Close the window |
 
 Search fields take several words, separated by spaces. A minus sign leaves a word out, as in `chrome -helper`.

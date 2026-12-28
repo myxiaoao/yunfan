@@ -22,6 +22,7 @@ import { targetName } from "./names";
 import { checkNetwork } from "./network";
 import { openPage, page, PAGES, setReportShown, setShortcutsShown } from "./navigation";
 import { restartApp } from "./relaunch";
+import { flipSidebar, hasRoom, isCompact } from "./side";
 import { APPEARANCES, changing, setAppearance, setSystemProxy, setTun, settings } from "./settings";
 import { confirm } from "./ui/dialog";
 import { finder } from "./ui/keys";
@@ -195,6 +196,12 @@ export function applicationMenu(show: () => void): MenuItem[] {
           })),
         },
         { type: "separator" },
+        {
+          label: isCompact() ? t("sidebar.unfold") : t("sidebar.fold"),
+          shortcut: "ctrl+mod+s",
+          disabled: !hasRoom(),
+          onSelect: flipSidebar,
+        },
         { role: "toggleFullScreen", label: t("menus.fullScreen") },
       ],
     },

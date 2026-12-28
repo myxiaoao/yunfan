@@ -17,6 +17,7 @@ import grip from "./icons/grip-vertical.svg";
 import laptop from "./icons/laptop.svg";
 import loader from "./icons/loader-circle.svg";
 import memory from "./icons/memory-stick.svg";
+import panelLeft from "./icons/panel-left.svg";
 import restart from "./icons/rotate-cw.svg";
 import route from "./icons/route.svg";
 import rss from "./icons/rss.svg";
@@ -44,6 +45,7 @@ export const ICONS = {
   laptop,
   loader,
   memory,
+  panelLeft,
   restart,
   route,
   rss,

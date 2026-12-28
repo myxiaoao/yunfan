@@ -12,6 +12,7 @@ const keys = () => [
     keys: `⌘${i + 1}${p.value === "settings" ? t("shortcuts.or") : ""}`,
   })),
   { what: t("shortcuts.find"), keys: "⌘F" },
+  { what: t("shortcuts.sidebar"), keys: "⌃⌘S" },
   { what: t("shortcuts.move"), keys: t("shortcuts.arrows") },
   { what: t("shortcuts.dismiss"), keys: "Esc" },
   { what: t("shortcuts.closeWindow"), keys: "⌘W" },

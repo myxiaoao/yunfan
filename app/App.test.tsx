@@ -368,6 +368,22 @@ test("holds the whole sidebar in the smallest window, and in the lowest that nam
   }
 });
 
+test("folds the sidebar, and keeps it so", async () => {
+  const { options } = backend();
+  const app = await open("./src/Preview.tsx", { ...options, width: 1100, height: 700 });
+  const isWhole = () => app.layout("id:side-speed") !== null;
+  await app.waitFor("id:side-speed");
+  await app.press("id:fold-sidebar");
+  await app.waitUntil(() => !isWhole());
+  // It is still there to unfold it.
+  await app.press("label:展开侧栏");
+  await app.waitUntil(isWhole);
+  // Too small a window decides by itself.
+  const small = await open("./src/Preview.tsx", { ...options, width: 760, height: 440 });
+  await small.waitFor("id:page-overview");
+  expect(small.layout("id:fold-sidebar")).toBeNull();
+});
+
 test("finds a font by typing", async () => {
   const { state, options } = backend();
   const app = await open("./src/Preview.tsx", options);
