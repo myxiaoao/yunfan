@@ -59,7 +59,7 @@ pub fn note_failure(node: &str) {
     let mut down = lock(&DOWN);
     if !down.contains_key(node) {
         down.insert(node.to_owned(), SystemTime::now());
-        journal::warn(&tr!("节点 {node} 连续几次没有响应", "Node {node} missed several tests in a row"));
+        journal::warn(&tr!("节点「{node}」连续几次没有响应", "Node “{node}” missed several tests in a row"));
     }
 }
 
@@ -68,8 +68,8 @@ pub(super) fn note_answer(node: &str) {
     if let Some(since) = lock(&DOWN).remove(node) {
         let minutes = since.elapsed().unwrap_or_default().as_secs().div_ceil(60);
         journal::info(&tr!(
-            "节点 {node} 又有响应了，距发现故障约 {minutes} 分钟",
-            "Node {node} answers again, about {minutes} min after the failure was noticed"
+            "节点「{node}」又有响应了，距发现故障约 {minutes} 分钟",
+            "Node “{node}” answers again, about {minutes} min after the failure was noticed"
         ));
     }
 }
@@ -157,8 +157,8 @@ pub(super) fn note_lost(chosen: Vec<(String, String)>) {
     for (group, node) in gone {
         let Some(now) = groups.iter().find(|g| g.name == group).map(|g| g.now.clone()) else { continue };
         journal::warn(&tr!(
-            "{group} 选的节点 {node} 已不在订阅里，改用 {now}",
-            "{node}, chosen in {group}, is no longer in the subscription; using {now}"
+            "「{group}」选的节点「{node}」已不在订阅里，改用「{now}」",
+            "“{node}”, chosen in “{group}”, is no longer in the subscription; using “{now}”"
         ));
         lock(&LOST).push(Lost { group, node, now });
     }
@@ -194,8 +194,8 @@ pub(super) fn leave_each(
         let from = api.groups()?.into_iter().find(|g| g.name == group).map(|g| g.now).unwrap_or_default();
         api.select(&group, &automatic)?;
         journal::warn(&tr!(
-            "{node} 没有响应，{group} 改用 {automatic}",
-            "{node} does not respond; {group} now uses {automatic}"
+            "「{node}」没有响应，「{group}」改用「{automatic}」",
+            "“{node}” does not respond; “{group}” now uses “{automatic}”"
         ));
         switches.push(Switch { group, from, to: automatic });
     }
@@ -208,7 +208,7 @@ pub fn come_back(switches: Vec<Switch>) -> anyhow::Result<()> {
     let groups = api.groups()?;
     let is_as_left = |s: &Switch| groups.iter().any(|g| g.name == s.group && g.now == s.to);
     switches.iter().filter(|s| is_as_left(s)).try_for_each(|s| {
-        journal::info(&tr!("{} 切回 {}", "{} switched back to {}", s.group, s.from));
+        journal::info(&tr!("「{}」切回「{}」", "“{}” switched back to “{}”", s.group, s.from));
         api.select(&s.group, &s.from)
     })
 }

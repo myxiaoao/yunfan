@@ -278,8 +278,10 @@ pub fn hide(text: &str) -> String {
 /// A text to show to strangers: without what gives access, and without names of the user's own, addresses and
 /// domains, which tell where they go.
 pub fn scrub(text: &str, names: &[String]) -> String {
-    static PRIVATE: LazyLock<[(Regex, &str); 7]> = LazyLock::new(|| {
+    static PRIVATE: LazyLock<[(Regex, &str); 8]> = LazyLock::new(|| {
         [
+            // Also of nodes that are gone by now, whose names nobody can look for.
+            (r"(outbound/[\w-]+)\[.*?\](?=:|$)", "$1[…]"),
             // The app has names it was given in quotes.
             (r"「[^」]*」|“[^”]*”", "“…”"),
             (r"/Users/[^/\s]+", "~"),
@@ -325,6 +327,10 @@ mod tests {
             (
                 "open connection to www.a.example:443 using outbound/vless[Main / Tokyo]: dial tcp 192.0.2.1:443: i/o timeout",
                 "open connection to <host>:443 using outbound/vless[…]: dial tcp <ip>:443: i/o timeout",
+            ),
+            (
+                "using outbound/anytls[Gone / [HK] 01]: failed, outbound/direct[DIRECT]: outbound connection",
+                "using outbound/anytls[…]: failed, outbound/direct[…]: outbound connection",
             ),
             ("dial tcp [2001:db8::1]:443, fe80::1 at 08:20:55", "dial tcp [<ip>]:443, <ip> at 08:20:55"),
             ("离开网络「公司」，恢复", "离开网络“…”，恢复"),

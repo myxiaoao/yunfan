@@ -38,7 +38,7 @@ pub fn expire(dir: &Path) -> anyhow::Result<()> {
     let mut ended = vec![];
     let expire = |t: &mut Value| rules::expire(t, now()).map(|all| ended = all);
     change_with(dir, expire, || Ok(()), || apply_template(dir, |_| None))?;
-    ended.iter().for_each(|rule| journal::info(&tr!("临时规则已到期：{rule}", "Temporary rule ended: {rule}")));
+    ended.iter().for_each(|rule| journal::info(&tr!("临时规则已到期：「{rule}」", "Temporary rule ended: “{rule}”")));
     Ok(())
 }
 

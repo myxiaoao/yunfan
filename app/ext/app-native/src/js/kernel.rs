@@ -377,7 +377,7 @@ impl Kernel {
     pub async fn select(group: String, member: String) -> Result<(), String> {
         attempt(move || {
             kernel::api()?.select(&group, &member)?;
-            journal::info(&tr!("{group} 切换到 {member}", "{group} switched to {member}"));
+            journal::info(&tr!("「{group}」切换到「{member}」", "“{group}” switched to “{member}”"));
             Ok(())
         })
         .await

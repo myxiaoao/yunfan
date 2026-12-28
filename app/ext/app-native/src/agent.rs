@@ -403,7 +403,7 @@ fn select(group: &str, member: &str, is_dry: bool) -> anyhow::Result<Value> {
     }
     let plan = Plan {
         changed: found.now != member,
-        what: tr!("{group} 切换到 {member}", "{group} switched to {member}"),
+        what: tr!("「{group}」切换到「{member}」", "“{group}” switched to “{member}”"),
         details: json!({
             "group": group, "from": found.now, "to": member, "path": path(&groups, member),
             // Those that already go that way by another group stay.

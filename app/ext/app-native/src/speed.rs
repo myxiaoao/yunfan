@@ -95,8 +95,8 @@ fn choose(dir: &Path, api: &Api, groups: &[Group]) -> anyhow::Result<()> {
             api.select(&group.name, best)?;
             let speed = of(best).unwrap_or_default() as f64 / (1 << 20) as f64;
             journal::info(&tr!(
-                "{} 按下载速度改用 {best}（{speed:.1} MB/s）",
-                "{} now uses {best} by download speed ({speed:.1} MB/s)",
+                "「{}」按下载速度改用「{best}」（{speed:.1} MB/s）",
+                "“{}” now uses “{best}” by download speed ({speed:.1} MB/s)",
                 group.name
             ));
         }
