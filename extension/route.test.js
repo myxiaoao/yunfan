@@ -38,7 +38,7 @@ beforeEach(() => {
       clear: async () => (state.alarm = false),
       onAlarm: { addListener: (f) => (state.onAlarm = f) },
     },
-    runtime: { onStartup: { addListener: () => {} }, onInstalled: { addListener: () => {} } },
+    runtime: { onStartup: { addListener: (f) => (state.onStartup = f) }, onInstalled: { addListener: () => {} } },
     webNavigation: { onErrorOccurred: { addListener: (f) => (state.onError = f) } },
     tabs: { reload: async (id) => state.reloaded.push(id) },
     proxy: {
@@ -167,6 +167,20 @@ test("opens pages only from the chosen country", async () => {
   comesOutIn("JP");
   await check();
   assert.deepEqual([isOpen(), state.lasting, state.alarm, state.badge], [true, [], false, ""]);
+});
+
+test("asks where it comes out as the browser starts only with a country to keep to", async () => {
+  const { listen, setCountry } = await import("./guard.js?start");
+  listen();
+  let asked = 0;
+  globalThis.fetch = async () => (asked++, new Response("ip=203.0.113.7\nloc=US\n"));
+  await state.onStartup();
+  await turnOn(7901);
+  await state.onStartup();
+  assert.deepEqual([asked, isOpen(), state.badge], [0, true, "7901"]);
+  await setCountry("US");
+  await state.onStartup();
+  assert.deepEqual([asked, isOpen()], [2, true]);
 });
 
 test("takes only addresses of the local network for local", async () => {

@@ -44,18 +44,25 @@ export async function setCountry(country) {
   return check();
 }
 
+async function isGuarded() {
+  const { on, country } = await saved();
+  return on && country !== "";
+}
+
+/** Lets pages open from anywhere. */
+async function open() {
+  await Promise.all([setBlock(false), setPass(false), chrome.alarms.clear(ALARM)]);
+  await mark("");
+}
+
 /** Looks where the profile comes out, and opens or closes it to pages. Gives what was found:
  * `{ ip, country }`, with `isWrong` when that is another country, or nothing when it cannot tell. */
 export async function check() {
-  const { on, country } = await saved();
-  const guards = on && country !== "";
-  // Closed before the look: what changed may have changed the exit.
-  if (guards) await setBlock(true);
-  else {
-    // Opened before the look too: that takes long when nothing answers.
-    await Promise.all([setBlock(false), setPass(false), chrome.alarms.clear(ALARM)]);
-    await mark("");
-  }
+  const { country } = await saved();
+  const guards = await isGuarded();
+  // Closed before the look: what changed may have changed the exit. Opened before it too: it takes long when
+  // nothing answers.
+  await (guards ? setBlock(true) : open());
   const found = await exit().catch(() => pause(RETRY_MS).then(exit).catch(() => null));
   if (!guards) return found;
   await chrome.alarms.create(ALARM, { periodInMinutes: EVERY_MINUTES });
@@ -92,10 +99,13 @@ async function reopen() {
   await Promise.all(tabs.map((id) => chrome.tabs.reload(id).catch(() => {})));
 }
 
+/** Without a country to keep to there is nobody to tell where it comes out. */
+const checkIfGuarded = async () => ((await isGuarded()) ? check() : open());
+
 /** To be called each time the background starts. */
 export function listen() {
-  chrome.runtime.onStartup.addListener(check);
-  chrome.runtime.onInstalled.addListener(check);
+  chrome.runtime.onStartup.addListener(checkIfGuarded);
+  chrome.runtime.onInstalled.addListener(checkIfGuarded);
   chrome.alarms.onAlarm.addListener(check);
   chrome.webNavigation.onErrorOccurred.addListener(hold);
 }

@@ -21,7 +21,7 @@ Each profile needs its own installation and settings. After Yunfan is updated, t
 - Addresses of this Mac and of the local network do not use the proxy.
 - While it is on, WebRTC is limited, so that calls in web pages do not bypass the proxy and reveal your real address.
 - With “Only open pages from …”, all pages are blocked until the country of the exit is right. This is checked each time the browser starts and every minute after that. When the exit changes or cannot be found, pages stop opening and the icon shows “Off”. Tabs that were held back open again once it is right. A change between two checks is noticed after a minute at most.
-- The exit comes from `www.cloudflare.com/cdn-cgi/trace`: when you open the popup or choose “Check Route”, and while pages are limited to a country. The extension does not read web pages and collects no data.
+- The exit comes from `www.cloudflare.com/cdn-cgi/trace`: when you open the popup while it is on, turn it on, change the port or choose “Check Route”, and at each check while pages are limited to a country. Without that limit, nothing is asked when the browser starts. The extension does not read web pages and collects no data.
 - The `webNavigation` permission is only used to know which tabs were held back, to open them again.
 
 ## Tests
