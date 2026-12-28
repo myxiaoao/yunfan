@@ -17,7 +17,7 @@ Besides your own nodes and subscription links, Yunfan only connects to other ser
 | The websites of Baidu, Tencent, Bilibili, Google, YouTube, Wikipedia, ChatGPT, Claude, Gemini, GitHub, npm and Docker, and those you add | When you choose “Check Common Sites” | To see whether they open by the rules in use, without signing in |
 | `speed.cloudflare.com`, `cachefly.cachefly.net` | When a “Fastest download” policy group is used, or when you test the download speed | To test the download speed of nodes |
 | `ipinfo.io`, `www.cloudflare.com` | When you choose “Check Exits and Services” | To find the exit IP, country and city of nodes |
-| `api.openai.com`, `claude.ai`, `www.netflix.com`, `www.youtube.com` | When you choose “Check Exits and Services” | To see whether these services are available where a node is, without signing in |
+| `api.openai.com`, `claude.ai`, `www.netflix.com`, `www.tiktok.com`, `www.youtube.com` | When you choose “Check Exits and Services” | To see whether these services are available where a node is, without signing in |
 | `223.5.5.5` (Alibaba’s DNS) | While the kernel runs | To look up domains that connect directly. You can change it. With “Use public DNS”, it is the DNS server of the system too |
 
 When a subscription cannot be downloaded directly, Yunfan tries again through a node or the system proxy, and the provider sees their IP.

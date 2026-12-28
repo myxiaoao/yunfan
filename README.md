@@ -40,7 +40,7 @@ Yunfan is for Mac users who have several subscriptions and need different apps a
 - **Rules**: route by domain, IP, port, app or rule set. Rules can be grouped, annotated and disabled, and show how often they match. Temporary rules delete themselves when they expire. Traffic to mainland China connects directly by default.
 - **Traffic capture**: TUN mode takes over the traffic of the whole Mac, or you can set just the system proxy.
 - **Connection details**: which app is connecting, where to, which rule it matched and which node it uses, plus traffic statistics by day, node and app.
-- **Node checks**: delay, the actual exit country and city, and whether ChatGPT, Claude, Netflix and YouTube Premium are available from there.
+- **Node checks**: delay, the actual exit country and city, and whether ChatGPT, Claude, Netflix, TikTok and YouTube Premium are available from there.
 - **Per-network settings**: switch the mode and route automatically at the office or at home, and restore them when you leave.
 - **Import**: nodes, policy groups and rules from Clash, mihomo and Surge configs, and rules from Surge modules.
 - **Command line and AI tools**: view and control Yunfan with the `yunfan` command, MCP or HTTP.

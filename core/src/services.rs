@@ -62,10 +62,11 @@ struct Service {
 }
 
 /// Those that tell by their answer. Others, as Gemini, open everywhere and refuse only later.
-const SERVICES: [Service; 4] = [
+const SERVICES: [Service; 5] = [
     Service { name: "ChatGPT", url: "https://api.openai.com/compliance/cookie_requirements", read: chatgpt },
     Service { name: "Claude", url: "https://claude.ai/login", read: claude },
     Service { name: "Netflix", url: "https://www.netflix.com/title/70143836", read: netflix },
+    Service { name: "TikTok", url: "https://www.tiktok.com/", read: tiktok },
     Service { name: "YouTube Premium", url: "https://www.youtube.com/premium", read: youtube },
 ];
 
@@ -90,6 +91,15 @@ fn netflix(page: &Page) -> Answer {
     match page.status {
         200..=399 => Answer::Works,
         403 => Answer::Refused,
+        _ => Answer::Unknown,
+    }
+}
+
+/// Its page names the region it is for. Where there is none, as in Hong Kong, it leads to one that says so.
+fn tiktok(page: &Page) -> Answer {
+    match page.text.contains(r#""region":""#) {
+        _ if page.leads_to.contains("/notfound") => Answer::Refused,
+        true if page.status == 200 => Answer::Works,
         _ => Answer::Unknown,
     }
 }
@@ -181,6 +191,9 @@ mod tests {
         assert_eq!(claude(&page(502, "", "")), Answer::Unknown);
         assert_eq!(netflix(&page(301, "/jp-en/title/1", "")), Answer::Works);
         assert_eq!(netflix(&page(403, "", "")), Answer::Refused);
+        assert_eq!(tiktok(&page(200, "", r#"{"language":"en","region":"JP"}"#)), Answer::Works);
+        assert_eq!(tiktok(&page(302, "https://www.tiktok.com/hk/notfound", "")), Answer::Refused);
+        assert_eq!(tiktok(&page(200, "", "Please wait...")), Answer::Unknown);
         assert_eq!(youtube(&page(200, "", "watch ad-free")), Answer::Works);
         assert_eq!(youtube(&page(200, "", "Premium is not available in your country")), Answer::Refused);
         assert_eq!(youtube(&page(200, "", "")), Answer::Unknown);

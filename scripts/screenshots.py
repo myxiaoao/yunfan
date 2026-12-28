@@ -33,8 +33,8 @@ state.groups = [
 ];
 state.exits = NODES.map((n, i) => ({
   node: tag(i), ip: `203.0.113.${i + 1}`, country: n[1], city: n[2], unknown: [], at: 1798000000000,
-  works: n[1] === "HK" ? ["Netflix", "YouTube Premium"] : ["ChatGPT", "Claude", "Netflix", "YouTube Premium"],
-  refused: n[1] === "HK" ? ["ChatGPT", "Claude"] : [],
+  works: n[1] === "HK" ? ["Netflix", "YouTube Premium"] : ["ChatGPT", "Claude", "Netflix", "TikTok", "YouTube Premium"],
+  refused: n[1] === "HK" ? ["ChatGPT", "Claude", "TikTok"] : [],
 }));
 const rule = (label: string, value: string, note: string, group: string, target: string, hits: number) => ({
   key: `${label} ${value}`, label, value, note, group, target, hits, lastHit: 1798000000000,

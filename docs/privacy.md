@@ -17,7 +17,7 @@
 | 百度、腾讯、哔哩哔哩、Google、YouTube、Wikipedia、ChatGPT、Claude、Gemini、GitHub、npm 和 Docker 的网站，以及自己添加的网址 | 点“检查常用网站”时 | 判断按当前规则能否打开，不登录 |
 | `speed.cloudflare.com`、`cachefly.cachefly.net` | 使用“下载最快”的策略组，或测下载速度时 | 测节点的下载速度 |
 | `ipinfo.io`、`www.cloudflare.com` | 点“检测出口和服务”时 | 查节点的出口 IP、国家和城市 |
-| `api.openai.com`、`claude.ai`、`www.netflix.com`、`www.youtube.com` | 点“检测出口和服务”时 | 判断节点所在地区能否使用这些服务，不登录 |
+| `api.openai.com`、`claude.ai`、`www.netflix.com`、`www.tiktok.com`、`www.youtube.com` | 点“检测出口和服务”时 | 判断节点所在地区能否使用这些服务，不登录 |
 | `223.5.5.5`（阿里 DNS） | 内核运行时 | 解析直连域名，可以改；打开“使用公共 DNS”后也是系统 DNS |
 
 更新订阅时，直接下载失败会经过节点或系统代理再试，这时服务商看到的是它们的 IP。
