@@ -20,8 +20,8 @@ macOS 上的代理客户端，使用 [sing-box](https://github.com/SagerNet/sing
 </div>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/overview-dark.png">
-  <img src="docs/images/overview-light.png" alt="总览：流量走的线路、最近一分钟的网速和今天的流量">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/overview-dark.webp">
+  <img src="docs/images/overview-light.webp" alt="总览：流量走的线路、最近一分钟的网速和今天的流量">
 </picture>
 
 给有多个订阅、需要让不同的软件和浏览器固定走不同地区的 Mac 用户。云帆本身不提供节点，需要自备订阅或节点链接。界面有简体中文和英文。
@@ -34,14 +34,15 @@ macOS 上的代理客户端，使用 [sing-box](https://github.com/SagerNet/sing
 
 ## 全部功能
 
-- **订阅**：Clash 配置、sing-box 配置和分享链接。所有订阅的节点合并到同一套策略组，也可以手动添加节点。
+- **订阅**：Clash 配置、sing-box 配置、分享链接和二维码。所有订阅的节点合并到同一套策略组，也可以手动添加节点，或把节点显示成二维码，用手机扫描。
 - **策略组**：手动选择、延迟最低或下载最快。可以按名称、订阅和实测的出口国家挑选节点。
 - **规则**：按域名、IP、端口、软件和规则集分流，可以分组、备注、停用和查看命中次数。临时规则到期后自动删除。默认国内直连。
 - **接管流量**：TUN 模式接管整台电脑的流量，也可以只设置系统代理。
-- **看清每个连接**：哪个软件、访问哪里、命中哪条规则、走哪个节点，以及按天、节点和软件统计的流量。
+- **看清每个连接**：哪个软件、访问哪里、命中哪条规则、走哪个节点，以及按天、节点、软件和网站统计的流量。
 - **节点检测**：测延迟，检查节点实际的出口国家、城市，以及那里能否使用 ChatGPT、Claude、Netflix、TikTok 和 YouTube Premium。
 - **按网络切换**：到公司或回家时自动换模式和线路，离开后恢复。
 - **导入配置**：从 Clash、mihomo 和 Surge 的配置中导入节点、策略组和规则，也能导入 Surge 模块里的规则。
+- **备份**：修改前自动保存，也可以导出成文件，用密码加密。
 - **命令行和 AI 工具**：用 `yunfan` 命令、MCP 或 HTTP 查看和操作。
 - **实验功能**：让手机、电视和游戏机使用这台电脑的代理，或把它当作网关，并给每台设备单独指定线路；给端口限速。
 
@@ -88,7 +89,7 @@ brew install --cask myxiaoao/yunfan/yunfan
 
 | 节点 | 规则 |
 | --- | --- |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/nodes-dark.png"><img src="docs/images/nodes-light.png" alt="节点页"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/rules-dark.png"><img src="docs/images/rules-light.png" alt="规则页"></picture> |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/nodes-dark.webp"><img src="docs/images/nodes-light.webp" alt="节点页"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/rules-dark.webp"><img src="docs/images/rules-light.webp" alt="规则页"></picture> |
 
 截图中的节点和数据都是虚构的。
 

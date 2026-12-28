@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Draws the pictures of docs/images, and in English of docs/images/en, from the interface over made-up
-data. No kernel runs, and nothing of this Mac is shown. Usage: scripts/screenshots.py"""
+data. No kernel runs, and nothing of this Mac is shown. Needs `brew install webp`.
+Usage: scripts/screenshots.py"""
 import json
 import re
 import shutil
@@ -191,10 +192,16 @@ def draw(language, out, translate):
         (mock / "src/notify.ts").write_text(quiet)
         (mock / "src/stub.ts").write_text(translate(stub()).replace("LANGUAGE", language))
         (mock / "App.tsx").write_text((mock / "src/Preview.tsx").read_text().replace('"./', '"./src/'))
-        out.mkdir(parents=True, exist_ok=True)
-        shots = translate(SHOTS).replace("OUT", str(out))
+        drawn = mock / "drawn"
+        drawn.mkdir()
+        shots = translate(SHOTS).replace("OUT", str(drawn))
         (mock / "shots.test.tsx").write_text(shots)
         subprocess.run(["nsh", "test", "shots.test.tsx", "--target", "macos", "--headless"], cwd=mock, check=True)
+        # A tenth of a PNG: the repository keeps every version. Without the profile the colors would be paler.
+        out.mkdir(parents=True, exist_ok=True)
+        for png in drawn.glob("*.png"):
+            webp = ["-q", "90", "-sharp_yuv", "-metadata", "icc", png, "-o", out / f"{png.stem}.webp"]
+            subprocess.run(["cwebp", "-quiet", *webp], check=True)
 
 
 def main():

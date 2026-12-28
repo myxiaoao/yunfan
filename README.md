@@ -21,8 +21,8 @@ English · [简体中文](README.zh-CN.md)
 </div>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/en/overview-dark.png">
-  <img src="docs/images/en/overview-light.png" alt="The Overview: the route the traffic takes, the speed of the last minute, and today’s traffic">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/en/overview-dark.webp">
+  <img src="docs/images/en/overview-light.webp" alt="The Overview: the route the traffic takes, the speed of the last minute, and today’s traffic">
 </picture>
 
 Yunfan is for Mac users who have several subscriptions and need different apps and browsers to always exit in different regions. It does not provide any nodes: bring your own subscription or node links. The interface is in English and Simplified Chinese.
@@ -35,14 +35,15 @@ Yunfan is for Mac users who have several subscriptions and need different apps a
 
 ## Features
 
-- **Subscriptions**: Clash configs, sing-box configs and share links. Nodes from all subscriptions are merged into one set of policy groups, and you can add nodes by hand.
+- **Subscriptions**: Clash configs, sing-box configs, share links and QR codes. Nodes from all subscriptions are merged into one set of policy groups, and you can add nodes by hand, or show one as a QR code for a phone.
 - **Policy groups**: manual selection, lowest delay or fastest download. Pick nodes by name, subscription or measured exit country.
 - **Rules**: route by domain, IP, port, app or rule set. Rules can be grouped, annotated and disabled, and show how often they match. Temporary rules delete themselves when they expire. Traffic to mainland China connects directly by default.
 - **Traffic capture**: TUN mode takes over the traffic of the whole Mac, or you can set just the system proxy.
-- **Connection details**: which app is connecting, where to, which rule it matched and which node it uses, plus traffic statistics by day, node and app.
+- **Connection details**: which app is connecting, where to, which rule it matched and which node it uses, plus traffic statistics by day, node, app and site.
 - **Node checks**: delay, the actual exit country and city, and whether ChatGPT, Claude, Netflix, TikTok and YouTube Premium are available from there.
 - **Per-network settings**: switch the mode and route automatically at the office or at home, and restore them when you leave.
 - **Import**: nodes, policy groups and rules from Clash, mihomo and Surge configs, and rules from Surge modules.
+- **Backups**: made before each change, and exported to a file that a password can encrypt.
 - **Command line and AI tools**: view and control Yunfan with the `yunfan` command, MCP or HTTP.
 - **Experimental**: share the proxy with phones, TVs and game consoles, or use the Mac as their gateway, with a separate route for each device; limit the speed of a port.
 
@@ -89,7 +90,7 @@ Tell me what to click when something has to be done in Yunfan, and ask me before
 
 | Nodes | Rules |
 | --- | --- |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/en/nodes-dark.png"><img src="docs/images/en/nodes-light.png" alt="The Nodes page"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/en/rules-dark.png"><img src="docs/images/en/rules-light.png" alt="The Rules page"></picture> |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/en/nodes-dark.webp"><img src="docs/images/en/nodes-light.webp" alt="The Nodes page"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/en/rules-dark.webp"><img src="docs/images/en/rules-light.webp" alt="The Rules page"></picture> |
 
 The nodes and data in the screenshots are made up.
 

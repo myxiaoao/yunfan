@@ -57,7 +57,7 @@ SING_BOX=/path/to/sing-box cargo test keeps_to_the -- --ignored
 OLD_SING_BOX=/path/to/older/sing-box cargo test replaces_one -- --ignored
 ```
 
-界面有明显变化时，用 `scripts/screenshots.py` 重新生成文档中的截图，中文和英文各一套。它使用虚构的数据，不读取本机的配置。
+界面有明显变化时，用 `scripts/screenshots.py` 重新生成文档中的截图，中文和英文各一套，需要先 `brew install webp`。它使用虚构的数据，不读取本机的配置。
 
 ## 约定
 
