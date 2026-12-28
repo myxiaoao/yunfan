@@ -4,6 +4,7 @@ import type * as Rust from "app-native";
 import type {
   AppRelease,
   BackupEntry,
+  Found,
   Condition,
   Connection,
   Covered,
@@ -102,6 +103,8 @@ interface State {
   answers: boolean;
   traffic: (days: number) => TrafficSummary;
   backups: BackupEntry[];
+  /** What the QR codes of a picture hold; `null` when it has none. */
+  inPicture: Found | null;
   rules: Rule[];
   ruleGroups: RuleGroup[];
   openAtLogin: boolean;
@@ -112,6 +115,8 @@ interface State {
   denied: boolean;
   poll: () => Snapshot | null;
 }
+
+const NO_PICTURE = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='9'/%3E";
 
 export const connection: Connection = {
   id: "c1",
@@ -300,6 +305,7 @@ export function backend() {
       days: [{ name: "2026-01-02", upload: 1024, download: 4096 }],
     }),
     backups: [{ time: Date.parse("2026-01-02T03:04:00"), rules: 2, subscriptions: 1 }],
+    inPicture: null,
     rules: [
       {
         key: "0",
@@ -326,6 +332,10 @@ export function backend() {
     poll: () => ({ upload: 10, download: 4096, uploadRate: 0, downloadRate: 0, connections: [connection] }),
   };
   const find = (id: string) => state.subscriptions.find((s) => s.id === id)!;
+  const read = () => {
+    if (!state.inPicture) throw new Error("图片里没有找到二维码");
+    return state.inPicture;
+  };
   const native: Native = {
     "Kernel.start": () => void state.calls.push(state.settings.tun ? "start tun" : "start"),
     "Kernel.stop": () => void state.calls.push("stop"),
@@ -433,6 +443,16 @@ export function backend() {
       throw new Error("这不是云帆的备份文件");
     },
     "Backups.exportTo": (path: string) => void state.calls.push(`export ${path}`),
+    "Codes.read": () => read(),
+    "Codes.readFile": (path: string) => {
+      state.calls.push(`read ${path}`);
+      return read();
+    },
+    "Codes.ofNode": (name: string) => {
+      if (name !== "A / HK") throw new Error("这个节点的设置写不成分享链接");
+      return { image: NO_PICTURE, link: "trojan://p@a.example:443#HK" };
+    },
+    "Codes.ofSubscription": () => ({ image: NO_PICTURE, link: "https://a.example/sub" }),
     "Kernel.close": (id) => void state.calls.push(`close ${id ?? "all"}`),
     "Rules.list": () => state.rules,
     "Rules.targets": () => ["DIRECT", "PROXY", "REJECT"],

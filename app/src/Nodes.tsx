@@ -46,6 +46,7 @@ import {
 } from "./groups";
 import { loadHistory, testsInWords, testsOf } from "./history";
 import { openPage, openSettings } from "./navigation";
+import { showNodeCode } from "./codes";
 import { hideNode, isLoaded, problem } from "./subscriptions";
 import { NextStep } from "./NextStep";
 import {
@@ -621,6 +622,7 @@ function MemberCard(props: {
   const tests = () => testsOf(props.member.name);
   const actions = (): MenuItem[] => [
     { label: t("nodes.test"), onSelect: () => void testNode(props.member.name) },
+    { label: t("codes.show"), onSelect: () => showNodeCode(props.member.name) },
     { type: "separator" },
     { label: t("nodes.hide"), onSelect: () => void hideNode(props.member.name) },
   ];

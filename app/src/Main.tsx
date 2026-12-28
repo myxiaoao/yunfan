@@ -1,4 +1,5 @@
 import { View } from "nsh";
+import { CodeDialog } from "./CodeDialog";
 import { Connections } from "./Connections";
 import { Logs } from "./Logs";
 import { page } from "./navigation";
@@ -50,6 +51,7 @@ export function Main() {
       <ProposalDialog />
       <Shortcuts />
       <ReportDialog />
+      <CodeDialog />
     </View>
   );
 }

@@ -1,0 +1,41 @@
+_version: 2
+
+codes.title:
+  en: "QR code"
+  zh: "二维码"
+
+codes.show:
+  en: "QR Code…"
+  zh: "二维码…"
+
+codes.detail:
+  en: "Scan it with the proxy app on another device. It contains the password, so anyone who has it can use it."
+  zh: "用其他设备上的代理软件扫描。里面有密码，拿到它的人都能使用。"
+
+codes.copyLink:
+  en: "Copy Link"
+  zh: "复制链接"
+
+codes.fromClipboard:
+  en: "Read Copied Screenshot"
+  zh: "读取复制的截图"
+
+codes.fromFile:
+  en: "Choose Picture…"
+  zh: "选择图片…"
+
+codes.pictures:
+  en: "Pictures"
+  zh: "图片"
+
+codes.nothingCopied:
+  en: "There is no picture on the clipboard. Copy a screenshot of the QR code first."
+  zh: "剪贴板里没有图片，请先截图并复制。"
+
+codes.hint:
+  en: "You can also paste a screenshot of a QR code, or drop a picture here."
+  zh: "也可以粘贴二维码的截图，或把图片拖到这里。"
+
+codes.read:
+  en: "Read from the QR code. Check it, then click Add."
+  zh: "已从二维码读出，确认后点“添加”。"

@@ -18,11 +18,15 @@ objc2-app-kit = { version = "0.3", default-features = false, features = [
   "NSResponder", "NSStatusBarButton", "NSStringDrawing", "NSView", "NSWindow",
 ] }
 objc2-foundation = { version = "0.3", default-features = false, features = [
-  "std", "NSArray", "NSData", "NSDictionary", "NSEnumerator", "NSGeometry", "NSString",
+  "std", "NSArray", "NSData", "NSDictionary", "NSEnumerator", "NSError", "NSGeometry", "NSString",
+] }
+objc2-vision = { version = "0.3", default-features = false, features = [
+  "std", "VNDetectBarcodesRequest", "VNObservation", "VNRequest", "VNRequestHandler", "VNTypes",
 ] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 ureq = "3"
 
 [dev-dependencies]
+qrcodegen = "1.8"
 tempfile = "3"

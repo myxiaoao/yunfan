@@ -412,6 +412,54 @@ test("finds a setting by what people call it, and goes to its place", async () =
   }
 });
 
+test("fills in what a QR code holds, and adds nothing by itself", async () => {
+  const { state, options } = backend();
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-subscriptions");
+  await app.press("id:open-add-subscription");
+  const picture = new URL("./icon.svg", import.meta.url).href;
+  await app.paste("id:add-name", { files: [picture] });
+  await app.waitFor("text:图片里没有找到二维码");
+  state.inPicture = { url: "https://s.example/sub", name: "主力", links: "" };
+  await app.paste("id:add-url", { files: [picture] });
+  await app.waitFor("text:已从二维码读出，确认后点“添加”。");
+  expect(state.subscriptions.length).toBe(1);
+  await app.press("id:add");
+  await app.waitUntil(() => state.subscriptions.at(-1)!.name === "主力");
+  // Nodes go to the other form, one picture after the other.
+  await app.press("id:open-add-subscription");
+  state.inPicture = { url: null, name: "", links: "trojan://p@a.example:443#a" };
+  await app.dropFiles("id:add-url", ["file:///tmp/a%20b.png"]);
+  await app.waitFor("id:node-links");
+  expect(state.calls).toContain("read /tmp/a b.png");
+  state.inPicture = { url: null, name: "", links: "trojan://p@b.example:443#b" };
+  await app.press("id:from-code");
+  await app.press("role:menuitem[选择图片…]");
+  await app.waitUntil(() => state.calls.includes("read /tmp/other.json"));
+  await app.press("id:add");
+  await app.waitUntil(() => state.subscriptions.at(-1)!.nodes.length === 2);
+});
+
+test("shows the QR code of a node and of a subscription", async () => {
+  const { state, options } = backend();
+  state.subscriptions[0]!.nodes.push(node("JP", "vless"));
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-subscriptions");
+  await app.press("id:subscription-more-A");
+  await app.press("role:menuitem[二维码…]");
+  await app.press("id:copy-link");
+  await app.waitFor("text:已复制");
+  expect(app.clipboard()).toBe("https://a.example/sub");
+  await app.press("id:close-code");
+  await app.press("id:toggle");
+  await app.waitFor("text:HK");
+  await app.press("id:page-nodes");
+  await app.waitFor("id:member-A / HK");
+  await app.rightClick("id:member-A / HK");
+  await app.chooseMenuItem("二维码…");
+  await app.waitFor("id:copy-link");
+});
+
 test("goes back to a backup, exports and imports", async () => {
   const { state, options } = backend();
   const app = await open("./src/Preview.tsx", options);

@@ -47,7 +47,7 @@ All of these are off by default, or only accept connections from this Mac:
 
 ## Passwords and subscription links
 
-They are in `~/Library/Application Support/io.github.myxiaoao.yunfan`, unencrypted, and only the current user can read them. Exported backups contain them too, so do not share those.
+They are in `~/Library/Application Support/io.github.myxiaoao.yunfan`, unencrypted, and only the current user can read them. Exported backups contain them too, so do not share those. The QR codes of nodes and subscriptions contain them as well.
 
 Importing a backup replaces your rules and nodes, and so decides where your traffic goes. Only import files you exported yourself. Yunfan refuses a backup with something it never writes itself, such as a setting that starts another program or reads a file of this Mac.
 

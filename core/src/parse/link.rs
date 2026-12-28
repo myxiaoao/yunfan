@@ -98,7 +98,7 @@ fn standard(link: &str, scheme: &str) -> Option<Value> {
 }
 
 /// Whether an address is that of a proxy, and not of a page that a subscription mentions.
-fn is_proxy(link: &str) -> bool {
+pub(crate) fn is_proxy(link: &str) -> bool {
     let Ok(url) = Url::parse(link) else { return true };
     let address = link.split(['#', '?']).next().unwrap_or_default().trim_end_matches('/');
     // The port may be the scheme's own, which `url` leaves out.

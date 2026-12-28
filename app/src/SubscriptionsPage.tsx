@@ -1,12 +1,14 @@
 // Every subscription with its nodes, enabled or not.
-import { signal, View, type Signal } from "nsh";
-import { Subscriptions, type Node, type Subscription } from "app-native";
+import { signal, View, type PasteEvent, type Signal } from "nsh";
+import { Subscriptions, type Found, type Node, type Subscription } from "app-native";
 import type { MenuItem } from "nsh/desktop";
 import { ChainForm } from "./ChainForm";
+import { readClipboard, readDropped, readPasted, readPicked, showSubscriptionCode } from "./codes";
 import { newDraft } from "./drafts";
 import { bytes, date, recent } from "./format";
 import { clauses, counted, listed, t } from "./i18n";
 import { importing, importOwner, importProblem, lookInto, report } from "./imports";
+import { message } from "./kernel";
 import { isAdding, openSettings, setAdding } from "./navigation";
 import { PageBar } from "./PageBar";
 import { NextStep } from "./NextStep";
@@ -91,6 +93,32 @@ const edit = newDraft<Edit>((d) => t("subscriptionsPage.quoted", { name: d.of })
 const byHand = () => way() === "hand";
 const url = signal("");
 const links = signal("");
+/** What came of the last picture. */
+const codeNote = signal("");
+const codeProblem = signal("");
+
+/** Fills the form with what is in a QR code. Whether to add it stays with the user, who sees there what it is. */
+async function takeCode(read: () => Promise<Found | null>) {
+  codeNote.set("");
+  codeProblem.set("");
+  try {
+    const found = await read();
+    if (!found) return;
+    if (found.url == null) {
+      way.set("hand");
+      links.set([links().trim(), found.links].filter((l) => l !== "").join("\n"));
+    } else {
+      way.set("url");
+      url.set(found.url);
+      if (!newName().trim()) newName.set(found.name);
+    }
+    codeNote.set(t("codes.read"));
+  } catch (e) {
+    codeProblem.set(message(e));
+  }
+}
+
+const onPaste = (e: PasteEvent) => void takeCode(() => readPasted(e));
 
 export function SubscriptionsPage() {
   const nodes = () => subscriptions().reduce((sum, s) => sum + s.nodes.length, 0);
@@ -172,15 +200,28 @@ function AddForm() {
     newName.set("");
     if (isLink) url.set("");
     else links.set("");
+    codeNote.set("");
   };
   return (
-    <View class="gap-2">
-      <Tabs
-        accessibilityLabel={t("subscriptionsPage.how")}
-        of={SOURCES}
-        value={way()}
-        onChange={({ value }) => way.set(value)}
-      />
+    <View class="gap-2" onFileDrop={({ uris }) => void takeCode(() => readDropped(uris))}>
+      <View class="flex-row items-center justify-between">
+        <Tabs
+          accessibilityLabel={t("subscriptionsPage.how")}
+          of={SOURCES}
+          value={way()}
+          onChange={({ value }) => way.set(value)}
+        />
+        <If when={way() !== "chain"}>
+          <Dropdown
+            testID="from-code"
+            label={t("codes.title")}
+            items={[
+              { label: t("codes.fromClipboard"), onSelect: () => void takeCode(readClipboard) },
+              { label: t("codes.fromFile"), onSelect: () => void takeCode(readPicked) },
+            ]}
+          />
+        </If>
+      </View>
       <If
         when={way() === "chain"}
         else={
@@ -192,6 +233,7 @@ function AddForm() {
               placeholder={t("subscriptionsPage.nameOptional")}
               autoFocus
               value={newName()}
+              onPaste={onPaste}
               onChange={(e) => newName.set(e.value)}
             />
             <If
@@ -205,10 +247,11 @@ function AddForm() {
                   value={url()}
                   onChange={(e) => url.set(e.value)}
                   onSubmit={add}
+                  onPaste={onPaste}
                 />
               }
             >
-              <LinksField value={links()} onChange={(value) => links.set(value)} />
+              <LinksField value={links()} onChange={(value) => links.set(value)} onPaste={onPaste} />
             </If>
             <Button testID="add" variant="primary" label={t("common.add")} busy={adding()} onPress={add} />
           </View>
@@ -221,12 +264,17 @@ function AddForm() {
           }}
         />
       </If>
+      <If when={way() !== "chain"}>
+        <If when={codeProblem()} else={<Label kind="note">{codeNote() || t("codes.hint")}</Label>}>
+          <Problem text={codeProblem()} />
+        </If>
+      </If>
     </View>
   );
 }
 
 /** Takes share links of nodes. */
-function LinksField(props: { value: string; onChange: (value: string) => void }) {
+function LinksField(props: { value: string; onChange: (value: string) => void; onPaste?: (e: PasteEvent) => void }) {
   return (
     <TextField
       testID="node-links"
@@ -236,6 +284,7 @@ function LinksField(props: { value: string; onChange: (value: string) => void })
       placeholder={t("subscriptionsPage.nodesPlaceholder")}
       value={props.value}
       onChange={(e) => props.onChange(e.value)}
+      onPaste={props.onPaste}
     />
   );
 }
@@ -287,7 +336,12 @@ function Card(props: { of: Subscription }) {
       disabled: isEdited(),
       onSelect: () => void edit.open({ id: id(), of: props.of.name, name: props.of.name, added: "" }),
     },
-    ...(props.of.manual ? [] : [{ label: t("subscriptionsPage.interval"), submenu: intervals() }]),
+    ...(props.of.manual
+      ? []
+      : [
+          { label: t("subscriptionsPage.interval"), submenu: intervals() },
+          { label: t("codes.show"), onSelect: () => showSubscriptionCode(id(), props.of.name) },
+        ]),
     ...(props.of.broughtIn
       ? [
           {

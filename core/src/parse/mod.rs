@@ -26,6 +26,7 @@ pub struct Node {
 
 /// The nodes of a Clash config that is read already.
 pub(crate) use clash::{node as clash_node, parse as clash_nodes};
+pub(crate) use link::is_proxy;
 pub(crate) use singbox::refusal;
 
 pub fn parse(body: &str) -> Result<Vec<Node>> {
@@ -90,7 +91,7 @@ pub fn extras(body: &str) -> Extras {
 }
 
 /// Accepts both alphabets, with or without padding, and wrapped lines.
-fn decode_base64(text: &str) -> Option<String> {
+pub(crate) fn decode_base64(text: &str) -> Option<String> {
     let text: String = text
         .chars()
         .filter(|c| !c.is_whitespace())
