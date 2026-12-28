@@ -6,7 +6,7 @@ use crate::groups::{self, Choice, Nodes};
 use crate::rule_groups;
 use crate::rule_sets;
 use crate::rules::{self, FROM, GROUP, REJECT, bare, rules_mut, target, write};
-use crate::subscription::{Store, unused};
+use crate::subscription::{Store, plain, unused};
 use crate::tr;
 use anyhow::{Context, Result};
 use serde_json::{Map, Value, json};
@@ -79,7 +79,7 @@ pub struct Wish<'a> {
 
 /// `name` is for a file that has none of its own.
 pub fn merge(mut draft: Draft, name: &str, wish: &Wish, template: &mut Value, store: &mut Store) -> Result<Report> {
-    let name = clean(draft.name.as_deref().filter(|n| !n.is_empty()).unwrap_or(name));
+    let name = plain(draft.name.as_deref().filter(|n| !n.is_empty()).unwrap_or(name));
     let mut report = Report { skipped: std::mem::take(&mut draft.skipped), ..Report::default() };
     let source = rules::source(wish.from);
     let refused = draft.nodes.iter().filter(|n| n.outbound.is_err()).map(|n| n.name.clone()).collect();
@@ -124,10 +124,6 @@ struct Names {
 }
 
 /// ` / ` stands between a subscription and its node, so no name has it.
-fn clean(name: &str) -> String {
-    name.replace(" / ", "/").trim().to_owned()
-}
-
 fn add_nodes(
     draft: &mut Draft,
     name: &str,
@@ -164,7 +160,7 @@ fn add_subscriptions(draft: &Draft, store: &mut Store, report: &mut Report) -> R
         let own = match known {
             Some(known) => known,
             None => {
-                let free = store.unused_name(&clean(name));
+                let free = store.unused_name(name);
                 store.add(&free, url)?;
                 report.subscriptions.push(free.clone());
                 free
@@ -187,15 +183,15 @@ fn add_groups(draft: &mut Draft, names: &Names, template: &mut Value, report: &m
     });
     // A group can only hold those that are there, so the ones that others hold come first.
     loop {
-        let waiting: HashSet<String> = left.iter().map(|g| clean(&g.name)).collect();
+        let waiting: HashSet<String> = left.iter().map(|g| plain(&g.name)).collect();
         let (ready, rest): (Vec<Group>, Vec<Group>) =
-            left.into_iter().partition(|g| !g.members.iter().any(|m| waiting.contains(&clean(m))));
+            left.into_iter().partition(|g| !g.members.iter().any(|m| waiting.contains(&plain(m))));
         left = rest;
         if ready.is_empty() {
             break;
         }
         for group in ready {
-            let name = clean(&group.name);
+            let name = plain(&group.name);
             let mut new = group_of(&group, &name, draft, names, template);
             // It held nodes, and what is left of it would only go directly.
             let direct = direct_index(template).and_then(|i| groups::choices(template).get(i).cloned());
@@ -225,15 +221,17 @@ fn add_groups(draft: &mut Draft, names: &Names, template: &mut Value, report: &m
                 continue;
             }
             report.picks_by_name |= by_name(&new);
-            match groups::save(template, old.as_ref().map(|g| g.name.as_str()), &new) {
+            // One the user changed starts with what they made its first.
+            let starts_as_there = old.is_none() || groups::has_start(template, &name);
+            let saved = groups::save(template, old.as_ref().map(|g| g.name.as_str()), &new);
+            // The file's first member is the one in use there until somebody chooses.
+            let first = group.members.first().filter(|m| new.choice == Choice::User && names.nodes.contains(*m));
+            if let (Ok(()), true, Some(first), Some(owner)) = (&saved, starts_as_there, first, &names.owner) {
+                groups::start_with(template, &name, &format!("{}{first}", tag_prefix(owner)))?;
+            }
+            match saved {
                 Ok(()) if old.is_some() => {}
                 Ok(()) => {
-                    // The file's first member is the one in use there until somebody chooses.
-                    let first =
-                        group.members.first().filter(|m| new.choice == Choice::User && names.nodes.contains(*m));
-                    if let (Some(first), Some(owner)) = (first, &names.owner) {
-                        groups::start_with(template, &name, &format!("{}{first}", tag_prefix(owner)))?;
-                    }
                     let members = words(&group, names);
                     report.groups.push(NewGroup { name, choice: new.choice, members });
                 }
@@ -321,7 +319,7 @@ fn outbound(policy: &str, draft: &Draft, template: &Value) -> Option<String> {
     if policy == "DIRECT" {
         return known.get(direct_index(template)?).cloned();
     }
-    Some(clean(policy)).filter(|p| known.contains(p))
+    Some(plain(policy)).filter(|p| known.contains(p))
 }
 
 /// Gives the name here for the address of each set.

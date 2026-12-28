@@ -165,6 +165,11 @@ pub(crate) fn start_with(template: &mut Value, name: &str, node: &str) -> Result
     Ok(())
 }
 
+/// Whether it still starts the way [`start_with`] had it.
+pub(crate) fn has_start(template: &Value, name: &str) -> bool {
+    find(template, name).is_ok_and(|index| !template["outbounds"][index]["nodes"][FIRST].is_null())
+}
+
 /// Lets these groups hold all nodes too, after what they have. One that holds some keeps to those.
 pub fn add_nodes(template: &mut Value, names: &[String]) -> Result<()> {
     for name in names {

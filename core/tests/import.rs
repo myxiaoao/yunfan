@@ -357,6 +357,13 @@ fn starts_a_group_where_the_file_does() {
     // The kernel uses the first, until somebody chooses.
     assert_eq!(members(&t, &store, "AI"), Some(json!(["file / HK", "DIRECT"])));
     assert_eq!(members(&t, &store, "Home"), Some(json!(["DIRECT", "file / HK"])));
+    // Neither does it go directly when the file comes in again, and what the user added stays.
+    let from_file = store.subscriptions[0].id.clone();
+    store.add_nodes(&from_file, "trojan://p@d.example:443#mine").unwrap();
+    import(text, &mut t, &mut store);
+    assert_eq!(members(&t, &store, "AI"), Some(json!(["file / HK", "DIRECT"])));
+    let names: Vec<_> = store.subscriptions[0].nodes.iter().map(|n| n.name.as_str()).collect();
+    assert_eq!(names, ["US", "HK", "mine"]);
     // What has no node left would go directly, so it does not come in, and neither do its rules.
     assert_eq!(members(&t, &store, "Gone"), None);
     assert!(!shown(&t).iter().any(|r| r.contains("gone.example")));
@@ -370,6 +377,8 @@ fn starts_a_group_where_the_file_does() {
     // What the user makes of the group counts.
     let group = groups::list(&t).into_iter().find(|g| g.name == "AI").unwrap();
     groups::save(&mut t, Some("AI"), &group).unwrap();
+    assert_eq!(members(&t, &store, "AI"), Some(json!(["DIRECT", "B / HK"])));
+    import(text, &mut t, &mut store);
     assert_eq!(members(&t, &store, "AI"), Some(json!(["DIRECT", "B / HK"])));
 }
 

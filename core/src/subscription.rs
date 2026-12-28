@@ -11,7 +11,7 @@ use std::fs;
 use std::io::Write;
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::OpenOptionsExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// Providers pick the format by client name. Clash YAML is the one nearly all of them serve, and it
@@ -76,6 +76,9 @@ pub struct Subscription {
     /// What tells the file that nodes without an address came from.
     #[serde(default)]
     pub from: Option<String>,
+    /// The names of the nodes the user added to those since, which stay when the file comes in again.
+    #[serde(default)]
+    pub added: Vec<String>,
 }
 
 /// Which nodes a download brought and took away.
@@ -310,7 +313,9 @@ impl Store {
     /// they have, another one when that is taken.
     pub(crate) fn put_manual(&mut self, name: &str, from: &str, nodes: Vec<Node>) -> Result<String> {
         if let Some(same) = self.subscriptions.iter_mut().find(|s| s.is_manual() && s.from.as_deref() == Some(from)) {
-            (same.nodes, same.enabled) = (nodes, true);
+            let added = std::mem::take(&mut same.nodes).into_iter().filter(|n| same.added.contains(&n.name));
+            same.nodes = nodes.into_iter().chain(added).collect();
+            same.enabled = true;
             return Ok(same.name.clone());
         }
         let name = self.unused_name(name);
@@ -343,12 +348,17 @@ impl Store {
     }
 
     pub(crate) fn unused_name(&self, name: &str) -> String {
-        unused(name, |name| self.subscriptions.iter().all(|s| s.name != name))
+        unused(&plain(name), |name| self.subscriptions.iter().all(|s| s.name != name))
     }
 
     /// Adds more nodes to those put in by hand.
     pub fn add_nodes(&mut self, id: &str, text: &str) -> Result<()> {
-        self.manual(id)?.nodes.extend(parse_manual(text)?);
+        let subscription = self.manual(id)?;
+        let nodes = parse_manual(text)?;
+        if subscription.from.is_some() {
+            subscription.added.extend(nodes.iter().map(|n| n.name.clone()));
+        }
+        subscription.nodes.extend(nodes);
         Ok(())
     }
 
@@ -420,6 +430,7 @@ impl Store {
             news: None,
             hidden: vec![],
             from: None,
+            added: vec![],
         });
         Ok(self.subscriptions.last_mut().expect("just pushed"))
     }
@@ -454,15 +465,20 @@ impl Store {
     }
 
     fn free_name(&self, name: &str, own_id: Option<&str>) -> Result<String> {
-        let name = name.trim();
+        let name = plain(name);
         if name.is_empty() {
             bail!(tr!("请填写名称", "Enter a name"));
         }
         if self.subscriptions.iter().any(|s| s.name == name && Some(s.id.as_str()) != own_id) {
             bail!(tr!("名称已被使用：{name}", "The name is taken: {name}"));
         }
-        Ok(name.into())
+        Ok(name)
     }
+}
+
+/// A name without what stands between those of a subscription and its node.
+pub(crate) fn plain(name: &str) -> String {
+    name.replace(" / ", "/").trim().to_owned()
 }
 
 /// The host of an address, without what may be a password.
@@ -499,7 +515,10 @@ fn check_url(url: &str) -> Result<()> {
 }
 
 pub fn write_private(path: &Path, bytes: &[u8]) -> Result<()> {
-    let temp = path.with_extension("tmp");
+    // Beside a file the user chose there may be others of theirs: no name they could have.
+    let mut temp = path.as_os_str().to_owned();
+    temp.push(".yunfan-tmp");
+    let temp = PathBuf::from(temp);
     let _ = fs::remove_file(&temp);
     let mut file = fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&temp)?;
     file.write_all(bytes)?;
@@ -721,6 +740,24 @@ mod tests {
         // A new month starts anew, and so does what is used up.
         assert_eq!((after(11, 5, None), after(13, 25, None)), (None, Some(20)));
         assert_eq!(after(14, 100, None), None);
+    }
+
+    #[test]
+    fn writes_over_no_other_file() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("work.tmp"), "theirs").unwrap();
+        write_private(&dir.path().join("work.json"), b"ours").unwrap();
+        assert_eq!(fs::read_to_string(dir.path().join("work.tmp")).unwrap(), "theirs");
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);
+    }
+
+    #[test]
+    fn keeps_what_parts_a_node_from_its_subscription_out_of_names() {
+        let mut store = Store::default();
+        assert_eq!(store.add("Work / Backup", "https://a.example").unwrap().name, "Work/Backup");
+        let id = store.subscriptions[0].id.clone();
+        store.edit(&id, "A / B", None).unwrap();
+        assert_eq!(store.subscriptions[0].name, "A/B");
     }
 
     #[test]

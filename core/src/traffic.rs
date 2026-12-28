@@ -9,7 +9,7 @@ use std::fs;
 use std::path::Path;
 
 const FILE: &str = "traffic.json";
-const KEPT_DAYS: usize = 90;
+pub const KEPT_DAYS: usize = 90;
 /// The nodes and programs a day that is over keeps, those that moved the most.
 const KEPT_NAMES: usize = 50;
 
@@ -66,6 +66,12 @@ impl Traffic {
     pub fn load(dir: &Path) -> Self {
         let stored = fs::read(dir.join(FILE)).ok().and_then(|b| serde_json::from_slice(&b).ok());
         stored.unwrap_or_default()
+    }
+
+    /// Without the days that are too long ago, also for one who uses the app now and then.
+    pub fn kept(mut self, oldest: &str) -> Self {
+        self.0.retain(|day, _| day.as_str() >= oldest);
+        self
     }
 
     pub fn save(&self, dir: &Path) -> Result<()> {
@@ -189,6 +195,7 @@ mod tests {
         assert_eq!(traffic.0.len(), KEPT_DAYS);
         assert_eq!(traffic.0["2026-050"].programs.len(), KEPT_NAMES);
         assert!(!traffic.0["2026-050"].programs.contains_key("0"));
+        assert_eq!(traffic.kept("2026-090").0.len(), 10);
     }
 
     #[test]

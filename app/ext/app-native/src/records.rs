@@ -4,7 +4,7 @@ use crate::kernel::lock;
 use core_lib::api::Snapshot;
 use core_lib::hits::Hits;
 use core_lib::sites::Sites;
-use core_lib::traffic::{Traffic, date};
+use core_lib::traffic::{KEPT_DAYS, Traffic, date};
 use std::path::Path;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -27,7 +27,7 @@ pub fn with<R>(dir: &Path, f: impl FnOnce(&mut Records) -> R) -> R {
     let mut records = lock(&RECORDS);
     f(records.get_or_insert_with(|| Records {
         hits: Hits::load(dir),
-        traffic: Traffic::load(dir),
+        traffic: Traffic::load(dir).kept(&date(KEPT_DAYS as u32 - 1)),
         sites: Sites::default(),
         saved: Instant::now(),
     }))
