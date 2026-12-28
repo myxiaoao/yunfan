@@ -9,7 +9,8 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-const SAVE_EVERY: Duration = Duration::from_secs(60);
+/// All of it is written each time, which is a lot after some weeks. Only a crash loses what came since.
+const SAVE_EVERY: Duration = Duration::from_secs(5 * 60);
 
 pub struct Records {
     pub hits: Hits,

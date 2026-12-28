@@ -101,6 +101,11 @@ pub fn follow(dir: &Path) {
             &tr!("更换局域网 DNS 失败", "Could not change the LAN DNS server"),
             kernel::follow_router(&dir),
         );
+        // Without any there is nothing to look for, twice a minute all day.
+        let has_any = kernel::load_template(&dir).is_ok_and(|t| !networks::list(&t).is_empty());
+        if !has_any && load(&dir).is_none() {
+            return;
+        }
         let router = match networks::router() {
             Some(router) => {
                 UNKNOWN.store(0, Ordering::Relaxed);
