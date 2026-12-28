@@ -1,5 +1,5 @@
 // How much went through the kernel in the last days, by node, by program and by day.
-import { cleanup, resource, signal, View, type JSX } from "nsh";
+import { resource, signal, View, type JSX } from "nsh";
 import { Traffic, type Share } from "app-native";
 import { sendTo, whereTo } from "./ConnectionDetails";
 import { sitesOf } from "./domains";
@@ -7,6 +7,7 @@ import { bytes, date } from "./format";
 import { t } from "./i18n";
 import { PageBar } from "./PageBar";
 import { targetName } from "./rules";
+import { keepLooking } from "./seen";
 import { SpeedCard } from "./SpeedCard";
 import type { MenuItem } from "nsh/desktop";
 import { Button } from "./ui/button";
@@ -52,12 +53,11 @@ export const mostOf = (days: { down: number; up: number }[]) => Math.max(0, ...d
 export function TrafficView(props: { tabs: JSX.Element }) {
   const summary = resource(range, (days) => Traffic.summary(days));
   const hosts = resource(() => Traffic.hosts());
-  const timer = setInterval(() => {
+  keepLooking(() => {
     summary.refetch();
     hosts.refetch();
   }, REFRESH_MS);
   const sites = () => sitesOf(hosts() ?? []).slice(0, NAMED);
-  cleanup(() => clearInterval(timer));
   const clear = async () => {
     const goOn = await confirm({
       title: t("trafficView.askClear"),

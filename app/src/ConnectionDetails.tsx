@@ -6,9 +6,9 @@ import { deviceAt } from "./devices";
 import { isAddress, siteOf } from "./domains";
 import { exitPlace, exitIp } from "./exits";
 import { bytes, dateTime, delayText, duration, rate } from "./format";
-import { linesOf } from "./groups";
+import { delayOf, linesOf } from "./groups";
 import { clauses, t, type TranslationKey } from "./i18n";
-import { disconnect, groups, snapshot } from "./kernel";
+import { disconnect, snapshot } from "./kernel";
 import { showLog } from "./Logs";
 import { showRule } from "./RulePanels";
 import { addRule, targetName, targets } from "./rules";
@@ -50,11 +50,8 @@ export function ConnectionDetails(props: { of: Connection; onClose: () => void }
     () => Kernel.failureOf(props.of.source).catch(() => null),
   );
   const delay = () => {
-    const tag = props.of.chain[0];
-    const member = groups()
-      .flatMap((g) => g.members)
-      .find((m) => m.name === tag);
-    return member?.delay != null ? delayText(member.delay) : "";
+    const ms = delayOf(props.of.chain[0] ?? "");
+    return ms == null ? "" : delayText(ms);
   };
   const stops = (): Stop[] => {
     const now = c();

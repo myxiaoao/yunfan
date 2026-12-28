@@ -1,5 +1,5 @@
 // The settings of the networks with a mode or a way of their own.
-import { cleanup, View } from "nsh";
+import { View } from "nsh";
 import type { MenuItem } from "nsh/desktop";
 import type { Network } from "app-native";
 import { clauses, t } from "./i18n";
@@ -20,6 +20,7 @@ import {
   saveNetwork,
 } from "./networks";
 import { targetName } from "./rules";
+import { keepLooking } from "./seen";
 import { changing, reportProblem } from "./settings";
 import { ProblemOf, Settings } from "./SettingRow";
 import { Button } from "./ui/button";
@@ -35,8 +36,7 @@ const same = () => t("networksGroup.same");
 export function NetworksGroup() {
   const load = () => loadNetworks().catch((e) => reportProblem("networks", message(e)));
   void load();
-  const timer = setInterval(() => void load(), REFRESH_MS);
-  cleanup(() => clearInterval(timer));
+  keepLooking(load, REFRESH_MS);
   const router = () => currentRouter();
   const isNew = () => networkDraft() !== null && !isKnown(networkDraft()!.router);
   const detail = () => {

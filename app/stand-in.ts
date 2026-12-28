@@ -349,10 +349,11 @@ export function backend() {
     "Kernel.stop": () => void state.calls.push("stop"),
     "Kernel.terminate": () => void state.calls.push("terminate"),
     "Kernel.cleanUp": () => void state.calls.push("clean up"),
-    "Kernel.poll": (_listed: boolean, onlyAlive: boolean) => {
+    "Kernel.poll": (listed: boolean, onlyAlive: boolean) => {
       state.polls.push(onlyAlive ? "alive" : "all");
       const next = state.poll();
-      return onlyAlive ? null : next;
+      if (onlyAlive || !next) return null;
+      return listed ? next : { ...next, connections: [] };
     },
     "Kernel.memory": () => ({
       app: 82 * 2 ** 20,

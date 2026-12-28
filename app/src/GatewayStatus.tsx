@@ -1,10 +1,11 @@
 // Whether the gateway has all it needs, what to type in on other devices, and which of them came.
-import { cleanup, Clipboard, signal, View } from "nsh";
+import { Clipboard, signal, View } from "nsh";
 import { showDevices } from "./connection-view";
 import { loadDevices, titleOf } from "./devices";
 import { devicesThere, gateway, lookAtGateway } from "./gateway";
 import { counted, listed, t } from "./i18n";
 import { isRunning } from "./kernel";
+import { keepLooking } from "./seen";
 import { changing, setKeepAwake, settings } from "./settings";
 import { Button } from "./ui/button";
 import { Switch } from "./ui/choice";
@@ -22,8 +23,7 @@ export function GatewayStatus() {
     void loadDevices();
   };
   look();
-  const timer = setInterval(look, REFRESH_MS);
-  cleanup(() => clearInterval(timer));
+  keepLooking(look, REFRESH_MS);
   return (
     <If when={gateway()}>
       {(now) => {

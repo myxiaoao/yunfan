@@ -1,5 +1,5 @@
 // The settings of the ports with a way of their own.
-import { cleanup, Clipboard, signal, View } from "nsh";
+import { Clipboard, signal, View } from "nsh";
 import type { MenuItem } from "nsh/desktop";
 import { Ports, type Port, type PortRule } from "app-native";
 import { clauses, counted, listed, t } from "./i18n";
@@ -26,6 +26,7 @@ import { ProblemOf, Settings } from "./SettingRow";
 import { ConditionFields, isAboutProgram } from "./RulePanels";
 import { RightsNotice } from "./RulesTabs";
 import { targetName } from "./rules";
+import { keepLooking } from "./seen";
 import { changing, reportProblem } from "./settings";
 import { Button, Disclosure, IconButton } from "./ui/button";
 import { confirm } from "./ui/dialog";
@@ -43,10 +44,9 @@ const REFRESH_MS = 5000;
 export function PortsGroup() {
   void loadPorts().catch((e) => reportProblem("ports", message(e)));
   // One that another program had is open again without anybody's doing.
-  const timer = setInterval(() => {
+  keepLooking(() => {
     if (ports().some((p) => p.taken)) void loadPorts().catch(() => {});
   }, REFRESH_MS);
-  cleanup(() => clearInterval(timer));
   const isAdding = () => portDraft()?.old === null;
   const isShown = signal(false);
   const showExtension = async () => {

@@ -31,6 +31,12 @@ export function lacksNodes(group: Group): boolean {
   return hasSome && group.selectable && !group.takesNodes;
 }
 
+/** Milliseconds of the last test of a node, 0 without an answer; `undefined` before any. */
+export const delayOf = (node: string) =>
+  groups()
+    .flatMap((g) => g.members)
+    .find((m) => m.name === node && m.delay != null)?.delay;
+
 export const isNode = (member: Member) => member.name.includes(NODE_MARK);
 
 /** Other groups and the direct way first, as they are. Then the fastest, then those that do not answer,

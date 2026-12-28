@@ -61,7 +61,7 @@ nodes.switching:
   zh: "切换节点或模式时，经过它的连接会断开，软件一般会自动重新连接。"
 
 nodes.unused:
-  en: "The chosen node has no effect right now"
+  en: "the chosen node has no effect right now"
   zh: "选择的节点暂时不起作用"
 
 nodes.onlyMain:

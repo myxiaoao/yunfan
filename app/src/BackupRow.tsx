@@ -102,8 +102,9 @@ export function BackupRow() {
         filters: FILTERS,
       });
       if (!path) return null;
-      await Backups.exportTo(path, password);
+      // Before that, as what goes wrong is told on the page.
       asking.set(null);
+      await Backups.exportTo(path, password);
       return password ? t("backupRow.exportedLocked") : t("backupRow.exported");
     });
   const choices = () =>

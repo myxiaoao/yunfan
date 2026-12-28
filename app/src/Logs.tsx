@@ -1,9 +1,10 @@
 // The logs of the kernel and of the app, newest at the end. A search goes through all that is kept.
-import { cleanup, Clipboard, resource, signal, View, type Resource } from "nsh";
+import { Clipboard, resource, signal, View, type Resource } from "nsh";
 import type { MenuItem } from "nsh/desktop";
 import { Kernel, type LogLine } from "app-native";
 import { counted, t } from "./i18n";
 import { openPage } from "./navigation";
+import { keepLooking } from "./seen";
 import { PageBar } from "./PageBar";
 import { Button, IconButton } from "./ui/button";
 import { Tabs } from "./ui/choice";
@@ -73,8 +74,7 @@ export function Logs() {
       return before && mark(before) === mark(next) ? before : next;
     },
   );
-  const timer = setInterval(() => !paused() && log.refetch(), REFRESH_MS);
-  cleanup(() => clearInterval(timer));
+  keepLooking(() => !paused() && log.refetch(), REFRESH_MS);
 
   const shown = () => log() ?? [];
   const nothing = () => {

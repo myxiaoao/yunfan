@@ -33,7 +33,7 @@ overview.today:
   zh: "今天"
 
 overview.byNode:
-  en: "Through nodes"
+  en: "Via nodes"
   zh: "经过节点"
 
 overview.rest:
@@ -163,3 +163,7 @@ overview.quickest:
 overview.usedToday:
   en: "%{size} used today"
   zh: "今天用了 %{size}"
+
+overview.exitSilent:
+  en: "No answer"
+  zh: "检测时没有响应"

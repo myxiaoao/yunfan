@@ -1,5 +1,5 @@
 // The other devices of the network that use the proxy, and where each goes.
-import { cleanup, View, type JSX } from "nsh";
+import { View, type JSX } from "nsh";
 import type { MenuItem } from "nsh/desktop";
 import type { Device } from "app-native";
 import { devices, devicesProblem, loadDevices, saveDevice, savingDevice, titleOf } from "./devices";
@@ -11,6 +11,7 @@ import { counted, t } from "./i18n";
 import { openSettings } from "./navigation";
 import { PageBar } from "./PageBar";
 import { targetName, targets } from "./rules";
+import { keepLooking } from "./seen";
 import { settings } from "./settings";
 import { Button } from "./ui/button";
 import { Clipped } from "./ui/clipped";
@@ -33,8 +34,7 @@ const naming = newDraft<{ key: string; title: string; name: string }>((d) =>
 /** `tabs` are those of the page it is a view of. */
 export function DevicesView(props: { tabs: JSX.Element }) {
   void loadDevices();
-  const timer = setInterval(() => void loadDevices(), REFRESH_MS);
-  cleanup(() => clearInterval(timer));
+  keepLooking(loadDevices, REFRESH_MS);
   const isShared = () => settings().share !== "off";
   const nothing = () => {
     if (!devices()) return "";

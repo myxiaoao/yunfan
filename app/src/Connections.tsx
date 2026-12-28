@@ -1,5 +1,5 @@
 // The live table of connections, and those that ended.
-import { cleanup, Clipboard, resource, signal, View, windowSize, type Resource } from "nsh";
+import { Clipboard, resource, signal, View, windowSize, type Resource } from "nsh";
 import { Menu, type MenuItem } from "nsh/desktop";
 import { Kernel, type Connection } from "app-native";
 import {
@@ -25,6 +25,7 @@ import { disconnect, disconnectAll, snapshot, status } from "./kernel";
 import { PageBar } from "./PageBar";
 import { rulesProblem } from "./rules";
 import { inField, matchesFields } from "./search";
+import { keepLooking } from "./seen";
 import { settings } from "./settings";
 import { TrafficView } from "./TrafficView";
 import { IconButton } from "./ui/button";
@@ -274,9 +275,8 @@ function ConnectionTable() {
     // An equal list would still draw the table again.
     return before && next.length === before.length && next[0]?.id === before[0]?.id ? before : next;
   });
-  const timer = setInterval(() => showClosed() && closed.refetch(), REFRESH_MS);
+  keepLooking(() => showClosed() && closed.refetch(), REFRESH_MS);
   void loadDevices();
-  cleanup(() => clearInterval(timer));
   const clearClosed = () => {
     Kernel.clearClosed();
     closed.mutate([]);

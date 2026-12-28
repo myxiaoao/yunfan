@@ -1,12 +1,24 @@
 // The first page: a board of cards, each about one thing, that says at a look how it stands.
-import { cleanup, resource, View, windowSize } from "nsh";
+import { resource, View, windowSize } from "nsh";
 import { Traffic } from "app-native";
-import { ROOM_FOR_FOUR, showsAll } from "./connection-view";
-import { exitIp, exitPlace } from "./exits";
+import { feed, ROOM_FOR_FOUR, showsAll } from "./connection-view";
+import { exitIp, exitPlace, isChecked } from "./exits";
 import { delayText } from "./format";
 import { currentNode, decidingGroup, kindOfWay, linesOf } from "./groups";
 import { clauses, counted, t } from "./i18n";
-import { isRunning, mode, modeLabel, MODES, restarting, snapshot, setMode, status, toggle } from "./kernel";
+import {
+  isRunning,
+  mode,
+  modeLabel,
+  MODES,
+  proxyProblem,
+  proxyTaken,
+  restarting,
+  snapshot,
+  setMode,
+  status,
+  toggle,
+} from "./kernel";
 import { openPage, openSettings, setRulesView, type Page as PageName } from "./navigation";
 import { checkNetwork } from "./network";
 import { NextStep } from "./NextStep";
@@ -26,6 +38,7 @@ import { PageBar } from "./PageBar";
 import { SpeedCard } from "./SpeedCard";
 import { attentionOn } from "./reminders";
 import { isPaused, isRest, openRules, rules } from "./rules";
+import { keepLooking } from "./seen";
 import { changing, setSystemProxy, setTun, settings } from "./settings";
 import { statusNote, statusText, statusTone } from "./status";
 import { step } from "./steps";
@@ -46,12 +59,12 @@ const WEEK = 7;
 export function Overview() {
   openRules();
   const today = resource(() => Traffic.summary(1));
-  const week = resource(() => Traffic.summary(WEEK));
-  const timer = setInterval(() => {
+  const showsWeek = () => showsAll() || feed() === "week";
+  const week = resource(showsWeek, () => Traffic.summary(WEEK));
+  keepLooking(() => {
     today.refetch();
-    week.refetch();
+    if (showsWeek()) week.refetch();
   }, REFRESH_MS);
-  cleanup(() => clearInterval(timer));
   /** Before there is a kernel and a node, nothing else here would say anything. */
   const isNew = () => step() === "install" || step() === "subscribe";
   const isWide = () => windowSize().width >= ROOM_FOR_FOUR;
@@ -175,16 +188,21 @@ function Way() {
       ? t("overview.byRules", { rules: counted("rule", inUse()) })
       : t("overview.all");
   };
-  const takers = () =>
-    clauses([settings().tun ? t("sidebar.tun") : "", settings().systemProxy ? t("sidebar.systemProxy") : ""]);
+  const takers = () => clauses([settings().tun ? t("sidebar.tun") : "", isProxySet() ? t("sidebar.systemProxy") : ""]);
+  /** Another program can have taken it. */
+  const isProxySet = () => settings().systemProxy && !proxyTaken() && !proxyProblem();
   /** What goes through no node comes out of this network. */
   const exit = () => {
-    if (!node()) return { name: NONE };
+    if (!node() || kind() === "blocked") return { name: NONE };
     if (kind() !== "node") return { name: t("overview.ownNetwork") };
     return exitPlace(name())
       ? { name: exitPlace(name()), detail: exitIp(name()) }
-      : { name: t("overview.exitUnknown") };
+      : { name: t(isChecked(name()) ? "overview.exitSilent" : "overview.exitUnknown") };
   };
+  /** The other modes leave the rules out. */
+  const howMany = () => (mode() === "rule" && inUse() ? counted("rule", inUse()) : "");
+  const about = () =>
+    clauses([node()?.delay == null ? "" : delayText(node()!.delay!), kind() === "node" ? linesOf(name()).source : ""]);
   const stops = (): Stop[] => [
     {
       icon: "laptop",
@@ -196,21 +214,18 @@ function Way() {
       icon: "route",
       kind: t("overview.choice"),
       name: isRunning() ? modeLabel() : NONE,
-      detail: inUse() ? counted("rule", inUse()) : "",
+      detail: howMany(),
       testID: "way-rules",
-      accessibilityLabel: t("overview.seeRules"),
+      accessibilityLabel: clauses([isRunning() ? modeLabel() : "", howMany(), t("overview.seeRules")]),
       onPress: () => openPage("rules"),
     },
     {
       icon: "anchor",
       kind: decidingGroup()?.name ?? t("overview.node"),
       name: title(),
-      detail: clauses([
-        node()?.delay == null ? "" : delayText(node()!.delay!),
-        kind() === "node" ? linesOf(name()).source : "",
-      ]),
+      detail: about(),
       testID: "way-node",
-      accessibilityLabel: t("sidebar.switchNode", { node: title() }),
+      accessibilityLabel: clauses([t("sidebar.switchNode", { node: title() }), about()]),
       onPress: node() ? openChoice : undefined,
     },
     { icon: "globe", kind: t("overview.exit"), ...exit() },
@@ -228,7 +243,7 @@ function Way() {
         </If>
       </Voyage>
       <View class="gap-4 px-4 pt-2 pb-4">
-        <Route of={stops()} tone={tone()} />
+        <Route testID="way" of={stops()} tone={tone()} />
         <Controls />
       </View>
     </Card>

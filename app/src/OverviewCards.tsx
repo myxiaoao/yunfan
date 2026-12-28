@@ -1,14 +1,15 @@
 // The cards of the first page that sum up another one, each with the way there.
-import { cleanup, effect, signal, View, type JSX } from "nsh";
+import { effect, signal, View, type JSX } from "nsh";
 import { Subscriptions, type Connection, type Group, type Share, type TrafficSummary } from "app-native";
 import { maker } from "./ConnectionDetails";
 import { feed, isTight, showsAll, view, type Feed } from "./connection-view";
 import { checkExits, checkingExits, exitsProblem, servicesOf, type Service } from "./exits";
 import { bytes, date, delayText, recent } from "./format";
-import { alikeGroups, currentNode, kindOfWay, linesOf, nodeBehind } from "./groups";
-import { counted, t } from "./i18n";
+import { alikeGroups, currentNode, delayOf, kindOfWay, linesOf, nodeBehind } from "./groups";
+import { clauses, counted, t } from "./i18n";
 import { groups, isRunning, loadMemory, memory, restart, restarting, snapshot } from "./kernel";
 import { openPage } from "./navigation";
+import { keepLooking } from "./seen";
 import { showGroup } from "./policies";
 import { restartApp } from "./relaunch";
 import { isNearlyUsed } from "./reminders";
@@ -17,7 +18,7 @@ import { Bars, daysOf, mostOf, nameOfProgram, sum, wayOfNode } from "./TrafficVi
 import { Button, IconButton, Tile } from "./ui/button";
 import { ChartKeys, DayChart, Split, type Part } from "./ui/chart";
 import { Tabs } from "./ui/choice";
-import { Clipped } from "./ui/clipped";
+import { Clipped, Hint } from "./ui/clipped";
 import { Icon } from "./ui/icon";
 import { Baseline, Figure, Label } from "./ui/label";
 import { Problem } from "./ui/layout";
@@ -132,6 +133,7 @@ export function SubscriptionCard(props: { today: TrafficSummary | null }) {
                 {t("overview.leftOf", { total: bytes(s().total!) })}
               </Label>
             </If>
+            <If when={s().error}>{(why) => <Clipped kind="note" tone="danger" text={why()} />}</If>
             <Each
               of={[
                 share() == null ? quickest() : "",
@@ -246,8 +248,7 @@ export function Programs() {
     isRunning();
     void loadMemory();
   });
-  const timer = setInterval(() => void loadMemory(), MEMORY_MS);
-  cleanup(() => clearInterval(timer));
+  keepLooking(loadMemory, MEMORY_MS);
   const upTo = () => (memory()?.kernelWithShared ? "≤ " : "");
   return (
     <View class="flex-row flex-wrap items-center justify-center gap-x-6">
@@ -392,7 +393,11 @@ function Busiest() {
         <View class="absolute inset-x-0 top-0">
           <Each of={shown()} key={(c: Connection) => c.id}>
             {(c) => (
-              <Tile accessibilityLabel={`${maker(c())} ${c().host}`} class="min-h-7 justify-center" onPress={seeAll}>
+              <Tile
+                accessibilityLabel={clauses([`${maker(c())} ${c().host}`, wayInWords(c()), bytes(moved(c()))])}
+                class="min-h-7 justify-center"
+                onPress={seeAll}
+              >
                 <View class="flex-row items-center gap-3">
                   <Baseline>
                     <Clipped class={isTight() ? "w-24" : "w-32"} text={maker(c()) || t("trafficView.unknown")} />
@@ -402,7 +407,9 @@ function Busiest() {
                     </If>
                   </Baseline>
                   <If when={isTight()}>
-                    <WayMark of={kindOfWay(c().chain[0] ?? "")} />
+                    <View class="p-1" tooltip={<Hint text={wayInWords(c())} />}>
+                      <WayMark of={kindOfWay(c().chain[0] ?? "")} />
+                    </View>
                   </If>
                   <Label kind="note" class="w-16 text-end tabular-nums">
                     {bytes(moved(c()))}
@@ -417,6 +424,8 @@ function Busiest() {
   );
 }
 
+const wayInWords = (c: Connection) => linesOf(nodeBehind(c.chain[0] ?? "")).title;
+
 function Way(props: { of: string; class: string }) {
   return (
     <View class={`flex-row items-center gap-1.5 ${props.class}`}>
@@ -429,10 +438,13 @@ function Way(props: { of: string; class: string }) {
 /** The groups there is something to choose in, and what each leads to. */
 export function GroupsCard() {
   const own = () => groups().filter((g) => !alikeGroups().includes(g));
-  const delayOf = (g: Group) =>
-    groups()
-      .flatMap((other) => other.members)
-      .find((m) => m.name === nodeBehind(g.now) && m.delay != null)?.delay;
+  const delay = (g: Group) => delayOf(nodeBehind(g.now));
+  const inWords = (g: Group) =>
+    clauses([
+      t("overview.seeGroup", { name: g.name }),
+      linesOf(nodeBehind(g.now)).title,
+      delay(g) == null ? "" : delayText(delay(g)!),
+    ]);
   const see = (name: string) => {
     showGroup(name);
     openPage("nodes");
@@ -456,7 +468,7 @@ export function GroupsCard() {
             {(group) => (
               <Tile
                 testID={`see-group-${group().name}`}
-                accessibilityLabel={t("overview.seeGroup", { name: group().name })}
+                accessibilityLabel={inWords(group())}
                 class="min-h-7 justify-center"
                 onPress={() => see(group().name)}
               >
@@ -466,10 +478,10 @@ export function GroupsCard() {
                     <Way of={group().now} class="min-w-0 flex-1" />
                     <Label
                       kind="note"
-                      tone={delayOf(group()) === 0 ? "danger" : undefined}
+                      tone={delay(group()) === 0 ? "danger" : undefined}
                       class="w-16 text-end tabular-nums"
                     >
-                      {delayOf(group()) == null ? "" : delayText(delayOf(group())!)}
+                      {delay(group()) == null ? "" : delayText(delay(group())!)}
                     </Label>
                   </Baseline>
                 </View>
@@ -488,7 +500,7 @@ export function GroupsCard() {
                 {(group) => (
                   <Tile
                     testID={`see-group-${group().name}`}
-                    accessibilityLabel={t("overview.seeGroup", { name: group().name })}
+                    accessibilityLabel={inWords(group())}
                     class="min-h-7 justify-center"
                     onPress={() => see(group().name)}
                   >

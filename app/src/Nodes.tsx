@@ -1,5 +1,5 @@
 // The policy groups, and the choice of a member in each.
-import { computed, cleanup, signal, View } from "nsh";
+import { computed, effect, signal, View, windowSize } from "nsh";
 import type { Group } from "app-native";
 import type { MenuItem } from "nsh/desktop";
 import { flaggedName } from "./countries";
@@ -7,7 +7,7 @@ import { checkExits, checkingExits, exitsProblem } from "./exits";
 import { delayText } from "./format";
 import { counted, listed, t } from "./i18n";
 import { ALL, groups, mainWay, mode, modeLabel, setMode, status, test } from "./kernel";
-import { alikeGroups, decidingGroup, kindOfWay, lacksNodes, linesOf, nodeBehind } from "./groups";
+import { alikeGroups, decidingGroup, delayOf, kindOfWay, lacksNodes, linesOf, nodeBehind } from "./groups";
 import {
   byDelay,
   GroupCard,
@@ -17,6 +17,7 @@ import {
   place,
   places,
   placeWanted,
+  ROOM_FOR_TESTS,
   search,
   wanted,
 } from "./GroupCard";
@@ -28,6 +29,7 @@ import { addNodes, draft, editPolicy, policyProblem, savingPolicy, showGroup, sh
 import { PageBar } from "./PageBar";
 import { PolicyEditor } from "./PolicyEditor";
 import { targetName } from "./rules";
+import { keepLooking } from "./seen";
 import { step } from "./steps";
 import { Button, Disclosure, Entries, Entry, Option, Options } from "./ui/button";
 import { Choices } from "./ui/choice";
@@ -76,10 +78,11 @@ export function openChoice() {
 }
 
 export function Nodes() {
-  const look = () => void loadHistory().catch(() => {});
-  look();
-  const timer = setInterval(look, HISTORY_MS);
-  cleanup(() => clearInterval(timer));
+  const look = () => {
+    if (windowSize().width >= ROOM_FOR_TESTS) void loadHistory().catch(() => {});
+  };
+  effect(look);
+  keepLooking(look, HISTORY_MS);
   const found = computed(() => (wanted() ? groups().filter((g) => g.members.some(isWanted)) : groups()));
   /** Folded in a search too, as they mostly hold the same as the others, unless it finds nothing else to
    * choose in. */
@@ -103,7 +106,10 @@ export function Nodes() {
       onSelect: () => void checkExits(),
     },
   ];
-  const hasNews = () => step() !== null || mode() !== "rule" || exitsProblem() !== "" || checkingExits();
+  /** Why a node could not be hidden. What cannot be read is told in the place of the groups. */
+  const notDone = () => (isLoaded() ? problem() : "");
+  const hasNews = () =>
+    step() !== null || mode() !== "rule" || exitsProblem() !== "" || checkingExits() || notDone() !== "";
   const isFailed = () => !!policyProblem() && !policyProblem()!.inDraft;
   return (
     <View class="flex-1">
@@ -148,6 +154,7 @@ export function Nodes() {
           <NextStep />
           <ModeNotice />
           <Problem text={exitsProblem()} />
+          <Problem text={notDone()} />
           <If when={checkingExits()}>
             <Label kind="note">{t("nodes.checkingDetail")}</Label>
           </If>
@@ -236,10 +243,7 @@ function GroupList(props: { of: Group[]; alike: Group[]; shown: string }) {
 
 function GroupEntry(props: { of: Group; selected: boolean }) {
   const end = () => nodeBehind(props.of.now);
-  const delay = () =>
-    groups()
-      .flatMap((g) => g.members)
-      .find((m) => m.name === end() && m.delay != null)?.delay;
+  const delay = () => delayOf(end());
   return (
     <Entry
       testID={`group-${props.of.name}`}

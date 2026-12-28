@@ -54,6 +54,8 @@ export function exitPlace(node: string): string {
 }
 /** The address it comes out from, or empty before a check. */
 export const exitIp = (node: string) => exits().get(node)?.ip ?? "";
+/** Whether a check asked it, also without an answer. */
+export const isChecked = (node: string) => exits().has(node);
 export const exitCountry = (node: string) => exits().get(node)?.country ?? "";
 
 /** The countries nodes come out in, as two letters each: that of the most nodes first. */

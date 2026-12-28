@@ -41,7 +41,7 @@ const STOP: Record<RouteTone, { frame: string; icon: string }> = {
 };
 
 /** One light goes all of the way, from stop to stop: it shows where to without a sign on each line. */
-export function Route(props: { of: Stop[]; tone: RouteTone }) {
+export function Route(props: { of: Stop[]; tone: RouteTone; testID?: string }) {
   const isLast = (i: number) => i === props.of.length - 1;
   const view = signal<ViewRef>();
   const isSeen = inSight(view);
@@ -56,7 +56,7 @@ export function Route(props: { of: Stop[]; tone: RouteTone }) {
   const at = (i: number) =>
     gone.interpolate({ inputRange: [-1, 0], outputRange: [(props.of.length - 1 - i) * step(), -LIGHT - i * step()] });
   return (
-    <View ref={view} class="flex-row">
+    <View ref={view} testID={props.testID} class="flex-row">
       <Each of={props.of} key="index">
         {(stop, i) => (
           <View class={`min-w-0 gap-2 ${isLast(i()) ? "w-40 shrink-0" : "flex-1"}`}>

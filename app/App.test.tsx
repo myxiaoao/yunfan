@@ -1869,7 +1869,8 @@ test("tells once of what needs the user, and again when it comes back", async ()
   const nsh = { "Notifications.show": (n: { title: string; body: string }) => void told.push(`${n.title} ${n.body}`) };
   const app = await open("./src/Preview.tsx", { ...options, modules: { ...options.modules, nsh } });
   const subscription = state.subscriptions[0]!;
-  const hours = (n: number) => app.clock!.runFor(n * 60 * 60_000);
+  // Not frame by frame: what is looked at each second would take most of the time of all tests.
+  const hours = (n: number) => app.clock!.fastForward(n * 60 * 60_000);
   await hours(0.1);
   expect(told).toEqual([]);
   Object.assign(subscription, { failures: 3, used: 2000 });
@@ -3588,6 +3589,103 @@ test("says on the first page which way the traffic takes", async () => {
   await app.press("id:page-overview");
   await app.press("id:way-rules");
   await app.waitFor("text:a.example");
+});
+
+test("never says on the first page that there are no connections while there are", async () => {
+  const { options } = backend();
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:toggle");
+  await app.waitFor("text:1 个连接");
+  await app.press("id:feed-week");
+  expect(app.texts()).toContain("1 个连接");
+  await app.press("id:page-settings");
+  await app.clock!.runFor(3000);
+  await app.press("id:page-overview");
+  expect(app.texts()).toContain("1 个连接");
+  // Nor does it as it comes back in sight.
+  await app.setLifecycle("background");
+  await app.clock!.runFor(20_000);
+  await app.setLifecycle("active");
+  expect(app.texts()).toContain("1 个连接");
+});
+
+test("does no more than without a window while nobody can see it", async () => {
+  const { state, options } = backend();
+  const native = options.modules["app-native"] as unknown as Record<string, (...a: unknown[]) => unknown>;
+  const asked: string[] = [];
+  for (const name of ["Traffic.summary", "Kernel.memory", "Kernel.groups"]) {
+    const answer = native[name]!;
+    native[name] = (...a) => {
+      asked.push(name);
+      return answer(...a);
+    };
+  }
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:toggle");
+  await app.waitFor("text:1 个连接");
+  await app.setLifecycle("background");
+  await app.clock!.runFor(2000);
+  const polls = state.polls.length;
+  asked.length = 0;
+  await app.clock!.runFor(30_000);
+  const since = state.polls.slice(polls);
+  // Whether the kernel runs is asked for all the same.
+  expect(since.length).toBeGreaterThan(25);
+  expect(since.filter((p) => p === "all").length).toBeLessThan(8);
+  expect(asked.filter((a) => a !== "Kernel.groups")).toEqual([]);
+  expect(asked.length).toBeLessThan(5);
+  await app.setLifecycle("active");
+  expect(asked).toContain("Traffic.summary");
+});
+
+test("shows a way as it is: refused, without rules, and with a node that did not answer", async () => {
+  const { state, options } = backend();
+  state.settings.systemProxy = true;
+  (options.modules["app-native"] as Native)["Exits.check"] = () => {
+    const none = { ip: "", country: "", city: "", works: [], refused: [], unknown: ["Netflix"], at: 1 };
+    state.exits = [{ node: "A / HK", ...none }];
+  };
+  const app = await open("./src/Preview.tsx", options);
+  const way = () => app.texts("id:way").join("|");
+  await app.press("id:toggle");
+  await app.waitUntil(() => /条规则/.test(way()) && way().includes("还没有检测"));
+  await app.press("id:check-exits");
+  await app.waitUntil(() => way().includes("检测时没有响应"));
+  await app.press("id:mode-global");
+  await app.waitUntil(() => way().includes("全局代理") && !/条规则/.test(way()));
+  // A group that is left without nodes.
+  state.groups = state.groups.map((g) => ({ ...g, now: "NO-NODE", members: [{ name: "NO-NODE" }] }));
+  await app.waitUntil(() => way().endsWith("出口–"));
+  expect(way()).not.toContain("本地网络");
+});
+
+test("says where it was asked for that something failed", async () => {
+  const { state, options } = backend();
+  const native = options.modules["app-native"] as Native;
+  native["Subscriptions.update"] = (id: string) => {
+    state.subscriptions.find((s) => s.id === id)!.error = "下载失败";
+    throw new Error("下载失败");
+  };
+  native["Subscriptions.hideNodes"] = () => {
+    throw new Error("磁盘已满");
+  };
+  native["Backups.exportTo"] = () => {
+    throw new Error("没有写入权限");
+  };
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:toggle");
+  await app.press("id:update-shown");
+  await app.waitFor("text:下载失败");
+  await app.press("id:page-nodes");
+  await app.rightClick("id:member-A / HK");
+  await app.chooseMenuItem("隐藏这个节点");
+  await app.waitFor("text:磁盘已满");
+  await app.press("id:page-settings");
+  await app.press("id:settings-tools");
+  await app.press("id:export");
+  await app.press("id:save-backup");
+  await app.waitFor("text:没有写入权限");
+  expect(app.layout("id:backup-password")).toBeNull();
 });
 
 test("divides the traffic of today by where it went, and leaves nothing out", async () => {

@@ -1,5 +1,5 @@
 // The kernel's state, shared by the window and the tray.
-import { batch, cleanup } from "nsh";
+import { batch, cleanup, effect, untracked } from "nsh";
 import { focusedWindow } from "nsh/desktop";
 import { Kernel, Settings, type Group, type Memory, type Snapshot } from "app-native";
 import { rate } from "./format";
@@ -309,22 +309,25 @@ const UNSEEN_LOOKS = 10;
 const UNSEEN_POLLS = 5;
 
 /** Follows the kernel while the caller lives. `shown` is the page in sight, if any; `listed` tells
- * whether it lists connections. */
+ * whether it lists connections. Those of before stay when it does not, or a page would say there are none until the
+ * next look. */
 export function keepFresh(shown: () => Page | null, listed: () => boolean, showsSpeed: () => boolean) {
   let busy = false;
   let looks = 0;
   let unseen = 0;
-  const timer = setInterval(async () => {
+  const look = async (isExtra: boolean) => {
     if (busy || !isRunning()) return;
     busy = true;
     try {
       // Each time all the same: whether it still runs, as the traffic goes around it otherwise.
       const isIdle = !shown() && !showsSpeed() && ++looks % UNSEEN_POLLS !== 0;
-      const next = await Kernel.poll(listed(), isIdle);
+      const lists = listed();
+      const next = await Kernel.poll(lists, isIdle);
       // The user may have stopped it meanwhile.
       if (next && isRunning()) {
-        setSnapshot(next);
-        noteRate(next);
+        setSnapshot(lists ? next : { ...next, connections: snapshot().connections });
+        // One for each second.
+        if (!isExtra) noteRate(next);
       }
       // The sidebar names the node in use on every page.
       if (shown() || ++unseen % UNSEEN_LOOKS === 0) await refreshGroups(shown() !== null);
@@ -333,7 +336,11 @@ export function keepFresh(shown: () => Page | null, listed: () => boolean, shows
     } finally {
       busy = false;
     }
-  }, REFRESH_MS);
+  };
+  const timer = setInterval(() => void look(false), REFRESH_MS);
+  effect(() => {
+    if (listed()) untracked(() => void look(true));
+  });
   const systemTimer = setInterval(() => {
     void lookAtProxy();
     void lookAtDns();
