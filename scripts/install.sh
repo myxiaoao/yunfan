@@ -26,20 +26,32 @@ has_tun() { ifconfig | grep -q 'inet 198.18.0.1'; }
 # Its kernel too: the address alone can be there a moment before that ends.
 has_kernel() { pgrep -f "yunfan/sing-box run" >/dev/null; }
 back() { for _ in {1..25}; do has_tun && has_kernel && sleep 2 && has_kernel && return 0; sleep 1; done; return 1; }
-put() { quit; mkdir -p "$app"; rsync -a --delete "$1/" "$app/"; open -g "$app"; }
+put() { quit; mkdir -p "$app" && rsync -a --delete "$1/" "$app/" && open -g "$app"; }
+# Without it the kernel stays off until somebody turns it on, whatever became of the new app.
+starts_itself() { grep -q '"auto_start": *true' "$HOME/Library/Application Support/io.github.myxiaoao.yunfan/settings.json"; }
 
-if [[ ! -d $app ]] || ! has_tun; then
+if [[ ! -d $app ]]; then
   put "$new"
   echo "installed"
   exit
 fi
+had_tun=false
+has_tun && had_tun=true
 ditto "$app" "$before"
-put "$new"
-if back; then
-  rm -rf "${before:h}"
+if ! put "$new"; then
+  put "$before"
+  echo "could not be installed: the app before is in its place again"
+  exit 1
+fi
+if ! $had_tun; then
+  echo "installed"
+elif ! starts_itself; then
+  echo "installed: turn the kernel on again"
+elif back; then
   echo "installed, and the network is back"
 else
   put "$before"
   back && echo "the network did not come back: the app before is in its place again"
   exit 1
 fi
+rm -rf "${before:h}"
