@@ -98,8 +98,9 @@ export const AHEAD = 2;
 const LATE = 1.15;
 
 /** Lets a picture of the last while flow on to the left by one `step` in `duration`, each time `next` changes: what
- * is new begins outside, at the right. It goes on from where it is, as what is new never comes quite on time. */
-export function flow(next: () => unknown, step: () => number, duration: number) {
+ * is new begins outside, at the right. It goes on from where it is, as what is new never comes quite on time.
+ * It stands still but `when`. */
+export function flow(next: () => unknown, step: () => number, duration: number, when: () => boolean) {
   const x = createAnimatedValue(0);
   const all = duration * LATE;
   let from = -AHEAD;
@@ -107,7 +108,7 @@ export function flow(next: () => unknown, step: () => number, duration: number) 
   const gone = () => Math.min(1, (Date.now() - since) / all);
   const at = () => from + (-AHEAD - from) * gone();
   const go = (width: number) => {
-    if (!untracked(isWatched)) return x.set(-AHEAD * width);
+    if (!untracked(() => when() && isWatched())) return x.set(-AHEAD * width);
     void x.keyframes([at() * width, -AHEAD * width], {
       duration: all * (1 - gone()),
       easing: Easing.linear,

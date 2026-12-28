@@ -1,13 +1,17 @@
 // What pages are laid out with.
-import { Scroll, View, type JSX } from "nsh";
+import { Scroll, signal, View, type JSX, type ViewRef } from "nsh";
 import { t } from "../i18n";
 import { Button } from "./button";
 import { Label } from "./label";
 import { fading } from "./light";
 import { DAWN } from "./motion";
+import { PageAround } from "./sight";
 
 /** How far what scrolls fades out where no line marks its edge. */
 export const FADE = { start: 12 };
+
+/** Milliseconds between two looks at what a scroll left in sight. */
+const LOOK_MS = 100;
 
 /** One light at the top right, and a little of it along all of the top. */
 const LIGHT = `bg-[radial-gradient(farthest-side_at_80%_0%,${fading("glow", 100)})]`;
@@ -30,14 +34,23 @@ export function Stage(props: { lit: boolean; children?: JSX.Element }) {
 /** A page that scrolls as a whole. `narrow` keeps what belongs together in reach of the eye in a wide
  * window. `fill` lets what grows in it reach the end of the window. */
 export function Page(props: { narrow?: boolean; fill?: boolean; children?: JSX.Element }) {
+  const view = signal<ViewRef>();
+  const scrolls = signal(0);
+  const scrolled = () => scrolls.update((n) => n + 1);
   return (
-    <Scroll
-      class="flex-1"
-      contentClass={`gap-3 px-4 pb-4 ${props.fill ? "min-h-full" : ""} ${props.narrow ? "mx-auto w-full max-w-4xl" : ""}`}
-      fadingEdgeLength={FADE}
-    >
-      {props.children}
-    </Scroll>
+    <PageAround.Provider value={{ view, scrolls }}>
+      <Scroll
+        ref={view}
+        class="flex-1"
+        contentClass={`gap-3 px-4 pb-4 ${props.fill ? "min-h-full" : ""} ${props.narrow ? "mx-auto w-full max-w-4xl" : ""}`}
+        fadingEdgeLength={FADE}
+        scrollEventThrottle={LOOK_MS}
+        onScroll={scrolled}
+        onScrollEnd={scrolled}
+      >
+        {props.children}
+      </Scroll>
+    </PageAround.Provider>
   );
 }
 

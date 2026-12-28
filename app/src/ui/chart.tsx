@@ -1,11 +1,12 @@
 // Lines over time.
-import { signal, View } from "nsh";
+import { signal, View, type ViewRef } from "nsh";
 import { Area, Line, Plot } from "nsh/base/plot";
 import { Clipped, Hint } from "./clipped";
 import { Label } from "./label";
 import { t } from "../i18n";
 import { Icon } from "./icon";
 import { AHEAD, flow, rescale } from "./motion";
+import { inSight } from "./sight";
 import { drawn, heightOf, roomFor, wave } from "./wave";
 import { WAY, type Way } from "./way";
 
@@ -21,17 +22,23 @@ const LOOK = {
 export function Spark(props: { way: "down" | "up"; of: number[]; length: number; every: number }) {
   const width = signal(0);
   const step = () => width() / (drawn(props.length) - AHEAD);
-  const x = flow(() => props.of, step, props.every);
+  const view = signal<ViewRef>();
+  const isSeen = inSight(view);
+  const x = flow(() => props.of, step, props.every, isSeen);
   const scaleY = rescale(() => heightOf(1, roomFor(props.of, props.length)));
   const look = () => LOOK[props.way];
+  let last: ReturnType<typeof wave> = [];
+  /** Drawn anew only for somebody to see. */
+  const data = () => (isSeen() ? (last = wave(props.of, props.length)) : last);
   return (
     <View
+      ref={view}
       class="min-h-20 flex-1 overflow-hidden rounded-b-2xl"
       onLayout={(e) => width.set(e.bounds.size.width)}
       style={{ pointerEvents: "none" }}
     >
       <Plot
-        data={wave(props.of, props.length)}
+        data={data()}
         y="front"
         yScale={{ type: "linear", domain: [0, 1.15] }}
         interactive={false}

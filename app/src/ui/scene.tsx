@@ -1,10 +1,11 @@
 // The picture the app is named after: a boat that sails over the clouds. It says again what the state
 // says in words, so it has no name for the screen reader.
-import { Image, View, type JSX } from "nsh";
+import { Image, signal, View, type JSX, type ViewRef } from "nsh";
 import { Clipped } from "./clipped";
 import { Label } from "./label";
 import { fading } from "./light";
 import { drift, RAISE, sway } from "./motion";
+import { inSight } from "./sight";
 import cloudBack from "./scene/cloud-back.svg";
 import cloudFront from "./scene/cloud-front.svg";
 import foreSail from "./scene/fore-sail.svg";
@@ -32,16 +33,19 @@ const BACK_MS = 100_000;
 const FRONT_MS = 50_000;
 
 /** The clouds have the color of the page, and go over into it. `sailing` sets the sails, and the boat
- * goes on while the window can be seen. */
+ * goes on while it can be seen. */
 export function Scene(props: { size: keyof typeof SIZE; sailing: boolean }) {
   const size = () => SIZE[props.size];
-  const isSailing = () => props.sailing;
+  const view = signal<ViewRef>();
+  const isSeen = inSight(view);
+  const isSailing = () => props.sailing && isSeen();
   const back = drift(isSailing, () => CLOUDS, BACK_MS);
   const front = drift(isSailing, () => CLOUDS, FRONT_MS);
   const heave = sway(isSailing, 1.5, 5000);
   const roll = sway(isSailing, 1.5, 7000);
   return (
     <View
+      ref={view}
       class={`w-full justify-end overflow-hidden rounded-t-2xl bg-linear-to-b from-sky via-dawn via-55% to-horizon to-90% ${size().frame}`}
     >
       <If when={props.size === "wide"}>
