@@ -250,7 +250,7 @@ export function Programs() {
   cleanup(() => clearInterval(timer));
   const upTo = () => (memory()?.kernelWithShared ? "≤ " : "");
   return (
-    <View class="flex-row flex-wrap items-center gap-x-6">
+    <View class="flex-row flex-wrap items-center justify-center gap-x-6">
       <If when={!isMissing()}>
         <Program
           name={`sing-box ${installed()}`.trim()}

@@ -12,7 +12,10 @@ import foreSail from "./scene/fore-sail.svg";
 import furled from "./scene/furled.svg";
 import hull from "./scene/hull.svg";
 import mainSail from "./scene/main-sail.svg";
+import spout from "./scene/spout.svg";
 import water from "./scene/water.svg";
+import whale from "./scene/whale.svg";
+import whaleFace from "./scene/whale-face.svg";
 
 const SIZE = {
   /** Across the top of a card, with words over its start: the boat keeps to the end. */
@@ -28,9 +31,15 @@ const DOWN = "scale-y-0 opacity-0";
 const SHADE = `bg-[linear-gradient(to_right,${fading("deep", 78)})]`;
 /** The clouds repeat after this, and their pictures hold them twice. */
 const CLOUDS = 640;
+/** Each picture goes on a little under the next: as they go by, the edges would let what is behind show between. */
+const LAP = 8;
 /** The near ones go by faster. */
 const BACK_MS = 100_000;
 const FRONT_MS = 50_000;
+/** How far the whale comes up and goes down, in points, and how much it leans as it does, in degrees. */
+const DIVE = 4;
+const DIVE_MS = 13_000;
+const SWIM_MS = 60_000;
 
 /** The clouds have the color of the page, and go over into it. `sailing` sets the sails, and the boat
  * goes on while it can be seen. */
@@ -52,6 +61,9 @@ export function Scene(props: { size: keyof typeof SIZE; sailing: boolean }) {
         <View class={`absolute inset-0 ${SHADE}`} />
       </If>
       <Clouds src={cloudBack} x={back} copies={size().copies} class="h-16 opacity-50" />
+      <If when={props.size === "wide"}>
+        <Whale sailing={props.sailing} moving={isSailing()} />
+      </If>
       <View class={`aspect-[632/768] ${size().boat}`}>
         <View
           class={`absolute top-[10%] left-[57%] aspect-square w-[44%] ${RAISE} ${props.sailing ? "delay-300" : "translate-y-1/2 opacity-0"}`}
@@ -75,12 +87,37 @@ export function Scene(props: { size: keyof typeof SIZE; sailing: boolean }) {
 function Clouds(props: { src: typeof cloudBack; x: ReturnType<typeof drift>; copies: number; class: string }) {
   return (
     <View
-      class={`absolute start-0 bottom-0 flex-row ${props.class}`}
+      class={`absolute start-0 bottom-0 ${props.class}`}
       style={{ width: CLOUDS * 2 * props.copies, transform: [{ translateX: props.x }] }}
     >
       <Each of={Array.from({ length: props.copies }, (_, i) => i)}>
-        {() => <Image src={props.src} class="h-full flex-1 object-cover object-top tint-background" />}
+        {(i) => (
+          <Image
+            src={props.src}
+            class="absolute top-0 h-full object-cover object-top tint-background"
+            style={{ left: CLOUDS * 2 * i(), width: CLOUDS * 2 + LAP }}
+          />
+        )}
       </Each>
+    </View>
+  );
+}
+
+/** It swims in the clouds while the boat sails, and is gone below them otherwise. At its highest it blows. It keeps
+ * clear of the words above and of the boat, also in the smallest window. */
+function Whale(props: { sailing: boolean; moving: boolean }) {
+  const swim = sway(() => props.moving, 16, SWIM_MS);
+  const dive = sway(() => props.moving, DIVE, DIVE_MS);
+  const blow = dive.interpolate({ inputRange: [-DIVE, 0], outputRange: [1, 0] });
+  return (
+    <View
+      class={`absolute start-[34%] bottom-1 aspect-[240/140] w-48 ${RAISE} ${props.sailing ? "delay-300" : "translate-y-full"}`}
+    >
+      <View class="flex-1" style={{ transform: [{ translateX: swim }, { translateY: dive }, { rotate: dive }] }}>
+        <Image src={whale} class="absolute inset-0 size-full tint-whale" />
+        <Image src={whaleFace} class="absolute inset-0 size-full" />
+        <Image src={spout} class="absolute inset-0 size-full" style={{ opacity: blow }} />
+      </View>
     </View>
   );
 }
