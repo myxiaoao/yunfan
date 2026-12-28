@@ -92,10 +92,6 @@ overview.memory:
   en: "Memory %{size}"
   zh: "内存 %{size}"
 
-overview.app:
-  en: "Yunfan"
-  zh: "云帆"
-
 overview.lists:
   en: "Lists"
   zh: "列表"

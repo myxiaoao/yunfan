@@ -52,6 +52,7 @@ import { Route, type RouteTone, type Stop } from "./ui/route";
 import { Voyage } from "./ui/scene";
 import { Card } from "./ui/surface";
 import { appRelease, isMissing } from "./updates";
+import { Verse } from "./Verse";
 
 const REFRESH_MS = 5000;
 const WEEK = 7;
@@ -106,7 +107,10 @@ export function Overview() {
               <ServicesCard />
             </View>
           </View>
-          <Programs />
+          <View class="gap-1">
+            <Programs />
+            <Verse small />
+          </View>
         </If>
       </Page>
     </View>

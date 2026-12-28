@@ -55,6 +55,7 @@ import { Baseline, Label } from "./ui/label";
 import { Empty, Page } from "./ui/layout";
 import { Combobox } from "./ui/select";
 import { Card, Item, Row } from "./ui/surface";
+import { Verse } from "./Verse";
 import {
   appNote,
   appRelease,
@@ -493,20 +494,6 @@ async function askToRevoke() {
     action: t("settingsPage.revokeNow"),
   });
   if (goOn) await revoke();
-}
-
-/** The poem the app is named after. */
-function Verse() {
-  return (
-    <View class="flex-row flex-wrap items-baseline">
-      <Label kind="detail" class="max-w-full pe-1">
-        {t("settingsPage.poem1")}
-      </Label>
-      {/* The system's font leaves no room after a comma at the end. */}
-      <Label class="max-w-full pe-2">{t("settingsPage.poem2")}</Label>
-      <Label kind="note">{t("settingsPage.poet")}</Label>
-    </View>
-  );
 }
 
 /** The fonts of this Mac, found by typing. */

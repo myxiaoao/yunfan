@@ -1,5 +1,5 @@
 // The cards of the first page that sum up another one, each with the way there.
-import { effect, signal, View, type JSX } from "nsh";
+import { appInfo, effect, signal, View, type JSX } from "nsh";
 import { Subscriptions, type Connection, type Group, type Share, type TrafficSummary } from "app-native";
 import { maker } from "./ConnectionDetails";
 import { feed, isTight, showsAll, view, type Feed } from "./connection-view";
@@ -270,7 +270,7 @@ export function Programs() {
         </Program>
       </If>
       <Program
-        name={t("overview.app")}
+        name={t("settingsPage.version", { version: appInfo().version ?? "" }).trim()}
         used={memory()?.app ? bytes(memory()!.app) : NONE}
         about={t("sidebar.ownMemory")}
       >

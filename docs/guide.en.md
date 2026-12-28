@@ -19,7 +19,7 @@ The lower part of the sidebar always shows whether the proxy runs, the node in u
 - **Orange**: traffic does not go through a node, for example because `PROXY` is set to Direct.
 - **Red**: the kernel has an error.
 
-The end of the Overview shows the memory the kernel and Yunfan use, updated every 3 seconds, as “Memory” in Activity Monitor. While the kernel runs as root, macOS only tells a number that includes shared memory, so it starts with “≤”; the kernel usually uses about half of that. The buttons beside them restart each one, and are also in the menu of the menu bar icon:
+The end of the Overview shows the versions of the kernel and Yunfan, and the memory they use, updated every 3 seconds, as “Memory” in Activity Monitor. While the kernel runs as root, macOS only tells a number that includes shared memory, so it starts with “≤”; the kernel usually uses about half of that. The buttons beside them restart each one, and are also in the menu of the menu bar icon:
 
 - **Restart Kernel**: existing connections close and are back after a few seconds.
 - **Restart Yunfan**: restarts the kernel too, and starts it again if it was running.

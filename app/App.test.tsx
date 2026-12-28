@@ -298,6 +298,8 @@ test("shows the memory of the kernel and the app, and starts the kernel anew", a
     modules: { ...options.modules, "app-native": native, nsh },
   });
   await app.waitFor("text:内存 82.0 MB");
+  expect(app.texts().some((text) => /^云帆 \d/.test(text))).toBe(true);
+  expect(app.texts()).toContain("直挂云帆济沧海。");
   await expect(app.press("id:restart-kernel")).rejects.toMatchObject({ code: "ERR_NSH_TEST_DISABLED" });
   // The switches stay under the pointer as the kernel comes and goes.
   const places = () => ["toggle", "side-tun", "mode-rule"].map((id) => app.layout(`id:${id}`)?.y);
