@@ -1252,6 +1252,22 @@ test("puts the user's own rule sets first, and changes what is in them", async (
   expect(app.layout("text:work")!.y).toBeLessThan(app.layout("text:cn")!.y);
 });
 
+test("shows all of a text that is cut in a hint of some lines", async () => {
+  const { state, options } = backend();
+  const url = `https://a.example/${"long-folder/".repeat(12)}cn.srs`;
+  state.ruleSets = state.ruleSets.map((s) => (s.name === "cn" ? { ...s, url } : s));
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-rules");
+  await app.press("id:show-rule-sets");
+  await app.waitFor(`text:${url}`);
+  const line = app.layout(`text:${url}`)!.height;
+  await app.hover(`text:${url}`);
+  await app.clock!.runFor(1000);
+  await app.waitFor(`text:${url} >> nth=1`);
+  const heights = [0, 1].map((n) => app.layout(`text:${url} >> nth=${n}`)!.height);
+  expect(Math.max(...heights)).toBeGreaterThan(line);
+});
+
 test("tells how often rules are met, and which never are", async () => {
   const { options } = backend();
   const app = await open("./src/Preview.tsx", options);

@@ -11,7 +11,8 @@ export function Hint(props: { text: string }) {
       align="start"
       class="max-w-md rounded-md border border-border bg-popover px-2 py-1 shadow-lg"
     >
-      <Label kind="note" tone="onPopup">
+      {/* A text that is cut has its hint on one line too, unless that is taken back. */}
+      <Label kind="note" tone="onPopup" class="whitespace-normal">
         {props.text}
       </Label>
     </Tooltip>

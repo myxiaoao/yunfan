@@ -187,11 +187,14 @@ export function Bars<T extends Share>(props: {
   empty?: string;
 }) {
   const most = () => Math.max(1, ...props.of.map(sum));
+  /** The name too, which may be cut. */
+  const hint = (share: T) =>
+    `${props.name(share)}\n${t("trafficView.moved", { down: bytes(share.download), up: bytes(share.upload) })}`;
   const line = (share: () => T) => (
     <View
       class="gap-1 py-0.5"
       accessibilityLabel={`${props.name(share())} ${bytes(sum(share()))}`}
-      tooltip={<Hint text={t("trafficView.moved", { down: bytes(share().download), up: bytes(share().upload) })} />}
+      tooltip={<Hint text={hint(share())} />}
     >
       <View class="flex-row items-center gap-3">
         <View class="min-w-0 flex-1 flex-row items-center gap-2">
