@@ -183,6 +183,33 @@ test("asks where it comes out as the browser starts only with a country to keep 
   assert.deepEqual([asked, isOpen()], [2, true]);
 });
 
+test("opens nothing for a look at the port before", async () => {
+  const { check, goThrough, setCountry } = await import("./guard.js?race");
+  comesOutIn("US");
+  await turnOn(7901);
+  await setCountry("US");
+  let answer;
+  globalThis.fetch = () => new Promise((done) => (answer = done));
+  const slow = check();
+  for (let i = 0; i < 20; i++) await Promise.resolve();
+  comesOutIn("JP");
+  await goThrough(7902);
+  assert.equal((await check()).isWrong, true);
+  answer(new Response("ip=203.0.113.7\nloc=US\n"));
+  // It tells what is there now.
+  assert.deepEqual([(await slow).country, isOpen(), state.badge], ["JP", false, "Off"]);
+});
+
+test("looks again when the popup closed before its look was done", async () => {
+  const { setCountry } = await import("./guard.js?closed");
+  await turnOn(7901);
+  await chrome.alarms.clear("exit");
+  globalThis.fetch = () => new Promise(() => {});
+  void setCountry("US");
+  for (let i = 0; i < 40; i++) await Promise.resolve();
+  assert.deepEqual([isOpen(), state.alarm], [false, true]);
+});
+
 test("takes only addresses of the local network for local", async () => {
   const { LOCAL } = await import("./guard.js?guard");
   const isLocal = (url) => new RegExp(LOCAL).test(url);

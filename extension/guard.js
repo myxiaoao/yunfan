@@ -44,10 +44,7 @@ export async function setCountry(country) {
   return check();
 }
 
-async function isGuarded() {
-  const { on, country } = await saved();
-  return on && country !== "";
-}
+const isGuarded = ({ on, country }) => on && country !== "";
 
 /** Lets pages open from anywhere. */
 async function open() {
@@ -58,14 +55,18 @@ async function open() {
 /** Looks where the profile comes out, and opens or closes it to pages. Gives what was found:
  * `{ ip, country }`, with `isWrong` when that is another country, or nothing when it cannot tell. */
 export async function check() {
-  const { country } = await saved();
-  const guards = await isGuarded();
+  const asked = await saved();
+  const { country } = asked;
+  const guards = isGuarded(asked);
   // Closed before the look: what changed may have changed the exit. Opened before it too: it takes long when
-  // nothing answers.
-  await (guards ? setBlock(true) : open());
+  // nothing answers. A popup that is closed meanwhile takes its look with it, and the alarm makes up for that.
+  if (guards) await Promise.all([setBlock(true), chrome.alarms.create(ALARM, { periodInMinutes: EVERY_MINUTES })]);
+  else await open();
   const found = await exit().catch(() => pause(RETRY_MS).then(exit).catch(() => null));
+  // Another port or country was chosen meanwhile, of which this look says nothing.
+  const now = await saved();
+  if (Object.keys(asked).some((key) => now[key] !== asked[key])) return check();
   if (!guards) return found;
-  await chrome.alarms.create(ALARM, { periodInMinutes: EVERY_MINUTES });
   const isRight = found?.country === country;
   await setPass(isRight);
   await mark(isRight ? "" : say("badge"));
@@ -75,8 +76,11 @@ export async function check() {
 
 /** Sends the profile through another port. Pages wait for the look at where that comes out. */
 export async function goThrough(port) {
-  if ((await saved()).country) await Promise.all([setBlock(true), setPass(false)]);
+  const guards = (await saved()).country !== "";
+  if (guards) await Promise.all([setBlock(true), setPass(false)]);
   await turnOn(port);
+  // A look at the port before may just have ended.
+  if (guards) await setPass(false);
 }
 
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -100,7 +104,7 @@ async function reopen() {
 }
 
 /** Without a country to keep to there is nobody to tell where it comes out. */
-const checkIfGuarded = async () => ((await isGuarded()) ? check() : open());
+const checkIfGuarded = async () => (isGuarded(await saved()) ? check() : open());
 
 /** To be called each time the background starts. */
 export function listen() {
