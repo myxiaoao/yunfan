@@ -14,7 +14,7 @@ use url::Url;
 /// What has a meaning of its own in no part of an address.
 const PLAIN: &AsciiSet = &NON_ALPHANUMERIC.remove(b'-').remove(b'.').remove(b'_').remove(b'~');
 /// What links have no place for, and a node works without.
-const EXTRAS: [&str; 10] = [
+const EXTRAS: [&str; 11] = [
     "idle_session_check_interval",
     "idle_session_timeout",
     "min_idle_session",
@@ -25,6 +25,7 @@ const EXTRAS: [&str; 10] = [
     "down_mbps",
     "hop_interval",
     "heartbeat",
+    "zero_rtt_handshake",
 ];
 /// The light edge a reader needs around a code, in modules.
 const EDGE: i32 = 4;
@@ -248,7 +249,9 @@ fn subscription(text: &str) -> Option<(String, String)> {
     };
     if is_page(text) {
         let url = text.split('#').next().unwrap_or(text);
-        return (!parse::is_proxy(text)).then(|| (url.to_owned(), after_hash(text)));
+        // A proxy has nothing to ask for: `https://a.example:2096/?token=…` is a page all the same.
+        let asks = Url::parse(url).is_ok_and(|u| u.query().is_some() && u.username().is_empty());
+        return (asks || !parse::is_proxy(text)).then(|| (url.to_owned(), after_hash(text)));
     }
     let (scheme, rest) = text.split_once("://")?;
     if scheme == "sub" {

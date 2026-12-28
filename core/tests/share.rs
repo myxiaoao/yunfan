@@ -46,6 +46,9 @@ fn writes_links_that_read_the_same() {
     let clash =
         "proxies:\n  - {name: any, type: anytls, server: a.example, port: 1, password: p, idle-session-timeout: 30}";
     assert!(link(&one(clash)).unwrap().starts_with("anytls://p@a.example:1#"));
+    let clash =
+        "proxies:\n  - {name: fast, type: tuic, server: a.example, port: 1, uuid: u, password: p, reduce-rtt: true}";
+    assert!(link(&one(clash)).unwrap().starts_with("tuic://u:p@a.example:1"));
 }
 
 #[test]
@@ -67,6 +70,8 @@ fn reads_what_codes_hold() {
     let url = "https://s.example/a?token=1&b=2";
     is(url, url, "");
     is(&format!("{url}#%E4%B8%BB%E5%8A%9B"), url, "主力");
+    let short = "https://s.example:2096/?token=1";
+    is(short, short, "");
     let inside = "https%3A%2F%2Fs.example%2Fa%3Ftoken%3D1%26b%3D2";
     is(&format!("clash://install-config?url={inside}&name=A%20B"), url, "A B");
     is(&format!("sing-box://import-remote-profile?url={inside}#A"), url, "A");

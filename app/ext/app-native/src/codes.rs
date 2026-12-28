@@ -86,4 +86,23 @@ mod tests {
         assert!(read(&bitmap("hello")).is_err());
         assert!(read(b"no picture").is_err() && read(b"").is_err());
     }
+
+    /// Another one would give away the password of a node the user did not choose.
+    #[test]
+    fn links_the_node_that_was_chosen() {
+        let dir = tempfile::tempdir().unwrap();
+        let text = "ssr://x\ntrojan://first@a.example:1#Tokyo\ntrojan://second@a.example:2#Tokyo";
+        let subscription = subscriptions::change(dir.path(), |store| {
+            let new = store.add("S", "https://s.example/")?;
+            new.nodes = core_lib::parse::parse(text)?;
+            Ok(new.clone())
+        });
+        let tags = config::tags(&subscription.unwrap());
+        assert_eq!((tags.len(), &tags[0]), (3, &None));
+        for (tag, password) in tags[1..].iter().zip(["first", "second"]) {
+            let link = link_of_node(dir.path(), tag.as_deref().unwrap()).unwrap();
+            assert!(link.starts_with(&format!("trojan://{password}@")), "{link}");
+        }
+        assert!(link_of_node(dir.path(), "S / Osaka").is_err());
+    }
 }
