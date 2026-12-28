@@ -73,7 +73,7 @@ Without access, a green “Running” (运行中) in the sidebar and **Check Com
 
 - **One site or service**: `yunfan add-rule domain_suffix example.com <group> "why" --dry-run`. Say what it would change, and run it without `--dry-run` once the user agrees. `DIRECT` goes without a node, `REJECT` blocks.
 - **Many rules**: propose them together with `yunfan edit-rules`. The user confirms the list in Yunfan and can undo it.
-- **AI, streaming and other common services**: the user can add them under **Rules → Add Rule… → Common service** (规则 → 添加规则… → 常用服务), which also downloads the rule sets.
+- **AI, streaming and other common services**: the user can add them under **Rules → Add… → Common service** (规则 → 添加规则… → 常用服务), which also downloads the rule sets.
 - **One browser profile or program in one region**: a port with a fixed route, under **Settings → Ports & Sharing** (设置 → 端口和共享).
 
 When you are done, tell the user what was installed, what was changed, what was not taken over, and that they can set the access back to **Off** (关闭).

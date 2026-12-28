@@ -45,7 +45,7 @@ All output is JSON, and the exit code is not 0 after an error. `yunfan help` lis
 | `yunfan services`, `yunfan check-services` | The exits of nodes and the services that work there; the second checks again | View |
 | `yunfan select <group> <member> [--dry-run]` | Switches nodes | Switch |
 | `yunfan set-mode <mode> [--dry-run]` | Switches the mode: `rule`, `global` or `direct` | Switch |
-| `yunfan add-rule <kind> <value> <target> [note] [minutes] [group] [--dry-run]` | Adds a rule after making a backup; with minutes, it deletes itself after that time | Switch |
+| `yunfan add-rule <kind> <value> <target> [note] [minutes] [group] [--dry-run]` | Adds a rule after making a backup; with minutes (1 to 43200, which is 30 days), it deletes itself after that time | Switch |
 | `yunfan edit-rules <changes> <reason> [--dry-run]` | Proposes changes to many rules, see below | Switch |
 | `yunfan proposal` | What became of the last proposal | View |
 

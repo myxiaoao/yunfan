@@ -36,7 +36,7 @@ A dot beside the name of a page means that something needs your attention. Rest 
 
 Search fields take several words, separated by spaces. A minus sign leaves a word out, as in `chrome -helper`.
 
-The language follows macOS: Chinese or English, whichever comes first in your preferred languages. To use a fixed one, choose it in “Settings → General → Language”.
+The language follows macOS: Chinese or English, whichever comes first in your preferred languages, and English when neither is among them. To use a fixed one, choose it in “Settings → General → Language”. The font, and the speed in the menu bar, are on the same page.
 
 ## Subscriptions
 
@@ -46,6 +46,7 @@ On the Subscriptions page, choose “Add Subscription…” and enter a link, or
 - **QR codes**: paste a screenshot of the code into a field, drop a picture on the form, or choose one under “QR code”. That only fills in the form; check it, then click “Add”. Codes of subscription links and node links work, and those that carry a subscription in a link such as `clash://` or `sing-box://`. The picture is read on this Mac and not uploaded.
 - Chains that come with a subscription (`dialer-proxy` in Clash, `underlying-proxy` in Surge, `detour` in sing-box) work as they are. The entry has to be a plain node of the same subscription; when it is a policy group or a chain itself, the node says so.
 - When the provider tells how much traffic was used, Yunfan estimates from the last 7 days when it runs out. The card shows the date, and you are reminded when it is less than 7 days away. It takes at least 2 days of records, and nothing is shown when the traffic lasts for a month or until the subscription ends. Providers do not tell when the traffic is reset, so the estimate does not count that in.
+- You are also reminded when a subscription ends within 3 days, when 90% of its traffic is used, and when 3 updates in a row have failed. Each is told once.
 - Nodes the kernel does not support show the reason, and do not affect the others.
 - Updates are downloaded directly first. If that fails, links that start with `https` are tried through the system proxy, then through the running kernel. `http` links are not encrypted and never go through a node.
 - Only the nodes of a subscription are used; Yunfan manages the rules. If a subscription comes with rules, its card has “Has N rules…”. It opens a preview first, with each rule and its route, the policy groups, the rule sets, and what is not carried over; you can search it. Nothing is added until you choose “Import”.
@@ -66,7 +67,8 @@ The Nodes page has the policy groups on the left, with the node each one uses no
 - **Delay tests** go through the kernel and the node, just like real traffic. Right-click a node to test only that one. “What a delay counts”, in “Settings → Kernel & Nodes”, has two ways: the **round trip**, by default, is the time of one answer once the connection is there, which is closer to daily use. **With connecting** adds the time to connect and shake hands. The numbers are higher, as Clash shows them by default, and the colors for fast and slow follow. Changing it clears the earlier results and tests again. Automatic policy groups are compared by the kernel itself, which always counts connecting, whatever is chosen here. The small bars beside a delay are the last 12 tests since Yunfan was opened: taller is slower, and red is no answer. Windows narrower than 1240 pt leave them out.
 - **Nodes that do not respond**: nodes that time out in a test are folded away, and left out of “Switch Node” in the menu bar. They come back once a test reaches them. Choose “Show N nodes without a response” under the policy group to see them, or search for them. The node in use always shows. When every node times out, it is most likely your own network, and none is folded. This only changes what is shown, not the members of the group.
 - **Sharing a node**: right-click it, choose “QR Code…” and scan it with the proxy app on a phone. For a whole subscription, choose “QR Code…” under its “…”. The code contains the password, so anyone who has it can use it. A node with settings a link cannot hold, such as a chain, says that it cannot be shared.
-- **Hiding a node**: right-click it and choose “Hide This Node”, or hide it in the list of nodes of its subscription. You can search a long list there, for example for `V6`, and hide all it finds at once. It is in no policy group any more, also after updates, until you show it again there.
+- **Hiding a node**: right-click it and choose “Hide This Node”, or hide it in the list of nodes of its subscription. You can search a long list there, for example for `V6`, and hide all it finds at once. It is in no policy group any more, also after updates, until you show it again there. A chain that uses a hidden node stops working too.
+- **Delay test**: “Settings → Kernel & Nodes → Delay test” has the URL to test with, how often to test by itself (30 to 1800 seconds), and the tolerance: automatic groups only switch to a node that is at least this much faster.
 - **Check Exits and Services** (in “…”) finds out where each node really comes out, and whether some common services work there. “Available in this region” does not mean that your account can use a service.
 - **New Policy Group** (in “…”): choose manually, by lowest delay or by fastest download. Pick nodes by name, subscription, measured exit country or the services that work there, such as Claude; matching new nodes are added when subscriptions update.
 
@@ -80,7 +82,7 @@ Rules are matched from top to bottom, and the first match counts. What matches n
 
 - **Adding rules**: by domain, part of a domain, app, IP, port or rule set. For a rule you only need for a while, choose how long it is valid; it then deletes itself. “Add Several” takes a list of domains, IPs or ports. With a rule set name, they become a rule set of your own that takes a single rule.
 - **Common services**: choose “Common service” to give AI, YouTube, Netflix, Telegram and others their own route, or to connect directly to iCloud and to Apple’s and Microsoft’s services in China. The rule sets are downloaded automatically, which needs the kernel running and a usable node.
-- **Groups**: rules can be grouped and annotated. The Groups tab manages them: drag to reorder, edit the name and description, disable a group (its rules stay but have no effect), or delete it with its rules. Groups further up match first, so their order can change where traffic goes. A group without rules disappears. An imported module is a group too.
+- **Groups**: rules can be grouped and annotated. Choose “New Group…” while you add a rule to make one. The Groups tab manages them: drag to reorder, edit the name and description, disable a group (its rules stay but have no effect), or delete it with its rules. Groups further up match first, so their order can change where traffic goes. A group without rules disappears. An imported module is a group too.
 - **Order**: the “…” menu of a rule moves it up, down, or to the top or bottom of its group.
 - **Look Up**: enter a URL to see which rule it matches and which node it uses.
 - **Match counts**: shown beside each rule. “Show Only Rules That Never Matched” helps you tidy up.
@@ -115,7 +117,7 @@ Yunfan recognizes a network by the MAC address of its router, as macOS only tell
 
 Both are in “Settings → Data & Tools”:
 
-- **Import from another app**: reads Clash, mihomo and Surge configs, and the rules in Surge modules. You first see what will be added and what will be skipped. A policy group starts with the node it used by default. It only adds, and does not change your own rules and policy groups; you can choose whether “Other traffic” takes the route of the original config. Nodes imported from a URL become a subscription and update by themselves, those from a file do not. Rules and policy groups do not update by themselves: choose “Import Rules and Policy Groups Again…” in the “…” menu of the subscription, or import the same file again. This replaces the rules imported from there last time and no others. Rules you changed or moved to another group count as your own and stay.
+- **Import from another app**: reads Clash, mihomo and Surge configs, and the rules in Surge modules. You first see what will be added and what will be skipped. A policy group starts with the node it used by default. It only adds, and does not change your own rules and policy groups; you can choose whether “Other traffic” takes the route of the original config, as long as the default route that comes with Yunfan was not changed. Nodes imported from a URL become a subscription and update by themselves, those from a file do not. Rules and policy groups do not update by themselves: choose “Import Rules and Policy Groups Again…” in the “…” menu of the subscription, or import the same file again. This replaces the rules imported from there last time and no others. Rules you changed or moved to another group count as your own and stay.
 - **Backups**: made automatically before each change to rules, subscriptions, policy groups, ports, DNS and similar settings. Restoring replaces rules, policy groups, ports, subscriptions and settings such as the appearance and automatic start, after backing up what is there now. The TUN, system proxy and sharing switches stay as they are. Backups contain subscription links and passwords. An exported one can have a password of its own: it is then encrypted, and restoring it asks for that. A forgotten password cannot be recovered. Do not share files without one, and only restore files you exported yourself. A file with settings that Yunfan never writes is refused.
 
 ## Common problems
@@ -147,13 +149,23 @@ nas.example 192.168.1.10
 - This only decides the IP of a domain. The rules still decide its route.
 - Saving reloads the kernel and closes connections.
 
+“DNS, sniffing and TUN” beside it has the MTU, domains without a fake IP, and address ranges that stay out of the TUN. There is usually no need to change them, unless an app or an internal network does not work.
+
+### Commands in the terminal do not use the proxy
+
+They ignore the system proxy. With TUN mode there is nothing to set up. With only the system proxy, choose “Copy Proxy Command” under “Settings → Network → Terminal”, paste it into the terminal and run it; it only affects that window. The menu of the menu bar icon has “Copy Terminal Proxy Command” too.
+
+### Keeping addresses out of the system proxy
+
+Add them under “Settings → Network → Exceptions”, one per line, such as `*.local` or `10.0.0.0/8`. This only affects the system proxy. With TUN mode, use a rule that sends them directly.
+
 ### Reporting a problem
 
 Choose “Diagnosis…” in the Help menu or under Settings → General → About to copy the versions, the state and recent errors. Subscriptions, nodes, domains and IP addresses are left out. Yunfan never sends it by itself.
 
 ### Finding something in the logs
 
-The search field of the Logs page searches all logs of the last 7 days and shows up to 1000 lines, the latest ones. Enter domains, apps, levels, dates and times. Words separated by spaces must all match, and a minus sign leaves a word out, as in `error 12-26 -apple`.
+The search field of the Logs page searches the logs of the last 7 days and shows up to 1000 lines, the latest ones. The logs of the kernel take up to 25 MB, and older ones are deleted earlier, so with many connections they may cover less than 7 days. Enter domains, apps, levels, dates and times. Words separated by spaces must all match, and a minus sign leaves a word out, as in `error 12-26 -apple`.
 
 - The icon at the end of a line shows only the lines of that connection, with the time since it started.
 - Right-click the time or level of a line to see the kernel log of the same minute. Right-clicking the text copies what is selected.

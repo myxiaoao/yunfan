@@ -73,10 +73,11 @@ sing-box 没有限速功能。端口设置了限速时，由云帆监听这个�
 - 使用 TUN 时，内核文件设置 setuid，以 root 身份运行；应用本身始终是普通权限。
 - 内核意外退出会自动重启，5 分钟内连续退出 3 次后不再重启。
 - 应用异常结束后，下次打开时会清理遗留的内核进程和系统代理。
+- 同时只运行一个云帆，否则后打开的会把前一个的内核当作遗留的结束掉。打开时先锁住 `app.lock`（`core/src/claim.rs`），锁不住就让已经运行的那个显示窗口，自己退出。
 
 ## 应用的更新
 
-有没有新版本由 `core/src/update.rs` 查询，它在直连不通时会经过内核。下载、核对和替换用 `nsh/updater`，来源写在 `nsh.json` 的 `updater` 里，读取最新 Release 中的 `latest.json`。替换后和“重启云帆”走同一条路（`app/src/relaunch.ts`）：先记下内核是否在运行、窗口是否打开，重新打开后照旧。NSH 自己打的更新包缺少 `yunfan` 命令和浏览器扩展，所以由 `scripts/release.sh` 重新打包。
+有没有新版本由 `core/src/update.rs` 查询，它依次试系统代理、正在运行的内核和直连。下载、核对和替换用 `nsh/updater`，来源写在 `nsh.json` 的 `updater` 里，读取最新 Release 中的 `latest.json`。替换后和“重启云帆”走同一条路（`app/src/relaunch.ts`）：先记下内核是否在运行、窗口是否打开，重新打开后照旧。NSH 自己打的更新包缺少 `yunfan` 命令和浏览器扩展，所以由 `scripts/release.sh` 重新打包。
 
 ## 系统代理和系统 DNS
 
@@ -108,4 +109,7 @@ sing-box 没有限速功能。端口设置了限速时，由云帆监听这个�
 | `backups/` | 自动备份 |
 | `traffic.json`、`rule-hits.json`、`services.json` | 流量、命中次数、节点出口 |
 | `app.log`、`kernel*.log`、`problems.log` | 云帆的日志、内核的日志、警告和错误 |
+| `network.json` | 按网络切换改过什么，用来在离开后恢复 |
+| `cache.db` | 内核的缓存：假 IP 等 |
+| `kernel.pid`、`app.lock`、`agent.sock` | 内核的进程号、只运行一个云帆的锁、`yunfan` 命令连接的接口 |
 | `sing-box` | 内核 |

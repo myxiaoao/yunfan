@@ -32,6 +32,10 @@ All of it is in `~/Library/Application Support/io.github.myxiaoao.yunfan`:
 
 - Subscription links, nodes, rules and settings, and automatic backups of them: the last 10, and one a day for the last 7 days
 - Traffic of the last 90 days by date, node and app, without the addresses visited
+- LAN sharing: the IP address, the traffic of each day and the last use of devices that used the proxy, for 90 days; and the names you give devices, with their MAC or IP address
+- Switching by network: the names of the networks you set up, and the MAC addresses of their routers
+- The exits found for nodes: IP address, region and which services work
+- The cache of the kernel, which has domains and the fake IP addresses given to them
 - How often each rule matched
 - Logs, which contain the domains that were visited. They are kept for 7 days and take up to about 40 MB in all; older ones are deleted automatically
 

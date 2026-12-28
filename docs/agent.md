@@ -45,7 +45,7 @@
 | `yunfan services`、`yunfan check-services` | 节点出口和可用的服务，后者重新检测 | 查看 |
 | `yunfan select <group> <member> [--dry-run]` | 切换节点 | 切换 |
 | `yunfan set-mode <mode> [--dry-run]` | 切换模式：`rule`、`global`、`direct` | 切换 |
-| `yunfan add-rule <kind> <value> <target> [note] [minutes] [group] [--dry-run]` | 添加规则，添加前自动备份；写了分钟数就到期自动删除 | 切换 |
+| `yunfan add-rule <kind> <value> <target> [note] [minutes] [group] [--dry-run]` | 添加规则，添加前自动备份；写了分钟数（1 到 43200，即 30 天）就到期自动删除 | 切换 |
 | `yunfan edit-rules <changes> <reason> [--dry-run]` | 提出成批的规则改动，见下 | 切换 |
 | `yunfan proposal` | 上一批改动的结果 | 查看 |
 
