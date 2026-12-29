@@ -283,6 +283,19 @@ pub fn add_delay_test(built: &mut Built, entry: &TestEntry) {
     put_first(config, rules);
 }
 
+/// A connection to a DNS server through a node can die without a word, and the kernel only makes another once a
+/// question on it has timed out. Until then all sites wait whose rule needs their address.
+pub(crate) fn hurry_dns(template: &mut Value) {
+    let Some(dns) = template["dns"].as_object_mut() else { return };
+    // Long enough for a new connection through a slow node.
+    dns.entry("timeout").or_insert_with(|| json!("5s"));
+    // What is known already is used at once, and asked for again meanwhile. Not for longer, as some addresses change.
+    // The kernel refuses it together with these.
+    if ["disable_cache", "disable_expire"].iter().all(|key| dns.get(*key).is_none_or(|v| v == false)) {
+        dns.entry("optimistic").or_insert_with(|| json!({ "enabled": true, "timeout": "1d" }));
+    }
+}
+
 /// Puts rules before all others, also those of the modes.
 pub(crate) fn put_first(config: &mut Value, mut rules: Vec<Value>) {
     rules.extend(config["route"]["rules"].as_array().cloned().unwrap_or_default());

@@ -78,6 +78,11 @@ class Handler(BaseHTTPRequestHandler):
         selected[unquote(self.path.split("/")[2])] = body["name"]
         self.reply({})
 
+    def do_POST(self):
+        if self.path == "/cache/dns/flush":
+            count_in("forgets")
+        self.reply({})
+
     def do_DELETE(self):
         if self.path == "/connections":
             count_in("resets")

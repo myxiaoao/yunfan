@@ -37,7 +37,7 @@ All of it is in `~/Library/Application Support/io.github.myxiaoao.yunfan`:
 - LAN sharing: the IP address, the traffic of each day and the last use of devices that used the proxy, for 90 days; and the names you give devices, with their MAC or IP address
 - Switching by network: the names of the networks you set up, and the MAC addresses of their routers
 - The exits found for nodes: IP address, region and which services work
-- The cache of the kernel, which has domains and the fake IP addresses given to them
+- The cache of the kernel, which has domains, the fake IP addresses given to them, and the IP addresses found for them in the last day
 - How often each rule matched
 - Logs, which contain the domains that were visited. They are kept for 7 days and take up to about 40 MB in all; older ones are deleted automatically
 

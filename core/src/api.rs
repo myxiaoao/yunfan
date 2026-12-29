@@ -257,6 +257,13 @@ impl Api {
         Ok(())
     }
 
+    /// Makes the kernel forget the addresses it was told of names.
+    pub fn forget_names(&self) -> Result<()> {
+        let request = Self::agent(REQUEST_TIMEOUT).post(self.url("/cache/dns/flush"));
+        request.header("Authorization", self.token()).send_empty()?;
+        Ok(())
+    }
+
     /// Closes one connection, or all.
     pub fn close(&self, id: Option<&str>) -> Result<()> {
         let path = id.map_or("/connections".into(), |id| format!("/connections/{}", encode(id)));

@@ -47,6 +47,10 @@ fn template() -> Value {
 
 /// The config, all rules with those in files, and what the app is told, for these facts.
 fn config(tun: Option<Tun>, share: Share) -> (Value, String, Vec<Port>) {
+    drafted(template(), tun, share)
+}
+
+fn drafted(template: Value, tun: Option<Tun>, share: Share) -> (Value, String, Vec<Port>) {
     let dir = Path::new("/nowhere");
     let places = Places::from([("A / JP".to_owned(), Place { country: "JP".into(), services: vec![] })]);
     let login = Login { user: "u".into(), password: "p".into() };
@@ -62,7 +66,7 @@ fn config(tun: Option<Tun>, share: Share) -> (Value, String, Vec<Port>) {
         test: &TestEntry { port: 2, password: "p".into() },
         running: None,
     };
-    let draft = draft(template(), &facts, |port| Ok(port + 1000)).unwrap();
+    let draft = draft(template, &facts, |port| Ok(port + 1000)).unwrap();
     // One that ended is taken out of the template at the next look.
     assert_eq!((draft.next_end, draft.global.as_deref()), (Some(NOW - 1), Some("PROXY")));
     let config = draft.render(&subscriptions(), &[]).unwrap().0.config;
@@ -149,6 +153,21 @@ fn takes_what_others_send_on_only_with_a_tun() {
         // Fake addresses mean nothing without one.
         assert_eq!(config["dns"]["rules"].to_string().contains("fake"), tun);
     }
+}
+
+#[test]
+fn waits_less_for_names() {
+    let with = |key: &str, value: Value| {
+        let mut t = template();
+        t["dns"][key] = value;
+        drafted(t, None, Share::Off).0["dns"].clone()
+    };
+    let dns = with("strategy", json!("ipv4_only"));
+    assert_eq!((&dns["timeout"], &dns["optimistic"]["enabled"]), (&json!("5s"), &json!(true)));
+    // What the user wrote stays, and the kernel takes no two that contradict each other.
+    assert_eq!(with("timeout", json!("9s"))["timeout"], "9s");
+    assert_eq!(with("optimistic", json!(false))["optimistic"], false);
+    assert!(with("disable_expire", json!(true)).get("optimistic").is_none());
 }
 
 #[test]

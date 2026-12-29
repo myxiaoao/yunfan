@@ -231,7 +231,12 @@ pub(super) fn write_config(dir: &Path, api: &Api, test: &TestEntry) -> anyhow::R
     let store = Store::load(&dir.join(STORE_FILE))?;
     with_facts(dir, api, test, |facts, router| {
         let draft = draft::draft(load_template(dir)?, facts, relays::inner)?;
-        let (built, skipped) = draft.write(&binary(dir), &store.subscriptions, &dir.join(CONFIG_FILE))?;
+        let path = dir.join(CONFIG_FILE);
+        let before = std::fs::read(&path).ok().and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
+        let (built, skipped) = draft.write(&binary(dir), &store.subscriptions, &path)?;
+        if before.is_some_and(|before| before["dns"] != built.config["dns"]) {
+            ASKS_OTHERS.store(true, Ordering::Relaxed);
+        }
         let rest = built.config["route"]["final"].as_str().unwrap_or(networks::MAIN).to_owned();
         let all = draft.global.filter(|all| !all.is_empty()).unwrap_or_else(|| rest.clone());
         let active = Active {

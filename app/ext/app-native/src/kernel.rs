@@ -140,6 +140,10 @@ static ACTIVE: LazyLock<Mutex<Arc<Active>>> = LazyLock::new(Mutex::default);
 static TIDIED: Mutex<Option<Instant>> = Mutex::new(None);
 const TIDY_EVERY: Duration = Duration::from_secs(6 * 60 * 60);
 
+/// Whether the config has other DNS servers or rules than the one before: what the kernel keeps in its cache was the
+/// answer of those.
+static ASKS_OTHERS: AtomicBool = AtomicBool::new(false);
+
 /// When the next rule ends.
 static NEXT_END: Mutex<Option<u64>> = Mutex::new(None);
 
@@ -400,6 +404,9 @@ fn wait_until_ready(api: &Api, news: Option<(&Path, u64)>) -> anyhow::Result<()>
             drop(guard);
             if let Some(Err(reason)) = told {
                 bail!(Refused(reason));
+            }
+            if ASKS_OTHERS.swap(false, Ordering::Relaxed) {
+                let _ = api.forget_names();
             }
             relays::open(&active().ports);
             return Ok(());

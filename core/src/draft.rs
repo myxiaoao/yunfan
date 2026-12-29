@@ -93,8 +93,9 @@ pub fn draft<'a>(mut template: Value, facts: &Facts<'a>, inner: impl FnMut(u16) 
             "external_controller": format!("127.0.0.1:{}", facts.api.port),
             "secret": facts.api.secret,
         },
-        "cache_file": { "enabled": true, "path": CACHE_FILE, "store_fakeip": true },
+        "cache_file": { "enabled": true, "path": CACHE_FILE, "store_fakeip": true, "store_dns": true },
     });
+    config::hurry_dns(&mut template);
     ports::step_back(&mut template, inner)?;
     let (ports, global) = (ports::list(&template), rules::global(&template));
     // Last, as it moves the rules to files.

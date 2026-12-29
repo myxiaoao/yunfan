@@ -49,6 +49,25 @@ fn from_start_to_stop() {
     apply(dir.path()).unwrap();
     assert_eq!(reloads(), 1);
 
+    // Answers of the DNS server before are no good once there is another one.
+    let forgets = || std::fs::read_to_string(dir.path().join("forgets")).unwrap_or_default().len();
+    assert_eq!(forgets(), 0);
+    let server = |address: &str| {
+        let address = json!(address);
+        let put = |t: &mut Value| {
+            t["dns"]["servers"][0]["server"] = address;
+            Ok(())
+        };
+        crate::rules::change(dir.path(), put).unwrap();
+        std::fs::remove_file(dir.path().join("reloads")).unwrap();
+    };
+    let backups = dir.path().join("backups");
+    server("203.0.113.5");
+    server("223.5.5.5");
+    assert_eq!(forgets(), 2);
+    std::fs::remove_dir_all(backups).unwrap();
+    std::fs::write(dir.path().join("reloads"), ".").unwrap();
+
     // A change keeps a backup, and going back to that one keeps another.
     let target = || rules::list(&load_template(dir.path()).unwrap()).pop().unwrap().target;
     crate::rules::change(dir.path(), |t| rules::set_target(t, "final", "DIRECT")).unwrap();

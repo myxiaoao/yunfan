@@ -118,6 +118,6 @@ sing-box 没有限速功能。端口设置了限速时，由云帆监听这个�
 | `traffic.json`、`rule-hits.json`、`services.json` | 流量、命中次数、节点出口 |
 | `app.log`、`kernel*.log`、`problems.log` | 云帆的日志、内核的日志、警告和错误 |
 | `network.json` | 按网络切换改过什么，用来在离开后恢复 |
-| `cache.db` | 内核的缓存：假 IP 等 |
+| `cache.db` | 内核的缓存：假 IP、查到的 IP 等。DNS 设置变化后，云帆让内核忘掉查到的 IP（`ASKS_OTHERS`） |
 | `kernel.pid`、`app.lock`、`agent.sock` | 内核的进程号、只运行一个云帆的锁、`yunfan` 命令连接的接口 |
 | `sing-box` | 内核 |
