@@ -105,6 +105,8 @@ interface State {
   traffic: (days: number) => TrafficSummary;
   /** What moved by the host today. */
   hosts: HostShare[];
+  /** The version of the app that did not open. */
+  wentBack: string | null;
   backups: BackupEntry[];
   webdav: Rust.WebdavPlace;
   /** The password of the file that is chosen, or empty. */
@@ -314,6 +316,7 @@ export function backend() {
       days: [{ name: "2026-01-02", upload: 1024, download: 4096 }],
     }),
     hosts: [],
+    wentBack: null,
     webdav: { url: "", user: "", hours: null, done: null, error: null, failures: 0 },
     backups: [{ time: Date.parse("2026-01-02T03:04:00"), rules: 2, subscriptions: 1 }],
     lockedBy: "",
@@ -790,6 +793,13 @@ export function backend() {
     },
     "Updates.installed": () => state.update.installed,
     "Updates.progress": () => null,
+    "Updates.guardApp": (version: string) => void state.calls.push(`guard ${version}`),
+    "Updates.appOpened": () => {
+      if (state.calls.some((c) => c.startsWith("guard"))) state.calls.push("opened");
+      const { wentBack } = state;
+      state.wentBack = null;
+      return wentBack;
+    },
     "Updates.app": () => state.release,
     "Settings.revoke": () => {
       state.settings.authorized = false;

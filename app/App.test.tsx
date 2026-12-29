@@ -861,6 +861,11 @@ test("puts a new version of the app in its place, and stays as it was when that 
   expect(installs).toBe(0);
   proceed();
   await app.waitFor("text:没有更新：the code signature is not valid。云帆保持原样，也可以在“更新内容”里下载。");
+  // Nothing waits any more for one to open.
+  expect(state.calls.filter((c) => c === "opened" || c.startsWith("guard")).slice(-2)).toEqual([
+    "guard 9.0.0",
+    "opened",
+  ]);
   // The next start is one of the user's, and has nothing to go on with.
   expect(app.storage()["restart.kept"]).toBe(undefined);
   isBroken = false;
@@ -869,6 +874,17 @@ test("puts a new version of the app in its place, and stays as it was when that 
   proceed();
   await app.waitUntil(() => installs === 2);
   expect(JSON.parse(app.storage()["restart.kept"]!)).toEqual({ kernel: true, window: true });
+});
+
+test("tells of a version that did not open", async () => {
+  const { state, options } = backend();
+  const told: string[] = [];
+  const nsh = { "Notifications.show": (n: { title: string; body: string }) => void told.push(`${n.title}：${n.body}`) };
+  state.wentBack = "9.0.0";
+  const app = await open("./App.tsx", { ...options, modules: { ...options.modules, nsh } });
+  await app.clock!.runFor(3000);
+  await app.waitUntil(() => told.length > 0);
+  expect(told[0]).toBe("已换回原来的版本：更新到 9.0.0 后打不开，已换回原来的版本。可以反馈这个问题，或手动安装。");
 });
 
 test("follows the kernel while an update downloads", async () => {

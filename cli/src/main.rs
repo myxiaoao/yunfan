@@ -5,10 +5,16 @@ mod mcp;
 mod skill;
 
 use anyhow::{Context, Result, bail};
-use core_lib::agent::{Argument, RELEASE, TOOLS, Tool, ask, folder, tool};
+use core_lib::agent::{Argument, GUARD, RELEASE, TOOLS, Tool, ask, folder, tool};
+use core_lib::guard;
 use core_lib::language::Choice;
 use core_lib::tr;
 use serde_json::{Map, Value, json};
+use std::path::Path;
+use std::time::Duration;
+
+/// How long a new version of the app may take to open.
+const OPENS: Duration = Duration::from_secs(90);
 
 fn main() {
     folder().map_or_else(|_| Choice::default(), |dir| Choice::saved(&dir)).apply();
@@ -43,6 +49,15 @@ fn run(args: Vec<String>) -> Result<()> {
         RELEASE => {
             let [dir, app] = values else { bail!(tr!("缺少参数", "Missing arguments")) };
             core_lib::takeover::give_back_after(dir.as_ref(), app.parse()?)?;
+        }
+        // Also for the app alone.
+        GUARD => {
+            let [dir, app, copy, before] = values else { bail!(tr!("缺少参数", "Missing arguments")) };
+            let open = |app: &Path| {
+                std::process::Command::new("/usr/bin/open").arg(app).status()?;
+                Ok(())
+            };
+            guard::watch(dir.as_ref(), (app.as_ref(), copy.as_ref()), before.parse()?, OPENS, open)?;
         }
         "skill" => print!("{}", skill::TEXT),
         name => {

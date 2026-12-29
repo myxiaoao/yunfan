@@ -97,6 +97,20 @@ impl Updates {
         updates::progress().map(|(done, total)| Progress { done: done as f64, total: total as f64 })
     }
 
+    /// Before the app is replaced by this version: has the present one come back when that does not open.
+    pub async fn guard_app(version: String) -> Result<(), String> {
+        in_dir(move |dir| updates::guard_app(dir, &version)).await
+    }
+
+    /// The app is open, or was not replaced after all. Gives the version that did not open, once.
+    pub async fn app_opened() -> Result<Option<String>, String> {
+        in_dir(|dir| {
+            core_lib::guard::forget(dir);
+            Ok(core_lib::guard::take_failed(dir))
+        })
+        .await
+    }
+
     /// The latest version of the app, when it is newer than `installed`.
     pub async fn app(installed: String) -> Result<Option<AppRelease>, String> {
         let release = in_dir(move |_| updates::latest_app(&installed)).await?;

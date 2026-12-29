@@ -77,7 +77,7 @@ sing-box 没有限速功能。端口设置了限速时，由云帆监听这个�
 
 ## 应用的更新
 
-有没有新版本由 `core/src/update.rs` 查询，它依次试系统代理、正在运行的内核和直连。下载、核对和替换用 `nsh/updater`，来源写在 `nsh.json` 的 `updater` 里，读取最新 Release 中的 `latest.json`。替换后和“重启云帆”走同一条路（`app/src/relaunch.ts`）：先记下内核是否在运行、窗口是否打开，重新打开后照旧。NSH 自己打的更新包缺少 `yunfan` 命令和浏览器扩展，所以由 `scripts/release.sh` 重新打包。
+有没有新版本由 `core/src/update.rs` 查询，它依次试系统代理、正在运行的内核和直连。下载、核对和替换用 `nsh/updater`，来源写在 `nsh.json` 的 `updater` 里，读取最新 Release 中的 `latest.json`。替换后和“重启云帆”走同一条路（`app/src/relaunch.ts`）：先记下内核是否在运行、窗口是否打开，重新打开后照旧。替换之前，云帆先把自己复制到数据目录的 `app-update/`（APFS 上不占空间），并从这份副本里启动 `yunfan guard-update`：新版本 90 秒内没有报告“已打开”，就换回副本并重新打开，由原来的版本告诉用户（`core/src/guard.rs`）。NSH 自己打的更新包缺少 `yunfan` 命令和浏览器扩展，所以由 `scripts/release.sh` 重新打包。
 
 ## 系统代理和系统 DNS
 
@@ -107,6 +107,7 @@ sing-box 没有限速功能。端口设置了限速时，由云帆监听这个�
 | `choices.json` | 每个策略组上次选了什么，用来在改名后找回 |
 | `config.json`、`rules/`、`rule-sets/` | 生成的配置、规则文件和下载的规则集 |
 | `backups/` | 自动备份 |
+| `app-update/`、`app-update.failed` | 更新云帆期间，原来版本的副本；没有打开的那个版本 |
 | `webdav.json` | WebDAV 备份的网址、用户名和密码，以及上次备份的结果；不进入备份 |
 | `traffic.json`、`rule-hits.json`、`services.json` | 流量、命中次数、节点出口 |
 | `app.log`、`kernel*.log`、`problems.log` | 云帆的日志、内核的日志、警告和错误 |

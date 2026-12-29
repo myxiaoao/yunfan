@@ -17,7 +17,7 @@ import { needsSetup } from "./src/steps";
 import { keepUpdated } from "./src/subscriptions";
 import { takeLink } from "./src/SubscriptionsPage";
 import { TITLE_BAR } from "./src/ui/title-bar";
-import { keepChecking } from "./src/updates";
+import { keepChecking, settle } from "./src/updates";
 import icon from "./tray-off.svg";
 
 function App() {
@@ -76,6 +76,7 @@ function App() {
   start(() => (shown() ? page() : null));
   keepUpdated();
   keepChecking();
+  settle();
 
   return (
     <Window

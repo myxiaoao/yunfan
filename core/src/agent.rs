@@ -10,6 +10,9 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 
 pub const SOCKET: &str = "agent.sock";
+/// The word with which the app has the command go back to the app before, when an update of it does not open.
+/// After it come the data folder, the place of the app, its copy, and the process of the app before.
+pub const GUARD: &str = "guard-update";
 /// The word with which the app has the command give the system's network settings back as it quits.
 pub const RELEASE: &str = "release-system";
 

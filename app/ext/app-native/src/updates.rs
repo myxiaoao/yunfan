@@ -4,10 +4,13 @@ use crate::journal;
 use crate::kernel::{self, CONFIG_FILE, binary};
 use crate::settings::{authorize_file, is_authorized};
 use anyhow::{Context, bail};
+use core_lib::agent::GUARD;
 use core_lib::tr;
 use core_lib::update::{self, AppRelease, Release, Ways};
 use std::fs;
+use std::os::unix::process::CommandExt;
 use std::path::Path;
+use std::process::{Command, Stdio};
 use std::sync::Mutex;
 
 /// The bytes that the running download has, and those it will have.
@@ -103,6 +106,18 @@ fn put(dir: &Path, folder: &Path, new: &Path, current: &Path) -> anyhow::Result<
         ));
     }
     fs::remove_file(&old).context(tr!("没有删除原来的内核", "Could not delete the old kernel"))
+}
+
+/// Before an update of the app: sees to it that this version comes back when the new one does not open.
+pub fn guard_app(dir: &Path, version: &str) -> anyhow::Result<()> {
+    let program = std::env::current_exe()?;
+    let app = program.ancestors().find(|p| p.extension().is_some_and(|e| e == "app")).context("no app")?;
+    let copy = core_lib::guard::keep(dir, app, version)?;
+    let mut helper = Command::new(copy.join("Contents/Helpers/yunfan"));
+    helper.arg(GUARD).arg(dir).arg(app).arg(&copy).arg(std::process::id().to_string());
+    // Of its own group, as it has to outlive this one.
+    helper.process_group(0).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn()?;
+    Ok(())
 }
 
 fn start_if(runs: bool, dir: &Path) -> anyhow::Result<()> {

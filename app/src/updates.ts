@@ -96,12 +96,30 @@ export async function updateApp() {
     if (!found.canInstall) throw new Error(t("updates.notHere"));
     await downloadUpdate(({ received, total }) => setAppNote(progressText(received, total ?? 0)));
     setAppNote(t("updates.verifying"));
+    // Without a way back it is an update as any other.
+    await Updates.guardApp(found.version).catch(() => {});
     await relaunch(installAndRestart);
   } catch (e) {
+    await Updates.appOpened().catch(() => {});
     setAppNote(t("updates.appFailed", { reason: message(e) }));
   } finally {
     setUpdatingApp(false);
   }
+}
+
+/** What is still to come up after the first look of the app counts as open too. */
+const OPENED_MS = 2000;
+
+/** Says that this version works, once it does. One that could not leaves the version before, which tells of it. */
+export function settle() {
+  const timer = setTimeout(async () => {
+    const failed = await Updates.appOpened().catch(() => null);
+    if (!failed) return;
+    const text = t("updates.wentBack", { version: failed });
+    setAppNote(text);
+    notify(t("updates.wentBackTitle"), text, "app-update");
+  }, OPENED_MS);
+  cleanup(() => clearTimeout(timer));
 }
 
 /** Looks for a new version of the app. Through the kernel too, which the update itself cannot use.

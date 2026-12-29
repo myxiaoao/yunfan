@@ -13,6 +13,7 @@ pub mod destination;
 pub mod devices;
 pub mod draft;
 pub mod groups;
+pub mod guard;
 pub mod health;
 pub mod hits;
 pub mod import;
