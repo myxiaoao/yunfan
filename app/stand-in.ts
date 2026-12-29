@@ -106,6 +106,7 @@ interface State {
   /** What moved by the host today. */
   hosts: HostShare[];
   backups: BackupEntry[];
+  webdav: Rust.WebdavPlace;
   /** The password of the file that is chosen, or empty. */
   lockedBy: string;
   /** What the QR codes of a picture hold; `null` when it has none. */
@@ -313,6 +314,7 @@ export function backend() {
       days: [{ name: "2026-01-02", upload: 1024, download: 4096 }],
     }),
     hosts: [],
+    webdav: { url: "", user: "", hours: null, done: null, error: null, failures: 0 },
     backups: [{ time: Date.parse("2026-01-02T03:04:00"), rules: 2, subscriptions: 1 }],
     lockedBy: "",
     inPicture: null,
@@ -476,6 +478,25 @@ export function backend() {
     "Settings.setAutoSwitch": (on: boolean) => {
       state.settings.autoSwitch = on;
     },
+    "Webdav.get": () => state.webdav,
+    "Webdav.set": (url: string, user: string, password: string, lock: string, hours?: number | null) => {
+      if (!lock && !state.webdav.url) throw new Error("请设置备份密码");
+      state.webdav = { ...state.webdav, url, user, hours: hours ?? null };
+    },
+    "Webdav.forget": () => void (state.webdav = { ...state.webdav, url: "" }),
+    "Webdav.backUp": () => {
+      if (state.webdav.user === "wrong") {
+        state.webdav = { ...state.webdav, error: "用户名或密码不对", failures: 1 };
+        throw new Error("用户名或密码不对");
+      }
+      state.webdav = { ...state.webdav, done: Date.now(), error: null, failures: 0 };
+    },
+    "Webdav.backUpIfDue": () => false,
+    "Webdav.copies": () => [
+      { name: "a", time: Date.parse("2026-01-02T03:04:00"), own: true },
+      { name: "b", time: Date.parse("2026-01-01T03:04:00"), own: false },
+    ],
+    "Webdav.restore": (name: string) => void state.calls.push(`restore ${name}`),
     "Backups.list": () => state.backups,
     "Backups.restore": (time: number) => void state.calls.push(`restore ${time}`),
     "Backups.isLocked": () => state.lockedBy !== "",

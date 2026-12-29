@@ -1,0 +1,113 @@
+_version: 2
+
+webdav.title:
+  en: "Back Up over WebDAV"
+  zh: "WebDAV 备份"
+
+webdav.detail:
+  en: "Keeps encrypted backups on your own server or cloud drive, and brings them back on another Mac."
+  zh: "把加密的备份存到自己的服务器或网盘，换电脑时可以取回。"
+
+webdav.setUp:
+  en: "Set Up…"
+  zh: "设置…"
+
+webdav.byHand:
+  en: "By hand"
+  zh: "手动"
+
+webdav.daily:
+  en: "Daily"
+  zh: "每天"
+
+webdav.weekly:
+  en: "Weekly"
+  zh: "每周"
+
+webdav.last:
+  en: "last checked %{time}"
+  zh: "上次 %{time}"
+
+webdav.never:
+  en: "none yet"
+  zh: "还没有备份过"
+
+webdav.send:
+  en: "Back Up Now"
+  zh: "立即备份"
+
+webdav.sent:
+  en: "Backed up."
+  zh: "已备份。"
+
+webdav.look:
+  en: "Restore from Server…"
+  zh: "从服务器恢复…"
+
+webdav.empty:
+  en: "There are no backups in this folder."
+  zh: "这个文件夹里还没有备份。"
+
+webdav.thisMac:
+  en: "This Mac"
+  zh: "这台 Mac"
+
+webdav.otherMac:
+  en: "Another Mac"
+  zh: "其他 Mac"
+
+webdav.failed:
+  en: "The last backup failed: %{why}"
+  zh: "上次备份失败：%{why}"
+
+webdav.formDetail:
+  en: "Each Mac keeps its last 10. When nothing changed, no new one is made."
+  zh: "每台 Mac 保留最近 10 份，内容没有变化时不重复备份。"
+
+webdav.url:
+  en: "Folder address"
+  zh: "文件夹网址"
+
+webdav.user:
+  en: "User name"
+  zh: "用户名"
+
+webdav.password:
+  en: "Password"
+  zh: "密码"
+
+webdav.unchanged:
+  en: "Unchanged"
+  zh: "不修改"
+
+webdav.lock:
+  en: "Backup password"
+  zh: "备份密码"
+
+webdav.lockDetail:
+  en: "Encrypts the backups, which contain subscription links and passwords. You need it to restore on another Mac, and nobody can recover it."
+  zh: "用来加密备份，里面有订阅链接和密码。在其他 Mac 上恢复时要填同一个，忘了无法找回。"
+
+webdav.often:
+  en: "Automatic backup"
+  zh: "自动备份"
+
+webdav.save:
+  en: "Save and Back Up"
+  zh: "保存并备份"
+
+webdav.forget:
+  en: "Remove Server"
+  zh: "移除服务器"
+
+webdav.askForget:
+  en: "Remove this server?"
+  zh: "移除这个服务器？"
+
+webdav.askForgetDetail:
+  en: "Yunfan forgets the address and the passwords. The backups on the server stay."
+  zh: "云帆会删除保存的网址和密码，服务器上的备份不会删除。"
+
+webdav.reminder:
+  en: "Backups over WebDAV are failing"
+  zh: "WebDAV 备份失败"

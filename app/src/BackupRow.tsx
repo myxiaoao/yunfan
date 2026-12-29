@@ -26,6 +26,13 @@ const FILTERS = [
   },
 ];
 
+/** Shows what came back. */
+export async function showAll() {
+  await Promise.all([reloadAll(), read()]).catch(() => {});
+  // The addresses that go around it may have changed.
+  await syncProxy();
+}
+
 export function BackupRow() {
   const stored = resource(() => Backups.list());
   const entries = () => stored() ?? [];
@@ -53,11 +60,6 @@ export function BackupRow() {
       stored.refetch();
       busy.set(false);
     }
-  };
-  const showAll = async () => {
-    await Promise.all([reloadAll(), read()]).catch(() => {});
-    // The addresses that go around it may have changed.
-    await syncProxy();
   };
   const restore = async (entry: BackupEntry) => {
     const goOn = await confirm({

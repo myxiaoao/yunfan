@@ -10,6 +10,7 @@ use crate::vault;
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -42,14 +43,20 @@ pub struct Entry {
 impl Backup {
     /// Whether the user would call them the same: nodes and times change with every download.
     fn is_same(&self, other: &Backup) -> bool {
-        let chosen = |b: &Backup| -> Vec<_> {
-            // Nodes put in by hand are the user's too.
-            let own = |s: &Subscription| s.is_manual().then(|| json!(s.nodes));
-            let chosen =
-                |s: &Subscription| (s.name.clone(), s.url.clone(), s.enabled, s.interval, s.hidden.clone(), own(s));
-            b.subscriptions.iter().map(chosen).collect()
-        };
-        self.template == other.template && self.settings == other.settings && chosen(self) == chosen(other)
+        self.template == other.template && self.settings == other.settings && self.chosen() == other.chosen()
+    }
+
+    fn chosen(&self) -> Vec<Value> {
+        // Nodes put in by hand are the user's too.
+        let own = |s: &Subscription| s.is_manual().then(|| json!(s.nodes));
+        let chosen = |s: &Subscription| json!([s.name, s.url, s.enabled, s.interval, s.hidden, own(s)]);
+        self.subscriptions.iter().map(chosen).collect()
+    }
+
+    /// A text that is another one when the user would call them different. It tells nothing of what is in there.
+    pub fn mark(&self) -> String {
+        let all = json!([self.template, self.settings, self.chosen()]).to_string();
+        Sha256::digest(all).iter().map(|b| format!("{b:02x}")).collect()
     }
 
     /// Readable by the user only: the subscriptions' addresses are secrets.
@@ -63,7 +70,11 @@ impl Backup {
         if password.is_empty() {
             return self.write(path);
         }
-        write_private(path, &vault::lock(&serde_json::to_vec(self)?, password)?)
+        write_private(path, &self.seal(password)?)
+    }
+
+    pub(crate) fn seal(&self, password: &str) -> Result<Vec<u8>> {
+        vault::lock(&serde_json::to_vec(self)?, password)
     }
 
     pub fn read(path: &Path) -> Result<Self> {
@@ -72,12 +83,14 @@ impl Backup {
 
     /// Reads a file that may have a password.
     pub fn import(path: &Path, password: &str) -> Result<Self> {
-        let mut bytes = read_bytes(path)?;
-        if vault::is_locked(&bytes) {
-            bytes = vault::unlock(&bytes, password)?;
-        }
-        let backup: Self =
-            serde_json::from_slice(&bytes).ok().context(tr!("这不是云帆的备份文件", "This is not a Yunfan backup"))?;
+        Self::open(&read_bytes(path)?, password)
+    }
+
+    pub(crate) fn open(bytes: &[u8], password: &str) -> Result<Self> {
+        let plain = vault::is_locked(bytes).then(|| vault::unlock(bytes, password)).transpose()?;
+        let backup: Self = serde_json::from_slice(plain.as_deref().unwrap_or(bytes))
+            .ok()
+            .context(tr!("这不是云帆的备份文件", "This is not a Yunfan backup"))?;
         if !backup.template["outbounds"].is_array() {
             bail!(tr!("备份中没有策略组", "The backup has no policy groups"));
         }

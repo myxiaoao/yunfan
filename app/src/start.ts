@@ -11,6 +11,7 @@ import { isSeen } from "./seen";
 import { open as openAll, settings } from "./settings";
 import { keepSteps } from "./steps";
 import { loadFirst } from "./subscriptions";
+import { keepBackingUp } from "./webdav";
 
 /** `open` is the page of the window, or `null` while that is closed. */
 export function start(open: () => Page | null) {
@@ -24,6 +25,7 @@ export function start(open: () => Page | null) {
   keepHealthy(() => shown() !== null);
   keepRuleSets();
   keepReminding();
+  keepBackingUp();
   keepAnswering();
   keepSteps();
   keepLookingAtGateway();

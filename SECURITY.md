@@ -47,7 +47,7 @@ chmod 755 ~/Library/Application\ Support/io.github.myxiaoao.yunfan/sing-box
 
 ## 密码和订阅链接
 
-它们保存在 `~/Library/Application Support/io.github.myxiaoao.yunfan`，没有加密，只有当前用户能读取。导出的备份同样包含它们：导出时设了密码的，用 Argon2id 和 XChaCha20-Poly1305 加密；没有设的不要发给别人。节点和订阅的二维码也包含它们。
+它们保存在 `~/Library/Application Support/io.github.myxiaoao.yunfan`，没有加密，只有当前用户能读取。导出的备份同样包含它们：导出时设了密码的，用 Argon2id 和 XChaCha20-Poly1305 加密；没有设的不要发给别人。传到 WebDAV 服务器的备份一定经过同样的加密。节点和订阅的二维码也包含它们。
 
 导入备份会换掉规则和节点，也就决定流量走到哪里，所以只导入自己导出的文件。备份里有云帆自己不会写入的内容时，例如启动其他程序或读取本机文件的设置，云帆拒绝导入。
 

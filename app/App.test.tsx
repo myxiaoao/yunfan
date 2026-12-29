@@ -487,6 +487,33 @@ test("fills in what a QR code holds, and adds nothing by itself", async () => {
   await app.waitUntil(() => state.subscriptions.at(-1)!.nodes.length === 2);
 });
 
+test("keeps backups on a server", async () => {
+  const { state, options } = backend();
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-settings");
+  await app.press("id:settings-tools");
+  await app.press("id:webdav-edit");
+  await app.type("id:webdav-url", "https://dav.example.com/a");
+  await app.type("id:webdav-user", "wrong");
+  await app.press("id:webdav-save");
+  await app.waitFor("text:请设置备份密码");
+  await app.type("id:webdav-lock", "secret");
+  await app.press("id:webdav-save");
+  // The first goes at once, so the user sees what is wrong.
+  await app.waitFor("text:用户名或密码不对");
+  await app.press("id:webdav-edit");
+  await app.clear("id:webdav-user");
+  await app.type("id:webdav-user", "u");
+  await app.press("id:webdav-save");
+  await app.waitFor("text:已备份。");
+  expect(state.webdav.hours).toBe(24);
+  await app.press("id:webdav-look");
+  await app.waitFor("text:其他 Mac");
+  app.onDialog(() => "恢复");
+  await app.press("id:take-b");
+  await app.waitUntil(() => state.calls.includes("restore b"));
+});
+
 test("listens for the user's keys in any app", async () => {
   const { options } = backend();
   const heard = new Set<string>();

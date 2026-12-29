@@ -107,6 +107,7 @@ sing-box 没有限速功能。端口设置了限速时，由云帆监听这个�
 | `choices.json` | 每个策略组上次选了什么，用来在改名后找回 |
 | `config.json`、`rules/`、`rule-sets/` | 生成的配置、规则文件和下载的规则集 |
 | `backups/` | 自动备份 |
+| `webdav.json` | WebDAV 备份的网址、用户名和密码，以及上次备份的结果；不进入备份 |
 | `traffic.json`、`rule-hits.json`、`services.json` | 流量、命中次数、节点出口 |
 | `app.log`、`kernel*.log`、`problems.log` | 云帆的日志、内核的日志、警告和错误 |
 | `network.json` | 按网络切换改过什么，用来在离开后恢复 |

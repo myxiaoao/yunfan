@@ -57,6 +57,7 @@ import { Empty, Page } from "./ui/layout";
 import { Combobox } from "./ui/select";
 import { Card, Item, Row } from "./ui/surface";
 import { Verse } from "./Verse";
+import { WebdavRow } from "./WebdavRow";
 import {
   appNote,
   appRelease,
@@ -405,6 +406,7 @@ function Tools() {
       <Settings title="settingsPage.data">
         <ImportRow />
         <BackupRow />
+        <WebdavRow />
       </Settings>
     </>
   );

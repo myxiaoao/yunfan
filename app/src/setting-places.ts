@@ -68,6 +68,7 @@ export const PLACES: Place[] = [
   ...at("tools", "settingsPage.data", {
     "importRow.title": "clash mihomo surge 配置 模块",
     "backupRow.title": "恢复 导出 还原",
+    "webdav.title": "云 网盘 坚果云 nextcloud 服务器 同步 自动备份",
   }),
 ];
 

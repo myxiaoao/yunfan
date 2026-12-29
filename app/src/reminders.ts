@@ -1,6 +1,6 @@
-// Tells once of what will need the user: subscriptions that end or fail, and rule sets that fail.
+// Tells once of what will need the user: subscriptions that end or fail, and rule sets and backups that fail.
 import { cleanup, Storage } from "nsh";
-import { RuleSets, Subscriptions, type RuleSet, type Subscription } from "app-native";
+import { RuleSets, Subscriptions, Webdav, type RuleSet, type Subscription } from "app-native";
 import { bytes, date } from "./format";
 import { counted, t } from "./i18n";
 import type { Page } from "./navigation";
@@ -88,6 +88,9 @@ async function remind() {
     const text = t("reminders.setsDetail", { sets: counted("ruleSet", failing) });
     keys.push(...tell("rule-sets", t("reminders.setsTitle"), [{ key: "rule-sets", text }]));
   }
+  const server = await Webdav.get().catch(() => null);
+  if (server?.error && server.failures >= MAX_FAILURES)
+    keys.push(...tell("webdav", t("webdav.reminder"), [{ key: "webdav", text: server.error }]));
   // What is over is forgotten, so it is told when it comes again.
   await Storage.setItem(TOLD, JSON.stringify(keys));
 }

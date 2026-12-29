@@ -30,13 +30,14 @@ use js::{
     agent::Agent, agent::Exits, backups::Backups, codes::Codes, devices::Devices, devices::Gateway, imports::Imports,
     kernel::Kernel, menu_bar::MenuBar, networks::Networks, policies::Policies, ports::Ports, rules::RuleSets,
     rules::Rules, settings::Settings, settings::Updates, subscriptions::Subscriptions, traffic::Traffic,
+    webdav::Webdav,
 };
 use nsh_core::prelude::*;
 
 #[native_module("app-native")]
 fn native(registry: &mut Registry) {
     registry.module::<Kernel>().module::<Subscriptions>().module::<Settings>();
-    registry.module::<Rules>().module::<Updates>().module::<Backups>().module::<Codes>();
+    registry.module::<Rules>().module::<Updates>().module::<Backups>().module::<Codes>().module::<Webdav>();
     registry.module::<RuleSets>().module::<Policies>().module::<Traffic>();
     registry
         .module::<Agent>()

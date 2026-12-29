@@ -14,6 +14,7 @@ pub mod rules;
 pub mod settings;
 pub mod subscriptions;
 pub mod traffic;
+pub mod webdav;
 
 use crate::journal;
 use core_lib::tr;

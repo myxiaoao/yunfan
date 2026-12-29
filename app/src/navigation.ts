@@ -126,6 +126,7 @@ export function openNews(id: string) {
   if (id.startsWith("subscription-")) return openPage("subscriptions");
   if (id === "kernel-update") return openSettings("kernel");
   if (id === "app-update") return openSettings("general", "settingsPage.about");
+  if (id === "webdav") return openSettings("tools", "settingsPage.data");
   if (id === "settings") return openSettings("network");
   if (id === "rule-sets") {
     setRulesView("sets");
