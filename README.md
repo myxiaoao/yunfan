@@ -86,6 +86,21 @@ Tell me what to click when something has to be done in Yunfan, and ask me before
 - You enter subscription links, confirm the import after its preview, start the proxy and type the administrator password. **Do not send it subscription links or the contents of config files**; enter or choose them in Yunfan.
 - To let it see nodes and change rules, allow it in “Settings → Data & Tools → Command line and AI tools”. This is off by default, and you can turn it off again afterwards. See [Command line and AI tools](docs/agent.en.md).
 
+### Let an agent set up a server
+
+If you have no nodes yet but a VPS of your own, an agent can set up sing-box there too. Open TCP port 443 in the console of your provider first, and send it this:
+
+```text
+Set up a sing-box server for me on my own server. I am the only one who uses it.
+The server: (its SSH name or address; signing in has to work already)
+First read https://raw.githubusercontent.com/myxiaoao/yunfan/main/docs/server-setup.md and follow its steps.
+Only look around at first, tell me the plan, and change things when I agree. Do not show the node link or any keys in the chat.
+```
+
+- It installs the official sing-box with VLESS and REALITY, which needs no domain and no certificate. It keeps a backup, and goes back to it when the new configuration does not start.
+- You open the port, copy the node link to the clipboard, and paste it under “Add Subscription…” in Yunfan.
+- For family or friends, with a quota, an end date and a subscription for each, there is [CantaBox](https://github.com/KnifelfStudio/cantabox), a web panel for sing-box in Docker that has no connection with Yunfan. Keep it closed to the internet until its default password is changed; see [the steps](docs/server-setup.md#a-panel-for-several-people).
+
 ## Screenshots
 
 | Nodes | Rules |
@@ -104,6 +119,7 @@ The architecture, contributing and changelog pages are in Simplified Chinese; th
 | [User guide](docs/guide.en.md) | Subscriptions, nodes, rules, ports, backups and common problems |
 | [LAN devices](docs/lan.en.md) | Sharing the proxy, acting as a gateway, routing by device (experimental) |
 | [Command line and AI tools](docs/agent.en.md) | The `yunfan` command, MCP and HTTP |
+| [Setting up a server](docs/server-setup.md) | Steps for an agent: sing-box on a server of your own |
 | [Browser extension](extension/README.en.md) | Keeping a browser profile on one route |
 | [Privacy](docs/privacy.en.md) | Which services Yunfan contacts and what it stores on your Mac |
 | [Architecture](docs/architecture.md) | Code structure and main design decisions |

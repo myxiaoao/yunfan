@@ -85,6 +85,21 @@ brew install --cask myxiaoao/yunfan/yunfan
 - 要你自己做的：填写订阅链接，在预览里确认导入，启动，输入管理员密码。**不要把订阅链接和配置文件的内容发给它**，在云帆里填写或选择文件就行。
 - 要它帮忙看节点、改规则，先在“设置 → 数据和工具 → 命令行和 AI 工具”中允许。默认是关闭的，用完可以关掉，见[命令行和 AI 工具](docs/agent.md)。
 
+### 让 agent 配置服务端
+
+还没有节点，手里有一台自己的 VPS，也可以让它在上面装好 sing-box。先在云服务商的后台放行 TCP 443，再把下面这段发给它：
+
+```text
+帮我在我的服务器上配置 sing-box 服务端，只有我自己用。
+服务器：（写上 SSH 名称或地址，要能直接登录）
+先读 https://raw.githubusercontent.com/myxiaoao/yunfan/main/docs/server-setup.md ，按里面的步骤做。
+先只查看，把计划告诉我，我同意后再改。节点链接和密钥不要显示在对话里。
+```
+
+- 它会装官方的 sing-box，用 VLESS + REALITY，不需要域名和证书。改之前备份，启动不了就换回原来的配置。
+- 要你自己做的：放行端口，把节点链接复制到剪贴板，粘贴到云帆的“添加订阅…”。
+- 要分给家人朋友，需要配额、到期时间和各自的订阅，可以用 [CantaBox](https://github.com/KnifelfStudio/cantabox)：它是 sing-box 的网页管理面板，用 Docker 部署，和云帆没有关系。安装时先只对本机开放，改掉默认密码再使用，见[说明](docs/server-setup.md#a-panel-for-several-people)。
+
 ## 界面
 
 | 节点 | 规则 |
@@ -101,6 +116,7 @@ brew install --cask myxiaoao/yunfan/yunfan
 | [使用指南](docs/guide.md) | 订阅、节点、规则、端口、备份和常见问题 |
 | [局域网设备](docs/lan.md) | 共享代理、作为网关、按设备分流（实验） |
 | [命令行和 AI 工具](docs/agent.md) | `yunfan` 命令、MCP 和 HTTP |
+| [配置服务端](docs/server-setup.md) | 给 agent 看的步骤：在自己的服务器上装 sing-box（英文） |
 | [浏览器扩展](extension/README.md) | 让一个浏览器 Profile 固定走一条线路 |
 | [隐私](docs/privacy.md) | 云帆会连接哪些服务、在本机保存什么 |
 | [架构](docs/architecture.md) | 代码结构和主要设计 |
