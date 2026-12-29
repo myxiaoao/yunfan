@@ -250,6 +250,13 @@ pub fn read(texts: &[String]) -> Result<Found> {
     Ok(Found { links: links.join("\n"), ..Found::default() })
 }
 
+/// What a page asks the app to add with a link of another app's kind, as `clash://install-config?url=…`.
+pub fn asked(link: &str) -> Result<Found> {
+    let (url, name) = subscription(link.trim())
+        .context(tr!("网页打开的链接里没有订阅网址", "The link a page opened has no address of a subscription"))?;
+    Ok(Found { url: Some(url), name, links: String::new() })
+}
+
 /// The address and the name of a subscription, by itself or in a link that opens an app with it, as
 /// `clash://install-config?url=…`.
 fn subscription(text: &str) -> Option<(String, String)> {

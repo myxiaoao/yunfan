@@ -486,6 +486,17 @@ test("fills in what a QR code holds, and adds nothing by itself", async () => {
   await app.waitUntil(() => state.subscriptions.at(-1)!.nodes.length === 2);
 });
 
+test("fills in what a page asks for, and adds nothing by itself", async () => {
+  const { state, options } = backend();
+  const app = await open("./App.tsx", options);
+  await app.openWithUrl("clash://install-config?url=https%3A%2F%2Fs.example%2Fsub&name=A");
+  await app.waitFor("text:有网页要添加这个订阅。确认来源可信，再点“添加”。");
+  expect(app.value("id:add-url")).toBe("https://s.example/sub");
+  expect(state.subscriptions.length).toBe(1);
+  await app.openWithUrl("sing-box://import-remote-profile");
+  await app.waitFor("text:网页打开的链接里没有订阅网址");
+});
+
 test("shows the QR code of a node and of a subscription", async () => {
   const { state, options } = backend();
   state.subscriptions[0]!.nodes.push(node("JP", "vless"));

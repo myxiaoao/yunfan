@@ -1,6 +1,6 @@
 // Every subscription with its nodes, enabled or not.
 import { signal, View, type PasteEvent, type Signal } from "nsh";
-import { Subscriptions, type Found, type Node, type Subscription } from "app-native";
+import { Codes, Subscriptions, type Found, type Node, type Subscription } from "app-native";
 import type { MenuItem } from "nsh/desktop";
 import { ChainForm } from "./ChainForm";
 import { readClipboard, readDropped, readPasted, readPicked, showSubscriptionCode } from "./codes";
@@ -9,7 +9,7 @@ import { bytes, date, recent } from "./format";
 import { clauses, counted, listed, t } from "./i18n";
 import { importing, importOwner, importProblem, lookInto, report } from "./imports";
 import { message } from "./kernel";
-import { isAdding, openSettings, setAdding } from "./navigation";
+import { addSubscription, isAdding, openSettings, setAdding } from "./navigation";
 import { PageBar } from "./PageBar";
 import { NextStep } from "./NextStep";
 import { isNearlyUsed, remindersOf } from "./reminders";
@@ -98,7 +98,7 @@ const codeNote = signal("");
 const codeProblem = signal("");
 
 /** Fills the form with what is in a QR code. Whether to add it stays with the user, who sees there what it is. */
-async function takeCode(read: () => Promise<Found | null>) {
+async function takeCode(read: () => Promise<Found | null>, note = t("codes.read")) {
   codeNote.set("");
   codeProblem.set("");
   try {
@@ -112,10 +112,19 @@ async function takeCode(read: () => Promise<Found | null>) {
       url.set(found.url);
       if (!newName().trim()) newName.set(found.name);
     }
-    codeNote.set(t("codes.read"));
+    codeNote.set(note);
   } catch (e) {
     codeProblem.set(message(e));
   }
+}
+
+/** The same with a link that a page opened. Any page can, so the form says where it came from. */
+export function takeLink(link: string) {
+  // A name typed for another one would go with this address.
+  newName.set("");
+  way.set("url");
+  addSubscription();
+  void takeCode(async () => Codes.asked(link), t("codes.asked"));
 }
 
 const onPaste = (e: PasteEvent) => void takeCode(() => readPasted(e));

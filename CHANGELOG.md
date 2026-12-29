@@ -5,6 +5,7 @@
 ## [未发布]
 
 - Clash、Surge 配置和分享链接里的 Snell（v4 到 v6）、NaïveProxy、Hysteria 1 节点，以及经过 ShadowTLS 的 Shadowsocks 和 Snell 节点，现在可以使用，以前会跳过
+- 点网页上的 `clash://`、`sing-box://` 链接，直接打开“添加订阅”并填好网址，确认了才添加
 
 ## [2026.12.29]
 

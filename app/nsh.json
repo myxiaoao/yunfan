@@ -6,6 +6,7 @@
   "build": 3,
   "nsh": ">=0.11.1, <0.12",
   "icon": "icon.svg",
+  "schemes": ["clash", "sing-box"],
   "theme": "theme.json",
   "appearance": "system",
   "tailwind": { "ease": { "soft": [0.22, 1, 0.36, 1] } },

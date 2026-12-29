@@ -1,7 +1,7 @@
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use core_lib::parse::{Node, parse};
-use core_lib::share::{link, picture, read};
+use core_lib::share::{asked, link, picture, read};
 use serde_json::json;
 
 fn one(text: &str) -> Node {
@@ -84,6 +84,20 @@ fn reads_what_codes_hold() {
     assert_eq!(says(&["ssr://abc"]), "不支持 ssr 协议");
     for other in ["hello", "WIFI:S:a;P:secret;;", "weixin://dl/x", "clash://install-config?url=file%3A%2F%2F%2Fetc"] {
         assert_eq!(says(&[other]), "二维码里不是订阅或节点", "{other}");
+    }
+}
+
+#[test]
+fn reads_what_a_page_asks_for() {
+    let link = "clash://install-config?url=https%3A%2F%2Fs.example%2Fa%3Ftoken%3D1&name=A";
+    let found = asked(link).unwrap();
+    assert_eq!((found.url.as_deref(), found.name.as_str()), (Some("https://s.example/a?token=1"), "A"));
+    for other in [
+        "clash://install-config",
+        "clash://install-config?url=file%3A%2F%2F%2Fetc",
+        "sing-box://x?url=trojan%3A%2F%2Fp%40a",
+    ] {
+        assert!(asked(other).is_err(), "{other}");
     }
 }
 

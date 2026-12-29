@@ -39,3 +39,7 @@ codes.hint:
 codes.read:
   en: "Read from the QR code. Check it, then click Add."
   zh: "已从二维码读出，确认后点“添加”。"
+
+codes.asked:
+  en: "A page asked to add this subscription. Click Add only if you trust it."
+  zh: "有网页要添加这个订阅。确认来源可信，再点“添加”。"

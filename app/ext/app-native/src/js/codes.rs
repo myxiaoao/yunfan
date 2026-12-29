@@ -41,6 +41,11 @@ impl Codes {
         attempt(move || codes::read_file(Path::new(&path))).await.map(found)
     }
 
+    /// What a page asks the app to add with a link. Nothing is added.
+    pub fn asked(link: String) -> Result<Found, String> {
+        core_lib::share::asked(&link).map(found).map_err(|e| format!("{e:#}"))
+    }
+
     /// The one of a node, by its name among the members of the groups.
     pub async fn of_node(name: String) -> Result<Code, String> {
         in_dir(move |dir| code(codes::link_of_node(dir, &name)?)).await

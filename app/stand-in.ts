@@ -491,6 +491,11 @@ export function backend() {
       state.calls.push(`many ${kind} ${values} ${set}`.trim());
       const rule = (value: string) => ({ key: value, label: "域名", value, target, note, group, hits: 0 });
       state.rules = [...(set ? [set] : values).map(rule), ...state.rules];
+    "Codes.asked": (link: string) => {
+      const url = new URL(link).searchParams.get("url");
+      if (!url) throw new Error("网页打开的链接里没有订阅网址");
+      return { url, name: new URL(link).searchParams.get("name") ?? "", links: "" };
+    },
     },
     "RuleSets.setUrl": (name: string, url: string) => {
       if (!url.startsWith("https://")) throw new Error("网址应以 http:// 或 https:// 开头");

@@ -1,5 +1,5 @@
 // The app: a tray icon, and a window that exists only while it is shown.
-import { effect, mount, Notifications, signal } from "nsh";
+import { effect, mount, Notifications, signal, UrlScheme } from "nsh";
 import { Application, Menu, Tray, Window } from "nsh/desktop";
 import { Kernel, MenuBar } from "app-native";
 import { shortRate } from "./src/format";
@@ -14,6 +14,7 @@ import { start } from "./src/start";
 import { statusText, trayLine } from "./src/status";
 import { needsSetup } from "./src/steps";
 import { keepUpdated } from "./src/subscriptions";
+import { takeLink } from "./src/SubscriptionsPage";
 import { TITLE_BAR } from "./src/ui/title-bar";
 import { keepChecking } from "./src/updates";
 import icon from "./tray-off.svg";
@@ -31,6 +32,10 @@ function App() {
   Application.on("reopen", show);
   Notifications.on("press", ({ id }) => {
     openNews(id);
+    show();
+  });
+  UrlScheme.on("open", ({ url }) => {
+    takeLink(url);
     show();
   });
   // There is no icon in the Dock: a new user would see nothing at all.
