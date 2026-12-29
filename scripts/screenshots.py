@@ -173,7 +173,7 @@ def draw(language, out, translate):
         (mock / "src/stand-in.ts").write_text(translate((APP / "stand-in.ts").read_text()))
         # An app of its own: the installed one and its data stay out of it.
         meta = json.loads((APP / "nsh.json").read_text())
-        for key in ("dependencies", "localizedNames", "macos", "application"):
+        for key in ("dependencies", "localizedNames", "macos", "application", "schemes"):
             meta.pop(key, None)
         (mock / "nsh.json").write_text(json.dumps(meta | {"id": "local.yunfan.screenshots", "name": "YunfanScreenshots"}))
         for file in (mock / "src").rglob("*.ts*"):
