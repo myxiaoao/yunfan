@@ -15,5 +15,8 @@
     "app-native": { "path": "ext/app-native" }
   },
   "updater": { "github": "myxiaoao/yunfan" },
-  "macos": { "activationPolicy": "accessory" }
+  "macos": {
+    "activationPolicy": "accessory",
+    "infoPlist": { "LSEnvironment": { "MallocSpaceEfficient": "1" } }
+  }
 }
