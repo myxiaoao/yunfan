@@ -325,11 +325,32 @@ export function backend() {
         note: "the office",
         group: "Own",
         hits: 12_345,
+        on: true,
         lastHit: Date.parse("2026-01-02T03:04:00"),
         simple: { kind: "domain_suffix", value: "a.example" },
       },
-      { key: "1", label: "规则集", value: "cn", target: "DIRECT", note: "", group: "Own", hits: 0, simple: null },
-      { key: "final", label: "其他流量", value: "", target: "PROXY", note: "", group: "Rest", hits: 0, simple: null },
+      {
+        key: "1",
+        label: "规则集",
+        value: "cn",
+        target: "DIRECT",
+        note: "",
+        group: "Own",
+        hits: 0,
+        on: true,
+        simple: null,
+      },
+      {
+        key: "final",
+        label: "其他流量",
+        value: "",
+        target: "PROXY",
+        note: "",
+        group: "Rest",
+        hits: 0,
+        on: true,
+        simple: null,
+      },
     ],
     ruleGroups: [
       { name: "Own", detail: "my machines", on: true },
@@ -426,7 +447,7 @@ export function backend() {
     },
     "Rules.hitsSince": () => Date.parse("2026-01-01T08:00:00"),
     "Rules.clearHits": () => {
-      state.rules = state.rules.map((r) => ({ ...r, hits: 0 }));
+      state.rules = state.rules.map((r) => ({ ...r, hits: 0, on: true }));
     },
     "RuleSets.add": (name: string, url: string) => {
       if (!name) throw new Error("请填写规则集名称，不能有空格");
@@ -470,6 +491,11 @@ export function backend() {
       state.calls.push(`read ${path}`);
       return read();
     },
+    "Codes.asked": (link: string) => {
+      const url = new URL(link).searchParams.get("url");
+      if (!url) throw new Error("网页打开的链接里没有订阅网址");
+      return { url, name: new URL(link).searchParams.get("name") ?? "", links: "" };
+    },
     "Codes.ofNode": (name: string) => {
       if (name !== "A / HK") throw new Error("这个节点的设置写不成分享链接");
       return { image: NO_PICTURE, link: "trojan://p@a.example:443#HK" };
@@ -483,19 +509,14 @@ export function backend() {
       const { value } = condition;
       if (value.includes(" ")) throw new Error("配置无效");
       state.rules = [
-        { key: "new", label: "进程", value, target, note, group, hits: 0, simple: condition },
+        { key: "new", label: "进程", value, target, note, group, hits: 0, on: true, simple: condition },
         ...state.rules,
       ];
     },
     "Rules.addMany": (kind: string, values: string[], set: string, target: string, note: string, group: string) => {
       state.calls.push(`many ${kind} ${values} ${set}`.trim());
-      const rule = (value: string) => ({ key: value, label: "域名", value, target, note, group, hits: 0 });
+      const rule = (value: string) => ({ key: value, label: "域名", value, target, note, group, hits: 0, on: true });
       state.rules = [...(set ? [set] : values).map(rule), ...state.rules];
-    "Codes.asked": (link: string) => {
-      const url = new URL(link).searchParams.get("url");
-      if (!url) throw new Error("网页打开的链接里没有订阅网址");
-      return { url, name: new URL(link).searchParams.get("name") ?? "", links: "" };
-    },
     },
     "RuleSets.setUrl": (name: string, url: string) => {
       if (!url.startsWith("https://")) throw new Error("网址应以 http:// 或 https:// 开头");
@@ -503,15 +524,37 @@ export function backend() {
     },
     "Rules.addForSets": (sets: SetSource[], target: string, note: string, group: string) => {
       state.calls.push(`sets ${sets.map((s) => s.name)}`);
-      const rules = sets.map((s) => ({ key: s.name, label: "规则集", value: s.name, target, note, group, hits: 0 }));
+      const rules = sets.map((s) => ({
+        key: s.name,
+        label: "规则集",
+        value: s.name,
+        target,
+        note,
+        group,
+        hits: 0,
+        on: true,
+      }));
       state.rules = [...rules, ...state.rules];
     },
     "Rules.addFor": (condition: Condition, target: string, note: string, minutes: number) => {
       const until = Date.now() + minutes * 60_000;
       state.rules = [
-        { key: "passing", label: "域名", value: condition.value, target, note, group: "临时规则", hits: 0, until },
+        {
+          key: "passing",
+          label: "域名",
+          value: condition.value,
+          target,
+          note,
+          group: "临时规则",
+          hits: 0,
+          on: true,
+          until,
+        },
         ...state.rules,
       ];
+    },
+    "Rules.setOn": (key: string, on: boolean) => {
+      state.rules = state.rules.map((r) => (r.key === key ? { ...r, on } : r));
     },
     "Rules.keep": (key: string) => {
       state.rules = state.rules.map((r) => (r.key === key ? { ...r, until: null, group: "" } : r));

@@ -10,13 +10,14 @@ import { only } from "./RulePanels";
 import {
   assignRule,
   covered,
-  isPaused,
+  isOff,
   keepRule,
   moveRule,
   removeRule,
   ruleGroups,
   rules,
   saving,
+  setRuleOn,
   setTarget,
   targetName,
   targets,
@@ -31,8 +32,7 @@ import { WayMark } from "./ui/way";
 export function RuleRow(props: { of: Rule; still?: boolean }) {
   // The last rule takes everything left: it can go elsewhere, but not away.
   const isFinal = () => props.of.key === "final";
-  /** A rule that does not count for now can still be changed, so it stays readable. */
-  const isOff = () => isPaused(props.of.group);
+  // A rule that does not count for now can still be changed, so it stays readable.
   const choices = () =>
     targets()
       .filter((t) => !isFinal() || t !== "REJECT")
@@ -45,7 +45,7 @@ export function RuleRow(props: { of: Rule; still?: boolean }) {
         </Label>
         <Clipped
           class="flex-1"
-          tone={isOff() ? "muted" : undefined}
+          tone={isOff(props.of) ? "muted" : undefined}
           text={props.of.value || (rules().length > 1 ? t("ruleRow.rest") : t("ruleRow.all"))}
         />
         <If
@@ -55,6 +55,9 @@ export function RuleRow(props: { of: Rule; still?: boolean }) {
           {(by) => (
             <Clipped kind="note" tone="warning" class="flex-1" text={t("ruleRow.coveredBy", { rules: listed(by()) })} />
           )}
+        </If>
+        <If when={!props.of.on}>
+          <Label kind="note">{t("ruleRow.off")}</Label>
         </If>
         <If when={props.of.until}>
           {(until) => (
@@ -79,12 +82,12 @@ export function RuleRow(props: { of: Rule; still?: boolean }) {
         </View>
       </Baseline>
       <View class="w-32 flex-row items-center">
-        <WayMark of={kindOfWay(props.of.target)} off={isOff()} />
+        <WayMark of={kindOfWay(props.of.target)} off={isOff(props.of)} />
         <Select
           testID={`target-${props.of.value}`}
           accessibilityLabel={t("ruleRow.routeOf", { label: props.of.label, value: props.of.value })}
           quiet
-          muted={isOff()}
+          muted={isOff(props.of)}
           disabled={saving()}
           of={choices()}
           value={props.of.target}
@@ -136,6 +139,10 @@ function actions(rule: Rule, still = false): MenuItem[] {
         ...(others.length ? [{ type: "separator" as const }] : []),
         { label: t("ruleRow.newGroup"), onSelect: () => startNewGroup(rule) },
       ],
+    },
+    {
+      label: rule.on ? t("common.disable") : t("common.enable"),
+      onSelect: () => void setRuleOn(rule.key, !rule.on),
     },
     { type: "separator" },
     ...(still ? [] : moves),

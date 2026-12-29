@@ -148,7 +148,7 @@ fn list_rules(dir: &Path, search: &str) -> anyhow::Result<Value> {
         let (kind, value) = r.simple.unzip();
         json!({
             "id": changes::id(&r.key), "text": format!("{} {}", r.label, r.value).trim(), "kind": kind, "value": value,
-            "target": r.target, "note": r.note, "group": r.group, "paused": is_paused(&r.group), "until": r.until,
+            "target": r.target, "note": r.note, "group": r.group, "paused": !r.on || is_paused(&r.group), "until": r.until,
             "hits": hit.count, "last_hit": (hit.count > 0).then_some(hit.last),
         })
     };

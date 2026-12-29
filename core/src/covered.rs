@@ -3,7 +3,7 @@
 //! Only what is sure is told: a rule that stays, matches by one kind of thing, and is covered whatever the
 //! traffic is. What other rules resolve or sniff is not guessed at.
 
-use crate::rules::{GROUP, bare, describe, key, rules, target};
+use crate::rules::{self, GROUP, bare, describe, key, rules, target};
 use crate::{rule_groups, rule_sets};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
@@ -46,7 +46,7 @@ struct Net {
 pub fn list(template: &Value, dir: &Path, binary: &Path) -> Vec<Covered> {
     let counts = |rule: &&(usize, &Value)| {
         let group = rule.1[GROUP].as_str().unwrap_or_default();
-        target(rule.1).is_some() && !rule_groups::is_paused(template, group)
+        target(rule.1).is_some() && !rules::is_off(rule.1) && !rule_groups::is_paused(template, group)
     };
     let all: Vec<(usize, &Value)> = rules(template).iter().enumerate().filter(|r| counts(&r)).collect();
     let sets = read_sets(template, dir, binary);

@@ -1,8 +1,8 @@
 //! The routing rules of the user's template.
 //!
 //! A rule may also have keys of the app's own, which the kernel never sees: `note`, a few words about
-//! it, `group`, the name of the group it is shown in, `until`, the unix second at which it ends, and
-//! `from`, what tells the config it was brought in from. `rule_groups` of the template says more about
+//! it, `group`, the name of the group it is shown in, `until`, the unix second at which it ends, `off`, that
+//! it does not count for now, and `from`, what tells the config it was brought in from. `rule_groups` of the template says more about
 //! the groups by their names.
 
 use crate::tr;
@@ -18,6 +18,7 @@ const FINAL: &str = "final";
 pub(crate) const NOTE: &str = "note";
 pub(crate) const GROUP: &str = "group";
 const UNTIL: &str = "until";
+pub(crate) const OFF: &str = "off";
 /// What [`crate::changes`] knows a rule by while it changes several.
 pub(crate) const MARK: &str = "_id";
 pub(crate) const FROM: &str = "from";
@@ -53,6 +54,8 @@ pub struct Rule {
     pub group: String,
     /// The unix second at which it ends.
     pub until: Option<u64>,
+    /// Whether it counts, as long as its group does.
+    pub on: bool,
     /// What it matches as the config has it, which stays the same in another place.
     pub condition: String,
     /// What [`edit`] can change: the kind and the value of a rule as [`add`] makes them.
@@ -77,6 +80,7 @@ pub fn list(template: &Value) -> Vec<Rule> {
                 note,
                 group,
                 until: until(rule),
+                on: !is_off(rule),
                 condition,
                 simple: simple(rule),
             })
@@ -96,6 +100,7 @@ pub fn list(template: &Value) -> Vec<Rule> {
                 .filter(|g| !rule_groups::is_paused(template, g))
                 .unwrap_or_default(),
             until: None,
+            on: true,
             condition: String::new(),
             simple: None,
         });
@@ -201,6 +206,25 @@ fn until(rule: &Value) -> Option<u64> {
     rule[UNTIL].as_u64()
 }
 
+pub(crate) fn is_off(rule: &Value) -> bool {
+    rule[OFF] == true
+}
+
+/// Lets a rule count, or not for now. It stays where it is.
+pub fn set_on(template: &mut Value, key: &str, on: bool) -> Result<()> {
+    let index = find(template, key)?;
+    put_on(&mut rules_mut(template)?[index], on);
+    Ok(())
+}
+
+pub(crate) fn put_on(rule: &mut Value, on: bool) {
+    match rule.as_object_mut() {
+        Some(rule) if on => drop(rule.shift_remove(OFF)),
+        Some(rule) => drop(rule.insert(OFF.into(), json!(true))),
+        None => {}
+    }
+}
+
 /// Changes a rule's note, and with `matching`, its kind and value, what it matches. It stays in its
 /// place with its target.
 pub fn edit(template: &mut Value, key: &str, matching: Option<(&str, &str)>, note: &str) -> Result<()> {
@@ -223,6 +247,7 @@ pub fn edit(template: &mut Value, key: &str, matching: Option<(&str, &str)>, not
         if let Some(end) = until(old) {
             rule[UNTIL] = json!(end);
         }
+        put_on(&mut rule, !is_off(old));
         set(&mut rule, &target);
         rules[index] = rule;
     }
@@ -311,7 +336,7 @@ pub(crate) fn bare(rule: &Value) -> Value {
 /// Takes out the keys of the app's own.
 pub(crate) fn strip(rule: &mut Value) {
     if let Some(rule) = rule.as_object_mut() {
-        [NOTE, GROUP, UNTIL, FROM, MARK].iter().for_each(|key| drop(rule.shift_remove(*key)));
+        [NOTE, GROUP, UNTIL, OFF, FROM, MARK].iter().for_each(|key| drop(rule.shift_remove(*key)));
     }
 }
 

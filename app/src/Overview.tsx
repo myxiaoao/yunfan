@@ -37,7 +37,7 @@ import {
 import { PageBar } from "./PageBar";
 import { SpeedCard } from "./SpeedCard";
 import { attentionOn } from "./reminders";
-import { isPaused, isRest, openRules, rules } from "./rules";
+import { isOff, isRest, openRules, rules } from "./rules";
 import { keepLooking } from "./seen";
 import { changing, setSystemProxy, setTun, settings } from "./settings";
 import { statusNote, statusText, statusTone } from "./status";
@@ -178,7 +178,7 @@ function Way() {
   const kind = () => (node() ? kindOfWay(name()) : null);
   const title = () => (node() ? linesOf(name()).title : NONE);
   const isFine = () => statusTone() === "success" && !!node();
-  const inUse = () => rules().filter((r) => !isRest(r) && !isPaused(r.group)).length;
+  const inUse = () => rules().filter((r) => !isRest(r) && !isOff(r)).length;
   const tone = (): RouteTone => {
     const now = statusTone();
     if (now === "warning" || now === "danger") return now;

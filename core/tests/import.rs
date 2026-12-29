@@ -413,6 +413,11 @@ fn brings_rules_back_where_the_user_put_them() {
     assert!(before[2].contains("mine.example"));
     assert!(import(text, &mut t, &mut store).replaces);
     assert_eq!(shown(&t), before);
+    // Nor does one come back on that the user turned off.
+    let key = list(&t)[0].key.clone();
+    rules::set_on(&mut t, &key, false).unwrap();
+    import(text, &mut t, &mut store);
+    assert_eq!(list(&t).iter().map(|r| r.on).collect::<Vec<_>>(), [false, true, true, true]);
 }
 
 #[test]

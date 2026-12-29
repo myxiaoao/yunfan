@@ -56,8 +56,9 @@ pub fn set_on(template: &mut Value, name: &str, on: bool) -> Result<()> {
 /// Takes out the rules that do not count, for what the kernel gets.
 pub fn leave_out_paused(template: &mut Value) -> Result<()> {
     let names = template[PAUSED].as_array().cloned().unwrap_or_default();
-    if !names.is_empty() {
-        rules_mut(template)?.retain(|r| !names.contains(&r[GROUP]));
+    // A template without rules may have no place for them.
+    if !rules(template).is_empty() {
+        rules_mut(template)?.retain(|r| !rules::is_off(r) && !names.contains(&r[GROUP]));
     }
     Ok(())
 }

@@ -22,6 +22,7 @@ import {
   covered,
   done,
   hitsSince,
+  isOff,
   isPaused,
   isRest,
   loadCovered,
@@ -92,7 +93,7 @@ function RuleList() {
     return onlyCovered() ? !!covered()?.has(r.key) : r.group === onlyGroup();
   };
   // Any change of the rules can cover one, or lay it open; more hits do not.
-  const order = computed(() => JSON.stringify(rules().map((r) => [r.key, isPaused(r.group)])));
+  const order = computed(() => JSON.stringify(rules().map((r) => [r.key, isOff(r)])));
   effect(() => {
     if (onlyCovered() && order()) void loadCovered();
   });
@@ -263,7 +264,7 @@ function RuleItem(props: { of: Rule; still: boolean }) {
 
 function GroupTitle(props: { of: Run; open: boolean }) {
   const name = () => props.of.name;
-  const isOff = () => isPaused(name());
+  const isResting = () => isPaused(name());
   const detail = () => ruleGroups().find((g) => g.name === name())?.detail ?? "";
   const flip = () =>
     collapse(collapsed().includes(name()) ? collapsed().filter((n) => n !== name()) : [...collapsed(), name()]);
@@ -273,7 +274,7 @@ function GroupTitle(props: { of: Run; open: boolean }) {
       else={
         <ListTitle menu={name() && !saving() ? groupActions(props.of) : undefined}>
           <Disclosure testID={`rules-${name()}`} expanded={props.open} onPress={flip}>
-            <Label kind="heading" tone={isOff() ? "muted" : undefined}>
+            <Label kind="heading" tone={isResting() ? "muted" : undefined}>
               {name() || t("common.ungrouped")}
             </Label>
             <Clipped kind="note" class="flex-1" text={detail()} />
@@ -281,7 +282,7 @@ function GroupTitle(props: { of: Run; open: boolean }) {
               {summaryOf(props.of)}
             </Label>
           </Disclosure>
-          <If when={isOff()}>
+          <If when={isResting()}>
             <Button
               testID={`resume-${name()}`}
               size="sm"

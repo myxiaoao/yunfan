@@ -349,7 +349,11 @@ fn add_rules(
 ) -> Result<()> {
     // The user may have moved those that were there.
     let place = rules_mut(template)?.iter().position(|r| r[FROM] == source);
-    rules_mut(template)?.retain(|r| r[FROM] != source);
+    let off: HashSet<String> = rules_mut(template)?
+        .extract_if(.., |r| r[FROM] == source)
+        .filter(rules::is_off)
+        .map(|r| bare(&r).to_string())
+        .collect();
     report.replaces = place.is_some();
     // What comes in anew counts, also where the one before was paused.
     rule_groups::set_on(template, name, true)?;
@@ -392,6 +396,9 @@ fn add_rules(
     let end = rules.iter().rposition(|r| target(r).is_some()).map_or(rules.len(), |i| i + 1);
     let at = place.map_or(end, |place| place.min(end));
     let new = new.into_iter().map(|(mut rule, to)| {
+        // One the user turned off by itself is not to come back on.
+        let is_off = off.contains(&rule.to_string());
+        rules::put_on(&mut rule, !is_off);
         write(&mut rule, GROUP, name);
         write(&mut rule, FROM, source);
         rules::set(&mut rule, &to);

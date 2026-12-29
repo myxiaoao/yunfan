@@ -85,6 +85,7 @@ Rules are matched from top to bottom, and the first match counts. What matches n
 - **Common services**: choose “Common service” to give AI, YouTube, Netflix, Telegram and others their own route, or to connect directly to iCloud and to Apple’s and Microsoft’s services in China. The rule sets are downloaded automatically, which needs the kernel running and a usable node.
 - **Groups**: rules can be grouped and annotated. Choose “New Group…” while you add a rule to make one. The Groups tab manages them: drag to reorder, edit the name and description, disable a group (its rules stay but have no effect), or delete it with its rules. Groups further up match first, so their order can change where traffic goes. A group without rules disappears. An imported module is a group too.
 - **Order**: the “…” menu of a rule moves it up, down, or to the top or bottom of its group.
+- **Turning a rule off**: choose “Disable” in its “…” menu. It stays in its place and does nothing until you choose “Enable”, also after you import the same config again.
 - **Look Up**: enter a URL to see which rule it matches and which node it uses.
 - **Match counts**: shown beside each rule. “Show Only Rules That Never Matched” helps you tidy up.
 - **Blocked rules**: “Show Only Rules That Are Blocked” in the “…” menu lists the rules that can never match, and the rules that take their traffic first. The contents of rule sets count too. Only what is certain is listed: rules with several conditions, temporary rules and disabled rules are left out.

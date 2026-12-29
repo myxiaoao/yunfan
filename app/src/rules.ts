@@ -33,6 +33,9 @@ export { collapsed, done, finding, hitsSince, ruleGroups, rules, rulesProblem, s
 /** Whether the rules of a group do not count for now. */
 export const isPaused = (group: string) => ruleGroups().some((g) => g.name === group && !g.on);
 
+/** Whether a rule does not count for now, by itself or with its group. */
+export const isOff = (rule: Rule) => !rule.on || isPaused(rule.group);
+
 export { targetName };
 
 /** Rules in a row that are in one group, or in none. */
@@ -223,6 +226,8 @@ export async function addRule({ condition, target, note = "", group = "", minute
 export const setTarget = (key: string, target: string) => save(() => Rules.setTarget(key, target));
 export const editRule = (key: string, condition: Condition | null, note: string) =>
   save(() => Rules.edit(key, condition, note));
+/** Lets a rule count, or not for now. */
+export const setRuleOn = (key: string, on: boolean) => save(() => Rules.setOn(key, on));
 /** Makes one stay that would end. */
 export const keepRule = (key: string) => save(() => Rules.keep(key));
 export const moveRule = (key: string, before: string | null) => save(() => Rules.moveBefore(key, before));

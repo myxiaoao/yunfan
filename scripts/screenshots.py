@@ -38,7 +38,7 @@ state.exits = NODES.map((n, i) => ({
   refused: n[1] === "HK" ? ["ChatGPT", "Claude", "TikTok"] : [],
 }));
 const rule = (label: string, value: string, note: string, group: string, target: string, hits: number) => ({
-  key: `${label} ${value}`, label, value, note, group, target, hits, lastHit: 1798000000000,
+  key: `${label} ${value}`, label, value, note, group, target, hits, on: true, lastHit: 1798000000000,
   simple: { kind: "domain_suffix", value },
 });
 state.rules = [

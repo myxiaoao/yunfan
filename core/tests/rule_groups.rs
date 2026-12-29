@@ -142,3 +142,27 @@ fn a_paused_group_keeps_its_rules_and_does_not_count() {
     rules::add_until(&mut t, "domain", "y.example", "DIRECT", "", 5).unwrap();
     assert!(counting(&t).contains("x.example"));
 }
+
+#[test]
+fn one_rule_can_rest_alone() {
+    let mut t = json!({ "outbounds": [], "route": { "rules": [
+        { "domain": "a.example", "outbound": "X", "group": "G", "note": "n" },
+        { "domain": "b.example", "outbound": "X", "group": "G" },
+    ] } });
+    let first = |t: &Value| core_lib::rules::list(t)[0].clone();
+    let key = first(&t).key;
+    core_lib::rules::set_on(&mut t, &key, false).unwrap();
+    assert!(!first(&t).on && list(&t)[0].on);
+    // It stays off with other words, or another way.
+    let key = first(&t).key;
+    core_lib::rules::edit(&mut t, &key, Some(("domain", "c.example")), "m").unwrap();
+    let key = first(&t).key;
+    core_lib::rules::set_target(&mut t, &key, "Y").unwrap();
+    assert_eq!((first(&t).value.as_str(), first(&t).on), ("c.example", false));
+    let mut counting = t.clone();
+    leave_out_paused(&mut counting).unwrap();
+    assert_eq!(core_lib::rules::list(&counting).iter().map(|r| r.value.as_str()).collect::<Vec<_>>(), ["b.example"]);
+    // One added anew counts.
+    core_lib::rules::add(&mut t, "domain", "c.example", "X", "", "G").unwrap();
+    assert!(first(&t).on && core_lib::rules::list(&t).len() == 2);
+}

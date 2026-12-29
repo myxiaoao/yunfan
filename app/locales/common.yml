@@ -60,6 +60,10 @@ common.add:
   en: "Add"
   zh: "添加"
 
+common.disable:
+  en: "Disable"
+  zh: "停用"
+
 common.enable:
   en: "Enable"
   zh: "启用"

@@ -486,6 +486,19 @@ test("fills in what a QR code holds, and adds nothing by itself", async () => {
   await app.waitUntil(() => state.subscriptions.at(-1)!.nodes.length === 2);
 });
 
+test("lets one rule rest", async () => {
+  const { state, options } = backend();
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-rules");
+  await app.press("id:more-cn");
+  await app.press("role:menuitem[停用]");
+  await app.waitFor("text:已停用");
+  expect(state.rules.find((r) => r.value === "cn")!.on).toBe(false);
+  await app.press("id:more-cn");
+  await app.press("role:menuitem[启用]");
+  await app.waitUntil(() => !app.texts().includes("已停用"));
+});
+
 test("fills in what a page asks for, and adds nothing by itself", async () => {
   const { state, options } = backend();
   const app = await open("./App.tsx", options);

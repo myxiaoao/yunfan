@@ -27,6 +27,8 @@ pub struct Rule {
     pub simple: Option<Condition>,
     /// Unix milliseconds at which it ends; `null` for one that stays.
     pub until: Option<f64>,
+    /// Whether it counts, as long as its group does.
+    pub on: bool,
 }
 
 /// Rules shown together under a title.
@@ -101,6 +103,7 @@ impl Rules {
             note: r.note,
             group: r.group,
             until: r.until.map(|t| t as f64 * 1000.0),
+            on: r.on,
             simple: simple(r.simple),
         };
         Ok(rules.into_iter().map(rule).collect())
@@ -201,6 +204,11 @@ impl Rules {
             })
         })
         .await
+    }
+
+    /// Lets one count, or not for now.
+    pub async fn set_on(key: String, on: bool) -> Result<(), String> {
+        in_dir(move |dir| rules::change(dir, |t| core_lib::rules::set_on(t, &key, on))).await
     }
 
     /// Makes one stay that would end.

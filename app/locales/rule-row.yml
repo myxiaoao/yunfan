@@ -36,6 +36,10 @@ ruleRow.toBottom:
   en: "Move to Bottom of Group"
   zh: "移到本组最后"
 
+ruleRow.off:
+  en: "Disabled"
+  zh: "已停用"
+
 ruleRow.keep:
   en: "Keep Always"
   zh: "改为一直有效"
