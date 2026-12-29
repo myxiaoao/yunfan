@@ -92,8 +92,12 @@ pub fn write_config(
         }
         write_private(&candidate, &bytes)?;
         let Some(error) = check(binary, &candidate)? else { break Ok(built) };
-        match failed_outbound(&error).and_then(|i| Some((built.nodes.get(i)?, &built.config["outbounds"][i]))) {
-            Some((_, outbound)) => drop(refused(binary, |known| known.insert(what_is(outbound), error))),
+        let failed = failed_outbound(&error);
+        match failed.and_then(|i| Some((i, config::node_at(&built.config, built.nodes.len(), i)?))) {
+            Some((i, node)) if i == node => {
+                drop(refused(binary, |known| known.insert(what_is(&built.config["outbounds"][i]), error)));
+            }
+            Some((_, node)) => skipped.push(Skipped { tag: built.nodes[node].clone(), reason: error }),
             None => break Err(anyhow::anyhow!(tr!("配置无效：{error}", "Invalid config: {error}"))),
         }
     };

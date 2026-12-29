@@ -419,11 +419,16 @@ fn brings_rules_back_where_the_user_put_them() {
 fn refuses_surge_nodes_that_would_lose_their_guard() {
     let text = "[Proxy]\npin = trojan, a.example, 443, password=p, skip-cert-verify=true, server-cert-fingerprint-sha256=AABB\n\
         shadow = ss, a.example, 443, encrypt-method=aes-128-gcm, password=p, shadow-tls-password=x, shadow-tls-sni=b.example\n\
+        hidden = trojan, a.example, 443, password=p, shadow-tls-password=x, shadow-tls-sni=b.example\n\
+        snell = snell, a.example, 443, psk=p, version=5, obfs=http, obfs-host=b.example\n\
         hy = hysteria2, a.example, 443, password=p, salamander-password=x\n[Rule]\nDOMAIN,a.example,DIRECT\n";
     let (mut t, mut store) = (template(), Store::default());
     let report = import(text, &mut t, &mut store);
     let skipped = |name: &str| report.skipped.iter().any(|s| s.what.ends_with(name));
-    assert!(skipped("pin") && skipped("shadow") && !skipped("hy"));
-    let hy = store.subscriptions[0].nodes[0].outbound.as_ref().unwrap();
+    assert!(skipped("pin") && skipped("hidden") && !skipped("hy"));
+    let node = |i: usize| store.subscriptions[0].nodes[i].outbound.as_ref().unwrap();
+    let (shadow, snell, hy) = (node(0), node(1), node(2));
+    assert_eq!((&shadow["shadow_tls"]["version"], &shadow["shadow_tls"]["password"]), (&json!(2), &json!("x")));
+    assert_eq!((&snell["version"], &snell["obfs_mode"], &snell["psk"]), (&json!(4), &json!("http"), &json!("p")));
     assert_eq!(hy["obfs"], json!({ "type": "salamander", "password": "x" }));
 }

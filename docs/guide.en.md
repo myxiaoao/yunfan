@@ -42,7 +42,7 @@ The language follows macOS: Chinese or English, whichever comes first in your pr
 
 On the Subscriptions page, choose “Add Subscription…” and enter a link, or paste node links to add nodes by hand.
 
-- Supported: Clash configs, sing-box configs, and `ss`, `vmess`, `vless`, `trojan`, `anytls`, `tuic`, `hysteria2`, `socks5` and `http` links (also in Base64).
+- Supported: Clash configs, sing-box configs, and `ss`, `vmess`, `vless`, `trojan`, `anytls`, `tuic`, `hysteria`, `hysteria2`, `snell`, `naive+https`, `socks5` and `http` links (also in Base64). Snell works from v4 to v6, and ShadowTLS together with Shadowsocks and Snell. Shadowsocks through ShadowTLS carries UDP only when the server supports UDP over TCP.
 - **QR codes**: paste a screenshot of the code into a field, drop a picture on the form, or choose one under “QR code”. That only fills in the form; check it, then click “Add”. Codes of subscription links and node links work, and those that carry a subscription in a link such as `clash://` or `sing-box://`. The picture is read on this Mac and not uploaded.
 - Chains that come with a subscription (`dialer-proxy` in Clash, `underlying-proxy` in Surge, `detour` in sing-box) work as they are. The entry has to be a plain node of the same subscription; when it is a policy group or a chain itself, the node says so.
 - When the provider tells how much traffic was used, Yunfan estimates from the last 7 days when it runs out. The card shows the date, and you are reminded when it is less than 7 days away. It takes at least 2 days of records, and nothing is shown when the traffic lasts for a month or until the subscription ends. Providers do not tell when the traffic is reset, so the estimate does not count that in.

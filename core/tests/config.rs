@@ -145,6 +145,22 @@ fn delay_tests_reach_each_node_first() {
     assert_eq!(way(json!({ "final": "DIRECT" }))["outbound"], "ALL");
 }
 
+#[test]
+fn reaches_a_node_through_its_shadow_tls() {
+    let node = "proxies:\n  - {name: s, type: ss, server: a.example, port: 443, cipher: aes-128-gcm, password: p, \
+        plugin: shadow-tls, plugin-opts: {host: b.example, password: x, version: 3}, dialer-proxy: in}\n\
+        \x20 - {name: in, type: trojan, server: c.example, port: 443, password: p}";
+    let config = build(&template(), &subscriptions(&[("A", node)]), &[]).unwrap();
+    assert_eq!(config.nodes, ["A / s", "A / in"]);
+    let all = config.config["outbounds"].as_array().unwrap();
+    let hull = all.iter().find(|o| o["type"] == "shadowtls").unwrap();
+    assert_eq!((&all[0]["detour"], all[0].get("shadow_tls")), (&hull["tag"], None));
+    assert_eq!((&hull["server"], &hull["detour"]), (&json!("a.example"), &json!("A / in")));
+    assert_eq!(hull["tls"]["server_name"], "b.example");
+    // It is no choice of its own.
+    assert_eq!(group(&config.config, "ALL"), &json!(["DIRECT", "A / s", "A / in"]));
+}
+
 /// Needs the kernel: `SING_BOX=/path/to/sing-box cargo test -- --ignored`.
 #[test]
 #[ignore]
@@ -157,6 +173,16 @@ fn invalid_node_does_not_break_the_rest() {
     let entry = TestEntry { port: 19000, password: "p".into() };
     let (built, skipped) = write_config(binary.as_ref(), &template(), &subs, Some(&entry), &path).unwrap();
     assert_eq!(built.nodes.len(), 3);
+    // What a node goes through is not in the list, and still it is the node that is left out.
+    let shadow = |version: u8| {
+        let hiding = format!("{{mode: shadow-tls, host: b.example, password: p, version: {version}}}");
+        format!(
+            "proxies: [{{name: s{version}, type: snell, server: a.example, port: 1, psk: p, version: 4, obfs-opts: {hiding}}}]"
+        )
+    };
+    let both = subscriptions(&[("Good", &shadow(3)), ("Bad", &shadow(9))]);
+    let (some, left_out) = write_config(binary.as_ref(), &template(), &both, None, &path).unwrap();
+    assert_eq!((some.nodes, left_out[0].tag.as_str(), left_out.len()), (vec!["Good / s3".into()], "Bad / s9", 1));
     assert_eq!(skipped.iter().map(|s| s.tag.as_str()).collect::<Vec<_>>(), ["Bad / bad", "Bad / key"]);
     assert!(path.exists());
 

@@ -230,8 +230,20 @@ pub fn read(texts: &[String]) -> Result<Found> {
     let links: Vec<&str> = texts.iter().filter(is_node).map(|text| text.trim()).collect();
     if links.is_empty() {
         // A link that is one of a node, but of no use here, has a reason.
-        let known =
-            ["ss", "ssr", "vmess", "vless", "trojan", "hysteria", "hysteria2", "hy2", "tuic", "anytls", "snell"];
+        let known = [
+            "ss",
+            "ssr",
+            "vmess",
+            "vless",
+            "trojan",
+            "hysteria",
+            "hysteria2",
+            "hy2",
+            "tuic",
+            "anytls",
+            "snell",
+            "naive",
+        ];
         let nodes = texts.iter().flat_map(nodes).filter(|n| known.contains(&n.protocol.as_str()));
         bail!(nodes.filter_map(|n| n.outbound.err()).next().unwrap_or_else(other));
     }

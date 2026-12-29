@@ -35,6 +35,9 @@ use std::net::IpAddr;
 pub(crate) const LOCAL: &str = "127.0.0.1";
 /// What a group without members holds, so its traffic is refused rather than sent directly.
 pub(crate) const EMPTY_GROUP: &str = "NO-NODE";
+/// The key of a node that is reached through ShadowTLS: its version, password and TLS. To the kernel that is
+/// another outbound, which would be a node of its own if it stood among them.
+pub(crate) const SHADOW_TLS: &str = "shadow_tls";
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Skipped {
@@ -74,6 +77,7 @@ pub fn build(template: &Value, subscriptions: &[Subscription], skipped: &[Skippe
     networks::strip(&mut config);
     rule_sets::strip(&mut config);
     let mut outbounds: Vec<Value> = entries.iter().map(|e| e.outbound.clone()).collect();
+    let hulls: Vec<Value> = outbounds.iter_mut().filter_map(take_hull).collect();
     let mut needs_block = false;
 
     let own =
@@ -105,6 +109,7 @@ pub fn build(template: &Value, subscriptions: &[Subscription], skipped: &[Skippe
     if needs_block {
         outbounds.push(json!({ "type": "block", "tag": EMPTY_GROUP }));
     }
+    outbounds.extend(hulls);
     config["outbounds"] = Value::Array(outbounds);
     names::open(&mut config)?;
     refuse_ipv6(&mut config);
@@ -122,6 +127,27 @@ pub fn build(template: &Value, subscriptions: &[Subscription], skipped: &[Skippe
         ));
     }
     Ok(Built { config, nodes: entries.into_iter().map(|e| e.tag).collect() })
+}
+
+/// The outbound that the ShadowTLS of a node takes, which it then goes through.
+fn take_hull(node: &mut Value) -> Option<Value> {
+    let mut hull = node.as_object_mut()?.shift_remove(SHADOW_TLS)?;
+    let tag = format!("shadow-tls: {}", node["tag"].as_str()?);
+    let fields = [("type", json!("shadowtls")), ("tag", json!(tag))];
+    let fields = fields.into_iter().chain(["server", "server_port"].map(|key| (key, node[key].clone())));
+    for (key, value) in fields.chain(node.get("detour").map(|entry| ("detour", entry.clone()))) {
+        hull[key] = value;
+    }
+    node["detour"] = json!(tag);
+    Some(hull)
+}
+
+/// The node that `outbound` belongs to: itself, or the one that goes through it.
+pub(crate) fn node_at(config: &Value, nodes: usize, outbound: usize) -> Option<usize> {
+    let all = config["outbounds"].as_array()?;
+    let is_hull = all.get(outbound)?["type"] == "shadowtls";
+    let through = || all[..nodes].iter().position(|o| is_hull && o["detour"] == all[outbound]["tag"]);
+    if outbound < nodes { Some(outbound) } else { through() }
 }
 
 /// Without any node there is nothing to go through. A group then does without the members that lead

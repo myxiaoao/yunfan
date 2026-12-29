@@ -33,6 +33,50 @@ proxies:
 }
 
 #[test]
+fn reads_what_the_kernel_can_do_besides() {
+    let nodes = parse(
+        r#"
+proxies:
+  - {name: s5, type: snell, server: a.example, port: 1, psk: p, version: 5, obfs-opts: {mode: http, host: h.example}}
+  - {name: s6, type: snell, server: a.example, port: 1, psk: 0123456789ab, version: 6, userkey: u, mode: unshaped}
+  - {name: s, type: snell, server: a.example, port: 1, psk: p}
+  - {name: t, type: snell, server: a.example, port: 1, psk: p, version: 4, obfs-opts: {mode: tls}}
+  - {name: n, type: naive, server: a.example, port: 443, username: u, password: p, udp-over-tcp: true, protocol: quic, alpn: [h3]}
+  - {name: h, type: hysteria, server: a.example, port: 443, auth-str: p, up: "30 Mbps", down: 100, ports: 1-9, obfs: o}
+  - {name: f, type: hysteria, server: a.example, port: 443, auth-str: p, up: 1, down: 1, protocol: faketcp}
+  - {name: st, type: ss, server: a.example, port: 443, cipher: aes-128-gcm, password: p, client-fingerprint: chrome,
+     plugin: shadow-tls, plugin-opts: {host: h.example, password: x, version: 3}}
+"#,
+    )
+    .unwrap();
+    let why = |i: usize| nodes[i].outbound.clone().unwrap_err();
+    assert_eq!((&ok(&nodes[0])["version"], &ok(&nodes[0])["obfs_host"]), (&json!(4), &json!("h.example")));
+    assert!(ok(&nodes[0]).get("tls").is_none());
+    assert_eq!((&ok(&nodes[1])["userkey"], &ok(&nodes[1])["mode"]), (&json!("u"), &json!("unshaped")));
+    assert_eq!((why(2), why(3)), ("不支持 Snell v1".into(), "不支持 tls 混淆".into()));
+    let naive = ok(&nodes[4]);
+    assert_eq!((&naive["quic"], &naive["tls"]), (&json!(true), &json!({ "enabled": true })));
+    assert_eq!(naive["udp_over_tcp"], json!({ "enabled": true, "version": 1 }));
+    let hysteria = ok(&nodes[5]);
+    assert_eq!((&hysteria["up_mbps"], &hysteria["down_mbps"]), (&json!(30), &json!(100)));
+    assert_eq!((&hysteria["server_ports"], &hysteria["obfs"]), (&json!(["1:9"]), &json!("o")));
+    assert_eq!(why(6), "不支持 faketcp 传输");
+    let hull = &ok(&nodes[7])["shadow_tls"];
+    assert_eq!((&hull["version"], &hull["tls"]["utls"]["fingerprint"]), (&json!(3), &json!("chrome")));
+
+    let nodes = parse(
+        "snell://p%40@a.example:1?version=4&obfs=http&obfs-host=h.example#s\n\
+         hysteria://a.example:443?auth=p&peer=s.example&insecure=1&upmbps=10&downmbps=20&obfs=xplus&obfsParam=o#h\n\
+         naive+https://u:p%40@a.example#n",
+    )
+    .unwrap();
+    assert_eq!((&ok(&nodes[0])["psk"], &ok(&nodes[0])["obfs_mode"]), (&json!("p@"), &json!("http")));
+    let hysteria = ok(&nodes[1]);
+    assert_eq!((&hysteria["obfs"], &hysteria["tls"]["insecure"]), (&json!("o"), &json!(true)));
+    assert_eq!((&ok(&nodes[2])["password"], &ok(&nodes[2])["server_port"]), (&json!("p@"), &json!(443)));
+}
+
+#[test]
 fn unquoted_numbers_stay_as_they_are_written() {
     let nodes = parse(
         r#"

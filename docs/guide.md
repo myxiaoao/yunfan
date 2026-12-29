@@ -42,7 +42,7 @@
 
 在“订阅”页点“添加订阅…”，填写链接，或粘贴节点链接手动添加。
 
-- 支持的内容：Clash 配置、sing-box 配置，以及 `ss`、`vmess`、`vless`、`trojan`、`anytls`、`tuic`、`hysteria2`、`socks5`、`http` 链接（可以是 Base64）。
+- 支持的内容：Clash 配置、sing-box 配置，以及 `ss`、`vmess`、`vless`、`trojan`、`anytls`、`tuic`、`hysteria`、`hysteria2`、`snell`、`naive+https`、`socks5`、`http` 链接（可以是 Base64）。Snell 支持 v4 到 v6；ShadowTLS 可以和 Shadowsocks、Snell 一起用。经过 ShadowTLS 的 Shadowsocks 要服务端支持 UDP over TCP，才能转发 UDP。
 - **二维码**：把二维码的截图粘贴到输入框里，或把图片拖进来，也可以点“二维码”选择图片。识别后只填好表单，确认后再点“添加”。订阅链接、节点链接，以及 `clash://`、`sing-box://` 这类带订阅网址的二维码都能识别。识别在本机进行，图片不会上传。
 - 订阅自带的链式节点（Clash 的 `dialer-proxy`、Surge 的 `underlying-proxy`、sing-box 的 `detour`）可以直接使用，入口必须是同一个订阅里的普通节点。入口是策略组，或入口本身也是链式节点的，会标出原因。
 - 服务商提供流量信息时，云帆按最近 7 天的用量估算哪天用完，写在卡片上，剩不到 7 天时提醒。至少要有 2 天的记录，一个月内用不完或到期前用不完的不显示。服务商不提供流量重置的日期，所以估算没有算上重置。

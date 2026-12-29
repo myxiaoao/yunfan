@@ -2,6 +2,10 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。版本号是发布的日期，只会变大，不表示改动的大小：需要留意的变化写在每个版本里。只维护最新的版本。
 
+## [未发布]
+
+- Clash、Surge 配置和分享链接里的 Snell（v4 到 v6）、NaïveProxy、Hysteria 1 节点，以及经过 ShadowTLS 的 Shadowsocks 和 Snell 节点，现在可以使用，以前会跳过
+
 ## [2026.12.29]
 
 - 界面重新设计，配色从帆船的画面里取，浅色更清爽，深色更清楚；原来的功能、规则和数据不变

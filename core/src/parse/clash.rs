@@ -22,7 +22,9 @@ fn outbound(p: &Value, protocol: &str) -> Convert<Value> {
     let kind = match protocol {
         "ss" => "shadowsocks",
         "socks5" => "socks",
-        "vmess" | "vless" | "trojan" | "hysteria2" | "tuic" | "anytls" | "http" => protocol,
+        "vmess" | "vless" | "trojan" | "hysteria" | "hysteria2" | "tuic" | "anytls" | "http" | "snell" | "naive" => {
+            protocol
+        }
         other => return Err(tr!("不支持 {other} 协议", "the protocol {other} is not supported")),
     };
     o.insert("type".into(), json!(kind));
@@ -46,7 +48,10 @@ fn outbound(p: &Value, protocol: &str) -> Convert<Value> {
         "trojan" | "anytls" => {
             o.insert("password".into(), json!(need(p, "password")?));
         }
+        "hysteria" => hysteria(p, &mut o)?,
         "hysteria2" => hysteria2(p, &mut o)?,
+        "snell" => snell(p, &mut o)?,
+        "naive" => naive(p, &mut o)?,
         "tuic" => tuic(p, &mut o)?,
         _ => {
             put(&mut o, "username", text(p, "username"));
@@ -83,6 +88,9 @@ fn shadowsocks(p: &Value, o: &mut Map<String, Value>) -> Convert<()> {
     let opts = &p["plugin-opts"];
     let mode = text(opts, "mode");
     let host = text(opts, "host").unwrap_or_default();
+    if plugin == SHADOW_TLS {
+        return put_shadow_tls(p, opts, o);
+    }
     let (name, options) = match plugin.as_str() {
         "obfs" => ("obfs-local", vec![("obfs", mode.unwrap_or_default()), ("obfs-host", host)]),
         "v2ray-plugin" => {
@@ -118,8 +126,97 @@ fn vless(p: &Value, o: &mut Map<String, Value>) -> Convert<()> {
     Ok(())
 }
 
+/// What providers call it, among the plugins of Shadowsocks and the ways Snell hides.
+const SHADOW_TLS: &str = "shadow-tls";
+
+/// For the kernel that is an outbound of its own, which [`config::build`] makes of this.
+///
+/// [`config::build`]: crate::config::build
+fn put_shadow_tls(p: &Value, opts: &Value, o: &mut Map<String, Value>) -> Convert<()> {
+    let as_node = json!({
+        "sni": need(opts, "host")?, "alpn": opts.get("alpn"), "skip-cert-verify": opts.get("skip-cert-verify"),
+        "fingerprint": opts.get("fingerprint"), "client-fingerprint": p.get("client-fingerprint"),
+    });
+    let mut hull = Map::new();
+    hull.insert("version".into(), json!(number(opts, "version").unwrap_or(2)));
+    put(&mut hull, "password", text(opts, "password"));
+    put(&mut hull, "tls", tls(&as_node, SHADOW_TLS)?);
+    o.insert(crate::config::SHADOW_TLS.into(), Value::Object(hull));
+    Ok(())
+}
+
+fn snell(p: &Value, o: &mut Map<String, Value>) -> Convert<()> {
+    let version = match number(p, "version").unwrap_or(1) {
+        // The same on the wire, but for what the kernel leaves out.
+        4 | 5 => 4,
+        6 => 6,
+        other => return Err(tr!("不支持 Snell v{other}", "Snell v{other} is not supported")),
+    };
+    o.insert("version".into(), json!(version));
+    o.insert("psk".into(), json!(need(p, "psk")?));
+    put(o, "userkey", text(p, "userkey"));
+    put(o, "reuse", flag(p, "reuse").then_some(true));
+    put(o, "mode", text(p, "mode"));
+    let opts = &p["obfs-opts"];
+    match text(opts, "mode").as_deref() {
+        None | Some("none") => {}
+        Some(SHADOW_TLS) => put_shadow_tls(p, opts, o)?,
+        Some("http") if version == 4 => {
+            o.insert("obfs_mode".into(), json!("http"));
+            put(o, "obfs_host", text(opts, "host"));
+        }
+        Some(other) => return Err(tr!("不支持 {other} 混淆", "the obfuscation {other} is not supported")),
+    }
+    Ok(())
+}
+
+fn naive(p: &Value, o: &mut Map<String, Value>) -> Convert<()> {
+    put(o, "username", text(p, "username"));
+    put(o, "password", text(p, "password"));
+    match text(p, "protocol").as_deref() {
+        None | Some("https") => {}
+        Some("quic") => {
+            o.insert("quic".into(), json!(true));
+        }
+        Some(other) => return Err(tr!("不支持 {other} 传输", "the transport {other} is not supported")),
+    }
+    if flag(p, "udp-over-tcp") {
+        let version = number(p, "udp-over-tcp-version").unwrap_or(1);
+        o.insert("udp_over_tcp".into(), json!({ "enabled": true, "version": version }));
+    }
+    Ok(())
+}
+
+fn hysteria(p: &Value, o: &mut Map<String, Value>) -> Convert<()> {
+    if let Some(other) = text(p, "protocol").or_else(|| text(p, "obfs-protocol")).filter(|kind| kind != "udp") {
+        return Err(tr!("不支持 {other} 传输", "the transport {other} is not supported"));
+    }
+    put(o, "auth", text(p, "auth"));
+    put(o, "auth_str", text(p, "auth-str").or_else(|| text(p, "auth_str")));
+    for (key, other) in [("up", "up-speed"), ("down", "down-speed")] {
+        match mbps(p, key).or_else(|| number(p, other)) {
+            Some(speed) => o.insert(format!("{key}_mbps"), json!(speed)),
+            None => o.insert(key.into(), json!(need(p, key)?)),
+        };
+    }
+    put(o, "obfs", text(p, "obfs"));
+    hop(p, o);
+    Ok(())
+}
+
 fn hysteria2(p: &Value, o: &mut Map<String, Value>) -> Convert<()> {
     o.insert("password".into(), json!(need(p, "password")?));
+    hop(p, o);
+    put(o, "up_mbps", mbps(p, "up"));
+    put(o, "down_mbps", mbps(p, "down"));
+    if let Some(kind) = text(p, "obfs") {
+        o.insert("obfs".into(), json!({ "type": kind, "password": need(p, "obfs-password")? }));
+    }
+    Ok(())
+}
+
+/// Goes from port to port, when it has several.
+fn hop(p: &Value, o: &mut Map<String, Value>) {
     if let Some(ports) = text(p, "ports") {
         let ranges: Vec<String> = ports
             .split([',', '/'])
@@ -130,12 +227,6 @@ fn hysteria2(p: &Value, o: &mut Map<String, Value>) -> Convert<()> {
         o.insert("server_ports".into(), json!(ranges));
         put(o, "hop_interval", seconds(p, "hop-interval"));
     }
-    put(o, "up_mbps", mbps(p, "up"));
-    put(o, "down_mbps", mbps(p, "down"));
-    if let Some(kind) = text(p, "obfs") {
-        o.insert("obfs".into(), json!({ "type": kind, "password": need(p, "obfs-password")? }));
-    }
-    Ok(())
 }
 
 fn tuic(p: &Value, o: &mut Map<String, Value>) -> Convert<()> {
@@ -152,8 +243,8 @@ fn tuic(p: &Value, o: &mut Map<String, Value>) -> Convert<()> {
 }
 
 fn tls(p: &Value, protocol: &str) -> Convert<Option<Value>> {
-    let always = matches!(protocol, "trojan" | "hysteria2" | "tuic" | "anytls");
-    if matches!(protocol, "ss" | "socks5") || !(always || flag(p, "tls")) {
+    let always = matches!(protocol, "trojan" | "hysteria" | "hysteria2" | "tuic" | "anytls" | "naive" | SHADOW_TLS);
+    if matches!(protocol, "ss" | "socks5" | "snell") || !(always || flag(p, "tls")) {
         return Ok(None);
     }
     // Dropping either of these silently would weaken the connection the provider asked for.
@@ -171,6 +262,10 @@ fn tls(p: &Value, protocol: &str) -> Convert<Option<Value>> {
     put(&mut t, "server_name", text(p, "sni").or_else(|| text(p, "servername")).or_else(host));
     put(&mut t, "insecure", flag(p, "skip-cert-verify").then_some(true));
     put(&mut t, "disable_sni", flag(p, "disable-sni").then_some(true));
+    // Its own way to look like a browser leaves no choice in the rest.
+    if protocol == "naive" {
+        return Ok(Some(Value::Object(t)));
+    }
     let alpn = p.get("alpn").filter(|a| a.as_array().is_some_and(|a| !a.is_empty())).cloned();
     // Other clients ask a TUIC server for this one, and it refuses who asks for none.
     put(&mut t, "alpn", alpn.or_else(|| (protocol == "tuic").then(|| json!(["h3"]))));
@@ -183,7 +278,7 @@ fn tls(p: &Value, protocol: &str) -> Convert<Option<Value>> {
         utls = utls.or(Some("chrome".into()));
     }
     // uTLS does not apply to QUIC.
-    if !matches!(protocol, "hysteria2" | "tuic") {
+    if !matches!(protocol, "hysteria" | "hysteria2" | "tuic") {
         put(&mut t, "utls", utls.map(|f| json!({ "enabled": true, "fingerprint": f })));
     }
     Ok(Some(Value::Object(t)))

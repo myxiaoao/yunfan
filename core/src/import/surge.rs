@@ -96,16 +96,22 @@ fn proxy(name: String, value: &str, draft: &mut Draft) {
     let get = |key: &str| options.get(key).copied();
     let is_on = |key: &str| get(key) == Some("true") || get(key) == Some("1");
     let (user, password) = (get("username").or(placed.get(2).copied()), get("password").or(placed.get(3).copied()));
+    let hull = get("shadow-tls-password").map(|password| {
+        let version = get("shadow-tls-version");
+        json!({ "mode": "shadow-tls", "password": password, "host": get("shadow-tls-sni"), "version": version })
+    });
     let (protocol, tls) = match kind.as_str() {
         "socks5-tls" => ("socks5", true),
         "https" => ("http", true),
         "tuic-v5" => ("tuic", true),
         // The server takes nothing without it.
-        _ if get("shadow-tls-password").is_some() => ("shadow-tls", false),
+        "ss" | "snell" => (kind.as_str(), false),
+        _ if hull.is_some() => ("shadow-tls", false),
         other => (other, is_on("tls")),
     };
     // Surge writes the header as `Host:a.example`, and several with `|` between.
     let host = get("ws-headers").and_then(|h| h.split('|').find_map(|h| h.trim().strip_prefix("Host:")));
+    let hiding = hull.clone().unwrap_or_else(|| json!({ "mode": get("obfs"), "host": get("obfs-host") }));
     draft.nodes.push(parse::clash_node(&json!({
         "name": name, "type": protocol, "server": placed.first(), "port": placed.get(1),
         "uuid": get("uuid").or(user), "username": user, "password": password,
@@ -115,7 +121,9 @@ fn proxy(name: String, value: &str, draft: &mut Draft) {
         "alpn": get("alpn").map(|a| a.split(',').collect::<Vec<_>>()), "down": get("download-bandwidth"),
         "network": is_on("ws").then_some("ws"),
         "ws-opts": { "path": get("ws-path"), "headers": host.map(|h| json!({ "Host": h.trim().trim_matches('"') })) },
-        "plugin": get("obfs").map(|_| "obfs"), "plugin-opts": { "mode": get("obfs"), "host": get("obfs-host") },
+        "psk": get("psk"), "version": get("version"), "reuse": is_on("reuse"),
+        "plugin": hull.as_ref().map(|_| "shadow-tls").or(get("obfs").map(|_| "obfs")),
+        "plugin-opts": hiding, "obfs-opts": hiding,
         "dialer-proxy": get("underlying-proxy"),
     })));
 }

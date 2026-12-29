@@ -17,6 +17,9 @@ fn node(link: &str) -> Node {
         "vmess" => vmess(link),
         "ss" => shadowsocks(link),
         "vless" | "trojan" | "anytls" | "tuic" | "hysteria2" | "hy2" => standard(link, &scheme),
+        "hysteria" => hysteria(link),
+        "snell" => snell(link),
+        "naive+https" | "naive+quic" => naive(link, &scheme),
         "socks" | "socks5" => plain(link, &scheme),
         "http" | "https" if is_proxy(link) => plain(link, &scheme),
         _ => return broken(link, &scheme, tr!("不支持 {scheme} 协议", "the protocol {scheme} is not supported")),
@@ -48,6 +51,49 @@ fn split_ports(link: &str) -> Option<(String, String)> {
     let ports = &link[colon..end];
     let first = ports.split([',', '-']).next().filter(|first| *first != ports)?;
     Some((format!("{}{first}{}", &link[..colon], &link[end..]), ports.to_owned()))
+}
+
+/// `hysteria://host:port?auth=…&peer=…&upmbps=…&downmbps=…&obfs=xplus&obfsParam=…`
+fn hysteria(link: &str) -> Option<Value> {
+    let (url, name, get) = open(link)?;
+    // The standard has the password apart from the kind, and some links have it in its place.
+    let obfs = get("obfsParam").or_else(|| get("obfs").filter(|o| o != "xplus"));
+    Some(json!({
+        "name": name, "type": "hysteria", "server": host(&url)?, "port": url.port().unwrap_or(443),
+        "protocol": get("protocol"), "auth-str": get("auth"), "obfs": obfs, "ports": get("mport"),
+        "up": get("upmbps").or_else(|| get("up")), "down": get("downmbps").or_else(|| get("down")),
+        "sni": get("peer").or_else(|| get("sni")), "alpn": get("alpn").map(|a| a.split(',').map(str::to_owned).collect::<Vec<_>>()),
+        "skip-cert-verify": get("insecure").is_some_and(|v| v == "1" || v == "true"),
+    }))
+}
+
+/// `snell://psk@host:port?version=4&obfs=http&obfs-host=…`
+fn snell(link: &str) -> Option<Value> {
+    let (url, name, get) = open(link)?;
+    let psk = Some(decode(url.username())).filter(|psk| !psk.is_empty()).or_else(|| get("psk"));
+    Some(json!({
+        "name": name, "type": "snell", "server": host(&url)?, "port": url.port()?, "psk": psk,
+        "version": get("version"), "userkey": get("userkey"), "mode": get("mode"), "reuse": get("reuse"),
+        "obfs-opts": { "mode": get("obfs"), "host": get("obfs-host") },
+    }))
+}
+
+/// `naive+https://user:password@host:port`
+fn naive(link: &str, scheme: &str) -> Option<Value> {
+    let (url, name, get) = open(link)?;
+    Some(json!({
+        "name": name, "type": "naive", "server": host(&url)?, "port": url.port().unwrap_or(443),
+        "username": decode(url.username()), "password": url.password().map(decode), "sni": get("sni"),
+        "protocol": scheme.trim_start_matches("naive+"),
+    }))
+}
+
+/// The address in a link, what the node is called, and what each key of its query says.
+fn open(link: &str) -> Option<(Url, String, impl Fn(&str) -> Option<String>)> {
+    let url = Url::parse(link).ok()?;
+    let name = url.fragment().map(decode).filter(|n| !n.is_empty()).or_else(|| host(&url))?;
+    let query: HashMap<String, String> = url.query_pairs().into_owned().collect();
+    Some((url, name, move |key: &str| query.get(key).filter(|v| !v.is_empty()).cloned()))
 }
 
 fn standard(link: &str, scheme: &str) -> Option<Value> {
