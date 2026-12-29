@@ -7,6 +7,7 @@ import { DoneNotice } from "./DoneNotice";
 import { dateTime } from "./format";
 import { groupActions, GroupsPage } from "./GroupsPage";
 import { counted, t } from "./i18n";
+import { importing, importProblem, isShipped, lookAtShipped, report } from "./imports";
 import { rulesView } from "./navigation";
 import { PageBar } from "./PageBar";
 import { ProgramsPage } from "./ProgramsPage";
@@ -137,7 +138,10 @@ function RuleList() {
     },
     { type: "separator" },
     { label: t("rulesPage.restartCount"), onSelect: () => void askToClearHits() },
+    { label: t("importRow.shippedMenu"), disabled: importing() !== null, onSelect: lookAtShipped },
   ];
+  /** The dialog tells it once there is one. */
+  const shippedProblem = () => (isShipped() && !report() ? importProblem() : "");
   return (
     <View class="flex-1">
       <PageBar
@@ -175,7 +179,7 @@ function RuleList() {
         />
         <Dropdown testID="rules-more" accessibilityLabel={t("rulesPage.more")} items={more()} />
       </PageBar>
-      <Above when={panel() !== null || !!only() || areRulesOff() || rulesProblem() !== ""}>
+      <Above when={panel() !== null || !!only() || areRulesOff() || rulesProblem() + shippedProblem() !== ""}>
         <ModeNotice />
         <If when={panel() === "add"}>
           <OpenForm>
@@ -206,6 +210,7 @@ function RuleList() {
           </Notice>
         </If>
         <Problem text={rulesProblem()} />
+        <Problem text={shippedProblem()} />
       </Above>
       <List
         titled

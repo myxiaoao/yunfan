@@ -131,3 +131,23 @@ importRow.search:
 importRow.nothingFound:
   en: "Nothing found"
   zh: "没有找到"
+
+importRow.shippedMenu:
+  en: "Restore Built-in Rules…"
+  zh: "恢复自带规则…"
+
+importRow.shippedTitle:
+  en: "Restore built-in rules: %{what}"
+  zh: "恢复自带规则：%{what}"
+
+importRow.shipped:
+  en: "Your own rules stay and are matched first. Built-in rules that you changed, disabled or deleted go back to how they came. New rule sets are downloaded within a few minutes."
+  zh: "你自己添加的规则都会保留，仍然先匹配。改过、停用或删除过的自带规则，会变回原来的样子。新的规则集在几分钟内自动下载。"
+
+importRow.shippedThere:
+  en: "All built-in rules are there already."
+  zh: "自带规则都在，不需要恢复。"
+
+importRow.bringBack:
+  en: "Restore"
+  zh: "恢复"

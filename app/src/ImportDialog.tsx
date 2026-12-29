@@ -5,9 +5,11 @@ import { counted, language, listed, t } from "./i18n";
 import {
   addImport,
   closeImport,
+  hasNews,
   importing,
   importProblem,
   isImported,
+  isShipped,
   needsKernel,
   report,
   setTakesRest,
@@ -78,6 +80,7 @@ function Preview(props: { of: ImportReport }) {
     (part()?.lines ?? []).filter((l) => matches(`${l.what} ${l.how ?? ""} ${l.more ?? ""} ${l.all ?? ""}`, search()));
   const effects = () => {
     if (isImported()) return t("importRow.backedUp");
+    if (isShipped()) return t(hasNews() ? "importRow.shipped" : "importRow.shippedThere");
     const { rules, replaces, known, nodes, follows, picksByName } = props.of;
     return [
       nodes && follows ? t("importRow.asSubscription") : "",
@@ -94,10 +97,12 @@ function Preview(props: { of: ImportReport }) {
     <>
       <View class="gap-1">
         <Label kind="title">
-          {t(isImported() ? "importRow.added" : "importRow.willAdd", {
-            name: props.of.name,
-            what: summaryOf(props.of),
-          })}
+          {isShipped() && !isImported()
+            ? t("importRow.shippedTitle", { what: summaryOf(props.of) })
+            : t(isImported() ? "importRow.added" : "importRow.willAdd", {
+                name: props.of.name,
+                what: summaryOf(props.of),
+              })}
         </Label>
         <If when={effects()}>{(text) => <Label kind="note">{text()}</Label>}</If>
       </View>
@@ -178,16 +183,16 @@ function Preview(props: { of: ImportReport }) {
               <Button
                 testID="add-import"
                 variant="primary"
-                label={t("importRow.import")}
+                label={t(isShipped() ? "importRow.bringBack" : "importRow.import")}
                 busy={importing() === "add"}
-                disabled={needsKernel()}
+                disabled={needsKernel() || !hasNews()}
                 onPress={addImport}
               />
             </>
           }
         >
           <Button testID="close-import" label={t("common.close")} onPress={closeImport} />
-          <If when={props.of.rules}>
+          <If when={props.of.rules && !isShipped()}>
             <Button
               testID="see-import"
               label={t("importRow.viewRules")}

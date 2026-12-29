@@ -628,6 +628,23 @@ fn takes_what_comes_with_the_app() {
     std::fs::write(dir.join(TEMPLATE_FILE), template.to_string()).unwrap();
     crate::subscriptions::change(dir, clear).unwrap();
     apply(dir).unwrap();
+    // Who has only the first rules gets the others, though their sets are not there, and keeps a backup.
+    let bare_bones = |t: &mut Value| {
+        leave_only_the_first(t);
+        t["outbounds"].as_array_mut().unwrap().truncate(3);
+        t["route"]["rule_set"] = json!([]);
+        core_lib::rules::add(t, "domain", "mine.example", "DIRECT", "", "Mine")
+    };
+    crate::rules::change(dir, bare_bones).unwrap();
+    let kept = core_lib::backup::list(dir).len();
+    let seen = crate::import::look_at_shipped(dir).unwrap();
+    assert_eq!(core_lib::rules::list(&load_template(dir).unwrap()).len(), 3);
+    let report = crate::import::bring_in(dir, false).unwrap();
+    assert_eq!((report.rules, report.groups.len()), (seen.rules, 11));
+    assert_eq!((now("YouTube").as_str(), core_lib::backup::list(dir).len()), ("PROXY", kept + 1));
+    assert_eq!(core_lib::rules::list(&load_template(dir).unwrap())[0].value, "mine.example");
+    std::fs::write(dir.join(TEMPLATE_FILE), template.to_string()).unwrap();
+    apply(dir).unwrap();
     // Nor is it when the user chose the group by hand, and that is back with the nodes.
     crate::subscriptions::change(dir, |store| store.add_manual("A", links)).unwrap();
     apply(dir).unwrap();

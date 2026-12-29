@@ -418,17 +418,15 @@ fn main_way(template: &Value) -> Option<String> {
     }
 }
 
-/// Puts the names of the sets in the place of their addresses.
-fn name_sets(condition: &mut Value, names: &HashMap<String, String>) {
+/// Puts the names of the sets in the place of what `names` knows them by.
+pub(super) fn name_sets(condition: &mut Value, names: &HashMap<String, String>) {
     for part in condition.get_mut("rules").and_then(Value::as_array_mut).into_iter().flatten() {
         name_sets(part, names);
     }
-    if let Some(name) = condition["rule_set"][0].as_str().and_then(|url| names.get(url)) {
-        condition["rule_set"] = json!([name]);
-    }
-    // Asking for what is not there puts a `null` in its place.
-    if let Some(condition) = condition.as_object_mut().filter(|c| c.get("rule_set").is_some_and(Value::is_null)) {
-        condition.shift_remove("rule_set");
+    for set in condition.get_mut("rule_set").and_then(Value::as_array_mut).into_iter().flatten() {
+        if let Some(name) = set.as_str().and_then(|set| names.get(set)) {
+            *set = json!(name);
+        }
     }
 }
 

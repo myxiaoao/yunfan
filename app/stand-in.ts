@@ -705,6 +705,10 @@ export function backend() {
       state.calls.push(`look into ${id}`);
       return state.found;
     },
+    "Imports.lookAtShipped": () => {
+      state.calls.push("look at shipped");
+      return state.found;
+    },
     "Imports.add": (takesRest: boolean) => {
       state.calls.push(takesRest ? "import with the rest" : "import");
       return { ...state.found, rules: state.found.rules - 1 };

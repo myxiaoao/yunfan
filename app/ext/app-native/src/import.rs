@@ -1,4 +1,4 @@
-//! Brings in the config of another program, from a file or an address.
+//! Brings in the config of another program, from a file or an address, or the rules that come with the app.
 
 use crate::{backups, journal, kernel, rules, subscriptions, updates};
 use anyhow::{Context, bail};
@@ -15,8 +15,18 @@ use std::sync::Mutex;
 /// A config is text, and one of this size is none.
 const MAX_SIZE: u64 = 16 << 20;
 
-/// The text that was looked at last and where it came from, so what is brought in is what was shown.
-static SEEN: Mutex<Option<(String, String)>> = Mutex::new(None);
+/// What was looked at last, so what is brought in is what was shown.
+static SEEN: Mutex<Option<Seen>> = Mutex::new(None);
+
+#[derive(Clone)]
+enum Seen {
+    /// The text of a config, and where it came from.
+    Config {
+        from: String,
+        text: String,
+    },
+    Shipped,
+}
 
 /// What `from`, a path or an address, would add. Nothing changes yet.
 pub fn look(dir: &Path, from: &str) -> anyhow::Result<Report> {
@@ -27,8 +37,22 @@ pub fn look(dir: &Path, from: &str) -> anyhow::Result<Report> {
     if report.rest.is_some() {
         report.skipped.retain(|s| s.why != rest_stays());
     }
-    *kernel::lock(&SEEN) = Some((from.to_owned(), text));
+    *kernel::lock(&SEEN) = Some(Seen::Config { from: from.to_owned(), text });
     Ok(report)
+}
+
+/// The same for the rules that come with the app, for somebody whose own are older or changed.
+pub fn look_at_shipped(dir: &Path) -> anyhow::Result<Report> {
+    let (_, report) = with_shipped(backups::current(dir)?)?;
+    *kernel::lock(&SEEN) = Some(Seen::Shipped);
+    Ok(report)
+}
+
+/// The sets come later by themselves, as for a new user.
+fn with_shipped(now: Backup) -> anyhow::Result<(Backup, Report)> {
+    let mut all = Backup { settings: None, ..now };
+    let report = import::bring_back(&kernel::shipped()?, &mut all.template)?;
+    Ok((all, report))
 }
 
 /// The same for what a subscription has besides its nodes. Its address stays here.
@@ -43,9 +67,11 @@ fn is_address(from: &str) -> bool {
 
 /// Adds what was looked at last. With `takes_rest`, what no rule takes goes where that sends it.
 pub fn bring_in(dir: &Path, takes_rest: bool) -> anyhow::Result<Report> {
-    let (from, text) =
-        kernel::lock(&SEEN).clone().context(tr!("请先选择要导入的配置", "Choose a config to import first"))?;
-    let result = add(dir, &from, &text, takes_rest);
+    let seen = kernel::lock(&SEEN).clone().context(tr!("请先选择要导入的配置", "Choose a config to import first"))?;
+    let result = match seen {
+        Seen::Config { from, text } => add(dir, &from, &text, takes_rest),
+        Seen::Shipped => rules::replace(dir, with_shipped),
+    };
     let report = journal::failed(&tr!("导入失败", "Import failed"), result)?;
     journal::info(&tr!(
         "导入了「{}」：{} 个节点，{} 条规则",

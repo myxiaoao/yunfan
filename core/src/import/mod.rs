@@ -10,11 +10,13 @@ mod clash;
 pub(crate) mod list;
 mod merge;
 mod rule;
+mod shipped;
 mod surge;
 
 pub use merge::{NewGroup, NewRule, Report, Wish, drop_sets, merge};
 pub(crate) use rule::readable;
 pub use rule::rest_stays;
+pub use shipped::bring_back;
 pub(crate) use surge::is_surge;
 
 use crate::groups::Choice;

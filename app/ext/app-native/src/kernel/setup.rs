@@ -272,7 +272,7 @@ pub fn load_template(dir: &Path) -> anyhow::Result<Value> {
 
 /// The template that comes with the app, with what it says of the rules in the language of the user. The names of
 /// the policy groups stay: the kernel remembers by them what was chosen.
-fn shipped() -> anyhow::Result<Value> {
+pub fn shipped() -> anyhow::Result<Value> {
     let mut template: Value = serde_json::from_str(include_str!("../template.json"))?;
     if !core_lib::language::is_english() {
         return Ok(template);

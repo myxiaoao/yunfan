@@ -95,6 +95,8 @@ Rules are matched from top to bottom, and the first match counts. What matches n
 
 Disable or delete what you do not need. The rule sets are downloaded once there is a node, about 0.5 MB in all. If you never changed the rules of an earlier version, you get these with the update; otherwise yours stay as they are.
 
+If you did change them and want these too, choose “Restore Built-in Rules…” in the “…” menu of the Rules page. It first lists the rules, policy groups and rule sets that will be added or changed. Nothing happens until you choose “Restore”, and a backup is made before. The rules you added stay and are matched first; built-in rules that you changed, disabled or deleted go back to their first route and state.
+
 - **Adding rules**: by domain, part of a domain, app, IP, port or rule set. For a rule you only need for a while, choose how long it is valid; it then deletes itself. “Add Several” takes a list of domains, IPs or ports. With a rule set name, they become a rule set of your own that takes a single rule.
 - **Common services**: choose “Common service” to give AI, YouTube, Netflix, Telegram and others their own route, or to connect directly to iCloud and to Apple’s and Microsoft’s services in China. The rule sets are downloaded automatically, which needs the kernel running and a usable node.
 - **Groups**: rules can be grouped and annotated. Choose “New Group…” while you add a rule to make one. The Groups tab manages them: drag to reorder, edit the name and description, disable a group (its rules stay but have no effect), or delete it with its rules. Groups further up match first, so their order can change where traffic goes. A group without rules disappears. An imported module is a group too.

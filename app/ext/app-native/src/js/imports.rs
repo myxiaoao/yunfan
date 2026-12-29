@@ -106,6 +106,11 @@ impl Imports {
         in_dir(move |dir| import::look_into(dir, &id)).await.map(report)
     }
 
+    /// The same for the rules that come with the app.
+    pub async fn look_at_shipped() -> Result<ImportReport, String> {
+        in_dir(import::look_at_shipped).await.map(report)
+    }
+
     /// Adds what was looked at last. A backup is kept, and all is undone when the kernel refuses it.
     /// With `takes_rest`, what no rule takes goes to `rest` of the report.
     pub async fn add(takes_rest: bool) -> Result<ImportReport, String> {

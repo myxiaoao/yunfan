@@ -10,7 +10,7 @@ const [report, setReport] = state<ImportReport | null>(null);
 const [isImported, setImported] = state(false);
 const [importing, setImporting] = state<"look" | "add" | null>(null);
 const [importProblem, setImportProblem] = state("");
-/** The id of the subscription it came along with, or `null` for a file or an address. What keeps it from
+/** The id of the subscription it came along with, `SHIPPED`, or `null` for a file or an address. What keeps it from
  * being shown is told where it was asked for. */
 const [importOwner, setImportOwner] = state<string | null>(null);
 /** Whether what no rule takes is to go where the file sends it. */
@@ -23,6 +23,13 @@ export const look = (from: string) => lookFor(null, () => Imports.look(from));
 /** Shows what came along with the nodes of a subscription. */
 export const lookInto = (id: string) => lookFor(id, () => Imports.lookInto(id));
 
+/** What asks for the rules that come with the app. */
+export const SHIPPED = "shipped";
+export const isShipped = () => importOwner() === SHIPPED;
+
+/** Shows what of the rules that come with the app is not there, or not any more. */
+export const lookAtShipped = () => lookFor(SHIPPED, () => Imports.lookAtShipped());
+
 async function lookFor(owner: string | null, action: () => Promise<ImportReport>) {
   if (importing()) return;
   setReport(null);
@@ -34,9 +41,16 @@ async function lookFor(owner: string | null, action: () => Promise<ImportReport>
 /** Whether the sets need the kernel to be downloaded. The first ones wait for the nodes that come along. */
 export const needsKernel = () =>
   !isImported() &&
+  !isShipped() &&
   !!report()?.sets.length &&
   !isRunning() &&
   subscriptions().some((s) => s.enabled && s.nodes.some((n) => !n.issue));
+
+/** Whether there is anything to add. */
+export const hasNews = () => {
+  const r = report();
+  return !!r && (!isShipped() || r.rules + r.groups.length + r.sets.length > 0);
+};
 
 /** Adds what is shown. */
 export async function addImport() {

@@ -1647,6 +1647,33 @@ test("brings in the config of another program", async () => {
   await app.waitUntil(() => state.rules.length === 1);
 });
 
+test("brings back the rules that come with the app", async () => {
+  const { state, options } = backend();
+  const app = await open("./src/Preview.tsx", options);
+  Object.assign(state.found, { name: "自带规则", ruleGroup: "", nodes: 0, sets: ["youtube"], skipped: [] });
+  await app.press("id:page-rules");
+  await app.press("id:rules-more");
+  await app.press("role:menuitem[恢复自带规则…]");
+  // The sets come later, so it needs no kernel.
+  await app.waitFor("text:恢复自带规则：1 个策略组、1 个规则集、45 条规则");
+  expect(app.layout("id:import-start")).toBe(null);
+  await app.press("id:cancel-import");
+  await app.waitUntil(() => app.layout("id:add-import") === null);
+  expect(state.calls).not.toContain("import");
+  await app.press("id:rules-more");
+  await app.press("role:menuitem[恢复自带规则…]");
+  await app.press("id:add-import");
+  await app.waitFor("text:已从「自带规则」添加 1 个策略组、1 个规则集、44 条规则");
+  expect(state.calls).toContain("import");
+  await app.press("id:close-import");
+  // Nothing to do when all are there.
+  Object.assign(state.found, { groups: [], sets: [], rules: 0, ruleList: [] });
+  await app.press("id:rules-more");
+  await app.press("role:menuitem[恢复自带规则…]");
+  await app.waitFor("text:自带规则都在，不需要恢复。");
+  await expect(app.press("id:add-import")).rejects.toThrow("is disabled");
+});
+
 test("brings in the rules that came along with a subscription", async () => {
   const { state, options } = backend();
   Object.assign(state.subscriptions[0]!, { rules: 312, groups: 8 });
