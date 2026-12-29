@@ -261,6 +261,7 @@ export function backend() {
       router: "192.168.1.1",
       leased: true,
       wifi: false,
+      ipv6: false,
       forwards: true,
       answers: true,
       awake: true,

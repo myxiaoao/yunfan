@@ -26,8 +26,9 @@ This is for devices that cannot be given a proxy. Both TCP and UDP follow Yunfan
 
 Good to know:
 
-- Only IPv4 is supported, and “Block IPv6” only works for this Mac. IPv6 traffic of devices does not go through Yunfan. If that is a leak for you, turn off IPv6 on the device or the router.
-- When this Mac sleeps, changes networks or the kernel stops, these devices are offline. Set them back to automatic when you do not need this for a while.
+- Only IPv4 is supported, and “Block IPv6” only works for this Mac. IPv6 traffic of devices does not go through Yunfan, but out directly. When this Mac has an IPv6 address from the network, “Gateway status” says so; turn off IPv6 on the devices or the router then.
+- When this Mac sleeps or changes networks, these devices are offline. Set them back to automatic when you do not need this for a while.
+- **When the kernel stops, they are not cut off completely.** They cannot look up names, so most apps do not work; but the system still forwards, and an app that connects to an IP address goes out by the router directly, without a node. If you cannot accept that, set “LAN devices” to “Off” before you stop the kernel.
 - “Keep this Mac awake” is on by default: a gateway on power does not go to sleep by itself, though its display does. This does not work on battery, and closing the lid still puts it to sleep.
 - It is best to give this Mac a fixed IP on the router. When the address changes, a notification tells you the new one to enter on the devices.
 - Setting it back to “Off” needs the password again, and restores the setting of the system. Forwarding also ends when the Mac restarts; the page then has “Turn On Again…”.

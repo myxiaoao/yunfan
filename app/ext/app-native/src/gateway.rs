@@ -23,6 +23,8 @@ pub struct State {
     /// Whether the router gave this Mac its address, and may give it another.
     pub is_leased: bool,
     pub is_wifi: bool,
+    /// Whether devices can have an address for IPv6 too, which goes around this Mac.
+    pub has_ipv6: bool,
     pub forwards: bool,
     /// Whether names asked for at the address get an answer.
     pub answers: bool,
@@ -69,6 +71,7 @@ pub fn state() -> State {
         router: way.as_ref().map(|(router, _)| *router),
         is_leased: !self::said(&["/usr/sbin/ipconfig", "getpacket", interface]).trim().is_empty(),
         is_wifi: is_wifi(&ports, interface),
+        has_ipv6: lan::has_ipv6(&lan::all_addresses()),
         forwards: lan::is_forwarding(),
         answers: address.is_some_and(answers),
         is_awake: lock(&AWAKE).is_some(),

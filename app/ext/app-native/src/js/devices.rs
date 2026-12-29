@@ -43,6 +43,8 @@ pub struct GatewayState {
     pub leased: bool,
     /// Whether it is on Wi-Fi.
     pub wifi: bool,
+    /// Whether the network has IPv6 too, by which devices go around this Mac.
+    pub ipv6: bool,
     /// Whether the system passes on what devices send.
     pub forwards: bool,
     /// Whether devices get answers when they ask for names.
@@ -69,6 +71,7 @@ impl Gateway {
             router: text(state.router),
             leased: state.is_leased,
             wifi: state.is_wifi,
+            ipv6: state.has_ipv6,
             forwards: state.forwards,
             answers: state.answers,
             awake: state.is_awake,

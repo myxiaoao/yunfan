@@ -32,6 +32,10 @@ gateway.leased:
   en: "The router assigned this IP and may change it, which would cut the devices off. Reserve %{address} for this Mac on the router (%{router})."
   zh: "这台电脑的 IP 由路由器分配，变了设备就会断网。在路由器上把它固定为 %{address}（路由器地址 %{router}）"
 
+gateway.ipv6:
+  en: "This network has IPv6, and the devices’ IPv6 traffic goes around Yunfan. Turn off IPv6 on the devices or the router."
+  zh: "这个网络有 IPv6，设备的 IPv6 流量不经过云帆。请在设备或路由器上关闭 IPv6"
+
 gateway.wifi:
   en: "This Mac is on Wi-Fi, so the devices’ traffic crosses the air twice. A cable is faster."
   zh: "这台电脑在用 Wi-Fi，设备的流量要在空中走两遍，插网线会更快"

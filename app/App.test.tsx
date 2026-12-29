@@ -2621,11 +2621,13 @@ test("locks a policy group", async () => {
 test("says what a gateway lacks, what to type in, and who came", async () => {
   const { state, options } = backend();
   Object.assign(state.settings, { tun: true, authorized: true, share: "gateway", forwarding: true });
+  state.gateway.ipv6 = true;
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:toggle");
   await app.press("id:page-settings");
   await app.press("id:settings-sharing");
   await app.waitFor("text:255.255.255.0");
+  expect(app.texts().some((t) => t.includes("设备的 IPv6 流量不经过云帆"))).toBe(true);
   expect(app.texts().some((t) => t.includes("在路由器上把它固定为 192.168.1.5"))).toBe(true);
   expect(app.texts().some((t) => t.includes("还没有设备连上"))).toBe(true);
   state.devices = [

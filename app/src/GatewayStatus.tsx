@@ -34,6 +34,7 @@ export function GatewayStatus() {
           ...(now().leased
             ? [{ isFine: false, text: t("gateway.leased", { address: now().address, router: now().router }) }]
             : []),
+          ...(now().ipv6 ? [{ isFine: false, text: t("gateway.ipv6") }] : []),
           ...(now().wifi ? [{ isFine: false, text: t("gateway.wifi") }] : []),
         ];
         const awake = () => {

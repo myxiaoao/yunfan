@@ -220,6 +220,12 @@ pub fn all_addresses() -> Vec<IpAddr> {
     found
 }
 
+/// Whether this network gives out addresses for IPv6, as this Mac has one of the internet. Without one, others can
+/// still have theirs: this Mac may not ask for any.
+pub fn has_ipv6(addresses: &[IpAddr]) -> bool {
+    addresses.iter().any(|a| matches!(a, IpAddr::V6(a) if a.segments()[0] & 0xe000 == 0x2000))
+}
+
 /// Whether the system passes on what other devices send through this Mac.
 pub fn is_forwarding() -> bool {
     let (mut value, mut size): (libc::c_int, _) = (0, size_of::<libc::c_int>());
@@ -296,6 +302,13 @@ mod tests {
         assert_eq!(Login::new("b", "new", had()).unwrap(), Some(login("b", "new")));
         assert_eq!(Login::new("", "", had()).unwrap(), None);
         assert!(Login::new("b", "", None).is_err() && Login::new("a:b", "c", None).is_err());
+    }
+
+    #[test]
+    fn knows_a_network_with_ipv6() {
+        let has = |all: &[&str]| has_ipv6(&all.iter().map(|a| a.parse().unwrap()).collect::<Vec<_>>());
+        assert!(has(&["192.168.1.2", "2001:db8::1"]));
+        assert!(!has(&["192.168.1.2", "fd00::1"]) && !has(&[]));
     }
 
     #[test]
