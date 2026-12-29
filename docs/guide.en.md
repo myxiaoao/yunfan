@@ -107,6 +107,7 @@ Add them in “Settings → Ports & Sharing”. Apps that connect to such a port
 - **Its own rules** only affect this port.
 - **Password**: without a user name no password is needed. The browser extension does not support ports with a password.
 - **Speed limit** (experimental): shared by all connections to the port, TCP only. Yunfan relays the traffic to limit it, so the Connections page shows Yunfan as the app, and rules by app do not work for this port.
+- **Forward to one address**: enter `host:port`, such as `db.example.com:5432`. Whoever connects to the port then reaches that address by the chosen route, over TCP and UDP. This is for databases, SSH, remote desktops and other programs that cannot use a proxy: have them connect to `127.0.0.1` and this port. The port is no proxy then, and has no rules or password of its own.
 - **Browser extension**: keeps a browser profile on one port. See [its page](../extension/README.en.md).
 
 If the chosen node or policy group no longer exists, connections are refused. They never take another route.

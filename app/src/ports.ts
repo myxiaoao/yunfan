@@ -22,6 +22,8 @@ export interface PortDraft {
   /** The most it downloads and uploads, in megabits a second; empty for no limit. */
   down: string;
   up: string;
+  /** The one address it leads to; empty for a proxy. */
+  to: string;
 }
 
 export const NO_DRAFT: PortDraft = {
@@ -34,6 +36,7 @@ export const NO_DRAFT: PortDraft = {
   password: "",
   down: "",
   up: "",
+  to: "",
 };
 
 /** A number few programs take, for the first; the next ones count on. */
@@ -74,11 +77,12 @@ export const editPort = (of: Port) => {
 export async function savePort() {
   const now = portDraft();
   if (!now || changing()) return;
-  const { old, port, target, note, user, password } = now;
-  // A row that was never filled in is no rule.
-  const rules = now.rules.filter((r) => r.value.trim() !== "");
+  const { old, port, target, note, password, to } = now;
+  // What only a proxy has is out of sight for a port that is none. And a row that was never filled in is no rule.
+  const user = to.trim() ? "" : now.user;
+  const rules = to.trim() ? [] : now.rules.filter((r) => r.value.trim() !== "");
   const limits = { down: Number(now.down), up: Number(now.up) };
-  const next = { port: Number(port), target, note, rules, user, ...limits, taken: false };
+  const next = { port: Number(port), target, note, rules, user, to, ...limits, taken: false };
   if (await act(() => Ports.save(old, next, password))) closePort();
 }
 

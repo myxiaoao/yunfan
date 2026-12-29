@@ -487,6 +487,29 @@ test("fills in what a QR code holds, and adds nothing by itself", async () => {
   await app.waitUntil(() => state.subscriptions.at(-1)!.nodes.length === 2);
 });
 
+test("forwards a port to one address", async () => {
+  const { state, options } = backend();
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-settings");
+  await app.press("id:settings-sharing");
+  await app.press("id:add-port");
+  await app.press("id:add-port-rule");
+  await app.press("id:port-target");
+  await app.type("id:port-target-search", "JP");
+  await app.keyboard.press("enter");
+  await app.press("id:port-more-options");
+  await app.type("id:port-user", "me");
+  await app.type("id:port-to", "db.example.com:5432");
+  // What only a proxy has goes out of sight, and is not kept.
+  expect(app.layout("id:port-user")).toBeNull();
+  expect(app.layout("id:add-port-rule")).toBeNull();
+  await app.press("id:save-port-way");
+  await app.waitUntil(() => state.ports.length === 1);
+  const { to, user, rules } = state.ports[0]!;
+  expect([to, user, rules]).toEqual(["db.example.com:5432", "", []]);
+  await app.waitFor("text:/转发到 db.example.com:5432/");
+});
+
 test("keeps backups on a server", async () => {
   const { state, options } = backend();
   const app = await open("./src/Preview.tsx", options);
@@ -1844,7 +1867,7 @@ test("gives a port a way of its own", async () => {
   await app.press("id:save-port-way");
   await app.waitFor("text:127.0.0.1:7901");
   expect(state.ports).toEqual([
-    { port: 7901, target: "A / JP", note: "work", rules: [], user: "", down: 0, up: 0, taken: false },
+    { port: 7901, target: "A / JP", note: "work", rules: [], user: "", to: "", down: 0, up: 0, taken: false },
   ]);
   expect(app.texts()).toContain("work，走「A / JP」");
   expect(app.layout("id:port-number")).toBeNull();
@@ -1875,7 +1898,7 @@ test("gives a port a way of its own", async () => {
   await app.waitFor("text:127.0.0.1:7950");
   const rules = [{ kind: "domain_suffix", value: "a.example", target: "DIRECT" }];
   expect(state.ports).toEqual([
-    { port: 7950, target: "A / JP", note: "work", rules, user: "me", down: 2.5, up: 0, taken: false },
+    { port: 7950, target: "A / JP", note: "work", rules, user: "me", to: "", down: 2.5, up: 0, taken: false },
   ]);
   expect(app.texts()).toContain("work，先按自己的 1 条规则，其余走「A / JP」，需要密码，限速下载 2.5 Mbps");
 
@@ -1887,7 +1910,7 @@ test("gives a port a way of its own", async () => {
 
 test("says when the way of a port is gone", async () => {
   const { state, options } = backend();
-  state.ports = [{ port: 7901, target: "A / old", note: "", rules: [], user: "", down: 1, up: 0, taken: true }];
+  state.ports = [{ port: 7901, target: "A / old", note: "", rules: [], user: "", to: "", down: 1, up: 0, taken: true }];
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:page-settings");
   await app.press("id:settings-sharing");

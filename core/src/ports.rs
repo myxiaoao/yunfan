@@ -12,6 +12,7 @@ use crate::tr;
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::net::{IpAddr, Ipv6Addr};
 
 const KEY: &str = "ports";
 /// What a limit can be, in megabits a second.
@@ -38,6 +39,10 @@ pub struct Port {
     /// The most that goes through it, in megabits a second.
     #[serde(default, skip_serializing_if = "Limit::is_none")]
     pub limit: Limit,
+    /// The one address it leads to, as `db.example.com:5432`, for programs that know no proxy: what connects to
+    /// the port is connected to that. Without it the port is a proxy.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<String>,
     /// Where the kernel listens while a [`Relay`] has the port. It is not kept.
     ///
     /// [`Relay`]: crate::relay::Relay
@@ -104,12 +109,41 @@ pub fn save(template: &mut Value, old: Option<u16>, port: &Port) -> Result<()> {
         bail!(tr!("请选择线路，或者添加这个端口自己的规则", "Choose a route, or add rules for this port"));
     }
     port.limit.check()?;
-    let port = Port { note: port.note.trim().to_owned(), inner: None, ..port.clone() };
+    let to = port.to.as_deref().map(str::trim).filter(|to| !to.is_empty());
+    if let Some(to) = to {
+        let (host, at) = address(to)?;
+        if port.outbound.is_empty() || !port.rules.is_empty() || port.login.is_some() {
+            bail!(tr!(
+                "转发到固定地址的端口要选择线路，不能有自己的规则和密码",
+                "A port that forwards to one address needs a route, and can have no rules or password of its own"
+            ));
+        }
+        if at == port.port && (host == "localhost" || host.parse().is_ok_and(|ip: IpAddr| ip.is_loopback())) {
+            bail!(tr!("不能转发到这个端口自己", "The port cannot forward to itself"));
+        }
+    }
+    let to = to.map(str::to_owned);
+    let port = Port { note: port.note.trim().to_owned(), inner: None, to, ..port.clone() };
     match old {
         Some(old) => *all.iter_mut().find(|p| p.port == old).context(tr!("没有这个端口", "No such port"))? = port,
         None => all.push(port),
     }
     write(template, &all)
+}
+
+/// The host and the port in `host:port`, where an IPv6 address has brackets.
+fn address(text: &str) -> Result<(&str, u16)> {
+    let is_host = |host: &str| match host.strip_prefix('[').and_then(|h| h.strip_suffix(']')) {
+        Some(ip) => ip.parse::<Ipv6Addr>().is_ok(),
+        None => !host.is_empty() && !host.contains(|c: char| c.is_whitespace() || "/@:[]".contains(c)),
+    };
+    let parts = text.rsplit_once(':').filter(|(host, _)| is_host(host));
+    let parts = parts.and_then(|(host, port)| Some((host, port.parse().ok().filter(|port| *port > 0)?)));
+    let (host, port) = parts.context(tr!(
+        "转发的地址应写成“主机:端口”，例如 db.example.com:5432",
+        "Write the address to forward to as host:port, such as db.example.com:5432"
+    ))?;
+    Ok((host.trim_matches(['[', ']']), port))
 }
 
 pub fn remove(template: &mut Value, port: u16) -> Result<()> {
@@ -192,6 +226,11 @@ pub(crate) fn open(config: &mut Value) -> Result<()> {
         let mut inbound = json!({ "type": "mixed", "tag": tag(p), "listen": config::LOCAL, "listen_port": p.inner.unwrap_or(p.port) });
         if let Some(login) = &p.login {
             inbound["users"] = login.users();
+        }
+        if let Some((host, port)) = p.to.as_deref().and_then(|to| address(to).ok()) {
+            inbound["type"] = json!("direct");
+            inbound["override_address"] = json!(host);
+            inbound["override_port"] = json!(port);
         }
         inbound
     };

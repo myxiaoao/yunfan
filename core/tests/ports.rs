@@ -28,6 +28,7 @@ fn port(port: u16, outbound: &str) -> Port {
         note: " work ".into(),
         login: None,
         limit: Limit::default(),
+        to: None,
         inner: None,
     }
 }
@@ -105,6 +106,24 @@ fn has_rules_of_its_own() {
     assert_eq!((steps[4].get("outbound"), &steps[5]), (None, &json!({ "action": "sniff" })));
     assert!(groups::remove(&mut t, "TV").unwrap_err().to_string().contains("端口 7901"));
     assert_eq!(explain("inbound=port-7901 domain_suffix=a.example => route(DIRECT)"), "代理端口 7901：域名 a.example");
+}
+
+#[test]
+fn leads_to_one_address() {
+    let mut t = template();
+    let with = |to: &str| Port { to: Some(to.into()), ..port(7902, "DIRECT") };
+    save(&mut t, None, &with(" db.example.com:5432 ")).unwrap();
+    let config = build(&t, &[], &[]).unwrap().config;
+    let inbound = config["inbounds"].as_array().unwrap().iter().find(|i| i["listen_port"] == 7902).unwrap();
+    assert_eq!((&inbound["type"], &inbound["listen"]), (&json!("direct"), &json!("127.0.0.1")));
+    assert_eq!((&inbound["override_address"], &inbound["override_port"]), (&json!("db.example.com"), &json!(5432)));
+    save(&mut t, Some(7902), &with("[2001:db8::1]:22")).unwrap();
+    // Nothing means a proxy, and what cannot be one address is refused.
+    for wrong in ["db.example.com", "https://a.example:1", "a.example:0", ":5", "2001:db8::1:22", "127.0.0.1:7902"] {
+        assert!(save(&mut t, Some(7902), &with(wrong)).is_err(), "{wrong}");
+    }
+    save(&mut t, Some(7902), &with("")).unwrap();
+    assert_eq!(list(&t)[0].to, None);
 }
 
 #[test]

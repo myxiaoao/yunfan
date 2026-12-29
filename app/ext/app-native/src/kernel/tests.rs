@@ -169,6 +169,7 @@ fn from_start_to_stop() {
         note: String::new(),
         login: Some(core_lib::lan::Login { user: "tv".into(), password: "secret".into() }),
         limit: Default::default(),
+        to: None,
         inner: None,
     };
     crate::rules::change(dir.path(), |t| core_lib::ports::save(t, None, &port)).unwrap();
@@ -690,6 +691,7 @@ fn keeps_going_with_what_works() {
         note: String::new(),
         login: None,
         limit: ports::Limit { down: 1.0, up: 0.0 },
+        to: None,
         inner: None,
     };
     crate::rules::change(dir, |t| ports::save(t, None, &port(taken))).unwrap();
@@ -1204,6 +1206,7 @@ fn takes_each_change() {
         note: String::new(),
         login: None,
         limit: Default::default(),
+        to: None,
         inner: None,
     };
     let (direct, dead, gone) = (own("DIRECT"), own("Own / HK"), own("Own / gone"));

@@ -38,6 +38,8 @@ pub struct Port {
     pub down: f64,
     /// The most it uploads.
     pub up: f64,
+    /// The one address it leads to, as `host:port`, or empty for a proxy.
+    pub to: String,
     /// Whether another program has the port, so nobody gets through. Only told of one with a limit: the
     /// kernel does not start without the others.
     pub taken: bool,
@@ -61,6 +63,7 @@ impl Ports {
             rules: p.rules.iter().filter_map(rule).collect(),
             target: p.outbound,
             note: p.note,
+            to: p.to.unwrap_or_default(),
             down: p.limit.down,
             up: p.limit.up,
             user: p.login.map(|l| l.user).unwrap_or_default(),
@@ -99,6 +102,7 @@ impl Ports {
                     rules,
                     note: port.note,
                     login,
+                    to: Some(port.to),
                     limit: ports::Limit { down: port.down, up: port.up },
                     inner: None,
                 };

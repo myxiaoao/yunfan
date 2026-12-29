@@ -118,14 +118,19 @@ function PortRow(props: { of: Port }) {
       ].filter((l) => l !== "");
       return each.length ? t("portsGroup.limit", { speeds: listed(each) }) : "";
     };
-    return clauses([props.of.note, own, way, props.of.user ? t("portsGroup.needsLogin") : "", limits()]);
+    const to = props.of.to ? t("portsGroup.forwards", { to: props.of.to }) : "";
+    return clauses([props.of.note, to, own, way, props.of.user ? t("portsGroup.needsLogin") : "", limits()]);
   };
   const actions = (): MenuItem[] => [
     { label: t("portsGroup.copyAddress"), onSelect: () => void Clipboard.writeText(`127.0.0.1:${props.of.port}`) },
-    {
-      label: t("portsGroup.copyCommand"),
-      onSelect: () => void Clipboard.writeText(terminalCommand(props.of.port, props.of.user)),
-    },
+    ...(props.of.to
+      ? []
+      : [
+          {
+            label: t("portsGroup.copyCommand"),
+            onSelect: () => void Clipboard.writeText(terminalCommand(props.of.port, props.of.user)),
+          },
+        ]),
     { type: "separator" },
     {
       label: t("common.edit"),
@@ -154,14 +159,18 @@ function PortRow(props: { of: Port }) {
 function PortFields() {
   onEscape(() => void leavePort());
   const now = () => portDraft() ?? NO_DRAFT;
+  const isForward = () => now().to.trim() !== "";
   /** Open from the start for a port that has any of it. */
-  const showsMore = signal(!!(now().user || now().down || now().up));
+  const showsMore = signal(!!(now().user || now().down || now().up || now().to));
   const moreSummary = () =>
-    clauses([now().user ? t("portsGroup.needsLogin") : "", now().down || now().up ? t("portsGroup.limited") : ""]) ||
-    t("portsGroup.notSet");
+    clauses([
+      isForward() ? t("portsGroup.forwards", { to: now().to.trim() }) : "",
+      now().user && !isForward() ? t("portsGroup.needsLogin") : "",
+      now().down || now().up ? t("portsGroup.limited") : "",
+    ]) || t("portsGroup.notSet");
   const ways = () => [
     // Without rules of its own it would be the port that is there already.
-    ...(now().rules.length ? [{ value: "", title: t("portsGroup.byRules") }] : []),
+    ...(now().rules.length && !isForward() ? [{ value: "", title: t("portsGroup.byRules") }] : []),
     ...portTargets().map((t) => ({ value: t, title: targetName(t) })),
   ];
   return (
@@ -178,7 +187,7 @@ function PortFields() {
             onSubmit={savePort}
           />
         </Field>
-        <Field title={now().rules.length ? t("portsGroup.restRoute") : t("portsGroup.route")}>
+        <Field title={now().rules.length && !isForward() ? t("portsGroup.restRoute") : t("portsGroup.route")}>
           <Combobox
             testID="port-target"
             inputTestID="port-target-search"
@@ -203,25 +212,27 @@ function PortFields() {
           </Field>
         </View>
       </View>
-      <Field title={t("portsGroup.ownRules")} detail={t("portsGroup.ownRulesDetail")}>
-        <View class="gap-2 pt-1">
-          <Each of={now().rules} key="index">
-            {(rule, at) => <OwnRule of={rule()} at={at()} />}
-          </Each>
-          <View class="flex-row">
-            <Button
-              testID="add-port-rule"
-              label={t("portsGroup.addRule")}
-              onPress={() => {
-                glide();
-                addPortRule();
-              }}
-            />
+      <If when={!isForward()}>
+        <Field title={t("portsGroup.ownRules")} detail={t("portsGroup.ownRulesDetail")}>
+          <View class="gap-2 pt-1">
+            <Each of={now().rules} key="index">
+              {(rule, at) => <OwnRule of={rule()} at={at()} />}
+            </Each>
+            <View class="flex-row">
+              <Button
+                testID="add-port-rule"
+                label={t("portsGroup.addRule")}
+                onPress={() => {
+                  glide();
+                  addPortRule();
+                }}
+              />
+            </View>
           </View>
-        </View>
-      </Field>
-      <If when={now().rules.some(isAboutProgram)}>
-        <RightsNotice />
+        </Field>
+        <If when={now().rules.some(isAboutProgram)}>
+          <RightsNotice />
+        </If>
       </If>
       <View class="flex-row">
         <Disclosure
@@ -258,35 +269,51 @@ function PortFields() {
   );
 }
 
-/** What few ports have: a password, and limits. */
+/** What few ports have: one address they lead to, a password, and limits. */
 function MoreFields() {
   const now = () => portDraft() ?? NO_DRAFT;
   const hasPassword = () => ports().some((p) => p.port === now().old && p.user !== "");
   return (
     <>
-      <Field title={t("portsGroup.password")} detail={t("portsGroup.passwordDetail")}>
-        <View class="flex-row gap-3 pt-1">
-          <TextField
-            testID="port-user"
-            class="flex-1"
-            accessibilityLabel={t("portsGroup.user")}
-            placeholder={t("portsGroup.user")}
-            value={now().user}
-            onChange={({ value }) => changePort({ user: value })}
-            onSubmit={savePort}
-          />
-          <TextField
-            testID="port-password"
-            class="flex-1"
-            masked
-            accessibilityLabel={t("portsGroup.password")}
-            placeholder={hasPassword() ? t("portsGroup.passwordKeep") : t("portsGroup.password")}
-            value={now().password}
-            onChange={({ value }) => changePort({ password: value })}
-            onSubmit={savePort}
-          />
-        </View>
+      <Field title={t("portsGroup.forward")} detail={t("portsGroup.forwardDetail")}>
+        <TextField
+          testID="port-to"
+          accessibilityLabel={t("portsGroup.forward")}
+          placeholder="db.example.com:5432"
+          value={now().to}
+          onChange={({ value }) => {
+            // What only a proxy has comes and goes with the first letter.
+            if ((value.trim() === "") !== (now().to.trim() === "")) glide();
+            changePort({ to: value });
+          }}
+          onSubmit={savePort}
+        />
       </Field>
+      <If when={now().to.trim() === ""}>
+        <Field title={t("portsGroup.password")} detail={t("portsGroup.passwordDetail")}>
+          <View class="flex-row gap-3 pt-1">
+            <TextField
+              testID="port-user"
+              class="flex-1"
+              accessibilityLabel={t("portsGroup.user")}
+              placeholder={t("portsGroup.user")}
+              value={now().user}
+              onChange={({ value }) => changePort({ user: value })}
+              onSubmit={savePort}
+            />
+            <TextField
+              testID="port-password"
+              class="flex-1"
+              masked
+              accessibilityLabel={t("portsGroup.password")}
+              placeholder={hasPassword() ? t("portsGroup.passwordKeep") : t("portsGroup.password")}
+              value={now().password}
+              onChange={({ value }) => changePort({ password: value })}
+              onSubmit={savePort}
+            />
+          </View>
+        </Field>
+      </If>
       <View class="gap-1">
         <View class="flex-row gap-3">
           <LimitField

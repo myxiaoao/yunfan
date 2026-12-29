@@ -137,8 +137,8 @@ portsGroup.addRule:
   zh: "添加规则"
 
 portsGroup.advanced:
-  en: "Password and speed limit"
-  zh: "密码和限速"
+  en: "Forwarding, password and speed limit"
+  zh: "转发、密码和限速"
 
 portsGroup.password:
   en: "Password"
@@ -179,3 +179,15 @@ portsGroup.goesTo:
 portsGroup.removeRule:
   en: "Delete this rule"
   zh: "删除这条规则"
+
+portsGroup.forward:
+  en: "Forward to one address"
+  zh: "转发到固定地址"
+
+portsGroup.forwardDetail:
+  en: "Leave it empty for a proxy port. With an address, whoever connects to this port reaches that address: for databases, SSH and other programs that cannot use a proxy."
+  zh: "留空就是代理端口。填了地址，连接这个端口就等于连接那个地址，适合数据库、SSH 这类不能设置代理的软件。"
+
+portsGroup.forwards:
+  en: "forwards to %{to}"
+  zh: "转发到 %{to}"

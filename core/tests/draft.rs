@@ -35,7 +35,7 @@ fn template() -> Value {
     rules::add(&mut t, "rule_set", "mine", "REJECT", "", "").unwrap();
     let limit = Limit { down: 8.0, up: 0.0 };
     let (outbound, note) = ("PROXY".to_owned(), "a note".to_owned());
-    let port = Port { port: 7901, outbound, rules: vec![], note, login: None, limit, inner: None };
+    let port = Port { port: 7901, outbound, rules: vec![], note, login: None, limit, to: None, inner: None };
     ports::save(&mut t, None, &port).unwrap();
     let device = Device { key: "192.0.2.9".into(), name: "TV".into(), outbound: "Japan".into() };
     devices::save(&mut t, &device).unwrap();
