@@ -421,6 +421,41 @@ fn brings_rules_back_where_the_user_put_them() {
 }
 
 #[test]
+fn keeps_rules_off_that_come_as_one() {
+    let (mut t, mut store) = (template(), Store::default());
+    let text = |n: usize| {
+        "rules:\n".to_owned() + &(0..n).map(|i| format!("  - DOMAIN,d{i}.example,DIRECT\n")).collect::<String>()
+    };
+    import(&text(300), &mut t, &mut store);
+    let key = list(&t).into_iter().find(|r| r.value == "d5.example").unwrap().key;
+    rules::set_on(&mut t, &key, false).unwrap();
+    let sizes = |t: &Value| -> Vec<(usize, bool)> {
+        let all = t["route"]["rules"].as_array().unwrap().iter().filter(|r| r["domain"].is_array());
+        all.map(|r| (r["domain"].as_array().unwrap().len(), r["off"] != true)).collect()
+    };
+    import(&text(301), &mut t, &mut store);
+    assert_eq!(sizes(&t), [(5, true), (1, false), (295, true)]);
+    // So does one that is of many, when there are more of them.
+    let key = list(&t).into_iter().find(|r| r.value == "d5.example").unwrap().key;
+    rules::set_on(&mut t, &key, true).unwrap();
+    let key = list(&t).into_iter().find(|r| r.value.contains("d6.example")).unwrap().key;
+    rules::set_on(&mut t, &key, false).unwrap();
+    import(&text(302), &mut t, &mut store);
+    assert_eq!(sizes(&t), [(6, true), (295, false), (1, true)]);
+}
+
+#[test]
+fn brings_a_rule_that_another_stands_for_only_for_a_while() {
+    let (mut t, mut store) = (template(), Store::default());
+    let text = "rules:\n  - DOMAIN,a.example,DIRECT\n";
+    import(text, &mut t, &mut store);
+    rules::add_until(&mut t, "domain", "a.example", "PROXY", "", u64::MAX).unwrap();
+    import(text, &mut t, &mut store);
+    let ways: Vec<String> = list(&t).into_iter().filter(|r| r.value == "a.example").map(|r| r.target).collect();
+    assert_eq!(ways, ["PROXY", "DIRECT"]);
+}
+
+#[test]
 fn refuses_surge_nodes_that_would_lose_their_guard() {
     let text = "[Proxy]\npin = trojan, a.example, 443, password=p, skip-cert-verify=true, server-cert-fingerprint-sha256=AABB\n\
         shadow = ss, a.example, 443, encrypt-method=aes-128-gcm, password=p, shadow-tls-password=x, shadow-tls-sni=b.example\n\

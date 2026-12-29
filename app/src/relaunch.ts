@@ -35,8 +35,9 @@ export const kept = () => (found ??= take());
 
 async function take(): Promise<Kept | null> {
   const stored = await Storage.getItem(KEPT).catch(() => null);
-  if (!stored) return null;
-  // Only for this start: the user may close the app in another state.
-  await Storage.removeItem(KEPT).catch(() => {});
-  return JSON.parse(stored) as Kept;
+  return stored ? (JSON.parse(stored) as Kept) : null;
 }
+
+/** To be called once the app is open. It is only for this start, as the user may close the app in another state;
+ * but when this version cannot open, the one before goes on with it. */
+export const forgetKept = () => kept().then(() => Storage.removeItem(KEPT).catch(() => {}));

@@ -4,7 +4,7 @@
 
 ## [未发布]
 
-- Clash、Surge 配置和分享链接里的 Snell（v4 到 v6）、NaïveProxy、Hysteria 1 节点，以及经过 ShadowTLS 的 Shadowsocks 和 Snell 节点，现在可以使用，以前会跳过
+- Clash 配置和分享链接里的 Snell（v4 到 v6）、NaïveProxy、Hysteria 1 节点，以及经过 ShadowTLS 的 Shadowsocks 和 Snell 节点，现在可以使用，以前会跳过；Surge 配置里的 Snell 和 ShadowTLS 也一样
 - 点网页上的 `clash://`、`sing-box://` 链接，直接打开“添加订阅”并填好网址，确认了才添加
 - 可以单独停用一条规则，不用停用整个分组
 - 新增全局快捷键，默认没有设置：打开窗口、启动或停止、开关系统代理和 TUN 模式、切换模式，在“设置 → 通用”里设置
@@ -15,6 +15,7 @@
 - 作为网关时，网络里有 IPv6 会在“网关状态”里提示，因为设备的 IPv6 流量不经过云帆；说明里改正了内核停止后设备的情况
 - 新增给 agent 看的服务端说明：让 Claude Code 等工具在自己的服务器上配置 sing-box，再把节点加进云帆
 - 新装的云帆自带常用规则：Apple、微软国内服务、微信、QQ 和 SSH 直连，拦截广告、PCDN 和海外 QUIC，AI、YouTube、Google、GitHub、Telegram 等 11 个服务各有一个策略组。**没有改过规则的旧用户，更新后也会用上**；改过的不受影响
+- 修正重新导入配置时，条件和临时规则相同的规则会丢失
 - 规则页的“…”里新增“恢复自带规则…”：先预览再恢复，自动备份，自己添加的规则都保留
 
 ## [2026.12.29]

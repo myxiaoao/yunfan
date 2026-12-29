@@ -124,6 +124,7 @@ if systemctl is-active --quiet sing-box; then
   echo "vless://$uuid@$ADDRESS:$PORT?encryption=none&flow=xtls-rprx-vision&security=reality&sni=$SITE&fp=chrome&pbk=$public&sid=$short&type=tcp#$NAME" > /root/node.txt
   echo "running; the link is in /root/node.txt"
 else
+  rm -f /etc/sing-box/config.json   # there may have been none
   cp -a "$backup/." /etc/sing-box/
   if [ "$was" = active ]; then systemctl restart sing-box; else systemctl stop sing-box; fi
   echo "it did not start, and the configuration before is back"
@@ -135,7 +136,7 @@ fi
 - The two rules keep whoever has the link from reaching the server itself and its private network.
 - The service reads **every** `.json` file in `/etc/sing-box`. Keep copies elsewhere, as above, or they count too.
 
-Only when a firewall is on already, open the port: `ufw allow 443/tcp`, or `firewall-cmd --permanent --add-port=443/tcp && firewall-cmd --reload`.
+Only when a firewall is on already, open the port: `ufw allow $PORT/tcp`, or `firewall-cmd --permanent --add-port=$PORT/tcp && firewall-cmd --reload`.
 
 Check from the server that it listens, and that strangers get the site and not an error:
 
@@ -152,7 +153,7 @@ The user runs this in a terminal of their Mac, not you. The link goes to the cli
 ssh root@203.0.113.10 'cat /root/node.txt' | pbcopy
 ```
 
-In Yunfan they open **Subscriptions** (订阅), choose **Add Subscription…** (添加订阅…) and then **Node links** (节点链接), paste and choose **Add** (添加). To use the node, they select it on the **Nodes** page (节点).
+In Yunfan they open **Subscriptions** (订阅), choose **Add Subscription…** (添加订阅…) and then **Node links** (节点链接), paste and choose **Add** (添加). Then they start the kernel with the switch at the bottom left, if it is off, and select the node on the **Nodes** page (节点). The checks below need the kernel to run.
 
 Afterwards `rm /root/node.txt`, when the user agrees. The server does not need it.
 
@@ -169,7 +170,7 @@ yunfan problems 20
 When the node does not answer, go through this in order:
 
 1. `systemctl status sing-box` and `journalctl -u sing-box -n 50` on the server.
-2. From the Mac: `nc -vz -G 5 203.0.113.10 443`. A timeout while the server listens means a firewall, most often that of the provider.
+2. From the Mac: `nc -vz -G 5 203.0.113.10 443`, with the port you chose. A timeout while the server listens means a firewall, most often that of the provider.
 3. A connection that is made and then fails means that the two sides differ: the link is from before the configuration was changed, or the site is not the same.
 4. The site no longer speaks TLS 1.3 with HTTP/2: repeat the check of step 1.
 

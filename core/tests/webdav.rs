@@ -84,6 +84,16 @@ fn there_and_back(url: &str) {
     // The same again takes no room, unless it is asked for.
     place.put(&backup("X11"), &ways, true).unwrap();
     assert_eq!(place.copies(&ways).unwrap(), copies);
+    // It is sent again when somebody took it away there.
+    let mut gone = place.clone();
+    // The server here has time for one connection only, which ends with this.
+    {
+        let agent = ureq::Agent::new_with_defaults();
+        let request = agent.delete(format!("{}{}", place.url, last.name));
+        request.header("Authorization", "Basic dTpw").call().unwrap();
+    }
+    gone.put(&backup("X11"), &ways, true).unwrap();
+    assert_eq!(gone.copies(&ways).unwrap().iter().filter(|c| c.own).count(), 10);
     let wrong = Place::default().changed(url, "u", "other", "secret", None).unwrap();
     assert_eq!(wrong.copies(&ways).unwrap_err().to_string(), "用户名或密码不对");
 }
@@ -103,6 +113,38 @@ fn keeps_backups_on_a_server() {
 #[ignore]
 fn works_with_a_real_server() {
     there_and_back(&std::env::var("WEBDAV").expect("WEBDAV"));
+}
+
+#[test]
+fn keeps_the_new_one_when_the_clock_was_put_back() {
+    let (url, files) = server();
+    let mut place = Place::default().changed(&url, "u", "p", "secret", Some(24)).unwrap();
+    place.put(&backup("A"), &Ways::default(), false).unwrap();
+    let name = place.copies(&Ways::default()).unwrap().remove(0).name;
+    let (id, _) = name.rsplit_once('-').unwrap();
+    for later in 0..10 {
+        files.lock().unwrap().insert(format!("/dav/yunfan/{id}-990000000000{later}.json"), vec![]);
+    }
+    place.put(&backup("B"), &Ways::default(), false).unwrap();
+    let copies = place.copies(&Ways::default()).unwrap();
+    assert_eq!(copies.len(), 10);
+    assert_eq!(place.get(&copies[9].name, &Ways::default()).unwrap().template["route"]["final"], "B");
+}
+
+#[test]
+fn learns_what_came_of_a_try() {
+    let new = |hours, password: &str| {
+        Place::default().changed("https://dav.example.com/a", "u", password, "l", Some(hours)).unwrap()
+    };
+    let mut sent = new(24, "p");
+    sent.note(&Ok(()));
+    // The user changed how often meanwhile, or the password.
+    let mut place = new(1, "p");
+    place.learn(sent.clone());
+    assert_eq!((place.hours, place.done), (Some(1), sent.done));
+    let mut place = new(24, "other");
+    place.learn(sent);
+    assert_eq!((place.password.as_str(), place.done), ("other", None));
 }
 
 #[test]

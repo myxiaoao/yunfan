@@ -284,6 +284,7 @@ export function backend() {
       ruleList: Array.from({ length: 45 }, (_, i) => ({ what: `域名 r${i}.example`, target: i ? "Mine" : "REJECT" })),
       known: 1,
       replaces: false,
+      reorders: false,
       skipped: Array.from({ length: 7 }, (_, i) => ({ what: `SCRIPT,${i}`, why: "不支持 SCRIPT 规则" })),
     },
     proposal: null,

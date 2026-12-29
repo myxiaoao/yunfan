@@ -48,6 +48,8 @@ pub struct Place {
     tried: Option<u64>,
     /// What the last one had in it, to leave out one that is the same.
     sent: String,
+    /// The name of that one.
+    last: String,
     /// Why the last try failed.
     pub error: Option<String>,
     /// Failures since the last one.
@@ -103,8 +105,8 @@ impl Place {
         }
         // Another place has none of them yet, and those with another password are of no use with this one.
         let keeps = is_same && lock == self.lock;
-        let (done, sent) = if keeps { (self.done, self.sent.clone()) } else { (None, String::new()) };
-        Ok(Self { url, user, password, lock, hours, id, done, sent, ..Self::default() })
+        let kept = if keeps { self.clone() } else { Self::default() };
+        Ok(Self { url, user, password, lock, hours, id, tried: None, error: None, failures: 0, ..kept })
     }
 
     /// Whether the time for the next one has come.
@@ -125,20 +127,30 @@ impl Place {
         }
     }
 
+    /// Takes over what came of a try with `other`, unless the user chose another place or other words meanwhile.
+    pub fn learn(&mut self, other: Self) {
+        let way = |p: &Self| [&p.url, &p.user, &p.password, &p.lock].map(String::clone);
+        if way(self) == way(&other) {
+            *self = Self { hours: self.hours, ..other };
+        }
+    }
+
     /// Puts a backup there, and takes out the oldest of this Mac. With `only_new` one that is the same as the last
-    /// is left out.
+    /// is left out, as long as that is still there.
     pub fn put(&mut self, backup: &Backup, ways: &Ways, only_new: bool) -> Result<()> {
         let mark = backup.mark();
-        if only_new && mark == self.sent {
+        let agent = self.reach(ways)?;
+        if only_new && mark == self.sent && self.list(&agent)?.iter().any(|copy| copy.name == self.last) {
             return Ok(());
         }
-        let agent = self.reach(ways)?;
         let time = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis();
         let name = format!("yunfan-{}-{time}.json", self.id);
         self.ask(&agent, "PUT", &name, &backup.seal(&self.lock)?, &[("Content-Type", "application/json")])?;
-        self.sent = mark;
+        (self.sent, self.last) = (mark, name);
         // It is safe there by now. What cannot be cleared away is tried again with the next.
-        for old in self.list(&agent).unwrap_or_default().iter().filter(|copy| copy.own).skip(KEPT) {
+        let all = self.list(&agent).unwrap_or_default();
+        // By a clock that was put back the new one can seem to be the oldest.
+        for old in all.iter().filter(|copy| copy.own && copy.name != self.last).skip(KEPT - 1) {
             let _ = self.ask(&agent, "DELETE", &old.name, &[], &[]);
         }
         Ok(())

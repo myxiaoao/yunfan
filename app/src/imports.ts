@@ -49,7 +49,7 @@ export const needsKernel = () =>
 /** Whether there is anything to add. */
 export const hasNews = () => {
   const r = report();
-  return !!r && (!isShipped() || r.rules + r.groups.length + r.sets.length > 0);
+  return !!r && (!isShipped() || r.rules + r.groups.length + r.sets.length > 0 || r.reorders);
 };
 
 /** Adds what is shown. */

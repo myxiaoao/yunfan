@@ -80,7 +80,9 @@ function Preview(props: { of: ImportReport }) {
     (part()?.lines ?? []).filter((l) => matches(`${l.what} ${l.how ?? ""} ${l.more ?? ""} ${l.all ?? ""}`, search()));
   const effects = () => {
     if (isImported()) return t("importRow.backedUp");
-    if (isShipped()) return t(hasNews() ? "importRow.shipped" : "importRow.shippedThere");
+    if (isShipped() && !hasNews()) return t("importRow.shippedThere");
+    const between = language() === "zh" ? "" : " ";
+    if (isShipped()) return t("importRow.shipped") + (props.of.reorders ? between + t("importRow.reorders") : "");
     const { rules, replaces, known, nodes, follows, picksByName } = props.of;
     return [
       nodes && follows ? t("importRow.asSubscription") : "",
@@ -91,7 +93,7 @@ function Preview(props: { of: ImportReport }) {
       known ? t("importRow.known", { rules: counted("rule", known) }) : "",
     ]
       .filter((sentence) => sentence !== "")
-      .join(language() === "zh" ? "" : " ");
+      .join(between);
   };
   return (
     <>

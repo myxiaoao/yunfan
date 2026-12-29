@@ -20,6 +20,8 @@ const LEAST: f64 = 0.1;
 const MOST: f64 = 10_000.0;
 /// What the tags of their inbounds begin with, before the number.
 pub(crate) const MARK: &str = "port-";
+/// What the tag of one that is only for UDP ends with.
+pub(crate) const UDP: &str = "-udp";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Port {
@@ -176,9 +178,22 @@ impl Port {
         self.outbound == outbound || self.rules.iter().any(|r| r["outbound"] == outbound)
     }
 
+    fn tag(&self) -> String {
+        format!("{MARK}{}", self.port)
+    }
+
+    /// Whether what comes in over UDP has an inbound of its own. A proxy tells its programs where to send that.
+    fn is_split(&self) -> bool {
+        self.inner.is_some() && self.to.is_some()
+    }
+
+    fn udp_tag(&self) -> String {
+        format!("{}{UDP}", self.tag())
+    }
+
     /// Its rules in the config, and what takes the rest.
     fn steps(&self, known: &[String]) -> Vec<Value> {
-        let inbound = json!([format!("{MARK}{}", self.port)]);
+        let inbound = json!([self.tag()]);
         let mut steps = vec![];
         // Before all else, so a program that looks names up by itself has not told of any yet.
         let names = |rule: &Value| {
@@ -200,6 +215,9 @@ impl Port {
         }
         if !self.outbound.is_empty() {
             steps.push(json!({ "inbound": inbound, "action": "route", "outbound": self.outbound }));
+            if self.is_split() {
+                steps.push(json!({ "inbound": [self.udp_tag()], "action": "route", "outbound": self.outbound }));
+            }
         }
         for step in &mut steps {
             let is_gone = step["outbound"].as_str().is_some_and(|o| !known.iter().any(|k| k == o));
@@ -220,10 +238,9 @@ pub(crate) fn open(config: &mut Value) -> Result<()> {
         return Ok(());
     }
     let known = groups::choices(config);
-    let tag = |p: &Port| format!("{MARK}{}", p.port);
     let rules: Vec<Value> = ports.iter().flat_map(|p| p.steps(&known)).collect();
     let inbound = |p: &Port| {
-        let mut inbound = json!({ "type": "mixed", "tag": tag(p), "listen": config::LOCAL, "listen_port": p.inner.unwrap_or(p.port) });
+        let mut inbound = json!({ "type": "mixed", "tag": p.tag(), "listen": config::LOCAL, "listen_port": p.inner.unwrap_or(p.port) });
         if let Some(login) = &p.login {
             inbound["users"] = login.users();
         }
@@ -235,7 +252,16 @@ pub(crate) fn open(config: &mut Value) -> Result<()> {
         inbound
     };
     let mut inbounds = config["inbounds"].as_array().cloned().unwrap_or_default();
-    inbounds.extend(ports.iter().map(inbound));
+    for port in &ports {
+        let first = inbound(port);
+        // The relay only has the TCP of the port.
+        if port.is_split() {
+            let mut udp = first.clone();
+            (udp["tag"], udp["listen_port"], udp["network"]) = (json!(port.udp_tag()), json!(port.port), json!("udp"));
+            inbounds.push(udp);
+        }
+        inbounds.push(first);
+    }
     config["inbounds"] = Value::Array(inbounds);
     config::put_first(config, rules);
     Ok(())

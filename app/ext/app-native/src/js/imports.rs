@@ -61,6 +61,8 @@ pub struct ImportReport {
     pub known: u32,
     /// Whether its rules take the place of those of an earlier import.
     pub replaces: bool,
+    /// Whether rules that are there are matched in another order after it.
+    pub reorders: bool,
     /// Whether a group picks its nodes by the names they have now.
     pub picks_by_name: bool,
     /// What is left out.
@@ -85,6 +87,7 @@ fn report(r: Report) -> ImportReport {
         rule_list: r.rule_list.into_iter().map(|r| ImportedRule { what: r.what, target: r.target }).collect(),
         known: r.known as u32,
         replaces: r.replaces,
+        reorders: r.reorders,
         picks_by_name: r.picks_by_name,
         skipped: r.skipped.into_iter().map(|s| LeftOut { what: s.what, why: s.why }).collect(),
     }

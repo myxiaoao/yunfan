@@ -4,7 +4,7 @@
 use super::merge::{NewGroup, NewRule, Report, name_sets};
 use crate::groups::Choice;
 use crate::rule_groups::{self, RuleGroup};
-use crate::rules::{self, REJECT, bare, is_off, rules_mut, target};
+use crate::rules::{self, GROUP, REJECT, UNTIL, bare, is_off, rules_mut, target};
 use crate::subscription::unused;
 use crate::tr;
 use anyhow::{Context, Result};
@@ -19,7 +19,7 @@ pub fn bring_back(shipped: &Value, template: &mut Value) -> Result<Report> {
     let mut report = Report { name: tr!("自带规则", "Rules Yunfan comes with"), ..Report::default() };
     let sets = add_sets(shipped, template, &mut report)?;
     let ways = add_groups(shipped, template, &mut report)?;
-    let mut new: Vec<Value> = rules::rules(shipped).iter().filter(|r| r["group"].is_string()).cloned().collect();
+    let mut new: Vec<Value> = rules::rules(shipped).iter().filter(|r| r[GROUP].is_string()).cloned().collect();
     for rule in &mut new {
         name_sets(rule, &sets);
         if let Some(way) = rule["outbound"].as_str().and_then(|way| ways.get(way)) {
@@ -27,18 +27,23 @@ pub fn bring_back(shipped: &Value, template: &mut Value) -> Result<Report> {
         }
     }
     let conditions: Vec<Value> = new.iter().map(bare).collect();
-    let (own_groups, groups) = (rule_groups::list(template), rule_groups::list(shipped));
+    let (own_groups, mut groups) = (rule_groups::list(template), rule_groups::list(shipped));
     // A rule works when neither it nor its group is off.
-    let works = |rule: &Value, of: &[RuleGroup]| !is_off(rule) && of.iter().all(|g| g.on || rule["group"] != g.name);
+    let works = |rule: &Value, of: &[RuleGroup]| !is_off(rule) && of.iter().all(|g| g.on || rule[GROUP] != g.name);
     let all = rules_mut(template)?;
-    let is_shipped = |r: &mut Value| target(r).is_some() && r.get("until").is_none() && conditions.contains(&bare(r));
+    let is_shipped = |r: &mut Value| target(r).is_some() && place_in(&conditions, r).is_some();
+    let places: Vec<Option<usize>> =
+        all.iter().filter(|r| target(r).is_some()).map(|r| place_in(&conditions, r)).collect();
+    // Those of the user come first, and the others after them as they were shipped.
+    report.reorders = !places.is_sorted();
     let old: Vec<Value> = all.extract_if(.., is_shipped).collect();
     for (rule, condition) in new.iter().zip(&conditions) {
         let to = target(rule).unwrap_or_default();
         let what = rules::describe(rule);
         let before = old.iter().find(|r| bare(r) == *condition);
         let what = match before.map(|b| (target(b).unwrap_or_default(), works(b, &own_groups))) {
-            None => what,
+            None if works(rule, &groups) => what,
+            None => tr!("{what}（默认停用）", "{what} (disabled at first)"),
             Some((way, _)) if way != to && way == REJECT => tr!("{what}（原来拦截）", "{what} (blocked until now)"),
             Some((way, _)) if way != to => tr!("{what}（原来走 {way}）", "{what} (went to {way} until now)"),
             Some((_, worked)) if worked == works(rule, &groups) => {
@@ -54,12 +59,31 @@ pub fn bring_back(shipped: &Value, template: &mut Value) -> Result<Report> {
     let end = all.iter().rposition(|r| target(r).is_some());
     // Without any there are only steps of the kernel, which come first.
     let end = end.map_or(all.len(), |last| last + 1);
+    for group in &mut groups {
+        let is_there = |name: &str| all.iter().any(|r| r[GROUP] == name);
+        let Some(own) = own_groups.iter().find(|g| g.name == group.name && is_there(&g.name)) else { continue };
+        if own.on == group.on {
+            // What the user says of it is better known to them.
+            group.detail = Some(&own.detail).filter(|d| !d.is_empty()).unwrap_or(&group.detail).clone();
+            continue;
+        }
+        // The user's rules in it would start or stop to count.
+        let name = unused(&group.name, |name| !is_there(name));
+        new.iter_mut().filter(|r| r[GROUP] == group.name).for_each(|r| r[GROUP] = json!(name));
+        group.name = name;
+    }
     all.splice(end..end, new);
     for group in groups {
         rule_groups::edit(template, &group.name, &group.name, &group.detail)?;
         rule_groups::set_on(template, &group.name, group.on)?;
     }
     Ok(report)
+}
+
+/// Which of the shipped rules this one is.
+fn place_in(conditions: &[Value], rule: &Value) -> Option<usize> {
+    let condition = bare(rule);
+    conditions.iter().position(|c| *c == condition).filter(|_| rule.get(UNTIL).is_none())
 }
 
 fn array<'a>(value: &'a mut Value, key: &str) -> Result<&'a mut Vec<Value>> {

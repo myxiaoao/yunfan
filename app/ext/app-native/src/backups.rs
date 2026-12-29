@@ -38,10 +38,10 @@ pub fn send(dir: &Path, only_new: bool) -> anyhow::Result<()> {
     let mut place = Place::load(dir)?;
     let result = current(dir).and_then(|backup| place.put(&backup, &updates::ways(), only_new));
     place.note(&result);
-    // The user may have chosen another one meanwhile.
-    if Place::load(dir)?.url == place.url {
-        place.save(dir)?;
-    }
+    // The user may have changed it meanwhile.
+    let mut now = Place::load(dir)?;
+    now.learn(place);
+    now.save(dir)?;
     journal::failed(&tr!("备份到 WebDAV 失败", "Could not back up over WebDAV"), result)
 }
 

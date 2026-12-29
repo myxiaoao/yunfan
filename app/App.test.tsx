@@ -589,8 +589,21 @@ test("fills in what a page asks for, and adds nothing by itself", async () => {
   await app.waitFor("text:有网页要添加这个订阅。确认来源可信，再点“添加”。");
   expect(app.value("id:add-url")).toBe("https://s.example/sub");
   expect(state.subscriptions.length).toBe(1);
+  // What is not a subscription leaves the form as it is, and another one asks first.
   await app.openWithUrl("sing-box://import-remote-profile");
   await app.waitFor("text:网页打开的链接里没有订阅网址");
+  expect(app.value("id:add-url")).toBe("https://s.example/sub");
+  let answer = "取消";
+  let asked = 0;
+  app.onDialog(() => (asked++, answer));
+  const other = "clash://install-config?url=https%3A%2F%2Ft.example%2Fsub&name=B";
+  await app.openWithUrl(other);
+  await app.waitUntil(() => asked === 1);
+  expect(app.value("id:add-url")).toBe("https://s.example/sub");
+  answer = "替换";
+  await app.openWithUrl(other);
+  await app.waitUntil(() => app.value("id:add-url") === "https://t.example/sub");
+  expect(asked).toBe(2);
 });
 
 test("shows the QR code of a node and of a subscription", async () => {
@@ -881,9 +894,14 @@ test("tells of a version that did not open", async () => {
   const told: string[] = [];
   const nsh = { "Notifications.show": (n: { title: string; body: string }) => void told.push(`${n.title}：${n.body}`) };
   state.wentBack = "9.0.0";
-  const app = await open("./App.tsx", { ...options, modules: { ...options.modules, nsh } });
+  // The kernel ran before the update, and does again.
+  const storage = { "restart.kept": JSON.stringify({ kernel: true, window: false }) };
+  const app = await open("./App.tsx", { ...options, modules: { ...options.modules, nsh }, storage });
+  await app.waitUntil(() => state.calls.includes("start"));
   await app.clock!.runFor(3000);
   await app.waitUntil(() => told.length > 0);
+  // By now the next start is one of the user's.
+  await app.waitUntil(() => app.storage()["restart.kept"] === undefined);
   expect(told[0]).toBe("已换回原来的版本：更新到 9.0.0 后打不开，已换回原来的版本。可以反馈这个问题，或手动安装。");
 });
 
@@ -1672,6 +1690,14 @@ test("brings back the rules that come with the app", async () => {
   await app.press("role:menuitem[恢复自带规则…]");
   await app.waitFor("text:自带规则都在，不需要恢复。");
   await expect(app.press("id:add-import")).rejects.toThrow("is disabled");
+  await app.press("id:cancel-import");
+  // Another order is something to do too.
+  state.found.reorders = true;
+  await app.press("id:rules-more");
+  await app.press("role:menuitem[恢复自带规则…]");
+  await app.waitUntil(() => app.texts().some((text) => text.includes("规则的顺序会改变")));
+  await app.press("id:add-import");
+  await app.waitFor("id:close-import");
 });
 
 test("brings in the rules that came along with a subscription", async () => {

@@ -120,12 +120,23 @@ async function takeCode(read: () => Promise<Found | null>, note = t("codes.read"
 
 /** The same with a link that a page opened. Any page can, so the form says where it came from. */
 export function takeLink(link: string) {
-  // A name typed for another one would go with this address.
-  newName.set("");
-  way.set("url");
   addSubscription();
-  void takeCode(async () => Codes.asked(link), t("codes.asked"));
+  void takeCode(async () => {
+    const found = await Codes.asked(link);
+    const isTyped = url().trim() !== "" || newName().trim() !== "";
+    if (isTyped && url().trim() !== found.url && !(await askToReplace())) return null;
+    // A name typed for another one would go with this address.
+    newName.set("");
+    return found;
+  }, t("codes.asked"));
 }
+
+const askToReplace = () =>
+  confirm({
+    title: t("codes.askReplace"),
+    description: t("codes.askReplaceDetail"),
+    action: t("codes.replace"),
+  });
 
 const onPaste = (e: PasteEvent) => void takeCode(() => readPasted(e));
 

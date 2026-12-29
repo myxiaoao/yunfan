@@ -32,6 +32,9 @@ fn brings_a_former_user_what_a_new_one_has() {
     assert_eq!(shown(&t), shown(&shipped()));
     assert_eq!((report.known, report.groups.len()), (3, 11));
     assert_eq!(report.rules + report.known, list(&t).len() - 1);
+    let off = shown(&t).iter().filter(|r| r.contains("防止泄漏真实 IP")).count();
+    assert!(off > 0);
+    assert_eq!(report.rule_list.iter().filter(|r| r.what.ends_with("（默认停用）")).count(), off);
     assert_eq!(rule_groups::list(&t), rule_groups::list(&shipped()));
     build(&t, &[], &[]).unwrap();
     // Once more there is nothing left to do.
@@ -71,6 +74,47 @@ fn keeps_what_is_the_users_own() {
     assert_eq!((now[1].value.as_str(), now[1].target.as_str()), ("also.example", "REJECT"));
     assert_eq!(shown(&t)[2..], shown(&shipped())[..]);
     build(&t, &[], &[]).unwrap();
+}
+
+#[test]
+fn leaves_the_users_rules_in_a_group_as_they_are() {
+    let mut t = shipped();
+    let paused = rule_groups::list(&t).into_iter().find(|g| !g.on).unwrap().name;
+    rules::add(&mut t, "domain", "off.example", "REJECT", "", "SSH").unwrap();
+    rules::add(&mut t, "domain", "on.example", "REJECT", "", &paused).unwrap();
+    rules::add(&mut t, "domain", "cn.example", "DIRECT", "", "国内").unwrap();
+    rule_groups::edit(&mut t, "SSH", "SSH", "mine").unwrap();
+    rule_groups::edit(&mut t, "国内", "国内", "also mine").unwrap();
+    rule_groups::set_on(&mut t, "SSH", false).unwrap();
+    rule_groups::set_on(&mut t, &paused, true).unwrap();
+    // A second time changes nothing more.
+    for _ in 0..2 {
+        bring_back(&shipped(), &mut t).unwrap();
+        let group = |name: &str| rule_groups::list(&t).into_iter().find(|g| g.name == name).unwrap();
+        assert_eq!((group("SSH").on, group("SSH").detail.as_str(), group("SSH 2").on), (false, "mine", true));
+        assert_eq!((group(&paused).on, group(&format!("{paused} 2")).on), (true, false));
+        assert_eq!((group("国内").on, group("国内").detail.as_str()), (true, "also mine"));
+        let of = |value: &str| list(&t).into_iter().find(|r| r.value == value).unwrap().group;
+        assert_eq!((of("off.example"), of("22"), of("on.example")), ("SSH".into(), "SSH 2".into(), paused.clone()));
+    }
+}
+
+#[test]
+fn tells_when_the_order_changes() {
+    let mut t = shipped();
+    let keys: Vec<String> = list(&t).into_iter().map(|r| r.key).collect();
+    rules::move_before(&mut t, &keys[8], Some(&keys[0])).unwrap();
+    let report = bring_back(&shipped(), &mut t).unwrap();
+    assert_eq!((report.rules, report.reorders), (0, true));
+    assert_eq!(shown(&t), shown(&shipped()));
+    assert!(!bring_back(&shipped(), &mut t).unwrap().reorders);
+    // A rule of the user's in front of them is where it will be, and one behind them is not.
+    rules::add(&mut t, "domain", "mine.example", "DIRECT", "", "Mine").unwrap();
+    bring_back(&shipped(), &mut t).unwrap();
+    assert!(!bring_back(&shipped(), &mut t).unwrap().reorders);
+    let mine = list(&t).into_iter().find(|r| r.value == "mine.example").unwrap().key;
+    rules::move_before(&mut t, &mine, None).unwrap();
+    assert!(bring_back(&shipped(), &mut t).unwrap().reorders);
 }
 
 #[test]

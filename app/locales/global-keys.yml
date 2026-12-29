@@ -56,6 +56,10 @@ globalKeys.proxyOn:
   en: "The system proxy is on."
   zh: "系统代理已打开"
 
+globalKeys.proxyLater:
+  en: "The system proxy will be on once the kernel runs."
+  zh: "启动内核后会打开系统代理"
+
 globalKeys.proxyOff:
   en: "The system proxy is off."
   zh: "系统代理已关闭"
@@ -63,6 +67,10 @@ globalKeys.proxyOff:
 globalKeys.tunOn:
   en: "TUN mode is on."
   zh: "TUN 模式已打开"
+
+globalKeys.tunLater:
+  en: "TUN mode will be on once the kernel runs."
+  zh: "启动内核后会打开 TUN 模式"
 
 globalKeys.tunOff:
   en: "TUN mode is off."

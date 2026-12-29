@@ -2,7 +2,7 @@
 import { effect, Storage } from "nsh";
 import { focusedWindow, GlobalShortcut } from "nsh/desktop";
 import { t } from "./i18n";
-import { isRunning, mode, MODES, modeLabel, setMode, status, toggle } from "./kernel";
+import { isRunning, mode, MODES, modeLabel, proxyProblem, setMode, status, toggle } from "./kernel";
 import { notify } from "./notify";
 import { setSystemProxy, settings, setTun } from "./settings";
 import { state } from "./state";
@@ -49,11 +49,16 @@ async function run(action: Action): Promise<string | null> {
   }
   if (action === "system-proxy") {
     const on = !settings().systemProxy;
-    return (await setSystemProxy(on)) ? t(on ? "globalKeys.proxyOn" : "globalKeys.proxyOff") : null;
+    if (!(await setSystemProxy(on)) || proxyProblem()) return null;
+    if (!on) return t("globalKeys.proxyOff");
+    return t(isRunning() ? "globalKeys.proxyOn" : "globalKeys.proxyLater");
   }
   if (action === "tun") {
     const on = !settings().tun;
-    return (await setTun(on)) ? t(on ? "globalKeys.tunOn" : "globalKeys.tunOff") : null;
+    const before = isRunning();
+    if (!(await setTun(on)) || (before && !isRunning())) return null;
+    if (!on) return t("globalKeys.tunOff");
+    return t(before ? "globalKeys.tunOn" : "globalKeys.tunLater");
   }
   if (!isRunning()) return t("globalKeys.notRunning");
   const next = MODES[(MODES.findIndex((m) => m.mode === mode()) + 1) % MODES.length]!;

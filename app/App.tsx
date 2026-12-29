@@ -17,7 +17,7 @@ import { needsSetup } from "./src/steps";
 import { keepUpdated } from "./src/subscriptions";
 import { takeLink } from "./src/SubscriptionsPage";
 import { TITLE_BAR } from "./src/ui/title-bar";
-import { keepChecking, settle } from "./src/updates";
+import { keepChecking, settle, settleAtQuit } from "./src/updates";
 import icon from "./tray-off.svg";
 
 function App() {
@@ -46,7 +46,7 @@ function App() {
     show,
   );
   void kept().then((before) => before?.window && show());
-  Application.on("quit", () => Kernel.terminate());
+  Application.on("quit", async () => void (await Promise.all([settleAtQuit(), Kernel.terminate()])));
   Application.on("quitRequest", askToQuit);
   effect(() => {
     Tray.set({

@@ -43,3 +43,15 @@ codes.read:
 codes.asked:
   en: "A page asked to add this subscription. Click Add only if you trust it."
   zh: "有网页要添加这个订阅。确认来源可信，再点“添加”。"
+
+codes.askReplace:
+  en: "Replace the subscription you are adding?"
+  zh: "替换正在填写的订阅？"
+
+codes.askReplaceDetail:
+  en: "A web page wants to add another one. The name and the address you entered would be lost."
+  zh: "有网页要添加另一个订阅。替换后，已经填写的名称和网址会丢失。"
+
+codes.replace:
+  en: "Replace"
+  zh: "替换"

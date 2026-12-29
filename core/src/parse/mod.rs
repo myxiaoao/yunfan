@@ -52,8 +52,9 @@ pub fn parse(body: &str) -> Result<Vec<Node>> {
 /// Reads a Clash config. Many providers leave passwords and ids without quotes, and as numbers
 /// `0e123456` would be zero and `1.10` lose its end, so those get quotes first.
 pub(crate) fn yaml(text: &str) -> Result<Value> {
-    let number =
-        Regex::new(r#"((?:password|short-id|username)"?\s*:[ \t]+)([-+.]?\d[\w.+-]*)(?=[ \t]*(?:[,}\r\n]|[ \t]#|$))"#)?;
+    let number = Regex::new(
+        r#"((?:password|short-id|username|psk|userkey|auth(?:[-_]str)?|obfs)"?\s*:[ \t]+)([-+.]?\d[\w.+-]*)(?=[ \t]*(?:[,}\r\n]|[ \t]#|$))"#,
+    )?;
     // One too long for the pattern stays as it is.
     let quoted = number.try_replacen(text, 0, r#"$1"$2""#).unwrap_or(Cow::Borrowed(text));
     // The words can also stand in the middle of a text that has quotes of its own.

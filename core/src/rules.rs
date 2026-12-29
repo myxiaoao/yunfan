@@ -17,7 +17,7 @@ const GLOBAL: &str = "GLOBAL";
 const FINAL: &str = "final";
 pub(crate) const NOTE: &str = "note";
 pub(crate) const GROUP: &str = "group";
-const UNTIL: &str = "until";
+pub(crate) const UNTIL: &str = "until";
 pub(crate) const OFF: &str = "off";
 /// What [`crate::changes`] knows a rule by while it changes several.
 pub(crate) const MARK: &str = "_id";
@@ -646,7 +646,7 @@ fn plain(field: &str, value: &str) -> String {
         "ip_cidr" => value.strip_suffix("/32").or(value.strip_suffix("/128")).unwrap_or(value).into(),
         "port_range" => value.replace(':', "–"),
         "network" => value.to_uppercase(),
-        "inbound" => value.strip_prefix(ports::MARK).unwrap_or(value).into(),
+        "inbound" => value.strip_prefix(ports::MARK).unwrap_or(value).trim_end_matches(ports::UDP).into(),
         "process_name" => app_of(value).unwrap_or_else(|| value.into()),
         _ => value.into(),
     }

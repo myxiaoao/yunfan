@@ -127,6 +127,25 @@ fn leads_to_one_address() {
 }
 
 #[test]
+fn leads_there_over_udp_with_a_limit() {
+    let mut t = template();
+    let limit = Limit { down: 8.0, up: 0.0 };
+    save(&mut t, None, &Port { to: Some("db.example.com:53".into()), limit, ..port(7901, "TV") }).unwrap();
+    step_back(&mut t, |port| Ok(port + 1000)).unwrap();
+    let config = build(&t, &[], &[]).unwrap().config;
+    let (udp, tcp) = (&config["inbounds"][1], &config["inbounds"][2]);
+    assert_eq!(
+        (&udp["listen_port"], &udp["network"], &udp["listen"]),
+        (&json!(7901), &json!("udp"), &json!("127.0.0.1"))
+    );
+    assert_eq!((&tcp["listen_port"], udp["override_address"] == tcp["override_address"]), (&json!(8901), true));
+    let rules = &config["route"]["rules"];
+    assert_eq!((&rules[0]["inbound"][0], &rules[1]["inbound"][0]), (&tcp["tag"], &udp["tag"]));
+    assert_eq!((&rules[0]["outbound"], &rules[1]["outbound"]), (&json!("TV"), &json!("TV")));
+    assert_eq!(explain("inbound=port-7901-udp => route(TV)"), "代理端口 7901");
+}
+
+#[test]
 fn asks_for_a_password() {
     let mut t = template();
     let login = Login::new("me", "secret", None).unwrap();

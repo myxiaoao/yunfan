@@ -220,10 +220,11 @@ pub fn all_addresses() -> Vec<IpAddr> {
     found
 }
 
-/// Whether this network gives out addresses for IPv6, as this Mac has one of the internet. Without one, others can
-/// still have theirs: this Mac may not ask for any.
-pub fn has_ipv6(addresses: &[IpAddr]) -> bool {
-    addresses.iter().any(|a| matches!(a, IpAddr::V6(a) if a.segments()[0] & 0xe000 == 0x2000))
+/// Whether a network gives out addresses for IPv6, as this Mac has one of the internet there by what `ifconfig` says
+/// of the interface. Without one, others can still have theirs: this Mac may not ask for any.
+pub fn has_ipv6(said: &str) -> bool {
+    let addresses = said.lines().filter_map(|line| line.trim().strip_prefix("inet6 ")?.split_whitespace().next());
+    addresses.filter_map(|a| a.parse::<Ipv6Addr>().ok()).any(|a| a.segments()[0] & 0xe000 == 0x2000)
 }
 
 /// Whether the system passes on what other devices send through this Mac.
@@ -306,9 +307,10 @@ mod tests {
 
     #[test]
     fn knows_a_network_with_ipv6() {
-        let has = |all: &[&str]| has_ipv6(&all.iter().map(|a| a.parse().unwrap()).collect::<Vec<_>>());
-        assert!(has(&["192.168.1.2", "2001:db8::1"]));
-        assert!(!has(&["192.168.1.2", "fd00::1"]) && !has(&[]));
+        let near = "en0: flags=8863<UP> mtu 1500\n\tinet6 fe80::1%en0 prefixlen 64 secured scopeid 0xf\n\t\
+                    inet 192.168.1.2 netmask 0xffffff00 broadcast 192.168.1.255\n\tinet6 fd00::1 prefixlen 64\n";
+        assert!(!has_ipv6(near) && !has_ipv6(""));
+        assert!(has_ipv6(&format!("{near}\tinet6 2001:db8::1 prefixlen 64 autoconf secured\n")));
     }
 
     #[test]

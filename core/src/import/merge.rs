@@ -5,11 +5,11 @@ use crate::config::tag_prefix;
 use crate::groups::{self, Choice, Nodes};
 use crate::rule_groups;
 use crate::rule_sets;
-use crate::rules::{self, FROM, GROUP, REJECT, bare, rules_mut, target, write};
+use crate::rules::{self, FROM, GROUP, REJECT, UNTIL, bare, rules_mut, target, write};
 use crate::subscription::{Store, plain, unused};
 use crate::tr;
 use anyhow::{Context, Result};
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 
 /// More rules than this come as fewer, each with many values: nobody goes through them one by one.
@@ -60,6 +60,8 @@ pub struct Report {
     pub known: usize,
     /// Whether rules of an earlier import made room.
     pub replaces: bool,
+    /// Whether rules that were there are matched in another order.
+    pub reorders: bool,
     /// Whether a group looks for its nodes by the names they have now.
     pub picks_by_name: bool,
     pub skipped: Vec<Skipped>,
@@ -352,16 +354,18 @@ fn add_rules(
     let off: HashSet<String> = rules_mut(template)?
         .extract_if(.., |r| r[FROM] == source)
         .filter(rules::is_off)
-        .map(|r| bare(&r).to_string())
+        .flat_map(|r| each_alone(&bare(&r)))
         .collect();
     report.replaces = place.is_some();
     // What comes in anew counts, also where the one before was paused.
     rule_groups::set_on(template, name, true)?;
     let mut counting = template.clone();
     rule_groups::leave_out_paused(&mut counting)?;
-    let mut known: HashSet<String> = rules::rules(&counting).iter().map(|r| bare(r).to_string()).collect();
+    // One that ends does not stand for the one that is there after that.
+    let lasting = rules::rules(&counting).iter().filter(|r| r.get(UNTIL).is_none());
+    let mut known: HashSet<String> = lasting.map(|r| bare(r).to_string()).collect();
     let mut unknown: HashSet<&str> = HashSet::new();
-    let mut new: Vec<(Value, String)> = vec![];
+    let mut new: Vec<New> = vec![];
     for Rule { condition, policy } in &draft.rules {
         let to = match outbound(policy, draft, template) {
             Some(to) => to,
@@ -381,23 +385,23 @@ fn add_rules(
         let mut condition = condition.clone();
         name_sets(&mut condition, sets);
         if known.insert(condition.to_string()) {
-            new.push((condition, to));
+            // One the user turned off by itself is not to come back on.
+            let is_off = each_alone(&condition).iter().all(|c| off.contains(c));
+            new.push(New { condition, to, is_off });
         } else {
             report.known += 1;
         }
     }
     report.rules = new.len();
     report.rule_list =
-        new.iter().map(|(rule, to)| NewRule { what: rules::describe(rule), target: to.clone() }).collect();
+        new.iter().map(|r| NewRule { what: rules::describe(&r.condition), target: r.to.clone() }).collect();
     if new.len() > MANY {
         new = joined(new);
     }
     let rules = rules_mut(template)?;
     let end = rules.iter().rposition(|r| target(r).is_some()).map_or(rules.len(), |i| i + 1);
     let at = place.map_or(end, |place| place.min(end));
-    let new = new.into_iter().map(|(mut rule, to)| {
-        // One the user turned off by itself is not to come back on.
-        let is_off = off.contains(&rule.to_string());
+    let new = new.into_iter().map(|New { condition: mut rule, to, is_off }| {
         rules::put_on(&mut rule, !is_off);
         write(&mut rule, GROUP, name);
         write(&mut rule, FROM, source);
@@ -430,23 +434,44 @@ pub(super) fn name_sets(condition: &mut Value, names: &HashMap<String, String>) 
     }
 }
 
+/// A rule that comes in, before it is one of the template.
+struct New {
+    condition: Value,
+    to: String,
+    is_off: bool,
+}
+
+/// The one thing a condition looks at, with its values.
+fn single(condition: &Value) -> Option<(&String, &Vec<Value>)> {
+    let (field, values) = condition.as_object().filter(|c| c.len() == 1)?.iter().next()?;
+    Some((field, values.as_array()?))
+}
+
+/// The conditions that were made one by [`joined`], each as a text to know it by.
+fn each_alone(condition: &Value) -> Vec<String> {
+    match single(condition) {
+        Some((field, values)) => values.iter().map(|v| json!({ field: [v] }).to_string()).collect(),
+        None => vec![condition.to_string()],
+    }
+}
+
 /// Makes one rule of those in a row that look at the same thing and lead to the same place.
-fn joined(rules: Vec<(Value, String)>) -> Vec<(Value, String)> {
-    let mut joined: Vec<(Map<String, Value>, String)> = vec![];
-    for (condition, to) in rules {
-        let Value::Object(condition) = condition else { continue };
-        let single = |c: &Map<String, Value>| (c.len() == 1).then(|| c.keys().next().cloned()).flatten();
-        if let Some((last, way)) = joined.last_mut()
-            && *way == to
-            && let Some(field) = single(&condition).filter(|f| Some(f) == single(last).as_ref())
-            && let (Some(Value::Array(all)), Some(Value::Array(new))) = (last.get_mut(&field), condition.get(&field))
+fn joined(rules: Vec<New>) -> Vec<New> {
+    let mut joined: Vec<New> = vec![];
+    for rule in rules {
+        if let Some(last) = joined.last_mut()
+            && last.to == rule.to
+            && last.is_off == rule.is_off
+            && let Some((field, new)) = single(&rule.condition)
+            && single(&last.condition).is_some_and(|(f, _)| f == field)
+            && let Some(all) = last.condition[field].as_array_mut()
         {
             all.extend(new.iter().cloned());
             continue;
         }
-        joined.push((condition, to));
+        joined.push(rule);
     }
-    joined.into_iter().map(|(condition, to)| (Value::Object(condition), to)).collect()
+    joined
 }
 
 /// Takes sets that could not be downloaded out again, with the rules that name them. Gives how many

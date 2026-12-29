@@ -71,7 +71,7 @@ pub fn state() -> State {
         router: way.as_ref().map(|(router, _)| *router),
         is_leased: !self::said(&["/usr/sbin/ipconfig", "getpacket", interface]).trim().is_empty(),
         is_wifi: is_wifi(&ports, interface),
-        has_ipv6: lan::has_ipv6(&lan::all_addresses()),
+        has_ipv6: lan::has_ipv6(&said),
         forwards: lan::is_forwarding(),
         answers: address.is_some_and(answers),
         is_awake: lock(&AWAKE).is_some(),

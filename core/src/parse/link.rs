@@ -220,6 +220,7 @@ fn shadowsocks(link: &str) -> Option<Value> {
         "plugin-opts": {
             "mode": opts.get("obfs").or(opts.get("mode")), "path": opts.get("path"),
             "host": opts.get("obfs-host").or(opts.get("host")), "tls": opts.contains_key("tls"),
+            "version": opts.get("version"), "password": opts.get("password"),
         },
     }))
 }

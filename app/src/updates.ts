@@ -6,7 +6,7 @@ import { bytes } from "./format";
 import { clauses, t } from "./i18n";
 import { message, refreshGroups } from "./kernel";
 import { notify } from "./notify";
-import { relaunch } from "./relaunch";
+import { forgetKept, relaunch } from "./relaunch";
 import { state } from "./state";
 
 const CHECK_MS = 24 * 60 * 60_000;
@@ -109,10 +109,13 @@ export async function updateApp() {
 
 /** What is still to come up after the first look of the app counts as open too. */
 const OPENED_MS = 2000;
+let isSettled = false;
 
 /** Says that this version works, once it does. One that could not leaves the version before, which tells of it. */
 export function settle() {
   const timer = setTimeout(async () => {
+    isSettled = true;
+    await forgetKept();
     const failed = await Updates.appOpened().catch(() => null);
     if (!failed) return;
     const text = t("updates.wentBack", { version: failed });
@@ -121,6 +124,10 @@ export function settle() {
   }, OPENED_MS);
   cleanup(() => clearTimeout(timer));
 }
+
+/** The same for one that quits before that: the user did it, so it works. Later the app may quit for an update, which
+ * waits for the next version by then. */
+export const settleAtQuit = () => (isSettled ? null : Updates.appOpened().catch(() => null));
 
 /** Looks for a new version of the app. Through the kernel too, which the update itself cannot use.
  *  A `quiet` one says nothing of what goes wrong: nobody asked for it. */
