@@ -469,6 +469,7 @@ fn leaves_a_dead_node() {
     store.add("A", "https://a.example").unwrap().nodes = core_lib::parse::parse(nodes).unwrap();
     store.save(&dir.path().join(STORE_FILE)).unwrap();
     let mut template = load_template(dir.path()).unwrap();
+    leave_only_the_first(&mut template);
     template["inbounds"] = json!([]);
     template["outbounds"] = json!([
         { "type": "direct", "tag": "DIRECT" },
@@ -498,6 +499,41 @@ fn knows_a_failure_until_the_node_answers() {
     assert!(first.is_some() && since() == first);
     note_answer("A / down");
     assert_eq!(since(), None);
+}
+
+/// Takes out the rules that come with the app and name sets and groups of its own.
+fn leave_only_the_first(template: &mut Value) {
+    template["route"]["rules"].as_array_mut().unwrap().retain(|r| r["group"].is_null() || r.get("ip_cidr").is_some());
+}
+
+/// What comes with the app names nothing that is not in it, and all it says is there in English.
+#[test]
+fn comes_with_rules_that_fit_together() {
+    let mut shipped: Value = serde_json::from_str(include_str!("../template.json")).unwrap();
+    let named = |value: &Value, key: &str| -> Vec<String> {
+        value.as_array().unwrap().iter().map(|o| o[key].as_str().unwrap().to_owned()).collect()
+    };
+    let (ways, sets) = (named(&shipped["outbounds"], "tag"), named(&shipped["route"]["rule_set"], "tag"));
+    let rules = shipped["route"]["rules"].as_array().unwrap();
+    assert!(rules.iter().filter_map(|r| r["outbound"].as_str()).all(|way| ways.iter().any(|w| w == way)));
+    let used: Vec<&str> =
+        rules.iter().flat_map(|r| r["rule_set"].as_array()).flatten().filter_map(Value::as_str).collect();
+    assert!(used.iter().all(|set| sets.iter().any(|s| s == set)) && sets.iter().all(|s| used.contains(&s.as_str())));
+    // Each group is one run, or the page would show it in parts.
+    let groups = core_lib::rule_groups::list(&shipped);
+    let mut runs: Vec<&str> = rules.iter().filter_map(|r| r["group"].as_str()).collect();
+    runs.dedup();
+    assert_eq!(runs, groups.iter().map(|g| g.name.as_str()).collect::<Vec<_>>());
+    assert!(groups.iter().all(|g| !g.detail.is_empty()));
+    let off: Vec<_> = groups.iter().filter(|g| !g.on).map(|g| g.name.clone()).collect();
+    assert_eq!(off, ["防止泄漏真实 IP"]);
+
+    setup::in_english(&mut shipped, &serde_json::from_str(include_str!("../template.en.json")).unwrap());
+    let said = |keys: &[&str]| keys.iter().map(|key| shipped[*key].to_string()).collect::<String>();
+    let rules: String = core_lib::rules::list(&shipped).iter().map(|r| format!("{}{}", r.note, r.group)).collect();
+    let all = said(&["rule_groups", "paused_groups"]) + &rules;
+    assert!(!all.contains(|c: char| ('\u{3000}'..='\u{9fff}').contains(&c)), "{all}");
+    assert_eq!(core_lib::rule_groups::list(&shipped).iter().filter(|g| !g.on).count(), 1);
 }
 
 /// The config a new user starts with. Runs the real sing-box too.
@@ -895,8 +931,7 @@ fn takes_each_change() {
     // Downloads take the first group then, and the node here is dead.
     let direct = json!({ "type": "selector", "tag": "OUT", "outbounds": ["DIRECT"] });
     template["outbounds"].as_array_mut().unwrap().insert(0, direct);
-    // The rules that come with the app name sets of their own.
-    rule_groups::remove(&mut template, "国内").unwrap();
+    leave_only_the_first(&mut template);
     template["route"]["rule_set"] = json!([{ "type": "remote", "tag": "set", "format": "binary", "url": url.clone() }]);
     std::fs::write(dir.join(TEMPLATE_FILE), template.to_string()).unwrap();
     start(dir).unwrap();

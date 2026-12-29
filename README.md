@@ -37,7 +37,7 @@ Yunfan is for Mac users who have several subscriptions and need different apps a
 
 - **Subscriptions**: Clash configs, sing-box configs, share links and QR codes. Nodes from all subscriptions are merged into one set of policy groups, and you can add nodes by hand, or show one as a QR code for a phone.
 - **Policy groups**: manual selection, lowest delay or fastest download. Pick nodes by name, subscription or measured exit country.
-- **Rules**: route by domain, IP, port, app or rule set. Rules can be grouped, annotated and disabled, and show how often they match. Temporary rules delete themselves when they expire. Traffic to mainland China connects directly by default.
+- **Rules**: route by domain, IP, port, app or rule set. Rules can be grouped, annotated and disabled, and show how often they match. Temporary rules delete themselves when they expire. It comes with the usual rules: mainland China connects directly, ads are blocked, and AI, YouTube, Telegram and other services can each have a node of their own.
 - **Traffic capture**: TUN mode takes over the traffic of the whole Mac, or you can set just the system proxy.
 - **Connection details**: which app is connecting, where to, which rule it matched and which node it uses, plus traffic statistics by day, node, app and site.
 - **Node checks**: delay, the actual exit country and city, and whether ChatGPT, Claude, Netflix, TikTok and YouTube Premium are available from there.

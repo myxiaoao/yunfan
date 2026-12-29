@@ -81,7 +81,19 @@ There are three modes: **By rules**, **Global** and **All direct**. Normally, us
 
 ## Rules
 
-Rules are matched from top to bottom, and the first match counts. What matches nothing is handled by “Other traffic” at the end. A new installation has two groups of rules: the local network connects directly, and so do sites and IPs in mainland China.
+Rules are matched from top to bottom, and the first match counts. What matches nothing is handled by “Other traffic” at the end. A new installation comes with the usual rules, so it works without any setup:
+
+| Group | At first |
+| --- | --- |
+| Local network, China | Direct |
+| WeChat and QQ | Direct; the kernel needs its permission to recognize apps |
+| SSH, Apple services, Microsoft services in China | Direct |
+| Ad blocking, Block PCDN | Blocked |
+| Block QUIC to other countries | Blocks UDP 443; apps use TCP instead, which is more stable |
+| By service | AI, GitHub, YouTube, Google, OneDrive, Microsoft, TikTok, Telegram, Netflix, PayPal and Crypto have a policy group each. They follow `PROXY` at first, and you can choose a node for each on the Nodes page |
+| Keep the real IP private | **Disabled**. When enabled, calls and meetings in the browser may not work |
+
+Disable or delete what you do not need. The rule sets are downloaded once there is a node, about 0.5 MB in all. If you never changed the rules of an earlier version, you get these with the update; otherwise yours stay as they are.
 
 - **Adding rules**: by domain, part of a domain, app, IP, port or rule set. For a rule you only need for a while, choose how long it is valid; it then deletes itself. “Add Several” takes a list of domains, IPs or ports. With a rule set name, they become a rule set of your own that takes a single rule.
 - **Common services**: choose “Common service” to give AI, YouTube, Netflix, Telegram and others their own route, or to connect directly to iCloud and to Apple’s and Microsoft’s services in China. The rule sets are downloaded automatically, which needs the kernel running and a usable node.

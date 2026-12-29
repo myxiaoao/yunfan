@@ -255,19 +255,47 @@ pub(super) fn put_in((active, next_end): (Active, Option<u64>)) {
     *lock(&ACTIVE) = Arc::new(active);
 }
 
-/// The user's `template.json`, or the one that comes with the app: the fastest node for everything but
-/// the local network and mainland China.
+/// The user's `template.json`, or the one that comes with the app: the fastest node for everything but the local
+/// network and mainland China, and a group to choose in for each of the services many people use.
 pub fn load_template(dir: &Path) -> anyhow::Result<Value> {
     let mut template: Value = match std::fs::read(dir.join(TEMPLATE_FILE)) {
         Ok(bytes) => {
             serde_json::from_slice(&bytes).context(tr!("template.json 格式错误", "template.json is damaged"))?
         }
-        Err(e) if e.kind() == ErrorKind::NotFound => serde_json::from_str(include_str!("../template.json"))?,
+        Err(e) if e.kind() == ErrorKind::NotFound => shipped()?,
         Err(e) => return Err(e).context(tr!("无法读取 template.json", "Could not read template.json")),
     };
     // Those from before the app wrote them so itself.
     rules::lower_domains(&mut template);
     Ok(template)
+}
+
+/// The template that comes with the app, with what it says of the rules in the language of the user. The names of
+/// the policy groups stay: the kernel remembers by them what was chosen.
+fn shipped() -> anyhow::Result<Value> {
+    let mut template: Value = serde_json::from_str(include_str!("../template.json"))?;
+    if !core_lib::language::is_english() {
+        return Ok(template);
+    }
+    in_english(&mut template, &serde_json::from_str(include_str!("../template.en.json"))?);
+    Ok(template)
+}
+
+pub(super) fn in_english(template: &mut Value, english: &HashMap<String, String>) {
+    let say = |text: &str| english.get(text).cloned().unwrap_or_else(|| text.to_owned());
+    for rule in template["route"]["rules"].as_array_mut().into_iter().flatten() {
+        for key in ["note", "group"] {
+            if let Some(text) = rule[key].as_str().map(say) {
+                rule[key] = text.into();
+            }
+        }
+    }
+    for name in template["paused_groups"].as_array_mut().into_iter().flatten() {
+        *name = say(name.as_str().unwrap_or_default()).into();
+    }
+    let details = template["rule_groups"].as_object().cloned().unwrap_or_default().into_iter();
+    let details = details.map(|(name, detail)| (say(&name), say(detail.as_str().unwrap_or_default()).into()));
+    template["rule_groups"] = Value::Object(details.collect());
 }
 
 /// Whether what no rule takes still goes the way that came with the app, through a group nobody changed.
