@@ -34,6 +34,8 @@ A dot beside the name of a page means that something needs your attention. Rest 
 | ⌃⌘S | Collapse or expand the sidebar, as the icon beside the window buttons does |
 | ⌘W | Close the window |
 
+“Settings → General → Global Shortcuts” has keys that work in every app: to open the window, start or stop, turn the system proxy and TUN mode on or off, and change the mode. None are set at first. When the window is not in front, a notification tells what came of it. A shortcut needs two modifier keys, or a function key alone, and is marked when another app has it.
+
 Search fields take several words, separated by spaces. A minus sign leaves a word out, as in `chrome -helper`.
 
 The language follows macOS: Chinese or English, whichever comes first in your preferred languages, and English when neither is among them. To use a fixed one, choose it in “Settings → General → Language”. The font, and the speed in the menu bar, are on the same page.

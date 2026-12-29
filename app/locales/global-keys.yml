@@ -1,0 +1,77 @@
+_version: 2
+
+globalKeys.title:
+  en: "Global Shortcuts"
+  zh: "全局快捷键"
+
+globalKeys.detail:
+  en: "They work in every app. Click a field and press the keys, or Delete for none."
+  zh: "在任何软件里都有效。点输入框后按下组合键，按删除键清除。"
+
+globalKeys.none:
+  en: "None"
+  zh: "未设置"
+
+globalKeys.window:
+  en: "Open Window"
+  zh: "打开窗口"
+
+globalKeys.kernel:
+  en: "Start or Stop"
+  zh: "启动或停止"
+
+globalKeys.system-proxy:
+  en: "System Proxy On or Off"
+  zh: "开关系统代理"
+
+globalKeys.tun:
+  en: "TUN Mode On or Off"
+  zh: "开关 TUN 模式"
+
+globalKeys.mode:
+  en: "Next Mode"
+  zh: "切换模式"
+
+globalKeys.used:
+  en: "“%{name}” has these keys already. Choose others."
+  zh: "「%{name}」已经用了这组键，请换一组。"
+
+globalKeys.tooFew:
+  en: "Press a key together with two of ⌃, ⌥, ⇧ and ⌘, such as ⌃⌥P, or a function key alone."
+  zh: "请同时按 ⌃、⌥、⇧、⌘ 中的两个和另一个键，例如 ⌃⌥P，或单独用一个 F 键。"
+
+globalKeys.taken:
+  en: "Another app has the keys of %{names}, so they do nothing here. Choose others."
+  zh: "%{names}的快捷键被其他软件占用，没有生效，请换一组。"
+
+globalKeys.started:
+  en: "The kernel is running."
+  zh: "内核已启动"
+
+globalKeys.stopped:
+  en: "The kernel has stopped. Traffic goes out directly."
+  zh: "内核已停止，流量直接上网"
+
+globalKeys.proxyOn:
+  en: "The system proxy is on."
+  zh: "系统代理已打开"
+
+globalKeys.proxyOff:
+  en: "The system proxy is off."
+  zh: "系统代理已关闭"
+
+globalKeys.tunOn:
+  en: "TUN mode is on."
+  zh: "TUN 模式已打开"
+
+globalKeys.tunOff:
+  en: "TUN mode is off."
+  zh: "TUN 模式已关闭"
+
+globalKeys.notRunning:
+  en: "The kernel is not running, so there is no mode to change."
+  zh: "内核没有运行，不能切换模式"
+
+globalKeys.modeNow:
+  en: "Mode: %{mode}"
+  zh: "现在的模式：%{mode}"

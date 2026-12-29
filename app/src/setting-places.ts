@@ -58,6 +58,9 @@ export const PLACES: Place[] = [
     "settingsPage.font": "font",
     "settingsPage.traySpeed": "上传 下载 速度 托盘 图标",
   }),
+  ...at("general", "globalKeys.title", {
+    "globalKeys.title": "热键 hotkey 键盘 组合键 切换 启动 停止",
+  }),
   ...at("general", "settingsPage.about", { "settingPlaces.version": "云帆 新版本 更新 反馈 bug" }),
   ...at("tools", "settingsPage.aiTools", {
     "agentRow.title": "mcp claude code yunfan 接入 安装命令 访问汇总",

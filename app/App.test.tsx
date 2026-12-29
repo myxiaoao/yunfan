@@ -4,6 +4,7 @@ import type { Group, Member, Switch } from "app-native";
 import { expect, open as openApp, test } from "nsh/test";
 import { type Native, backend, connection, node } from "./stand-in";
 import { siteOf } from "./src/domains";
+import { isEnough } from "./src/global-keys";
 import { arrange, orderOf } from "./src/groups";
 import { matches } from "./src/search";
 import { t } from "./src/i18n";
@@ -484,6 +485,38 @@ test("fills in what a QR code holds, and adds nothing by itself", async () => {
   await app.waitUntil(() => state.calls.includes("read /tmp/other.json"));
   await app.press("id:add");
   await app.waitUntil(() => state.subscriptions.at(-1)!.nodes.length === 2);
+});
+
+test("listens for the user's keys in any app", async () => {
+  const { options } = backend();
+  const heard = new Set<string>();
+  const desktop = {
+    "GlobalShortcut.register": (keys: string) => {
+      if (keys === "ctrl+alt+t") return false;
+      heard.add(keys);
+      return true;
+    },
+    "GlobalShortcut.unregisterAll": () => heard.clear(),
+  };
+  const storage = { "global-keys": JSON.stringify({ "system-proxy": "ctrl+alt+s", tun: "ctrl+alt+t" }) };
+  const app = await open("./App.tsx", {
+    ...options,
+    modules: { ...options.modules, "nsh/desktop": desktop },
+    storage,
+  });
+  await app.openWithUrl("clash://install-config");
+  await app.waitUntil(() => heard.has("ctrl+alt+s"));
+  await app.press("id:page-settings");
+  await app.press("id:settings-general");
+  await app.waitFor("text:开关 TUN 模式的快捷键被其他软件占用，没有生效，请换一组。");
+  // Nothing acts while new ones are pressed. Those cannot be here, where there is no keyboard to record from.
+  await app.press("id:keys-kernel");
+  await app.waitUntil(() => heard.size === 0);
+  await app.press("id:page-logs");
+  await app.waitUntil(() => heard.has("ctrl+alt+s"));
+  // Those that all apps have would stop to work in them.
+  expect(["ctrl+alt+k", "cmd+shift+p", "f9", "shift+f9"].every(isEnough)).toBe(true);
+  expect(["cmd+c", "k", "shift+a", "alt+space"].some(isEnough)).toBe(false);
 });
 
 test("lets one rule rest", async () => {

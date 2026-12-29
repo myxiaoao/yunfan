@@ -19,6 +19,7 @@ import {
 } from "./navigation";
 import { PageBar } from "./PageBar";
 import { PortsGroup } from "./PortsGroup";
+import { GlobalKeys } from "./GlobalKeys";
 import { ProblemOf, Setting, Settings, Switch } from "./SettingRow";
 import { Bypass, DelayTestForm, KernelForm, NamesForm, PortRow, TerminalRow } from "./SettingsForms";
 import {
@@ -385,6 +386,7 @@ function General() {
           />
         </Setting>
       </Settings>
+      <GlobalKeys />
       <Settings title="settingsPage.about">
         <NewVersion />
         <AboutRow />

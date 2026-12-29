@@ -4,6 +4,7 @@ import { Application, Menu, Tray, Window } from "nsh/desktop";
 import { Kernel, MenuBar } from "app-native";
 import { shortRate } from "./src/format";
 import { t } from "./src/i18n";
+import { keepListening } from "./src/global-keys";
 import { isRunning, snapshot } from "./src/kernel";
 import { Main } from "./src/Main";
 import { applicationMenu, askToQuit, proxyMenu, restartItem } from "./src/menus";
@@ -71,6 +72,7 @@ function App() {
     MenuBar.show(isRunning(), up, down).catch(() => {});
   });
   effect(() => Menu.setApplicationMenu(applicationMenu(show)));
+  keepListening(show);
   start(() => (shown() ? page() : null));
   keepUpdated();
   keepChecking();

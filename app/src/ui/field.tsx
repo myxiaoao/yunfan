@@ -1,6 +1,6 @@
 // Where people type.
 import { split, View, type InputRef, type JSX } from "nsh";
-import { Input, type InputProps } from "nsh/base";
+import { Input, ShortcutInput, type InputProps, type ShortcutInputProps } from "nsh/base";
 import { SIZE } from "./button";
 import { onFind } from "./keys";
 import { Label } from "./label";
@@ -19,6 +19,16 @@ export function TextField(props: InputProps & { accessibilityLabel: string }) {
     <Input
       class={`text-sm text-foreground ${PLACEHOLDER} ${INPUT} ${props.multiline ? "min-h-20 py-1.5" : "py-1"} ${own.class ?? ""}`}
       {...rest}
+    />
+  );
+}
+
+/** Takes the next keys that are pressed. */
+export function KeysField(props: ShortcutInputProps & { accessibilityLabel: string }) {
+  return (
+    <ShortcutInput
+      class={`min-w-32 items-center justify-center px-2.5 text-sm text-foreground data-empty:text-muted-foreground ${INPUT}`}
+      {...props}
     />
   );
 }
