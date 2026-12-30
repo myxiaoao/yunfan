@@ -136,7 +136,6 @@ Follow the laws where you live and the terms of the services you use. Yunfan is 
 
 - [sing-box](https://github.com/SagerNet/sing-box): the proxy kernel. Yunfan downloads it from the official releases; it is not included in the app
 - [NSH](https://github.com/longbridge/nsh): the UI framework
-- [Linker](https://github.com/chenhg5/linker): ideas
 - [Lucide](https://lucide.dev): icons
 - [meta-rules-dat](https://github.com/MetaCubeX/meta-rules-dat): the default source when adding rule sets
 
