@@ -149,6 +149,7 @@ Turn on “Settings → Network → Join Tailscale”, choose “Log In…” an
 - Turning it on or off, or changing these settings, makes the kernel load its config again, which closes the connections. Each time that happens, these devices take about ten seconds to come back. Other sites do not.
 - Exit nodes, Tailscale SSH and Taildrop are not supported. Do not send files to this Mac with Taildrop, as Yunfan does not show them.
 - If you have TUN mode leave `100.64.0.0/10` alone for the Tailscale app, there is nothing to change: Yunfan ignores that while its own Tailscale is on.
+- Other apps with a Tailscale of their own (such as Rex), and the Tailscale app, need the real IP of `tailscale.com` in TUN mode, or they cannot log in. The default config has this. If you used Yunfan before and changed rules or settings, add the line `+.tailscale.com` to “Domains without a fake IP” in “Settings → Kernel & Nodes → DNS, sniffing and TUN”.
 - Do not use it together with the Tailscale app: each would be a device of its own, and both want the same addresses.
 
 ## Import and backups

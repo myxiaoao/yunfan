@@ -20,7 +20,8 @@
       {
         "domain_suffix": [
           "lan",
-          "local"
+          "local",
+          "tailscale.com"
         ],
         "server": "cn"
       },
