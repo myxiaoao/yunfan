@@ -11,3 +11,11 @@ groups.refused:
 groups.now:
   en: "Now: %{name}"
   zh: "当前：%{name}"
+
+groups.noIpv4:
+  en: "Its server has no IPv4 address"
+  zh: "服务器没有 IPv4 地址"
+
+groups.noName:
+  en: "The domain of its server does not exist"
+  zh: "服务器的域名不存在"

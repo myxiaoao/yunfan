@@ -2,6 +2,7 @@
 
 use super::{attempt, in_dir, run};
 use crate::{claim, journal, kernel, records, settings, speed};
+use core_lib::health::NoAddress;
 use core_lib::health::verdict;
 use core_lib::log::Search;
 use core_lib::process::Memory as Used;
@@ -130,6 +131,8 @@ pub struct Member {
     pub delay: Option<u32>,
     /// Bytes a second in its last download, which only groups that go by speed make.
     pub speed: Option<f64>,
+    /// Why it cannot answer: `ipv4` when its server has no such address, and `unknown` when its name leads nowhere.
+    pub problem: Option<String>,
 }
 
 /// A group that was given over to an automatic one.
@@ -364,6 +367,10 @@ impl Kernel {
             name: m.clone(),
             delay: kernel::delay_of(&groups, m),
             speed: speed::of(m).map(|s| s as f64),
+            problem: kernel::no_address(m).map(|why| match why {
+                NoAddress::OnlyOther => "ipv4".into(),
+                NoAddress::Unknown => "unknown".into(),
+            }),
         };
         Ok(groups
             .iter()

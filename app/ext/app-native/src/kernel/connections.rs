@@ -57,6 +57,7 @@ pub(super) fn count_hits(dir: &Path, api: &Api, id: u64) {
             if is_new_connection(&line) {
                 BUSY.store(true, Ordering::Relaxed);
             }
+            note_no_address(&line);
             let Some((index, to)) = follower.read(&line) else { continue };
             let active = active();
             let met = active.rules.get(index);

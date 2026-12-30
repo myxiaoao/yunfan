@@ -4182,3 +4182,18 @@ test("lists the devices of the Tailscale network with their connections", async 
   await app.press("id:open-tailscale");
   await app.waitFor("id:tailscale");
 });
+
+test("says why a node can never answer", async () => {
+  const { state, options } = backend();
+  const members = [
+    { name: "A / HK", delay: 20 },
+    { name: "A / JP", delay: 0, problem: "ipv4" },
+    { name: "A / US", delay: 0, problem: "unknown" },
+  ];
+  state.groups = state.groups.map((g) => (g.name === "NODE" ? { ...g, members } : g));
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:toggle");
+  await app.press("id:page-nodes");
+  await app.waitFor("text:服务器没有 IPv4 地址");
+  expect(app.texts()).toContain("服务器的域名不存在");
+});

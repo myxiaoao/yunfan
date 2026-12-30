@@ -2,6 +2,7 @@
 //! test says nothing once another config is in use.
 
 use super::*;
+use core_lib::health::NoAddress;
 use core_lib::services::{self, Found};
 use core_lib::speed;
 
@@ -114,6 +115,20 @@ impl Probe {
     }
 }
 
+/// The nodes whose server has no address, until they answer.
+static NO_ADDRESS: Mutex<Vec<(String, NoAddress)>> = Mutex::new(vec![]);
+
+pub(super) fn note_no_address(line: &str) {
+    let Some((node, why)) = health::lacks_address(line) else { return };
+    let mut all = lock(&NO_ADDRESS);
+    all.retain(|(known, _)| known != node);
+    all.push((node.to_owned(), why));
+}
+
+pub fn no_address(node: &str) -> Option<NoAddress> {
+    lock(&NO_ADDRESS).iter().find(|(known, _)| known == node).map(|(_, why)| *why)
+}
+
 fn note_delay(node: &str, delay: Option<u32>) {
     lock(&DELAYS).insert(node.to_owned(), delay);
     let mut history = lock(&HISTORY);
@@ -123,6 +138,7 @@ fn note_delay(node: &str, delay: Option<u32>) {
         history.pop_front();
     }
     if delay.is_some() {
+        lock(&NO_ADDRESS).retain(|(known, _)| known != node);
         note_answer(node);
     }
 }

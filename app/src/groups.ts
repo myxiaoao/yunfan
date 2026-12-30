@@ -58,6 +58,12 @@ function silentNodes(group: Group): string[] {
   return nodes.filter((n) => n.delay === 0 && n.name !== group.now).map((n) => n.name);
 }
 
+/** Why a node cannot answer, or empty: no test and no other network changes that. */
+export function whyOf(member: Member): string {
+  if (member.problem === "ipv4") return t("groups.noIpv4");
+  return member.problem === "unknown" ? t("groups.noName") : "";
+}
+
 /** The members a group shows until all are asked for. */
 const FEW = 60;
 

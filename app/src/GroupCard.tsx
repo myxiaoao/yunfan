@@ -17,6 +17,7 @@ import {
   orderOf,
   type Order,
   type Source,
+  whyOf,
 } from "./groups";
 import { testsInWords, testsOf } from "./history";
 import { showNodeCode } from "./codes";
@@ -260,9 +261,11 @@ function MemberCard(props: {
   chosen: boolean;
   onPress: () => void;
 }) {
+  /** Why it cannot answer says more than where it came out before. */
+  const note = () => (props.member.delay === 0 && whyOf(props.member)) || props.note;
   /** Its name with that of its subscription, and what was found of its exit or where a group leads. */
   const detail = () =>
-    [targetName(props.member.name), exitDetail(props.member.name) || props.note].filter((l) => l !== "").join("\n");
+    [targetName(props.member.name), exitDetail(props.member.name) || note()].filter((l) => l !== "").join("\n");
   const tests = () => testsOf(props.member.name);
   const actions = (): MenuItem[] => [
     { label: t("nodes.test"), onSelect: () => void testNode(props.member.name) },
@@ -313,7 +316,7 @@ function MemberCard(props: {
           </Label>
         </If>
       </View>
-      <If when={props.note}>{(note) => <Clipped kind="note" text={note()} detail={detail()} />}</If>
+      <If when={note()}>{(note) => <Clipped kind="note" text={note()} detail={detail()} />}</If>
       {/* There before it is known too, or the cards would grow under the pointer. */}
       <If when={props.speed != null}>
         <Label kind="note" class="tabular-nums">

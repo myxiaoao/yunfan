@@ -102,6 +102,32 @@ pub fn rescue(groups: &[Group], targets: &[String], node: &str) -> Vec<(String, 
     changes
 }
 
+/// Why a node cannot be reached, whatever the network does: its server has no address.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum NoAddress {
+    /// It has a name, but none that the kernel can use, which only asks for IPv4.
+    OnlyOther,
+    /// Its name is not known at all.
+    Unknown,
+}
+
+/// The node a line of the kernel's log says that of, as
+/// `open connection to a.example:443 using outbound/trojan[A / HK]: lookup hk.example: empty result`.
+pub fn lacks_address(line: &str) -> Option<(&str, NoAddress)> {
+    let (_, rest) = line.split_once(" using outbound/")?;
+    let (kind, rest) = rest.split_once('[')?;
+    let (node, why) = rest.split_once("]: lookup ")?;
+    // There it is the name the program asked for.
+    if kind == "direct" {
+        return None;
+    }
+    match why.rsplit_once(": ")?.1 {
+        "empty result" => Some((node, NoAddress::OnlyOther)),
+        "NXDOMAIN" => Some((node, NoAddress::Unknown)),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -175,5 +201,20 @@ mod tests {
     fn has_nothing_to_offer_without_another_node() {
         let groups = [group("P", true, &["a", "AUTO"]), group("AUTO", false, &["a"])];
         assert_eq!(rescue(&groups, &["P".into()], "a"), []);
+    }
+
+    #[test]
+    fn knows_a_node_without_an_address() {
+        let line = |kind: &str, why: &str| {
+            format!(
+                "[1 2ms] connection: open connection to a.example:443 using outbound/{kind}: lookup b.example: {why}"
+            )
+        };
+        let of = |line: String| lacks_address(&line).map(|(node, why)| (node.to_owned(), why));
+        let node = "A / [HK] 01".to_owned();
+        assert_eq!(of(line("trojan[A / [HK] 01]", "empty result")), Some((node.clone(), NoAddress::OnlyOther)));
+        assert_eq!(of(line("vless[A / [HK] 01]", "NXDOMAIN")), Some((node, NoAddress::Unknown)));
+        assert_eq!(of(line("direct[DIRECT]", "NXDOMAIN")), None);
+        assert_eq!(of(line("trojan[A]", "context deadline exceeded")), None);
     }
 }
