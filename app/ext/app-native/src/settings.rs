@@ -1,5 +1,6 @@
 //! The app's settings, and the permission a TUN needs.
 
+use crate::changes;
 use crate::journal;
 use crate::kernel::{self, binary, lock};
 use anyhow::{Context, anyhow, bail};
@@ -36,7 +37,7 @@ end run"#;
 
 static SETTINGS: Mutex<()> = Mutex::new(());
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
     pub tun: bool,
@@ -147,9 +148,12 @@ pub fn load(dir: &Path) -> anyhow::Result<Settings> {
 pub fn change(dir: &Path, f: impl FnOnce(&mut Settings)) -> anyhow::Result<()> {
     let _settings = lock(&SETTINGS);
     std::fs::create_dir_all(dir)?;
-    let mut settings = load(dir)?;
+    let before = load(dir)?;
+    let mut settings = before.clone();
     f(&mut settings);
-    write_private(&dir.join(FILE), &serde_json::to_vec_pretty(&settings)?)
+    write_private(&dir.join(FILE), &serde_json::to_vec_pretty(&settings)?)?;
+    changes::between(&before, &settings).iter().for_each(|what| journal::info(what));
+    Ok(())
 }
 
 /// Changes what the kernel follows, or leaves it as it was when the kernel does not go on with it.

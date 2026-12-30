@@ -5,6 +5,7 @@ use anyhow::Context;
 use core_lib::api::{Api, Connection, Monitor};
 use core_lib::destination::Destination;
 use core_lib::process::is_used;
+use core_lib::standing::{Standing, Watch};
 use core_lib::subscription::now;
 use core_lib::tailscale::{self, Details, FOLDER, Guest, Link, Listed, Only};
 use core_lib::tr;
@@ -12,6 +13,7 @@ use serde_json::Value;
 use std::net::{IpAddr, SocketAddr};
 use std::path::Path;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 /// More ports than these are no wish of anybody: some program looks for any that is open.
@@ -56,13 +58,7 @@ pub fn is_open(dir: &Path) -> bool {
 }
 
 pub fn set_on(dir: &Path, on: bool) -> anyhow::Result<()> {
-    settings::put_to_use(dir, |s| s.tailscale = on)?;
-    journal::info(&if on {
-        tr!("开启了 Tailscale", "Turned Tailscale on")
-    } else {
-        tr!("关闭了 Tailscale", "Turned Tailscale off")
-    });
-    Ok(())
+    settings::put_to_use(dir, |s| s.tailscale = on)
 }
 
 pub fn state(dir: &Path) -> anyhow::Result<State> {
@@ -76,6 +72,60 @@ pub fn state(dir: &Path) -> anyhow::Result<State> {
     // One that was just turned on or off is not in the config yet, or not any more.
     let Ok(api) = client(dir, api) else { return Ok(State::Known(tailscale::State::default())) };
     Ok(State::Known(tailscale::state(&kernel::binary(dir), &api)?))
+}
+
+/// What the log has of the way there, and when to look again.
+static WATCH: Mutex<Option<(Watch, Instant)>> = Mutex::new(None);
+static LOOKING: AtomicBool = AtomicBool::new(false);
+
+/// The kernel connects anew.
+pub fn connects() {
+    let now = Instant::now();
+    *kernel::lock(&WATCH) = Some((Watch::new(now), now));
+}
+
+/// To be called often while a kernel runs: it notes in the log when the network is there and when it is not.
+pub fn follow(dir: &Path) {
+    let due = kernel::lock(&WATCH).as_ref().map(|(_, next)| *next).filter(|next| *next <= Instant::now());
+    if due.is_none() || LOOKING.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    let dir = dir.to_owned();
+    std::thread::spawn(move || {
+        let standing = standing(&dir);
+        // One that began meanwhile has nothing to do with what was found.
+        if let Some((watch, next)) = kernel::lock(&WATCH).as_mut().filter(|(_, next)| Some(*next) == due) {
+            let now = Instant::now();
+            match watch.note(standing, now) {
+                Some(note) if note.is_problem => journal::warn(&note.text),
+                Some(note) => journal::info(&note.text),
+                None => {}
+            }
+            *next = now + watch.pause(now);
+        }
+        LOOKING.store(false, Ordering::Relaxed);
+    });
+}
+
+fn standing(dir: &Path) -> Standing {
+    match state(dir) {
+        Ok(State::Off) => Standing::Off,
+        Ok(State::Locked) => Standing::Locked,
+        Ok(State::Known(known)) => match known.state.as_str() {
+            // It says so also while the server cannot be reached.
+            "Running" if is_online(dir).unwrap_or(false) => Standing::On,
+            "NeedsLogin" => Standing::Login,
+            "NeedsMachineAuth" => Standing::Approval,
+            _ => Standing::Connecting,
+        },
+        // The kernel may be about to start or to load its config again.
+        Ok(State::Stopped) | Err(_) => Standing::Connecting,
+    }
+}
+
+fn is_online(dir: &Path) -> anyhow::Result<bool> {
+    let devices = tailscale::devices(&kernel::binary(dir), &client(dir, kernel::api()?)?)?;
+    Ok(devices.iter().any(|d| d.is_own && d.is_online))
 }
 
 /// Takes this Mac out of the network, and turns it off: the kernel would ask for another login at once.

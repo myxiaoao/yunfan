@@ -2,6 +2,7 @@
 
 mod agent;
 mod backups;
+mod changes;
 mod choices;
 mod claim;
 mod codes;

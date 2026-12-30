@@ -75,6 +75,7 @@ impl Running {
             if !is_fresh {
                 let time = (slept - self.slept).as_secs();
                 journal::info(&core_lib::journal::woke(time));
+                crate::tailscale::connects();
             }
             self.slept = slept;
         }
@@ -258,6 +259,7 @@ pub fn poll(dir: &Path, only_alive: bool) -> Result<Option<Snapshot>, String> {
     }
     follow_network(dir);
     networks::follow(dir);
+    crate::tailscale::follow(dir);
     if lock(&TIDIED).is_none_or(|at| at.elapsed() > TIDY_EVERY) {
         *lock(&TIDIED) = Some(Instant::now());
         let dir = dir.to_owned();
@@ -355,6 +357,7 @@ fn spawn(dir: &Path, api: Api, test: TestEntry) -> anyhow::Result<()> {
         *kernel = Some(Running { id, process, api: api.clone(), test, monitor: None, slept: sleep::total() });
     }
     wait_until_ready(&api, None).map_err(name_holder)?;
+    crate::tailscale::connects();
     let dir = dir.to_owned();
     let (own_dir, own_api) = (dir.clone(), api.clone());
     std::thread::spawn(move || speed::keep(&own_dir, &own_api, id));

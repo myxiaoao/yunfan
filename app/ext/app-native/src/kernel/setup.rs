@@ -170,7 +170,9 @@ pub(super) fn take_over(dir: &Path, api: &Api) -> anyhow::Result<()> {
         if let Some(running) = kernel().as_mut().filter(|_| error.is::<Refused>()) {
             running.monitor = before;
         }
-    })
+    })?;
+    crate::tailscale::connects();
+    Ok(())
 }
 
 /// Uses the config before again, with a new kernel when the one there was has ended over the other.
