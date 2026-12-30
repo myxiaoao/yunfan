@@ -75,6 +75,9 @@ interface State {
   tailnet: Rust.TailscaleState;
   /** The ports of this Mac that devices in it were refused. */
   askedPorts: Rust.AskedPort[];
+  tailnetDevices: Rust.TailnetDevice[];
+  /** The way to a device of these; the others do not answer. */
+  tailnetLinks: Record<string, Rust.TailnetLink>;
   router: string | null;
   exits: Exit[];
   found: ImportReport;
@@ -151,6 +154,25 @@ export const connection: Connection = {
 };
 
 export const node = (name: string, protocol: string): Node => ({ name, protocol, key: name, hidden: false, chain: [] });
+
+const tailnetDevice = (title: string, n: number): Rust.TailnetDevice => ({
+  name: `${title}.home.example`,
+  title,
+  host: title,
+  own: n === 1,
+  online: n < 3,
+  active: n === 2,
+  addresses: [`100.64.0.${n}`, `fd7a:115c:a1e0::${n}`],
+  os: n === 3 ? "iOS" : "macOS",
+  user: "me@mail.example",
+  shared: false,
+  exit: false,
+  received: 2048,
+  sent: 1024,
+  expired: false,
+  expires: "2099-01-02T03:04:05Z",
+  seen: n === 3 ? "2026-01-02T03:04:05Z" : "",
+});
 
 /** The state of a new Rust side, and the options for `open` that put it in the place of the real one. */
 export function backend() {
@@ -277,6 +299,8 @@ export function backend() {
     networks: [],
     tailnet: { state: "login", login: "https://login.example/a/1", network: "" },
     askedPorts: [],
+    tailnetDevices: [tailnetDevice("mac", 1), tailnetDevice("nas", 2), tailnetDevice("phone", 3)],
+    tailnetLinks: { nas: { direct: true, via: "192.168.1.9:41641", delay: 4.6 } },
     router: "00:1b:0c:0d:0e:01",
     exits: [],
     found: {
@@ -638,6 +662,12 @@ export function backend() {
     },
     "Tailscale.setRoutes": (on: boolean) => {
       state.settings.tailscaleRoutes = on;
+    },
+    "Tailscale.devices": () => state.tailnetDevices,
+    "Tailscale.device": (name: string) => state.tailnetDevices.find((d) => d.name === name) ?? null,
+    "Tailscale.ping": (name: string) => {
+      state.calls.push(`ping ${name}`);
+      return state.tailnetLinks[name.split(".")[0]!] ?? null;
     },
     "Tailscale.asked": () => state.askedPorts,
     "Tailscale.openPort": (port: number) => {

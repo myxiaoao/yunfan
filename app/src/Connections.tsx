@@ -27,6 +27,8 @@ import { rulesProblem } from "./rules";
 import { inField, matchesFields } from "./search";
 import { keepLooking } from "./seen";
 import { settings } from "./settings";
+import { loadTailnetDevices } from "./tailnet";
+import { TailnetView } from "./TailnetView";
 import { TrafficView } from "./TrafficView";
 import { IconButton } from "./ui/button";
 import { Tabs } from "./ui/choice";
@@ -200,6 +202,13 @@ const VIEWS: { value: Shown; label: string; testID: string }[] = [
     },
     testID: "show-devices",
   },
+  {
+    value: "tailnet",
+    get label() {
+      return t("tailscale.title");
+    },
+    testID: "show-tailnet",
+  },
 ];
 
 /** What a column sorts by: text, or a number that text would put in the wrong order. */
@@ -240,7 +249,9 @@ function sorted(connections: Connection[]): Connection[] {
 function ViewTabs() {
   // Few people let other devices in, and for the others the view would only be in the way.
   const hasDevices = () => settings().share !== "off" || !!devices()?.length || view() === "devices";
-  const views = () => VIEWS.filter((v) => v.value !== "devices" || hasDevices());
+  const hasTailnet = () => settings().tailscale || view() === "tailnet";
+  const isWanted: Partial<Record<Shown, () => boolean>> = { devices: hasDevices, tailnet: hasTailnet };
+  const views = () => VIEWS.filter((v) => isWanted[v.value]?.() ?? true);
   return (
     <Tabs
       accessibilityLabel={t("connections.views")}
@@ -253,16 +264,20 @@ function ViewTabs() {
 
 export function Connections() {
   return (
-    <If
-      when={view() === "traffic"}
-      else={
-        <If when={view() === "devices"} else={<ConnectionTable />}>
-          <DevicesView tabs={<ViewTabs />} />
-        </If>
-      }
-    >
-      <TrafficView tabs={<ViewTabs />} />
-    </If>
+    <>
+      <If when={view() === "open" || view() === "closed"}>
+        <ConnectionTable />
+      </If>
+      <If when={view() === "traffic"}>
+        <TrafficView tabs={<ViewTabs />} />
+      </If>
+      <If when={view() === "devices"}>
+        <DevicesView tabs={<ViewTabs />} />
+      </If>
+      <If when={view() === "tailnet"}>
+        <TailnetView tabs={<ViewTabs />} />
+      </If>
+    </>
   );
 }
 
@@ -277,6 +292,8 @@ function ConnectionTable() {
   });
   keepLooking(() => showClosed() && closed.refetch(), REFRESH_MS);
   void loadDevices();
+  // For the names of those that connect to this Mac.
+  if (settings().tailscale) void loadTailnetDevices();
   const clearClosed = () => {
     Kernel.clearClosed();
     closed.mutate([]);

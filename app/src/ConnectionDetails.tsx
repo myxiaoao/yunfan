@@ -12,6 +12,7 @@ import { disconnect, snapshot } from "./kernel";
 import { showLog } from "./Logs";
 import { showRule } from "./RulePanels";
 import { addRule, targetName, targets } from "./rules";
+import { tailnetDeviceAt } from "./tailnet";
 import { Button } from "./ui/button";
 import { Journey, type Stop } from "./ui/journey";
 import { Label } from "./ui/label";
@@ -19,7 +20,7 @@ import { Dropdown } from "./ui/menu";
 
 export const node = (c: Connection) => targetName(c.chain[0] ?? "");
 /** The program, or for what comes from elsewhere the device. */
-export const maker = (c: Connection) => c.process || deviceAt(c.source);
+export const maker = (c: Connection) => c.process || deviceAt(c.source) || tailnetDeviceAt(c.source);
 /** The port at the program's end, by which other tools name the connection. */
 export const port = (c: Connection) => c.source.slice(c.source.lastIndexOf(":") + 1);
 export const opened = (c: Connection) => Date.parse(c.start);
@@ -59,7 +60,7 @@ export function ConnectionDetails(props: { of: Connection; onClose: () => void }
     // The kernel lists the node first; people read the way the traffic goes.
     const through = led.reverse().map(targetName).join(" → ");
     const why = failure();
-    const isOther = !now.process && !!deviceAt(now.source);
+    const isOther = !now.process && maker(now) !== "";
     const isBlocked = end === "REJECT";
     return [
       {

@@ -1,6 +1,7 @@
 // The switch for the user's Tailscale network, and how this Mac stands with it.
 import { View } from "nsh";
 import type { AskedPort } from "app-native";
+import { showTailnet } from "./connection-view";
 import { recent } from "./format";
 import { t } from "./i18n";
 import { keepLooking } from "./seen";
@@ -61,6 +62,9 @@ export function TailscaleGroup() {
               busy={changing()}
               onPress={() => void authorize().then(lookAtTailnet)}
             />
+          </If>
+          <If when={is("on")}>
+            <Button testID="see-tailnet" label={t("tailnet.seeDevices")} onPress={showTailnet} />
           </If>
           <If when={is("on") || is("approval")}>
             <Button

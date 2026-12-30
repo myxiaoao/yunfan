@@ -3,6 +3,7 @@
 use super::in_dir;
 use crate::settings;
 use crate::tailscale::{self, State};
+use core_lib::tailscale::{Details, Link, Listed};
 use nsh_core::prelude::*;
 
 /// How this Mac stands with the network.
@@ -28,6 +29,77 @@ pub struct AskedPort {
     pub device: String,
     /// When it last did, in milliseconds since 1970.
     pub at: f64,
+}
+
+/// A device of the network.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct TailnetDevice {
+    /// Its name with that of the network, which other programs know it by.
+    pub name: String,
+    /// The name without that.
+    pub title: String,
+    /// What it calls itself.
+    pub host: String,
+    /// Whether it is this Mac.
+    pub own: bool,
+    /// Whether it is in the network now.
+    pub online: bool,
+    /// Whether something was sent or received lately.
+    pub active: bool,
+    /// Its addresses in the network.
+    pub addresses: Vec<String>,
+    /// Its system, as `macOS` or `linux`.
+    pub os: String,
+    /// Whose it is.
+    pub user: String,
+    /// Whether somebody else shares it with the user.
+    pub shared: bool,
+    /// Whether others may go to the internet through it.
+    pub exit: bool,
+    /// Bytes since the kernel started.
+    pub received: f64,
+    /// Bytes since the kernel started.
+    pub sent: f64,
+    /// Whether its login has ended.
+    pub expired: bool,
+    /// When that ends, as RFC 3339 has it, or empty.
+    pub expires: String,
+    /// When it was online last, or empty.
+    pub seen: String,
+}
+
+/// How this Mac reaches a device.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct TailnetLink {
+    /// Whether nothing is between them.
+    pub direct: bool,
+    /// The address it answers at, or the name of the relay.
+    pub via: String,
+    /// Milliseconds until its answer.
+    pub delay: f64,
+}
+
+fn device((listed, details): (Listed, Details)) -> TailnetDevice {
+    // Without details there still is the address it is listed with.
+    let addresses = if details.addresses.is_empty() { vec![listed.address] } else { details.addresses };
+    TailnetDevice {
+        title: core_lib::tailscale::title(&listed.name).to_owned(),
+        name: listed.name,
+        host: details.host,
+        own: listed.is_own,
+        online: listed.is_online,
+        active: details.is_active,
+        addresses,
+        os: details.os,
+        user: details.user,
+        shared: details.is_shared,
+        exit: details.is_exit,
+        received: details.received as f64,
+        sent: details.sent as f64,
+        expired: details.is_expired,
+        expires: details.expires,
+        seen: details.seen,
+    }
 }
 
 /// The network of the user's devices, which the kernel is in by itself.
@@ -62,6 +134,22 @@ impl Tailscale {
     /// Uses the networks its devices share, or not.
     pub async fn set_routes(on: bool) -> Result<(), String> {
         in_dir(move |dir| settings::put_to_use(dir, |s| s.tailscale_routes = on)).await
+    }
+
+    /// Its devices, this Mac first and then those that are online.
+    pub async fn devices() -> Result<Vec<TailnetDevice>, String> {
+        Ok(in_dir(tailscale::devices).await?.into_iter().map(device).collect())
+    }
+
+    /// One by its name, as it is now; `null` when it is gone.
+    pub async fn device(name: String) -> Result<Option<TailnetDevice>, String> {
+        Ok(in_dir(move |dir| tailscale::device(dir, &name)).await?.map(device))
+    }
+
+    /// Asks one for an answer, for up to five seconds; `null` without one.
+    pub async fn ping(name: String) -> Result<Option<TailnetLink>, String> {
+        let link = |l: Link| TailnetLink { direct: l.is_direct, via: l.via, delay: l.delay.as_secs_f64() * 1000.0 };
+        Ok(in_dir(move |dir| tailscale::ping(dir, &name)).await?.map(link))
     }
 
     /// The ports of this Mac that its devices wanted and that wait for the user, the last first.

@@ -3,7 +3,7 @@ import { signal, windowSize } from "nsh";
 import { openPage } from "./navigation";
 import { inField } from "./search";
 
-export type Shown = "open" | "closed" | "traffic" | "devices";
+export type Shown = "open" | "closed" | "traffic" | "devices" | "tailnet";
 export const view = signal<Shown>("open");
 export const search = signal("");
 
@@ -16,6 +16,11 @@ export function showMaker(name: string) {
 
 export function showDevices() {
   view.set("devices");
+  openPage("connections");
+}
+
+export function showTailnet() {
+  view.set("tailnet");
   openPage("connections");
 }
 

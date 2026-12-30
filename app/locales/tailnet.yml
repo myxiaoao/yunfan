@@ -1,0 +1,165 @@
+_version: 2
+
+tailnet.asking:
+  en: "Checking…"
+  zh: "检测中…"
+
+tailnet.silent:
+  en: "No answer"
+  zh: "没有响应"
+
+tailnet.direct:
+  en: "Direct · %{delay}"
+  zh: "直连 · %{delay}"
+
+tailnet.relayed:
+  en: "Relay %{relay} · %{delay}"
+  zh: "中继 %{relay} · %{delay}"
+
+tailnet.online:
+  en: "Online"
+  zh: "在线"
+
+tailnet.offline:
+  en: "Offline"
+  zh: "不在线"
+
+tailnet.seen:
+  en: "Last seen %{time}"
+  zh: "上次 %{time}"
+
+tailnet.expired:
+  en: "Login expired"
+  zh: "登录已过期"
+
+tailnet.ends:
+  en: "ends %{date}"
+  zh: "%{date} 到期"
+
+tailnet.endless:
+  en: "Never expires"
+  zh: "不会过期"
+
+tailnet.status:
+  en: "Status"
+  zh: "状态"
+
+tailnet.active:
+  en: "traffic lately"
+  zh: "最近有流量"
+
+tailnet.way:
+  en: "Route"
+  zh: "线路"
+
+tailnet.domain:
+  en: "Domain"
+  zh: "域名"
+
+tailnet.host:
+  en: "Host name"
+  zh: "主机名"
+
+tailnet.system:
+  en: "System"
+  zh: "系统"
+
+tailnet.user:
+  en: "Account"
+  zh: "账号"
+
+tailnet.shared:
+  en: "shared with you"
+  zh: "他人共享"
+
+tailnet.traffic:
+  en: "Traffic"
+  zh: "流量"
+
+tailnet.moved:
+  en: "%{received} received, %{sent} sent since the kernel started"
+  zh: "收到 %{received}，发出 %{sent}（内核启动以来）"
+
+tailnet.login:
+  en: "Login"
+  zh: "登录"
+
+tailnet.exit:
+  en: "Exit node"
+  zh: "出口节点"
+
+tailnet.exitOffered:
+  en: "Offered, which Yunfan does not use"
+  zh: "可以作为出口，云帆暂不使用"
+
+tailnet.loading:
+  en: "Looking for devices…"
+  zh: "正在读取设备…"
+
+tailnet.notConnected:
+  en: "Connect to Tailscale in Settings to see its devices and connections here."
+  zh: "在设置里连接 Tailscale 后，可以在这里看到其中的设备和连接。"
+
+tailnet.countOnline:
+  en: "%{count} online"
+  zh: "%{count} 个在线"
+
+tailnet.ask:
+  en: "Check Routes"
+  zh: "检测线路"
+
+tailnet.askOne:
+  en: "Check Route"
+  zh: "检测线路"
+
+tailnet.settings:
+  en: "Tailscale Settings"
+  zh: "Tailscale 设置"
+
+tailnet.others:
+  en: "Shared subnets"
+  zh: "共享的网段"
+
+tailnet.details:
+  en: "Device details"
+  zh: "设备详情"
+
+tailnet.show:
+  en: "Show Details"
+  zh: "查看详情"
+
+tailnet.showOf:
+  en: "Details of %{name}"
+  zh: "查看 %{name} 的详情"
+
+tailnet.thisMac:
+  en: "%{name} (this Mac)"
+  zh: "%{name}（这台电脑）"
+
+tailnet.copy:
+  en: "Copy %{text}"
+  zh: "复制 %{text}"
+
+tailnet.copyAll:
+  en: "Copy All"
+  zh: "复制全部"
+
+tailnet.incoming:
+  en: "Connected to port %{port} of this Mac"
+  zh: "连接这台电脑的端口 %{port}"
+
+tailnet.outgoing:
+  en: "%{app} connected to its port %{port}"
+  zh: "%{app} 连接它的端口 %{port}"
+
+tailnet.toOther:
+  en: "%{app} connected to %{host}"
+  zh: "%{app} 连接 %{host}"
+
+tailnet.gone:
+  en: "This device is no longer in the network."
+  zh: "这台设备已经不在网络里。"
+
+tailnet.seeDevices:
+  en: "Devices"
+  zh: "查看设备"

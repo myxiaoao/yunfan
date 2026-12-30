@@ -4143,3 +4143,42 @@ test("asks whether a device in the Tailscale network may connect to a port", asy
   expect(told[2]!.title).toBe("Tailscale 里有设备想连接 4 个端口");
   expect(told[2]!.actions).toBeUndefined();
 });
+
+test("lists the devices of the Tailscale network with their connections", async () => {
+  const { state, options } = backend();
+  Object.assign(state.settings, { tailscale: true, autoStart: true });
+  state.tailnet = { state: "on", login: "", network: "home.example" };
+  const incoming = { ...connection, id: "in", source: "100.64.0.3:5000", host: "127.0.0.1:5900", process: "" };
+  const outgoing = { ...connection, id: "out", host: "nas.home.example:443", chain: ["TAILSCALE"] };
+  const beyond = { ...connection, id: "far", host: "10.0.0.8:80", chain: ["TAILSCALE"] };
+  const connections = [connection, incoming, outgoing, beyond];
+  state.poll = () => ({ upload: 0, download: 0, uploadRate: 0, downloadRate: 0, connections });
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-connections");
+  await app.clock!.runFor(1000);
+  // One that connects to this Mac has a name in the list of all, too.
+  await app.waitUntil(() => app.texts().includes("phone"));
+  await app.press("id:show-tailnet");
+  await app.waitFor("text:mac（这台电脑）");
+  await app.waitFor("text:直连 · 5 ms");
+  expect(state.calls.filter((c) => c.startsWith("ping"))).toEqual(["ping nas.home.example"]);
+  const texts = app.texts();
+  const at = (text: string) => texts.indexOf(text);
+  expect(at("nas")).toBeLessThan(at("curl 连接它的端口 443"));
+  expect(at("curl 连接它的端口 443")).toBeLessThan(at("phone"));
+  expect(at("phone")).toBeLessThan(at("连接这台电脑的端口 5900"));
+  expect(at("共享的网段")).toBeLessThan(at("curl 连接 10.0.0.8:80"));
+  expect(texts).toContain("上次 2026-01-02 " + new Date("2026-01-02T03:04:05Z").toTimeString().slice(0, 5));
+  await app.press("id:tailnet-nas");
+  await app.waitFor("text:fd7a:115c:a1e0::2");
+  for (const text of ["直连 · 5 ms，192.168.1.9:41641", "me@mail.example", "2099-01-02 到期"])
+    expect(app.texts()).toContain(text);
+  await app.press("id:copy-device");
+  await app.press("id:close-device");
+  // Without the network there is only the way to it.
+  state.tailnet = { state: "login", login: "", network: "" };
+  await app.clock!.runFor(3000);
+  await app.waitUntil(() => app.texts().some((s) => s.startsWith("在设置里连接 Tailscale")));
+  await app.press("id:open-tailscale");
+  await app.waitFor("id:tailscale");
+});

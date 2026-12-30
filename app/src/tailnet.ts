@@ -1,0 +1,130 @@
+// The devices of the Tailscale network, how this Mac reaches them, and their connections.
+import { Tailscale, type Connection, type TailnetDevice, type TailnetLink } from "app-native";
+import { bytes, date, delayText, recent } from "./format";
+import { clauses, t } from "./i18n";
+import { message, snapshot } from "./kernel";
+import { TAILSCALE } from "./names";
+import { state } from "./state";
+
+const [tailnetDevices, setTailnetDevices] = state<TailnetDevice[] | null>(null);
+const [tailnetProblem, setTailnetProblem] = state("");
+/** The last answer of each device by its name: `null` for none. One that is asked now has none here. */
+const [links, setLinks] = state<Record<string, TailnetLink | null>>({});
+const [asking, setAsking] = state<string[]>([]);
+export { asking, links, tailnetDevices, tailnetProblem };
+
+let isLoading = false;
+export async function loadTailnetDevices() {
+  // Many devices take longer than until the next look.
+  if (isLoading) return;
+  isLoading = true;
+  try {
+    setTailnetDevices(await Tailscale.devices());
+    setTailnetProblem("");
+  } catch (e) {
+    setTailnetDevices(null);
+    setTailnetProblem(message(e));
+  } finally {
+    isLoading = false;
+  }
+}
+
+/** So many are asked at once. */
+const AT_ONCE = 4;
+/** Asks these devices for an answer, or all that are online, to see the way to them. */
+export async function askDevices(names?: string[]) {
+  const online = (tailnetDevices() ?? []).filter((d) => d.online && !d.own).map((d) => d.name);
+  const wanted = (names ?? online).filter((name) => !asking().includes(name));
+  setAsking([...asking(), ...wanted]);
+  const rest = [...wanted];
+  const next = async () => {
+    for (let name = rest.shift(); name; name = rest.shift()) {
+      const link = await Tailscale.ping(name).catch(() => null);
+      setLinks({ ...links(), [name]: link });
+      setAsking(asking().filter((n) => n !== name));
+    }
+  };
+  await Promise.all(Array.from({ length: AT_ONCE }, next));
+}
+
+const ipOf = (pair: string) => pair.slice(0, pair.lastIndexOf(":"));
+/** What to call the device a connection is from; empty for another. */
+export const tailnetDeviceAt = (source: string) =>
+  tailnetDevices()?.find((d) => d.addresses.includes(ipOf(source)))?.title ?? "";
+
+/** Whether a connection comes from a device of the network, and not from this Mac. */
+export const isFromTailnet = (c: Connection) => tailnetDeviceAt(c.source) !== "";
+
+/** The open connections of a device, in both directions. */
+export const connectionsOf = (d: TailnetDevice) =>
+  d.own ? [] : snapshot().connections.filter((c) => d.addresses.includes(ipOf(c.source)) || leadsTo(c, d));
+
+function leadsTo(c: Connection, d: TailnetDevice): boolean {
+  if (c.chain[0] !== TAILSCALE) return false;
+  const host = ipOf(c.host).toLowerCase();
+  return d.addresses.includes(host) || d.addresses.includes(c.address) || [d.name, d.title].includes(host);
+}
+
+/** Those that go to the network, but to none of its devices: to a network that one of them shares. */
+export function otherConnections(): Connection[] {
+  const devices = tailnetDevices() ?? [];
+  return snapshot().connections.filter((c) => c.chain[0] === TAILSCALE && !devices.some((d) => leadsTo(c, d)));
+}
+
+/** How this Mac reaches a device, in few words. */
+export function linkText(d: TailnetDevice): string {
+  if (d.own) return "";
+  if (asking().includes(d.name)) return t("tailnet.asking");
+  const link = links()[d.name];
+  if (link === undefined || !d.online) return "";
+  if (!link) return t("tailnet.silent");
+  const delay = delayText(Math.max(1, Math.round(link.delay)));
+  return link.direct ? t("tailnet.direct", { delay }) : t("tailnet.relayed", { relay: link.via, delay });
+}
+
+export function statusText(d: TailnetDevice): string {
+  if (d.expired) return t("tailnet.expired");
+  if (d.online) return t("tailnet.online");
+  return d.seen ? t("tailnet.seen", { time: recent(Date.parse(d.seen)) }) : t("tailnet.offline");
+}
+
+const SYSTEMS: Record<string, string> = { linux: "Linux", windows: "Windows", android: "Android" };
+/** The system of a device as its makers write it. */
+export const systemOf = (d: TailnetDevice) => SYSTEMS[d.os] ?? d.os;
+
+const DAY_MS = 24 * 60 * 60_000;
+const SOON_MS = 14 * DAY_MS;
+/** That the login of a device ends soon, or empty. */
+export const endsSoon = (d: TailnetDevice) =>
+  !d.expired && d.expires && Date.parse(d.expires) - Date.now() < SOON_MS
+    ? t("tailnet.ends", { date: date(Date.parse(d.expires)) })
+    : "";
+
+/** All there is to say of a device, each with its name. What is not known is left out. */
+export function factsOf(d: TailnetDevice): { name: string; value: string }[] {
+  const link = links()[d.name];
+  const isV6 = (address: string) => address.includes(":");
+  return [
+    { name: t("tailnet.status"), value: clauses([statusText(d), d.active ? t("tailnet.active") : ""]) },
+    { name: t("tailnet.way"), value: clauses([linkText(d), link?.direct && d.online ? link.via : ""]) },
+    { name: "IPv4", value: d.addresses.filter((a) => !isV6(a)).join(" ") },
+    { name: "IPv6", value: d.addresses.filter(isV6).join(" ") },
+    { name: t("tailnet.domain"), value: d.name },
+    { name: t("tailnet.host"), value: d.host },
+    { name: t("tailnet.system"), value: systemOf(d) },
+    { name: t("tailnet.user"), value: clauses([d.user, d.shared ? t("tailnet.shared") : ""]) },
+    {
+      name: t("tailnet.traffic"),
+      value: d.own ? "" : t("tailnet.moved", { received: bytes(d.received), sent: bytes(d.sent) }),
+    },
+    {
+      name: t("tailnet.login"),
+      value: d.expires
+        ? d.expired
+          ? t("tailnet.expired")
+          : t("tailnet.ends", { date: date(Date.parse(d.expires)) })
+        : t("tailnet.endless"),
+    },
+    { name: t("tailnet.exit"), value: d.exit ? t("tailnet.exitOffered") : "" },
+  ].filter((fact) => fact.value !== "");
+}

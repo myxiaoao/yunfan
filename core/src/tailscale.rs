@@ -13,7 +13,8 @@ use std::fs;
 use std::net::IpAddr;
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 const KEY: &str = "tailscale";
 /// What the kernel knows the network by, and the window calls Tailscale.
@@ -23,6 +24,8 @@ const DNS: &str = "tailscale-dns";
 const PORTS: &str = "TAILSCALE ports";
 /// Where the addresses of its devices are, as the starts of all networks within.
 const RANGES: [(&str, u8); 2] = [("100.64.0.0", 10), ("fd7a:115c:a1e0::", 48)];
+/// How long a device is asked for a direct way.
+const PING_TIME: Duration = Duration::from_secs(5);
 /// Holds the keys of this Mac there. They are root's when the kernel runs as root.
 pub const FOLDER: &str = "tailscale";
 
@@ -254,38 +257,148 @@ pub fn log_out(binary: &Path, api: &Api) -> Result<()> {
     ask(binary, api, &["logout"]).map(drop)
 }
 
-/// The addresses of its devices with their names, without that of the network.
-pub fn devices(binary: &Path, api: &Api) -> Result<Vec<(String, String)>> {
-    let said = ask(binary, api, &["peer", "list"])?;
-    let device = |line: &str| {
-        let (name, rest) = line.split_once('\t')?;
-        Some((rest.split('\t').next()?.to_owned(), name.split('.').next()?.to_owned()))
+/// A device as the list of all has it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Listed {
+    /// With that of the network, as `nas.example.ts.net`.
+    pub name: String,
+    pub address: String,
+    pub is_online: bool,
+    /// Whether it is this Mac.
+    pub is_own: bool,
+}
+
+/// The name of a device without that of its network.
+pub fn title(name: &str) -> &str {
+    name.split('.').next().unwrap_or(name)
+}
+
+/// All devices, this Mac first and then those that are online.
+pub fn devices(binary: &Path, api: &Api) -> Result<Vec<Listed>> {
+    Ok(read_list(&ask(binary, api, &["peer", "list"])?))
+}
+
+fn read_list(text: &str) -> Vec<Listed> {
+    let device = |(i, line): (usize, &str)| {
+        let mut parts = line.split('\t').map(str::to_owned);
+        let (name, address, online) = (parts.next()?, parts.next()?, parts.next()?);
+        Some(Listed { name, address, is_online: online == "yes", is_own: i == 0 })
     };
-    Ok(said.lines().filter_map(device).collect())
+    text.lines().enumerate().filter_map(device).collect()
+}
+
+/// All there is to know of a device.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Details {
+    /// What it calls itself.
+    pub host: String,
+    pub user: String,
+    pub os: String,
+    pub addresses: Vec<String>,
+    /// Whether something was sent or received lately.
+    pub is_active: bool,
+    pub is_expired: bool,
+    /// Whether somebody else shares it with the user.
+    pub is_shared: bool,
+    /// Whether others may go to the internet through it.
+    pub is_exit: bool,
+    /// Bytes since the kernel started.
+    pub received: u64,
+    pub sent: u64,
+    /// When its login ends and when it was online last, as RFC 3339 has it, or empty.
+    pub expires: String,
+    pub seen: String,
+}
+
+pub fn details(binary: &Path, api: &Api, name: &str) -> Result<Details> {
+    Ok(read_details(&ask(binary, api, &["peer", "show", name])?))
+}
+
+fn read_details(text: &str) -> Details {
+    // A dash stands for nothing.
+    let field = |name: &str| Some(field(text, name)).filter(|v| v != "-").unwrap_or_default();
+    let is = |name: &str| field(name) == "yes";
+    Details {
+        host: field("Host name"),
+        user: field("User"),
+        os: field("OS"),
+        addresses: field("IPs").split(", ").filter(|a| !a.is_empty()).map(str::to_owned).collect(),
+        is_active: is("Active"),
+        is_expired: is("Expired"),
+        is_shared: is("Sharee node"),
+        is_exit: ["offered", "in use"].contains(&field("Exit node").as_str()),
+        received: field("Rx").parse().unwrap_or_default(),
+        sent: field("Tx").parse().unwrap_or_default(),
+        expires: field("Key expiry"),
+        seen: field("Last seen"),
+    }
+}
+
+/// How this Mac reaches a device.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Link {
+    pub is_direct: bool,
+    /// The address it answers at, or the name of the relay between.
+    pub via: String,
+    pub delay: Duration,
+}
+
+/// Asks a device for an answer, or gives `None` without one. A first answer can come through a relay while both look
+/// for the direct way, so it is asked for a few seconds.
+pub fn ping(binary: &Path, api: &Api, name: &str) -> Result<Option<Link>> {
+    let mut child = command(binary, api, &["ping", name]).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()?;
+    let start = Instant::now();
+    while child.try_wait()?.is_none() && start.elapsed() < PING_TIME {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let _ = child.kill();
+    let said = child.wait_with_output()?.stdout;
+    Ok(String::from_utf8_lossy(&said).lines().filter_map(read_pong).next_back())
+}
+
+/// Reads `pong from nas (100.64.0.2) via 192.0.2.1:41641 in 5ms`, or `via DERP(tok)` through a relay.
+fn read_pong(line: &str) -> Option<Link> {
+    let (via, time) = line.strip_prefix("pong from ")?.split_once(") via ")?.1.rsplit_once(" in ")?;
+    let relay = via.strip_prefix("DERP(").and_then(|v| v.strip_suffix(')')).or(via.strip_prefix("peer relay "));
+    let at = time.find(|c: char| !c.is_ascii_digit() && c != '.')?;
+    let unit = match &time[at..] {
+        "s" => 1.0,
+        "ms" => 1e-3,
+        // Two signs look alike.
+        "µs" | "μs" => 1e-6,
+        _ => return None,
+    };
+    let delay = Duration::try_from_secs_f64(time[..at].parse::<f64>().ok()? * unit).ok()?;
+    Some(Link { is_direct: relay.is_none(), via: relay.unwrap_or(via).to_owned(), delay })
 }
 
 /// The kernel has a client for what it serves there.
-fn ask(binary: &Path, api: &Api, what: &[&str]) -> Result<String> {
+fn command(binary: &Path, api: &Api, what: &[&str]) -> Command {
     let mut command = Command::new(binary);
     command.args(["api", "tailscale"]).args(what);
     // Everybody can read the arguments of a program.
     command.env("BOX_API_URL", format!("http://{}:{}", config::LOCAL, api.port)).env("BOX_API_SECRET", &api.secret);
-    let output = command.output().context(tr!("无法运行 sing-box", "Could not run sing-box"))?;
+    command
+}
+
+fn ask(binary: &Path, api: &Api, what: &[&str]) -> Result<String> {
+    let output = command(binary, api, what).output().context(tr!("无法运行 sing-box", "Could not run sing-box"))?;
     if !output.status.success() {
         bail!(crate::kernel::fatal(&output.stderr));
     }
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-/// Reads lines like `  Network:  example.ts.net`.
+/// What stands behind a name in lines like `  Network:  example.ts.net`.
+fn field(text: &str, name: &str) -> String {
+    let values = text.lines().filter_map(|l| l.trim().strip_prefix(name)?.strip_prefix(':'));
+    values.map(|v| v.trim().to_owned()).next().unwrap_or_default()
+}
+
 fn read(text: &str) -> State {
-    let field = |name: &str| {
-        let values = text.lines().filter_map(|l| l.trim().strip_prefix(name)?.strip_prefix(':'));
-        values.map(|v| v.trim().to_owned()).next().unwrap_or_default()
-    };
     // A server could send anything for the system to open.
-    let login = Some(field("Log in")).filter(|url| url.starts_with("https://") || url.starts_with("http://"));
-    State { state: field("State"), login: login.unwrap_or_default(), network: field("Network") }
+    let login = Some(field(text, "Log in")).filter(|url| url.starts_with("https://") || url.starts_with("http://"));
+    State { state: field(text, "State"), login: login.unwrap_or_default(), network: field(text, "Network") }
 }
 
 #[cfg(test)]
@@ -320,6 +433,35 @@ mod tests {
         assert_eq!(read_ports(&template, " 21118，5900, 5900").unwrap(), [5900, 21118]);
         assert!(read_ports(&template, "").unwrap().is_empty());
         assert!(["0", "70000", "ssh", "5900, 7890", "7901"].iter().all(|text| read_ports(&template, text).is_err()));
+    }
+
+    #[test]
+    fn reads_the_devices() {
+        let list = read_list("mac.example.ts.net\t100.64.0.1\tyes\nnas.example.ts.net\t100.64.0.2\tno\n");
+        assert_eq!(
+            list.iter().map(|d| (title(&d.name), d.is_own, d.is_online)).collect::<Vec<_>>(),
+            [("mac", true, true), ("nas", false, false)]
+        );
+        let text = "DNS name:       nas.example.ts.net\nHost name:      NAS\nUser:           me@mail.example (Me)\n\
+            OS:             linux\nIPs:            100.64.0.2, fd7a:115c:a1e0::2\nOnline:         no\nActive:         yes\n\
+            Expired:        no\nSharee node:    no\nExit node:      offered\nRx:             8532\nTx:             4132\n\
+            Key expiry:     2027-06-28T22:00:52+08:00\nLast seen:      -\nSSH host keys:  -\n";
+        let nas = read_details(text);
+        assert_eq!((nas.host.as_str(), nas.os.as_str(), nas.received, nas.sent), ("NAS", "linux", 8532, 4132));
+        assert_eq!((nas.addresses.len(), nas.is_active, nas.is_expired, nas.is_exit), (2, true, false, true));
+        assert_eq!((nas.expires.as_str(), nas.seen.as_str()), ("2027-06-28T22:00:52+08:00", ""));
+    }
+
+    #[test]
+    fn tells_a_direct_way_from_a_relay() {
+        let pong = |via: &str| read_pong(&format!("pong from nas (100.64.0.2) via {via}")).unwrap();
+        let direct = pong("192.0.2.1:41641 in 59ms");
+        assert_eq!((direct.is_direct, direct.via.as_str(), direct.delay.as_millis()), (true, "192.0.2.1:41641", 59));
+        let relayed = pong("DERP(tok) in 1.204s");
+        assert_eq!((relayed.is_direct, relayed.via.as_str(), relayed.delay.as_millis()), (false, "tok", 1204));
+        assert_eq!(pong("[2001:db8::1]:41641 in 397µs").delay.as_micros(), 397);
+        assert!(!pong("peer relay 192.0.2.9:1 in 5ms").is_direct);
+        assert_eq!(read_pong("direct connection not established"), None);
     }
 
     #[test]

@@ -5,12 +5,13 @@ use anyhow::Context;
 use core_lib::api::{Api, Monitor};
 use core_lib::destination::Destination;
 use core_lib::subscription::now;
-use core_lib::tailscale::{self, FOLDER};
+use core_lib::tailscale::{self, Details, FOLDER, Link, Listed};
 use core_lib::tr;
 use serde_json::Value;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 /// More ports than these are no wish of anybody: some program looks for any that is open.
 const MOST_ASKED: usize = 20;
@@ -26,6 +27,12 @@ pub struct Asked {
     /// Unix seconds of the last time.
     pub at: u64,
 }
+
+/// How long what is known of a device counts, unless it comes or goes: each has to be asked for by itself.
+const KNOWN: Duration = Duration::from_secs(10 * 60);
+/// So many are asked for at once.
+const AT_ONCE: usize = 8;
+static DETAILS: Mutex<Vec<(Listed, Details, Instant)>> = Mutex::new(vec![]);
 
 /// The last first, each port once.
 static ASKED: Mutex<Vec<Asked>> = Mutex::new(vec![]);
@@ -116,9 +123,10 @@ pub fn asked(dir: &Path) -> anyhow::Result<Vec<Asked>> {
     kernel::lock(&ASKED).retain(waits);
     if kernel::lock(&ASKED).iter().any(|a| a.name.is_none()) {
         let devices = kernel::api().and_then(|api| tailscale::devices(&kernel::binary(dir), &client(dir, api)?));
-        for (address, name) in devices.unwrap_or_default() {
+        for device in devices.unwrap_or_default() {
             let mut asked = kernel::lock(&ASKED);
-            asked.iter_mut().filter(|a| a.from == address).for_each(|a| a.name = Some(name.clone()));
+            let from = asked.iter_mut().filter(|a| a.from == device.address);
+            from.for_each(|a| a.name = Some(tailscale::title(&device.name).to_owned()));
         }
     }
     Ok(kernel::lock(&ASKED).clone())
@@ -160,4 +168,46 @@ pub fn ignore_port(dir: &Path, port: u16) -> anyhow::Result<()> {
             s.tailscale_ignored.push(port);
         }
     })
+}
+
+/// The devices of the network with what is known of them. Their traffic is as it was when they were asked for.
+pub fn devices(dir: &Path) -> anyhow::Result<Vec<(Listed, Details)>> {
+    let (binary, api) = (kernel::binary(dir), client(dir, kernel::api()?)?);
+    let listed = tailscale::devices(&binary, &api)?;
+    let known = |device: &Listed| {
+        let details = kernel::lock(&DETAILS);
+        details.iter().find(|(d, _, at)| d == device && at.elapsed() < KNOWN).map(|(_, details, _)| details.clone())
+    };
+    let news: Vec<&Listed> = listed.iter().filter(|d| known(d).is_none()).collect();
+    for some in news.chunks(AT_ONCE) {
+        std::thread::scope(|scope| {
+            for device in some {
+                scope.spawn(|| ask_for(&binary, &api, device));
+            }
+        });
+    }
+    kernel::lock(&DETAILS).retain(|(d, ..)| listed.contains(d));
+    Ok(listed.into_iter().map(|d| (known(&d).unwrap_or_default(), d)).map(|(details, d)| (d, details)).collect())
+}
+
+/// The same for one, as it is now.
+pub fn device(dir: &Path, name: &str) -> anyhow::Result<Option<(Listed, Details)>> {
+    let (binary, api) = (kernel::binary(dir), client(dir, kernel::api()?)?);
+    let Some(listed) = tailscale::devices(&binary, &api)?.into_iter().find(|d| d.name == name) else {
+        return Ok(None);
+    };
+    let details = tailscale::details(&binary, &api, name)?;
+    Ok(Some((listed, details)))
+}
+
+fn ask_for(binary: &Path, api: &Api, device: &Listed) {
+    // One that went meanwhile is not listed the next time.
+    let Ok(details) = tailscale::details(binary, api, &device.name) else { return };
+    let mut all = kernel::lock(&DETAILS);
+    all.retain(|(d, ..)| d.name != device.name);
+    all.push((device.clone(), details, Instant::now()));
+}
+
+pub fn ping(dir: &Path, name: &str) -> anyhow::Result<Option<Link>> {
+    tailscale::ping(&kernel::binary(dir), &client(dir, kernel::api()?)?, name)
 }
