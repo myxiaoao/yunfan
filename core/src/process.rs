@@ -220,9 +220,14 @@ mod tests {
         assert!(is_used(port(all.local_addr())));
         let udp = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
         assert!(is_used(port(udp.local_addr())));
-        let free = port(own.local_addr());
-        drop(own);
-        assert!(!is_used(free));
+        // The other tests take ports too, and may get one that was just let go.
+        let is_free_again = |_| {
+            let own = TcpListener::bind("127.0.0.1:0").unwrap();
+            let free = port(own.local_addr());
+            drop(own);
+            !is_used(free)
+        };
+        assert!((0..20).any(is_free_again));
     }
 
     #[test]
