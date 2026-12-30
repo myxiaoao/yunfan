@@ -1,0 +1,117 @@
+_version: 2
+
+tailscale.title:
+  en: "Tailscale"
+  zh: "Tailscale"
+
+tailscale.join:
+  en: "Join Tailscale (experimental)"
+  zh: "连接 Tailscale（实验）"
+
+tailscale.about:
+  en: "Reach the devices in your Tailscale network without its own app. They cannot reach this Mac unless you open ports to them."
+  zh: "不装官方客户端，也能访问你的 Tailscale 网络里的设备。除非你开放端口，它们不能访问这台电脑。"
+
+tailscale.stopped:
+  en: "Connects once the kernel runs."
+  zh: "内核启动后连接。"
+
+tailscale.preparing:
+  en: "Getting the login page…"
+  zh: "正在获取登录页面…"
+
+tailscale.loginDetail:
+  en: "Log in in your browser. It connects by itself after that."
+  zh: "在浏览器里登录，之后会自动连上。"
+
+tailscale.approval:
+  en: "Logged in. An administrator of the network has to approve this Mac."
+  zh: "已登录，等网络的管理员批准这台电脑。"
+
+tailscale.connecting:
+  en: "Connecting…"
+  zh: "正在连接…"
+
+tailscale.connected:
+  en: "Connected to %{network}. %{reach}"
+  zh: "已连接 %{network}。%{reach}"
+
+tailscale.needsTun:
+  en: "Only apps that use the proxy can reach it while TUN mode is off."
+  zh: "没有开启 TUN 模式时，只有走代理的软件能访问。"
+
+tailscale.lockedDetail:
+  en: "The login was saved while the kernel ran as root, and it cannot read it now. Authorize the kernel to go on."
+  zh: "登录信息是内核以 root 身份保存的，现在读不了。授权内核后恢复。"
+
+tailscale.authorize:
+  en: "Authorize…"
+  zh: "授权…"
+
+tailscale.logIn:
+  en: "Log In…"
+  zh: "登录…"
+
+tailscale.logOut:
+  en: "Log Out…"
+  zh: "退出登录…"
+
+tailscale.logOutNow:
+  en: "Log Out"
+  zh: "退出登录"
+
+tailscale.askLogOut:
+  en: "Log out of Tailscale?"
+  zh: "退出 Tailscale 登录？"
+
+tailscale.askLogOutDetail:
+  en: "This Mac leaves the network and Tailscale is turned off. To come back, turn it on and log in again."
+  zh: "这台电脑会离开这个网络，并关闭 Tailscale。以后要重新打开并登录。"
+
+tailscale.routes:
+  en: "Subnet routes"
+  zh: "子网路由"
+
+tailscale.routesDetail:
+  en: "Also reach the networks your devices share, such as the one at home. Turn it off if the network you are on has the same addresses."
+  zh: "也能访问其他设备共享的网段，例如家里的内网。和当前网络的网段相同时，请关闭。"
+
+tailscale.server:
+  en: "Control server"
+  zh: "控制服务器"
+
+tailscale.official:
+  en: "Tailscale. Enter an address if you run Headscale yourself."
+  zh: "Tailscale 官方。自己搭了 Headscale 的，填写它的地址。"
+
+tailscale.serverPlaceholder:
+  en: "https://… Leave empty for Tailscale"
+  zh: "https://…，留空使用官方"
+
+tailscale.needsLogin:
+  en: "Tailscale needs you to log in"
+  zh: "Tailscale 需要登录"
+
+tailscale.locked:
+  en: "The kernel cannot read the Tailscale login"
+  zh: "内核读不了 Tailscale 的登录信息"
+
+tailscale.ports:
+  en: "Open ports"
+  zh: "允许连入的端口"
+
+tailscale.portsNone:
+  en: "None: your devices cannot reach this Mac. Open ports for screen sharing or remote control, for example."
+  zh: "没有，其他设备不能访问这台电脑。需要远程控制或屏幕共享时再开放。"
+
+tailscale.portsOpen:
+  en: "Every device in the network can reach %{ports}, so these services should ask for a password."
+  zh: "网络里的所有设备都能连接 %{ports}，这些服务自己要有密码。"
+
+tailscale.portsPlaceholder:
+  en: "Such as 5900, 21118. Leave empty for none"
+  zh: "例如 5900, 21118，留空就不开放"
+
+tailscale.comma:
+  en: ", "
+  zh: "、"

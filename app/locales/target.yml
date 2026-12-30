@@ -11,3 +11,7 @@ target.reject:
 target.none:
   en: "No node"
   zh: "没有节点"
+
+target.tailscale:
+  en: "Tailscale"
+  zh: "Tailscale"

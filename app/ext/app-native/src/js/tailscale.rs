@@ -1,0 +1,76 @@
+//! The Tailscale network.
+
+use super::in_dir;
+use crate::tailscale::{self, State};
+use crate::{kernel, settings};
+use nsh_core::prelude::*;
+
+/// How this Mac stands with the network.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct TailscaleState {
+    /// `off`, `stopped` without a kernel, `locked` when the kernel cannot open its keys any more, `login`,
+    /// `approval` while the administrator of the network has to agree, `connecting` or `on`.
+    pub state: String,
+    /// The page to log in at, or empty as long as there is none.
+    pub login: String,
+    /// The name of the network, when it is known.
+    pub network: String,
+}
+
+/// The network of the user's devices, which the kernel is in by itself.
+#[module]
+pub struct Tailscale;
+
+#[module]
+impl Tailscale {
+    /// How it stands. It asks the kernel, which takes a moment.
+    pub async fn state() -> Result<TailscaleState, String> {
+        let state = in_dir(tailscale::state).await?;
+        let known = if let State::Known(known) = &state { known.clone() } else { Default::default() };
+        let state = match state {
+            State::Off => "off",
+            State::Stopped => "stopped",
+            State::Locked => "locked",
+            State::Known(known) => match known.state.as_str() {
+                "Running" => "on",
+                "NeedsLogin" => "login",
+                "NeedsMachineAuth" => "approval",
+                _ => "connecting",
+            },
+        };
+        Ok(TailscaleState { state: state.into(), login: known.login, network: known.network })
+    }
+
+    /// Joins the network, or leaves it for now: this Mac stays logged in. It ends all connections.
+    pub async fn set_on(on: bool) -> Result<(), String> {
+        in_dir(move |dir| tailscale::set_on(dir, on)).await
+    }
+
+    /// Uses the networks its devices share, or not.
+    pub async fn set_routes(on: bool) -> Result<(), String> {
+        in_dir(move |dir| settings::put_to_use(dir, |s| s.tailscale_routes = on)).await
+    }
+
+    /// Lets its devices connect to these ports of this Mac, as in `5900, 21118`, and to no others.
+    pub async fn set_ports(text: String) -> Result<(), String> {
+        in_dir(move |dir| {
+            let ports = core_lib::tailscale::read_ports(&kernel::load_template(dir)?, &text)?;
+            settings::put_to_use(dir, |s| s.tailscale_ports = ports)
+        })
+        .await
+    }
+
+    /// Sets who runs the network: empty for Tailscale itself. Each has a login of its own.
+    pub async fn set_server(address: String) -> Result<(), String> {
+        in_dir(move |dir| {
+            let server = core_lib::tailscale::server(&address)?;
+            settings::put_to_use(dir, |s| s.tailscale_server = server)
+        })
+        .await
+    }
+
+    /// Takes this Mac out of the network, and turns it off.
+    pub async fn log_out() -> Result<(), String> {
+        in_dir(tailscale::log_out).await
+    }
+}

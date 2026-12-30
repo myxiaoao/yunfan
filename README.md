@@ -45,7 +45,7 @@ Yunfan is for Mac users who have several subscriptions and need different apps a
 - **Import**: nodes, policy groups and rules from Clash, mihomo and Surge configs, and rules from Surge modules.
 - **Backups**: made before each change, and exported to a file that a password can encrypt, or kept encrypted on your own WebDAV server.
 - **Command line and AI tools**: view and control Yunfan with the `yunfan` command, MCP or HTTP.
-- **Experimental**: share the proxy with phones, TVs and game consoles, or use the Mac as their gateway, with a separate route for each device; limit the speed of a port.
+- **Experimental**: reach the devices in your Tailscale network without its own app; share the proxy with phones, TVs and game consoles, or use the Mac as their gateway, with a separate route for each device; limit the speed of a port.
 
 Not planned for now: HTTPS decryption (so scripts and rewrites in Surge modules are not imported), override scripts and a config file editor, live sync between Macs (use a backup to move to another one), and Intel Macs.
 

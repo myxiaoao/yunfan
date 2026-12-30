@@ -2,6 +2,10 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。版本号是发布的日期，只会变大，不表示改动的大小：需要留意的变化写在每个版本里。只维护最新的版本。
 
+## [未发布]
+
+- 新增 Tailscale 开关（实验）：不装官方客户端，也能访问自己 Tailscale 网络里的设备，支持子网路由和自己搭的 Headscale。默认关闭，在“设置 → 网络”里打开并登录。其他设备默认不能通过它访问这台电脑，需要远程控制或屏幕共享时，可以只开放指定的端口
+
 ## [2026.12.30]
 
 - Clash 配置和分享链接里的 Snell（v4 到 v6）、NaïveProxy、Hysteria 1 节点，以及经过 ShadowTLS 的 Shadowsocks 和 Snell 节点，现在可以使用，以前会跳过；Surge 配置里的 Snell 和 ShadowTLS 也一样

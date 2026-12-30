@@ -1,4 +1,5 @@
-// Tells once of what will need the user: subscriptions that end or fail, and rule sets and backups that fail.
+// Tells once of what will need the user: subscriptions that end or fail, rule sets and backups that fail, and a
+// Tailscale network that wants another login.
 import { cleanup, Storage } from "nsh";
 import { RuleSets, Subscriptions, Webdav, type RuleSet, type Subscription } from "app-native";
 import { bytes, date } from "./format";
@@ -7,6 +8,7 @@ import type { Page } from "./navigation";
 import { notify } from "./notify";
 import { ruleSets } from "./rule-sets";
 import { subscriptions } from "./subscriptions";
+import { lookAtTailnet, tailnetNeeds } from "./tailscale";
 
 /** A download that failed once may only have met a bad moment. */
 const MAX_FAILURES = 3;
@@ -55,6 +57,7 @@ export function attentionOn(page: Page): string {
     return subscriptions()
       .flatMap((s) => remindersOf(s).map((r) => t("common.because", { what: s.name, why: r.text })))
       .join(t("common.semicolon"));
+  if (page === "settings") return tailnetNeeds();
   const failing = page === "rules" ? failingSets(ruleSets()) : 0;
   return failing ? t("reminders.sets", { sets: counted("ruleSet", failing) }) : "";
 }
@@ -91,6 +94,10 @@ async function remind() {
   const server = await Webdav.get().catch(() => null);
   if (server?.error && server.failures >= MAX_FAILURES)
     keys.push(...tell("webdav", t("webdav.reminder"), [{ key: "webdav", text: server.error }]));
+  // A login ends after some months, and the kernel runs all the time.
+  await lookAtTailnet();
+  const needs = tailnetNeeds();
+  if (needs) keys.push(...tell("tailscale", needs, [{ key: "tailscale", text: t("reminders.tailscale") }]));
   // What is over is forgotten, so it is told when it comes again.
   await Storage.setItem(TOLD, JSON.stringify(keys));
 }

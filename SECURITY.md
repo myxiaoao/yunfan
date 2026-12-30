@@ -43,6 +43,7 @@ chmod 755 ~/Library/Application\ Support/io.github.myxiaoao.yunfan/sing-box
 | 固定线路的端口 | 没有 | 本机的程序，可以设密码 |
 | 内核的控制接口 | 内核运行时打开 | 本机的程序，要有每次启动随机生成的密钥 |
 | 命令行和 AI 工具 | 关闭 | 当前用户的程序，见[说明](docs/agent.md#边界) |
+| Tailscale | 关闭 | 内核会打开 Tailscale 自己的端口，只回应你的网络里的设备；它们只能连接你填写的端口，默认没有，见[说明](docs/guide.md#tailscale) |
 | 局域网共享和网关 | 关闭 | 同一局域网的设备，可以给代理设密码，见[说明](docs/lan.md) |
 
 ## 密码和订阅链接

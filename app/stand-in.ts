@@ -72,6 +72,7 @@ interface State {
   devices: Device[];
   gateway: GatewayState;
   networks: Network[];
+  tailnet: Rust.TailscaleState;
   router: string | null;
   exits: Exit[];
   found: ImportReport;
@@ -222,6 +223,10 @@ export function backend() {
       forwarding: false,
       keepAwake: true,
       authorized: false,
+      tailscale: false,
+      tailscaleServer: "",
+      tailscaleRoutes: false,
+      tailscalePorts: [],
     },
     options: {
       directDns: "https://223.5.5.5/dns-query",
@@ -268,6 +273,7 @@ export function backend() {
       plugged: true,
     },
     networks: [],
+    tailnet: { state: "login", login: "https://login.example/a/1", network: "" },
     router: "00:1b:0c:0d:0e:01",
     exits: [],
     found: {
@@ -623,6 +629,25 @@ export function backend() {
       return { condition: "规则集 cn", path: ["DIRECT"] };
     },
     "Settings.get": () => ({ ...state.settings }),
+    "Tailscale.state": () => (state.settings.tailscale ? state.tailnet : { state: "off", login: "", network: "" }),
+    "Tailscale.setOn": (on: boolean) => {
+      state.settings.tailscale = on;
+    },
+    "Tailscale.setRoutes": (on: boolean) => {
+      state.settings.tailscaleRoutes = on;
+    },
+    "Tailscale.setPorts": (text: string) => {
+      if (text.includes("7890")) throw new Error("不能开放云帆自己的端口：7890");
+      state.settings.tailscalePorts = text.split(",").filter(Boolean).map(Number);
+    },
+    "Tailscale.setServer": (address: string) => {
+      if (address && !address.includes("://")) throw new Error("请填写 https:// 开头的网址");
+      state.settings.tailscaleServer = address;
+    },
+    "Tailscale.logOut": () => {
+      state.calls.push("log out");
+      state.settings.tailscale = false;
+    },
     "Settings.setTun": (on: boolean) => {
       state.settings.tun = on;
     },

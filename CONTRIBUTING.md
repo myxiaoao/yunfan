@@ -53,6 +53,7 @@ SING_BOX=/path/to/sing-box cargo test takes_what -- --ignored
 SING_BOX=/path/to/sing-box cargo test keeps_going -- --ignored
 SING_BOX=/path/to/sing-box cargo test opens_sites -- --ignored
 SING_BOX=/path/to/sing-box cargo test keeps_to_the -- --ignored
+SING_BOX=/path/to/sing-box cargo test joins_a -- --ignored
 # 改动内核的更新后运行：用一个旧版本启动，再下载最新版替换它
 OLD_SING_BOX=/path/to/older/sing-box cargo test replaces_one -- --ignored
 ```

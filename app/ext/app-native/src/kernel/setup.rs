@@ -210,12 +210,22 @@ fn with_facts<R>(
     let router = (settings.tun && settings.public_dns).then(system_dns::of_network);
     let running = kernel().is_some().then(|| std::fs::read(dir.join(CONFIG_FILE)).ok()).flatten();
     let running: Option<Value> = running.and_then(|bytes| serde_json::from_slice(&bytes).ok());
+    // The same port as before, or the config would be another one.
+    let port = || match running.as_ref().and_then(tailscale::port) {
+        Some(port) => Ok(port),
+        None => TcpListener::bind("127.0.0.1:0")?.local_addr().map(|a| a.port()),
+    };
+    let is_in = settings.tailscale && crate::tailscale::is_open(dir);
+    let (server, routes) = (settings.tailscale_server.as_str(), settings.tailscale_routes);
+    let tailnet =
+        is_in.then(port).transpose()?.map(|port| Tailnet { server, routes, ports: &settings.tailscale_ports, port });
     let facts = Facts {
         dir,
         now: now(),
         tun: settings.tun.then(|| Tun { block_ipv6: settings.block_ipv6, router: router.flatten() }),
         share: settings.share,
         login: settings.login.as_ref(),
+        tailnet,
         addresses: &lan::addresses(),
         places: &services::places(dir),
         api,

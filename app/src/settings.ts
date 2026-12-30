@@ -33,6 +33,10 @@ const [settings, setSettings] = state<SettingsState>({
   forwarding: false,
   keepAwake: true,
   authorized: false,
+  tailscale: false,
+  tailscaleServer: "",
+  tailscaleRoutes: false,
+  tailscalePorts: [],
 });
 /** What the window looks like: as the system does, or always the same. */
 export type Appearance = Parameters<typeof setColorScheme>[0];
@@ -99,6 +103,7 @@ export type Subject =
   | "ports"
   | "share"
   | "networks"
+  | "tailscale"
   | "delay-way"
   | "delay-test"
   | "rule-sets"

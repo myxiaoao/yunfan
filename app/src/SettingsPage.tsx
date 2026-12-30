@@ -47,6 +47,7 @@ import {
 } from "./settings";
 import { matches } from "./search";
 import { PLACES, wordsOf, type Place } from "./setting-places";
+import { TailscaleGroup } from "./TailscaleGroup";
 import { Button, Tile } from "./ui/button";
 import { Choices, Tabs } from "./ui/choice";
 import { confirm } from "./ui/dialog";
@@ -248,6 +249,7 @@ function Network() {
         <PortRow />
         <TerminalRow />
       </Settings>
+      <TailscaleGroup />
       <NetworksGroup />
     </>
   );

@@ -28,6 +28,7 @@ use core_lib::log::Search;
 use core_lib::process::{Memory, Process, holder_of, memory_of, new_addresses, stop_leftover};
 use core_lib::slots::{self, Slots};
 use core_lib::subscription::{Store, now, write_private};
+use core_lib::tailscale::{self, Tailnet};
 use core_lib::tr;
 use core_lib::visit::{self, Problem};
 use core_lib::{health, lan, lookup, options, ports, rule_groups, rules, sleep, system_dns};

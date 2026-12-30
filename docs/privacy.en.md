@@ -19,6 +19,7 @@ Besides your own nodes and subscription links, Yunfan only connects to other ser
 | `ipinfo.io`, `www.cloudflare.com` | When you choose “Check Exits and Services” | To find the exit IP, country and city of nodes |
 | `api.openai.com`, `claude.ai`, `www.netflix.com`, `www.tiktok.com`, `www.youtube.com` | When you choose “Check Exits and Services” | To see whether these services are available where a node is, without signing in |
 | `223.5.5.5` (Alibaba’s DNS) | While the kernel runs | To look up domains that connect directly. You can change it. With “Use public DNS”, it is the DNS server of the system too |
+| The servers of Tailscale, or the control server you entered, and the relays it names | While the kernel runs with “Join Tailscale” on | To log in and to find your devices. Encrypted traffic goes through the relays when there is no direct way. The kernel turns off the log uploads of Tailscale |
 | The WebDAV server you entered | Once “Back Up over WebDAV” is set up: when you back up, by hand, daily or weekly, and when you restore | Keeps backups, encrypted on this Mac before they are uploaded |
 
 When a subscription cannot be downloaded directly, Yunfan tries again through a node or the system proxy, and the provider sees their IP.
@@ -36,6 +37,7 @@ All of it is in `~/Library/Application Support/io.github.myxiaoao.yunfan`:
 - Traffic of the last 90 days by date, node and app, without the addresses visited
 - LAN sharing: the IP address, the traffic of each day and the last use of devices that used the proxy, for 90 days; and the names you give devices, with their MAC or IP address
 - Switching by network: the names of the networks you set up, and the MAC addresses of their routers
+- The Tailscale login, which is not part of a backup; only root can read it while the kernel runs as root
 - The exits found for nodes: IP address, region and which services work
 - The cache of the kernel, which has domains, the fake IP addresses given to them, and the IP addresses found for them in the last day
 - How often each rule matched

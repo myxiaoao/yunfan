@@ -7,6 +7,7 @@ use crate::options;
 use crate::ports;
 use crate::rules::{REJECT, rules, target};
 use crate::subscription::Subscription;
+use crate::tailscale;
 use crate::tr;
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
@@ -336,7 +337,7 @@ fn check_name(template: &Value, old: Option<&str>, name: &str) -> Result<()> {
     if name.is_empty() {
         bail!(tr!("请填写策略组名称", "Enter a name for the policy group"));
     }
-    if name == REJECT || name == config::EMPTY_GROUP || name.contains(NODE_MARK) {
+    if [REJECT, config::EMPTY_GROUP, tailscale::TAG].contains(&name) || name.contains(NODE_MARK) {
         bail!(tr!("不能使用这个名称：{name}", "This name cannot be used: {name}"));
     }
     if old == Some(name) {

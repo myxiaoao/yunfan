@@ -9,6 +9,7 @@ use crate::lan::{self, Login, Share};
 use crate::ports::{self, Port};
 use crate::slots::{self, Slots};
 use crate::subscription::Subscription;
+use crate::tailscale::{self, Tailnet};
 use crate::{kernel, rule_groups, rule_sets, rules};
 use anyhow::Result;
 use serde_json::{Value, json};
@@ -28,6 +29,7 @@ pub struct Facts<'a> {
     pub tun: Option<Tun>,
     pub share: Share,
     pub login: Option<&'a Login>,
+    pub tailnet: Option<Tailnet<'a>>,
     /// Those of this Mac in its networks.
     pub addresses: &'a [Ipv4Addr],
     /// Where the nodes come out, for groups that go by that.
@@ -88,6 +90,9 @@ pub fn draft<'a>(mut template: Value, facts: &Facts<'a>, inner: impl FnMut(u16) 
     }
     // After that, as only a TUN that is left can take what other devices send on.
     lan::share(&mut template, facts.share, facts.addresses, facts.login);
+    if let Some(tailnet) = &facts.tailnet {
+        tailscale::join(&mut template, tailnet, facts.api);
+    }
     template["experimental"] = json!({
         "clash_api": {
             "external_controller": format!("127.0.0.1:{}", facts.api.port),

@@ -6,7 +6,7 @@
 //! the groups by their names.
 
 use crate::tr;
-use crate::{groups, ports, rule_groups, rule_sets};
+use crate::{groups, ports, rule_groups, rule_sets, tailscale};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 
@@ -552,6 +552,9 @@ fn parts(rule: &Value) -> (String, String) {
         Some("direct") => return (tr!("直连模式", "Direct mode"), String::new()),
         _ => {}
     }
+    if let Some(words) = tailscale::describe(rule) {
+        return (words, String::new());
+    }
     let rule = bare(rule);
     let fields = || rule.as_object().into_iter().flatten().filter(|(name, _)| *name != "invert");
     match (fields().count(), fields().next()) {
@@ -583,6 +586,11 @@ pub fn explain(rule: &str) -> String {
     let condition = rule.split(" => ").next().unwrap_or(rule);
     if condition == FINAL {
         return others();
+    }
+    for field in ["preferred_by", "inbound"] {
+        if condition.split(' ').next() == Some(&format!("{field}={}", tailscale::TAG)) {
+            return describe(&json!({ (field): [tailscale::TAG] }));
+        }
     }
     for (mode, words) in [("global", tr!("全局模式", "Global mode")), ("direct", tr!("直连模式", "Direct mode"))]
     {

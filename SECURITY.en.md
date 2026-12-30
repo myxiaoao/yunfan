@@ -43,6 +43,7 @@ All of these are off by default, or only accept connections from this Mac:
 | Ports with a fixed route | None | Programs on this Mac; you can set a password |
 | The control interface of the kernel | Open while the kernel runs | Programs on this Mac with the secret, which is random at each start |
 | Command line and AI tools | Off | Programs of the current user, see [its limits](docs/agent.en.md#limits) |
+| Tailscale | Off | The kernel opens Tailscale’s own port and only answers devices in your network; they can only connect to the ports you enter, none by default, see [the guide](docs/guide.en.md#tailscale) |
 | LAN sharing and the gateway | Off | Devices in the same network; you can set a password for the proxy, see [LAN devices](docs/lan.en.md) |
 
 ## Passwords and subscription links

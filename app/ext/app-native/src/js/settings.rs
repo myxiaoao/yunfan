@@ -165,6 +165,14 @@ pub struct SettingsState {
     pub keep_awake: bool,
     /// Whether the kernel may run as root, which a TUN needs.
     pub authorized: bool,
+    /// Whether the kernel is in the user's Tailscale network.
+    pub tailscale: bool,
+    /// Who runs that, or empty for Tailscale itself.
+    pub tailscale_server: String,
+    /// Whether to use the networks that its devices share.
+    pub tailscale_routes: bool,
+    /// The ports of this Mac that its devices may connect to.
+    pub tailscale_ports: Vec<u32>,
 }
 
 /// The app's settings. The kernel follows them when it starts.
@@ -200,6 +208,10 @@ impl Settings {
                 forwarding: core_lib::lan::is_forwarding(),
                 keep_awake: settings.keep_awake,
                 authorized: settings::is_authorized(dir),
+                tailscale: settings.tailscale,
+                tailscale_server: settings.tailscale_server,
+                tailscale_routes: settings.tailscale_routes,
+                tailscale_ports: settings.tailscale_ports.into_iter().map(u32::from).collect(),
             })
         })
         .await

@@ -4058,3 +4058,57 @@ test("lists on the first page what moved the most, and how much of the subscript
   await app.press("id:see-all-subscriptions");
   await app.waitFor("id:update-A");
 });
+
+test("joins the Tailscale network with a switch, and says what it waits for", async () => {
+  const { state, options } = backend();
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-settings");
+  await app.waitFor("id:tailscale");
+  // Off as the app comes, with nothing else to set.
+  expect(app.layout("id:tailscale-routes")).toBeNull();
+  await app.press("id:tailscale");
+  await app.waitFor("id:tailscale-login");
+  expect(state.settings.tailscale).toBe(true);
+  await app.press("id:tailscale-routes");
+  await app.waitUntil(() => state.settings.tailscaleRoutes);
+  // Nothing is open to its devices until the user says so, and never the app's own proxy.
+  await app.press("id:edit-tailscale-ports");
+  await app.type("id:tailscale-ports", "7890");
+  await app.press("id:save-tailscale-ports");
+  await app.waitFor("text:不能开放云帆自己的端口：7890");
+  await app.clear("id:tailscale-ports");
+  await app.type("id:tailscale-ports", "5900, 21118");
+  await app.press("id:save-tailscale-ports");
+  await app.waitUntil(() => app.layout("id:tailscale-ports") === null);
+  expect(state.settings.tailscalePorts).toEqual([5900, 21118]);
+  // A server of the user's own. What is wrong with it is told at the field, which stays.
+  await app.press("id:edit-tailscale-server");
+  await app.type("id:tailscale-server", "hs.example");
+  await app.press("id:save-tailscale-server");
+  await app.waitFor("text:请填写 https:// 开头的网址");
+  await app.clear("id:tailscale-server");
+  await app.type("id:tailscale-server", "https://hs.example");
+  await app.press("id:save-tailscale-server");
+  await app.waitUntil(() => app.layout("id:tailscale-server") === null);
+  expect(state.settings.tailscaleServer).toBe("https://hs.example");
+  // The login was in the browser.
+  state.tailnet = { state: "on", login: "", network: "home.example" };
+  await app.clock!.runFor(3000);
+  await app.waitFor("id:tailscale-logout");
+  expect(app.texts().some((s) => s.includes("已连接 home.example") && s.includes("走代理的软件"))).toBe(true);
+  app.onDialog(() => "退出登录");
+  await app.press("id:tailscale-logout");
+  await app.waitUntil(() => !state.settings.tailscale);
+  expect(state.calls).toContain("log out");
+  await app.waitUntil(() => app.layout("id:tailscale-routes") === null);
+});
+
+test("tells that the Tailscale network wants another login", async () => {
+  const { state, options } = backend();
+  const told: string[] = [];
+  const nsh = { "Notifications.show": (n: { title: string }) => void told.push(n.title) };
+  state.settings.tailscale = true;
+  const app = await open("./src/Preview.tsx", { ...options, modules: { ...options.modules, nsh } });
+  await app.clock!.runFor(2 * 60_000 + 1000);
+  await app.waitUntil(() => told.includes("Tailscale 需要登录"));
+});

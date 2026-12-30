@@ -26,6 +26,10 @@ export const PLACES: Place[] = [
     "settingsForms.port": "7890 port http socks5 混合端口",
     "settingsForms.terminal": "命令行 terminal https_proxy export 复制",
   }),
+  ...at("network", "tailscale.title", {
+    "tailscale.join": "tailnet headscale wireguard 组网 异地 内网 nas 登录",
+    "tailscale.ports": "tailscale 远程控制 屏幕共享 vnc rustdesk ssh 端口 连入 开放",
+  }),
   ...at("network", "networksGroup.title", { "networksGroup.byNetwork": "wifi 公司 家里 路由器 自动 模式" }),
   ...at("sharing", "portsGroup.title", {
     "portsGroup.ports": "添加端口 密码 限速 规则",

@@ -7,6 +7,7 @@ import { bytes, date } from "./format";
 import { splitTag } from "./groups";
 import { t } from "./i18n";
 import { PageBar } from "./PageBar";
+import { isWithoutNode } from "./names";
 import { targetName } from "./rules";
 import { keepLooking } from "./seen";
 import { SpeedCard } from "./SpeedCard";
@@ -169,7 +170,7 @@ export const nameOfProgram = (s: Share) => s.name || t("trafficView.unknown");
 
 /** By its own name, as the groups may be others by now. */
 export function wayOfNode(s: Share): Way {
-  if (s.name === "DIRECT") return "direct";
+  if (isWithoutNode(s.name)) return "direct";
   return s.name === "REJECT" ? "blocked" : "node";
 }
 

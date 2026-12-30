@@ -7,12 +7,14 @@ use core_lib::lan::{Login, Share};
 use core_lib::networks::{self, Network};
 use core_lib::ports::{self, Limit, Port};
 use core_lib::subscription::{Store, Subscription};
+use core_lib::tailscale::Tailnet;
 use core_lib::{names, rule_groups, rule_sets, rules};
 use serde_json::{Value, json};
 use std::net::Ipv4Addr;
 use std::path::Path;
 
 const NOW: u64 = 1_000;
+const TAILNET: Tailnet = Tailnet { server: "", routes: true, ports: &[], port: 3 };
 
 fn subscriptions() -> Vec<Subscription> {
     let mut store = Store::default();
@@ -51,6 +53,15 @@ fn config(tun: Option<Tun>, share: Share) -> (Value, String, Vec<Port>) {
 }
 
 fn drafted(template: Value, tun: Option<Tun>, share: Share) -> (Value, String, Vec<Port>) {
+    with_tailnet(template, tun, share, None)
+}
+
+fn with_tailnet(
+    template: Value,
+    tun: Option<Tun>,
+    share: Share,
+    tailnet: Option<Tailnet>,
+) -> (Value, String, Vec<Port>) {
     let dir = Path::new("/nowhere");
     let places = Places::from([("A / JP".to_owned(), Place { country: "JP".into(), services: vec![] })]);
     let login = Login { user: "u".into(), password: "p".into() };
@@ -60,6 +71,7 @@ fn drafted(template: Value, tun: Option<Tun>, share: Share) -> (Value, String, V
         tun,
         share,
         login: Some(&login),
+        tailnet,
         addresses: &[Ipv4Addr::new(192, 0, 2, 5)],
         places: &places,
         api: &Api { port: 1, secret: "s".into() },
@@ -92,7 +104,8 @@ fn keys(value: &Value, all: &mut Vec<String>) {
 
 #[test]
 fn leaves_no_key_of_the_app_in_the_config() {
-    let (config, ..) = config(Some(Tun { block_ipv6: true, router: None }), Share::Gateway);
+    let tun = Some(Tun { block_ipv6: true, router: None });
+    let (config, ..) = with_tailnet(template(), tun, Share::Gateway, Some(TAILNET));
     let mut found = vec![];
     keys(&config, &mut found);
     let own = [
@@ -109,6 +122,7 @@ fn leaves_no_key_of_the_app_in_the_config() {
         "networks",
         "names",
         "lan",
+        "tailscale",
         "rule_groups",
         "paused_groups",
     ];
@@ -117,7 +131,7 @@ fn leaves_no_key_of_the_app_in_the_config() {
     // What the template has of them, or this would say nothing.
     let mut before = vec![];
     keys(&template(), &mut before);
-    for key in own.iter().filter(|key| !["from", "lan"].contains(key)) {
+    for key in own.iter().filter(|key| !["from", "lan", "tailscale"].contains(key)) {
         assert!(before.iter().any(|b| b == key), "{key}");
     }
 }
@@ -191,6 +205,7 @@ fn leaves_a_config_with_names_alone() {
             tun: Some(Tun::default()),
             share: Share::Off,
             login: None,
+            tailnet: Some(TAILNET),
             addresses: &[],
             places: &places,
             api: &api,
@@ -236,4 +251,65 @@ fn keeps_devices_out_of_this_mac() {
     assert!(!looks.is_empty() && looks.iter().all(|r| r["server"] == "cn"));
     let (without, ..) = config(Some(Tun::default()), Share::Off);
     assert!(!without["route"]["rules"].to_string().contains("127.0.0.0/8"));
+}
+
+#[test]
+fn leads_to_the_tailnet_and_lets_nothing_in() {
+    let tun = || Some(Tun { block_ipv6: true, router: None });
+    let make = |tun, share| with_tailnet(template(), tun, share, Some(TAILNET)).0;
+    for (share, tun) in [(Share::Off, tun()), (Share::Gateway, tun()), (Share::Proxy, None)] {
+        let config = make(tun, share);
+        let rules = config["route"]["rules"].as_array().unwrap();
+        let at = |what: &dyn Fn(&Value) -> bool| rules.iter().position(what);
+        let way = at(&|r| r["preferred_by"][0] == "TAILSCALE").unwrap();
+        // None of its devices gets to what listens to this Mac only.
+        let guard = at(&|r| r["inbound"][0] == "TAILSCALE").unwrap();
+        assert_eq!((&rules[guard]["action"], &rules[way]["outbound"]), (&json!("reject"), &json!("TAILSCALE")));
+        // The usual rules send its addresses out directly, in each mode, and IPv6 is refused.
+        let others = [
+            at(&|r| r["clash_mode"] == "direct" || r["rules"][0]["clash_mode"] == "direct"),
+            at(&|r| r["no_drop"] == true),
+            at(&|r| r["outbound"] == "DIRECT" && r["ip_cidr"].to_string().contains("100.64.0.0/10")),
+        ];
+        assert!(guard < way && others.into_iter().flatten().all(|other| way < other), "{share:?}");
+        // Until it is connected, what is for it goes nowhere.
+        assert_eq!(rules[way + 1]["ip_cidr"], json!(["100.64.0.0/10", "fd7a:115c:a1e0::/48"]));
+        assert_eq!(rules[way + 1]["action"], "reject");
+        // A port that leads one way leads nowhere else.
+        let port = at(&|r| r["inbound"][0].as_str().is_some_and(|i| i.starts_with("port-"))).unwrap();
+        assert!(port < way);
+        // Whoever may use the proxy is not in the network by that.
+        let guests = at(&|r| r["action"] == "reject" && r["rules"].to_string().contains("preferred_by"));
+        assert_eq!(guests.is_some(), share != Share::Off);
+        assert!(guests.is_none_or(|guests| guests < way));
+        assert_eq!(config["endpoints"][0]["state_directory"], "tailscale/tailscale");
+        assert_eq!(core_lib::tailscale::port(&config), Some(3));
+        // The names of the user count more than those of the network, and these more than false addresses.
+        let dns = config["dns"]["rules"].as_array().unwrap();
+        let first = |what: &str| dns.iter().position(|r| r.to_string().contains(what)).unwrap();
+        assert!(first("nas.example") < first("preferred_by") && first("preferred_by") < first("HTTPS"));
+    }
+    // What the user opens comes first, and never the ports of the app, which may be others by now.
+    let open = Tailnet { ports: &[5900, 7890, 7901], ..TAILNET };
+    let config = with_tailnet(template(), tun(), Share::Off, Some(open)).0;
+    let rules = config["route"]["rules"].as_array().unwrap();
+    let at = rules.iter().position(|r| r["inbound"][0] == "TAILSCALE").unwrap();
+    assert_eq!((&rules[at]["port"], &rules[at]["outbound"]), (&json!([5900]), &json!("DIRECT")));
+    assert_eq!(rules[at]["ip_cidr"], json!(["127.0.0.1/32", "::1/128"]));
+    assert_eq!(rules[at + 1], json!({ "inbound": ["TAILSCALE"], "action": "reject" }));
+    // Another server has keys of its own.
+    let own = Tailnet { server: "https://hs.example", ..TAILNET };
+    let config = with_tailnet(template(), None, Share::Off, Some(own)).0;
+    assert_eq!(config["endpoints"][0]["control_url"], "https://hs.example");
+    assert_ne!(config["endpoints"][0]["state_directory"], "tailscale/tailscale");
+    let without = drafted(template(), tun(), Share::Gateway).0;
+    assert!(without.get("endpoints").is_none() && !without.to_string().contains("TAILSCALE"));
+}
+
+#[test]
+fn says_in_words_what_the_tailnet_takes() {
+    assert_eq!(rules::explain("preferred_by=TAILSCALE => route(TAILSCALE)"), "Tailscale 网络");
+    let said = "inbound=TAILSCALE port=5900 ip_cidr=[127.0.0.1/32 ::1/128] => route(DIRECT)";
+    assert_eq!(rules::explain(said), "来自 Tailscale 的连接");
+    assert_eq!(rules::describe(&json!({ "inbound": ["TAILSCALE"], "action": "reject" })), "来自 Tailscale 的连接");
 }

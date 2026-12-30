@@ -13,6 +13,7 @@ pub mod ports;
 pub mod rules;
 pub mod settings;
 pub mod subscriptions;
+pub mod tailscale;
 pub mod traffic;
 pub mod webdav;
 

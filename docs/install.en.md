@@ -82,9 +82,10 @@ Yunfan looks for new versions of itself and of the kernel once a day, and notifi
 
 1. Turn off “Open Yunfan at login” in “Settings → General”.
 2. If this Mac is a gateway for other devices, set “Settings → Ports & Sharing → LAN devices” back to “Off”, which restores the forwarding setting of the system.
-3. If you used TUN mode, choose “Revoke…” in “Settings → Kernel & Nodes”. Otherwise a kernel that can run as root stays in the data folder.
-4. Quit Yunfan. This turns off the system proxy.
-5. Delete the app:
+3. If you used Tailscale, choose “Log Out…” in “Settings → Network”. Otherwise this Mac stays in the list of your devices.
+4. If you used TUN mode, choose “Revoke…” in “Settings → Kernel & Nodes”. Otherwise a kernel that can run as root stays in the data folder.
+5. Quit Yunfan. This turns off the system proxy.
+6. Delete the app:
 
    ```bash
    brew uninstall --cask yunfan          # keeps subscriptions, rules and settings

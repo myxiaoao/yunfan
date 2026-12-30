@@ -25,11 +25,12 @@ const AUTHORIZE: &str = r#"on run argv
 set kernel to quoted form of item 1 of argv
 do shell script "/usr/sbin/chown root:admin " & kernel & " && /bin/chmod 4750 " & kernel with prompt (item 2 of argv) with administrator privileges
 end run"#;
-/// Gives the kernel back to the user.
+/// Gives the kernel back to the user, and what only root could open of what it wrote.
 const REVOKE: &str = r#"on run argv
 set kernel to quoted form of item 1 of argv
 set owner to quoted form of item 2 of argv
-do shell script "/usr/sbin/chown " & owner & ":staff " & kernel & " && /bin/chmod 755 " & kernel with prompt (item 3 of argv) with administrator privileges
+set keys to quoted form of item 4 of argv
+do shell script "/usr/sbin/chown " & owner & ":staff " & kernel & " && /bin/chmod 755 " & kernel & " && if [ -d " & keys & " ]; then /usr/sbin/chown -R -P " & owner & ":staff " & keys & "; fi" with prompt (item 3 of argv) with administrator privileges
 end run"#;
 
 static SETTINGS: Mutex<()> = Mutex::new(());
@@ -70,6 +71,14 @@ pub struct Settings {
     pub forwards: bool,
     /// Whether this Mac stays awake while it is a gateway and has power.
     pub keep_awake: bool,
+    /// Whether the kernel is in the user's Tailscale network.
+    pub tailscale: bool,
+    /// Who runs that, or empty for Tailscale itself.
+    pub tailscale_server: String,
+    /// Whether to use the networks that its devices share.
+    pub tailscale_routes: bool,
+    /// The ports of this Mac that its devices may connect to.
+    pub tailscale_ports: Vec<u16>,
 }
 
 impl Default for Settings {
@@ -95,6 +104,10 @@ impl Default for Settings {
             login: None,
             keep_awake: true,
             forwards: false,
+            tailscale: false,
+            tailscale_server: String::new(),
+            tailscale_routes: false,
+            tailscale_ports: vec![],
         }
     }
 }
@@ -129,8 +142,20 @@ pub fn put_to_use(dir: &Path, f: impl FnOnce(&mut Settings)) -> anyhow::Result<(
 
 /// The settings that need a permission, give one or change the system, which stay as they are when
 /// others come from a backup.
-const OF_THIS_MAC: [&str; 8] =
-    ["tun", "public_dns", "system_proxy", "agent", "agent_usage", "share", "login", "forwards"];
+const OF_THIS_MAC: [&str; 12] = [
+    "tun",
+    "public_dns",
+    "system_proxy",
+    "agent",
+    "agent_usage",
+    "share",
+    "login",
+    "forwards",
+    "tailscale",
+    "tailscale_server",
+    "tailscale_routes",
+    "tailscale_ports",
+];
 
 /// What a backup keeps.
 pub fn preferences(dir: &Path) -> anyhow::Result<Value> {
@@ -262,7 +287,8 @@ pub fn revoke(dir: &Path) -> anyhow::Result<()> {
     let kernel = binary(dir);
     let owner = std::fs::metadata(dir)?.uid().to_string();
     let question = tr!("云帆要撤销内核的 root 权限。", "Yunfan wants to take the root permission of the kernel back.");
-    let error = ask_administrator(REVOKE, &[kernel.as_os_str(), owner.as_ref(), question.as_ref()])?;
+    let keys = dir.join(core_lib::tailscale::FOLDER);
+    let error = ask_administrator(REVOKE, &[kernel.as_os_str(), owner.as_ref(), question.as_ref(), keys.as_os_str()])?;
     if is_authorized_file(&kernel) { Err(refused(&tr!("撤销授权", "Revoking"), &error)) } else { Ok(()) }
 }
 

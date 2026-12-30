@@ -28,13 +28,14 @@ pub fn write(dir: &Path) -> anyhow::Result<String> {
     let groups = api.as_ref().and_then(|a| a.groups().ok()).unwrap_or_default();
     let mode = api.as_ref().and_then(|a| a.mode().ok()).unwrap_or_default();
     text.push(tr!(
-        "内核：{}，root 权限{}，TUN {}，系统代理{}，共享 {}",
-        "Kernel: {}, root permission {}, TUN {}, system proxy {}, sharing {}",
+        "内核：{}，root 权限{}，TUN {}，系统代理{}，共享 {}，Tailscale {}",
+        "Kernel: {}, root permission {}, TUN {}, system proxy {}, sharing {}, Tailscale {}",
         if api.is_some() { tr!("运行中", "running") } else { tr!("没有运行", "not running") },
         is_on(settings::is_authorized(dir)),
         is_on(settings.tun),
         is_on(settings.system_proxy),
-        serde_json::to_value(settings.share)?.as_str().unwrap_or_default()
+        serde_json::to_value(settings.share)?.as_str().unwrap_or_default(),
+        is_on(settings.tailscale)
     ));
     let usable = |s: &core_lib::subscription::Subscription| s.nodes.iter().filter(|n| n.outbound.is_ok()).count();
     text.push(tr!(

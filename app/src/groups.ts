@@ -2,7 +2,7 @@
 import type { Group, Member } from "app-native";
 import { t } from "./i18n";
 import { groups, mainWay } from "./kernel";
-import { NOWHERE, targetName } from "./names";
+import { isWithoutNode, NOWHERE, targetName } from "./names";
 import { subscriptions } from "./subscriptions";
 import type { Way } from "./ui/way";
 
@@ -121,7 +121,7 @@ export function shortList(group: Group, limit: number): Member[] {
 
 /** A member in two lines: its name, and the subscription it is from or the node it leads to. */
 export function linesOf(name: string): { title: string; source: string } {
-  if (name === "DIRECT") return { title: targetName(name), source: t("groups.direct") };
+  if (isWithoutNode(name)) return { title: targetName(name), source: t("groups.direct") };
   if (name === NOWHERE) return { title: targetName(name), source: t("groups.refused") };
   const node = nodeBehind(name);
   if (node !== name) return { title: name, source: t("groups.now", { name: linesOf(node).title }) };
@@ -180,7 +180,7 @@ export function nodeBehind(name: string): string {
 /** Whether what is sent to this name goes through a node, straight on, or nowhere. */
 export function kindOfWay(name: string): Way {
   const end = nodeBehind(name);
-  if (end === "DIRECT") return "direct";
+  if (isWithoutNode(end)) return "direct";
   return end === "REJECT" || end === NOWHERE ? "blocked" : "node";
 }
 

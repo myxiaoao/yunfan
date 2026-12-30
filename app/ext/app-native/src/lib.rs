@@ -24,13 +24,14 @@ mod services;
 mod settings;
 mod speed;
 mod subscriptions;
+mod tailscale;
 mod updates;
 
 use js::{
     agent::Agent, agent::Exits, backups::Backups, codes::Codes, devices::Devices, devices::Gateway, imports::Imports,
     kernel::Kernel, menu_bar::MenuBar, networks::Networks, policies::Policies, ports::Ports, rules::RuleSets,
-    rules::Rules, settings::Settings, settings::Updates, subscriptions::Subscriptions, traffic::Traffic,
-    webdav::Webdav,
+    rules::Rules, settings::Settings, settings::Updates, subscriptions::Subscriptions, tailscale::Tailscale,
+    traffic::Traffic, webdav::Webdav,
 };
 use nsh_core::prelude::*;
 
@@ -47,5 +48,6 @@ fn native(registry: &mut Registry) {
         .module::<Devices>()
         .module::<Gateway>()
         .module::<Networks>()
+        .module::<Tailscale>()
         .module::<MenuBar>();
 }

@@ -23,6 +23,7 @@ use crate::rule_groups;
 use crate::rule_sets;
 use crate::rules;
 use crate::subscription::Subscription;
+use crate::tailscale;
 use crate::tr;
 use anyhow::{Context, Result, bail};
 use fancy_regex::Regex;
@@ -112,13 +113,22 @@ pub fn build(template: &Value, subscriptions: &[Subscription], skipped: &[Skippe
     }
     outbounds.extend(hulls);
     config["outbounds"] = Value::Array(outbounds);
+    // Before the names of the user, which count more.
+    let tailnet = tailscale::open(&mut config);
     names::open(&mut config)?;
     refuse_ipv6(&mut config);
+    // It has IPv6 too. The ports with a way of their own come first, as they lead nowhere else.
+    if let Some(ports) = &tailnet {
+        tailscale::lead(&mut config, ports);
+    }
     ports::open(&mut config)?;
     let guests = lan::open(&mut config)?;
     devices::open(&mut config, guests.is_some(), &groups::locked(template))?;
     if let Some(guests) = guests {
         lan::keep_out(&mut config, &guests)?;
+        if tailnet.is_some() {
+            tailscale::keep_out(&mut config, &guests);
+        }
     }
     // The kernel's own check does not see this, and it would end over it.
     if let Some(name) = rule_sets::missing(&config) {
@@ -319,6 +329,7 @@ pub fn is_added(rule: &Value) -> bool {
         || inbound.starts_with(ports::MARK)
         || inbound.starts_with(lan::MARK)
         || devices::is_way(rule)
+        || tailscale::is_way(rule)
         || is_ipv6_rule(rule)
 }
 

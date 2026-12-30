@@ -1360,3 +1360,36 @@ fn takes_each_change() {
     assert!(covered.iter().any(|c| c.key.contains(r#"["set"]"#) && c.by == ["规则集 more"]), "{covered:?}");
     stop();
 }
+
+/// The kernel takes the config with a Tailscale network, and goes on when nobody answers for that. Needs the kernel
+/// only, as `takes_each_change`.
+#[test]
+#[ignore]
+fn joins_a_tailnet() {
+    use crate::tailscale::{State, log_out, set_on, state};
+    let dir = tempfile::tempdir().unwrap();
+    let dir = dir.path();
+    let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    crate::rules::change(dir, |t| options::set_port(t, port)).unwrap();
+    // Nothing of this test is to reach Tailscale itself.
+    let server = "http://127.0.0.1:9".to_owned();
+    settings::change(dir, |s| s.tailscale_server = server).unwrap();
+    start(dir).unwrap();
+    assert_eq!(state(dir).unwrap(), State::Off);
+    assert!(log_out(dir).is_err());
+    set_on(dir, true).unwrap();
+    let State::Known(known) = state(dir).unwrap() else { panic!("the kernel says nothing") };
+    assert!(!known.state.is_empty() && known.state != "Running", "{known:?}");
+    // Its port stays, so a change of the rules alone still leaves the kernel as it is.
+    let config = || std::fs::read(dir.join(CONFIG_FILE)).unwrap();
+    let before = config();
+    crate::rules::change(dir, |t| rules::add(t, "domain", "more.example", "DIRECT", "", "")).unwrap();
+    assert_eq!(config(), before);
+    settings::put_to_use(dir, |s| s.tailscale_routes = true).unwrap();
+    assert_ne!(config(), before);
+    assert!(dir.join(core_lib::tailscale::FOLDER).is_dir() && crate::tailscale::is_open(dir));
+    set_on(dir, false).unwrap();
+    assert_eq!(state(dir).unwrap(), State::Off);
+    assert!(!String::from_utf8(config()).unwrap().contains("TAILSCALE"));
+    halt();
+}

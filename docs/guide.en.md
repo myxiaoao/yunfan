@@ -132,6 +132,25 @@ In “Settings → Network → Switch by network”, set a mode and a route for 
 
 Yunfan recognizes a network by the MAC address of its router, as macOS only tells the name of a Wi-Fi network to apps with the location permission.
 
+## Tailscale
+
+> Experimental, and may still change.
+
+Turn on “Settings → Network → Join Tailscale”, choose “Log In…” and log in in your browser. You can then reach the devices in your Tailscale network. It is off by default. The Tailscale app is not needed: the kernel is a device of the network by itself. It stays connected as long as Yunfan runs, and after a restart you need not log in again.
+
+- Reach devices by their IP address or full name, such as `nas.example.ts.net`. The short name `nas` works in apps that use the proxy. In TUN mode it is up to macOS whether it is found, so the full name is the safe choice.
+- Rules and modes do not matter to it, and “Connections” shows it as Tailscale. Only apps that use the proxy can reach the network while TUN mode is off.
+- **One way by default.** The other devices cannot reach this Mac through it. What was blocked is in “Connections → Closed”.
+- **Open ports**: for remote control or screen sharing from your phone, enter the ports of those services, such as 5900 for screen sharing, or 21118 for direct connections of RustDesk. Every device in the network can then connect to them, also to services that only listen to this Mac, so they should ask for a password. The services see `127.0.0.1` as the source. The ports of Yunfan itself cannot be opened.
+- LAN devices that use this Mac as proxy or gateway do not get into the Tailscale network either.
+- **Subnet routes**: reach the networks your devices share, such as the one at home. Off by default. Turn it off when the network you are on has the same addresses.
+- **Control server**: if you run Headscale yourself, enter its address. Another server needs a login of its own, and the one before is kept for when you go back.
+- The switch only disconnects; you stay logged in. “Log Out…” takes this Mac out of the network and turns the switch off. Yunfan notifies you when the login has ended.
+- Turning it on or off, or changing these settings, makes the kernel load its config again, which closes the connections. Each time that happens, these devices take about ten seconds to come back. Other sites do not.
+- Exit nodes, Tailscale SSH and Taildrop are not supported. Do not send files to this Mac with Taildrop, as Yunfan does not show them.
+- If you have TUN mode leave `100.64.0.0/10` alone for the Tailscale app, there is nothing to change: Yunfan ignores that while its own Tailscale is on.
+- Do not use it together with the Tailscale app: each would be a device of its own, and both want the same addresses.
+
 ## Import and backups
 
 Both are in “Settings → Data & Tools”:
