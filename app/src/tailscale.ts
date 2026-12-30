@@ -16,12 +16,19 @@ const [tailnet, setTailnet] = state<TailscaleState | null>(null);
 export { tailnet };
 
 let looking = false;
+/** Whether something changed while the kernel was asked, so its answer is of before. */
+let isOld = false;
 /** Asks the kernel, which takes a moment: not again before it has answered. */
 export async function lookAtTailnet() {
   if (looking) return;
   looking = true;
   try {
-    setTailnet(await Tailscale.state());
+    let now: TailscaleState;
+    do {
+      isOld = false;
+      now = await Tailscale.state();
+    } while (isOld);
+    setTailnet(now);
   } catch {
     // The kernel may only be about to start or to load its config again.
     setTailnet(null);
@@ -47,6 +54,8 @@ const act = (action: () => Promise<unknown>) =>
   change("tailscale", async () => {
     await action();
     setTailnet(null);
+    setOwnDevice(null);
+    isOld = true;
     void lookAtTailnet();
   });
 
@@ -199,19 +208,32 @@ const decide = (action: () => Promise<unknown>) =>
 export const allowPort = (port: number, from: string) => decide(() => Tailscale.allowPort(port, from));
 export const ignorePort = (port: number) => decide(() => Tailscale.ignorePort(port));
 
-/** Does what the button of a notification says, when it is one about a port. Whether the window has anything to show. */
-export function answerPort(id: string, action: string | null): boolean {
+const PATIENCE_MS = 30_000;
+/** Another change can take some seconds, and a button of a notification cannot wait for that by itself. */
+async function untilIdle() {
+  for (const end = Date.now() + PATIENCE_MS; changing() && Date.now() < end;)
+    await new Promise((done) => setTimeout(done, 200));
+}
+
+/** Does what the button of a notification says, when it is one about a port. Whether the window has anything to show:
+ * also that it did not work. */
+export async function answerPort(id: string, action: string | null): Promise<boolean> {
   if (!id.startsWith(PORT) || !action) return true;
   // The address can have colons of its own.
   const [port = "", ...from] = id.slice(PORT.length).split(":");
-  void (action === "allow" ? allowPort(Number(port), from.join(":")) : ignorePort(Number(port)));
-  return action === "allow";
+  await untilIdle();
+  const isDone = await (action === "allow" ? allowPort(Number(port), from.join(":")) : ignorePort(Number(port)));
+  return action === "allow" || !isDone;
 }
 
-/** What needs the user for the network to work; empty when nothing does. */
-export function tailnetNeeds(of: TailscaleState | null = tailnet()): string {
-  if (of?.state === "login") return t("tailscale.needsLogin");
-  if (of?.state === "locked") return t("tailscale.locked");
-  if (askedPorts().length) return askedPorts().map(asksFor).join(t("common.semicolon"));
+/** What its login needs of the user; empty when nothing does. */
+export function loginNeeds(): string {
+  const state = tailnet()?.state;
+  if (state === "login") return t("tailscale.needsLogin");
+  if (state === "locked") return t("tailscale.locked");
   return loginEnds() && t("tailscale.ends");
 }
+
+/** What needs the user, for the network to work or its devices; empty when nothing does. */
+export const tailnetNeeds = () =>
+  [loginNeeds(), ...askedPorts().map(asksFor)].filter((need) => need !== "").join(t("common.semicolon"));

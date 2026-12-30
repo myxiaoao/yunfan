@@ -337,7 +337,11 @@ impl Monitor {
                     chain: c.chains,
                     rule: c.rule,
                     start: c.start,
-                    source: format!("{}:{}", m.source_ip, m.source_port),
+                    source: match m.source_ip.contains(':') {
+                        // As the kernel's log has it, and as it can be read again.
+                        true => format!("[{}]:{}", m.source_ip, m.source_port),
+                        false => format!("{}:{}", m.source_ip, m.source_port),
+                    },
                     address: m.destination_ip,
                     network: m.network,
                     upload_rate: rate(c.upload, up),

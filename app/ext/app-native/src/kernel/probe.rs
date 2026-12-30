@@ -125,6 +125,11 @@ pub(super) fn note_no_address(line: &str) {
     all.push((node.to_owned(), why));
 }
 
+/// Nodes of the same names can have other servers now.
+pub(super) fn forget_no_address() {
+    lock(&NO_ADDRESS).clear();
+}
+
 pub fn no_address(node: &str) -> Option<NoAddress> {
     lock(&NO_ADDRESS).iter().find(|(known, _)| known == node).map(|(_, why)| *why)
 }

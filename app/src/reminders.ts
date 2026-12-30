@@ -8,7 +8,7 @@ import type { Page } from "./navigation";
 import { notify } from "./notify";
 import { ruleSets } from "./rule-sets";
 import { subscriptions } from "./subscriptions";
-import { askedPorts, loginEnds, lookAtOwnDevice, lookAtTailnet, tailnetNeeds } from "./tailscale";
+import { loginEnds, loginNeeds, lookAtOwnDevice, lookAtTailnet, tailnetNeeds } from "./tailscale";
 
 /** A download that failed once may only have met a bad moment. */
 const MAX_FAILURES = 3;
@@ -97,7 +97,8 @@ async function remind() {
   // A login ends after some months, and the kernel runs all the time.
   await lookAtTailnet();
   await lookAtOwnDevice();
-  const needs = askedPorts().length ? "" : tailnetNeeds();
+  // The ports have notifications of their own.
+  const needs = loginNeeds();
   const ends = loginEnds();
   // The day is part of it: the next login ends too.
   const need = {

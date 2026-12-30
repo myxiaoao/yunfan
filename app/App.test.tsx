@@ -4234,9 +4234,11 @@ test("tells a week before the login to the Tailscale network ends", async () => 
     state.settings.tailscale = true;
     state.tailnet = { state: "on", login: "", network: "home.example" };
     state.tailnetDevices[0]!.expires = new Date(Date.now() + days * 24 * 60 * 60_000).toISOString();
+    // One that waits for an answer is told of by itself, and hides nothing.
+    state.askedPorts = [{ port: 22, udp: false, device: "phone", from: "100.64.0.3", at: Date.now() }];
     const app = await open("./src/Preview.tsx", { ...options, modules: { ...options.modules, nsh } });
     await app.clock!.runFor(2 * 60_000 + 1000);
-    expect(told).toEqual([...titles]);
+    expect(told.filter((title) => !title.includes("想连接端口"))).toEqual([...titles]);
   }
 });
 
@@ -4301,10 +4303,11 @@ test("lists the devices of the Tailscale network with their connections", async 
   Object.assign(state.settings, { tailscale: true, autoStart: true });
   state.tailnet = { state: "on", login: "", network: "home.example" };
   const incoming = { ...connection, id: "in", source: "100.64.0.3:5000", host: "127.0.0.1:5900", process: "" };
+  const incoming6 = { ...incoming, id: "in6", source: "[fd7a:115c:a1e0::3]:5000", host: "::1:5901" };
   const through = { ...incoming, id: "through", host: "a.example:443" };
   const outgoing = { ...connection, id: "out", host: "nas.home.example:443", chain: ["TAILSCALE"] };
   const beyond = { ...connection, id: "far", host: "10.0.0.8:80", chain: ["TAILSCALE"] };
-  const connections = [connection, incoming, through, outgoing, beyond];
+  const connections = [connection, incoming, incoming6, through, outgoing, beyond];
   state.poll = () => ({ upload: 0, download: 0, uploadRate: 0, downloadRate: 0, connections });
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:page-connections");
@@ -4320,6 +4323,7 @@ test("lists the devices of the Tailscale network with their connections", async 
   expect(at("nas")).toBeLessThan(at("curl 连接它的端口 443"));
   expect(at("curl 连接它的端口 443")).toBeLessThan(at("phone"));
   expect(at("phone")).toBeLessThan(at("连接这台电脑的端口 5900"));
+  expect(at("phone")).toBeLessThan(at("连接这台电脑的端口 5901"));
   expect(at("phone")).toBeLessThan(at("经这台电脑访问 a.example:443"));
   expect(at("共享的网段")).toBeLessThan(at("curl 连接 10.0.0.8:80"));
   expect(texts).toContain("上次 2026-01-02 " + new Date("2026-01-02T03:04:05Z").toTimeString().slice(0, 5));

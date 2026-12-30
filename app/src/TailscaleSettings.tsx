@@ -47,8 +47,9 @@ export function TailscaleSettings() {
   };
   const exitText = () => {
     if (!settings().tailscaleExit) return t("tailscale.exitAbout");
-    // It is offered once the network lets it.
-    return ownDevice()?.exit === false ? t("tailscale.exitWaits") : t("tailscale.exitOn");
+    // It is offered once the network lets it, and nothing is known while the kernel loads its config.
+    if (!ownDevice()) return t("tailscale.exitAbout");
+    return ownDevice()!.exit ? t("tailscale.exitOn") : t("tailscale.exitWaits");
   };
   const isServing = () =>
     settings().tailscalePorts.length > 0 || settings().tailscaleNetworks.length > 0 || settings().tailscaleExit;
@@ -95,6 +96,7 @@ export function TailscaleSettings() {
             </If>
             <Switch id="tailscale" label={t("tailscale.join")} on={isOn()} onChange={setTailscale} />
           </Row>
+          <ProblemOf subject="authorize" />
           <If when={!tailscaleDraft()}>
             <ProblemOf subject="tailscale" />
           </If>

@@ -158,6 +158,7 @@ static WAITS: Mutex<Option<Instant>> = Mutex::new(None);
 /// throws out whoever works on this Mac from afar: that waits until they are gone.
 pub fn update_due(dir: &Path) -> anyhow::Result<bool> {
     if !load(dir)?.iter().any(Subscription::is_due) {
+        *lock(&WAITS) = None;
         return Ok(false);
     }
     {

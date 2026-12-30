@@ -1433,6 +1433,8 @@ fn joins_a_tailnet() {
     ask(5902);
     assert_eq!((waiting(), ports()), (vec![], [true, true, false]));
     assert!(allow(dir, port, "100.64.0.9").is_err());
+    // Nor what nobody asks for any more, as from a notification that stayed.
+    assert!(allow(dir, 5903, "100.64.0.9").is_err() && allow(dir, 5902, "100.64.0.7").is_err());
     // That was for one device: another still has to ask, and is let in beside it.
     let devices =
         || settings::load(dir).unwrap().tailscale_only[&5900].iter().map(|g| g.name.clone()).collect::<Vec<_>>();

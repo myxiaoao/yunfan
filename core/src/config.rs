@@ -115,6 +115,13 @@ pub fn build(template: &Value, subscriptions: &[Subscription], skipped: &[Skippe
     config["outbounds"] = Value::Array(outbounds);
     // Before the names of the user, which count more.
     let has_tailnet = tailscale::open(&mut config);
+    if has_tailnet && config["outbounds"].as_array().into_iter().flatten().any(|o| o["tag"] == tailscale::TAG) {
+        bail!(tr!(
+            "先给策略组「{}」换个名称，Tailscale 要用这个名称",
+            "Rename the policy group “{}” first: Tailscale needs this name",
+            tailscale::TAG
+        ));
+    }
     names::open(&mut config)?;
     refuse_ipv6(&mut config);
     // It has IPv6 too. The ports with a way of their own come first, as they lead nowhere else.
@@ -132,11 +139,14 @@ pub fn build(template: &Value, subscriptions: &[Subscription], skipped: &[Skippe
     if guests.is_some() {
         devices::open(&mut config, &of_lan, &locked)?;
     }
-    if let Some(guests) = guests {
-        lan::keep_out(&mut config, &guests, &lan::itself())?;
+    if let Some(guests) = &guests {
+        lan::keep_out(&mut config, guests, &lan::itself())?;
         if has_tailnet {
-            tailscale::keep_out(&mut config, &guests);
+            tailscale::keep_out(&mut config, guests);
         }
+    }
+    if has_tailnet {
+        tailscale::lead_names(&mut config, &names::steps(template), guests.as_ref());
     }
     // The kernel's own check does not see this, and it would end over it.
     if let Some(name) = rule_sets::missing(&config) {

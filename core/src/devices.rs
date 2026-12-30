@@ -6,6 +6,7 @@ use crate::config::{is_added, tag_prefix};
 use crate::groups;
 use crate::ports::rename_node;
 use crate::rules::{self, REJECT, mode_of, rules, rules_mut, target};
+use crate::tailscale::is_of_tailnet;
 use crate::tr;
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
@@ -38,7 +39,7 @@ pub fn list(template: &Value) -> Vec<Device> {
 
 /// Keeps what the user says of a device. One with nothing said is forgotten.
 pub fn save(template: &mut Value, device: &Device) -> Result<()> {
-    if device.key.parse::<Ipv4Addr>().is_err() && !is_mac(&device.key) {
+    if device.key.parse::<Ipv4Addr>().is_err() && !is_mac(&device.key) && !is_of_tailnet(&device.key) {
         bail!(tr!("不认识这个设备：{}", "Unknown device: {}", device.key));
     }
     let device = Device { name: device.name.trim().to_owned(), ..device.clone() };
@@ -50,6 +51,17 @@ pub fn save(template: &mut Value, device: &Device) -> Result<()> {
         None if is_plain => {}
         None => all.push(device),
     }
+    store(template, &all)
+}
+
+/// Forgets those of the Tailscale network: in another one their addresses are of others.
+pub fn forget_tailnet(template: &mut Value) -> Result<()> {
+    let mut all = list(template);
+    all.retain(|d| !is_of_tailnet(&d.key));
+    store(template, &all)
+}
+
+fn store(template: &mut Value, all: &[Device]) -> Result<()> {
     let template = template.as_object_mut().context(tr!("模板格式错误", "The template is damaged"))?;
     match all.is_empty() {
         true => drop(template.shift_remove(KEY)),
@@ -220,7 +232,14 @@ mod tests {
         save(&mut t, &device(MAC, " 电视 ", "TV")).unwrap();
         save(&mut t, &device("192.168.1.9", "", "REJECT")).unwrap();
         assert_eq!(list(&t)[0], device(MAC, "电视", "TV"));
-        assert!(save(&mut t, &device("tv", "", "")).is_err());
+        assert!(
+            save(&mut t, &device("tv", "", "")).is_err() && save(&mut t, &device("2001:db8::1", "", "TV")).is_err()
+        );
+        // One of the Tailscale network can have an address of IPv6 alone.
+        save(&mut t, &device("fd7a:115c:a1e0::3", "", "TV")).unwrap();
+        assert_eq!(list(&t).len(), 3);
+        forget_tailnet(&mut t).unwrap();
+        assert_eq!(list(&t).len(), 2);
         assert!(groups::remove(&mut t, "TV").unwrap_err().to_string().contains("电视"));
         save(&mut t, &device(MAC, "", "")).unwrap();
         save(&mut t, &device("192.168.1.9", "", "")).unwrap();

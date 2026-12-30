@@ -33,8 +33,8 @@ function App() {
   };
 
   Application.on("reopen", show);
-  Notifications.on("press", ({ id, action }) => {
-    if (!answerPort(id, action)) return;
+  Notifications.on("press", async ({ id, action }) => {
+    if (!(await answerPort(id, action))) return;
     if (id === "tailnet-new") showTailnet();
     else openNews(id);
     show();

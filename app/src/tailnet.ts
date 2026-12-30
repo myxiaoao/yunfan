@@ -62,7 +62,8 @@ export async function askDevices(names?: string[]) {
   await Promise.all(Array.from({ length: AT_ONCE }, next));
 }
 
-const ipOf = (pair: string) => pair.slice(0, pair.lastIndexOf(":"));
+/** The address of a pair with a port; one of IPv6 can be in brackets. */
+const ipOf = (pair: string) => pair.slice(0, pair.lastIndexOf(":")).replace(/^\[|\]$/g, "");
 /** What to call the device a connection is from; empty for another. */
 export const tailnetDeviceAt = (source: string) =>
   tailnetDevices()?.find((d) => d.addresses.includes(ipOf(source)))?.title ?? "";
@@ -71,7 +72,7 @@ export const tailnetDeviceAt = (source: string) =>
 export const isFromTailnet = (c: Connection) => tailnetDeviceAt(c.source) !== "";
 
 /** Whether one of those is for this Mac, and does not only go through it: the kernel says so by its loopback address. */
-export const isToThisMac = (c: Connection) => ["127.0.0.1", "[::1]"].includes(ipOf(c.host));
+export const isToThisMac = (c: Connection) => ["127.0.0.1", "::1"].includes(ipOf(c.host));
 
 /** The open connections of a device, in both directions. */
 export const connectionsOf = (d: TailnetDevice) =>

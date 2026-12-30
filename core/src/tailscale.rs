@@ -190,10 +190,7 @@ pub(crate) fn lead(config: &mut Value) -> Result<()> {
         // The kernel would connect them to programs that listen to this Mac only, and to its own proxy.
         json!({ "inbound": [TAG], "action": "reject" })
     });
-    rules.push(json!({ "preferred_by": [TAG], "action": "route", "outbound": TAG }));
-    // It takes some seconds to connect. The usual rules would send this to the router meanwhile, and what goes on over
-    // UDP would stay there.
-    rules.push(json!({ "ip_cidr": ranges(), "action": "reject" }));
+    rules.extend(ways());
     config::put_first(config, rules);
     Ok(())
 }
@@ -263,10 +260,34 @@ pub fn read_ports(template: &Value, text: &str) -> Result<Vec<u16>> {
 
 /// Leaves the network to this Mac: whoever may use its proxy is not in it by that.
 pub(crate) fn keep_out(config: &mut Value, guests: &Value) {
+    config::put_first(config, vec![refusal(guests)]);
+}
+
+fn refusal(guests: &Value) -> Value {
     let mut conditions = guests.as_array().cloned().unwrap_or_default();
     conditions.push(json!({ "preferred_by": [TAG] }));
-    let rule = json!({ "type": "logical", "mode": "and", "rules": conditions, "action": "reject" });
-    config::put_first(config, vec![rule]);
+    json!({ "type": "logical", "mode": "and", "rules": conditions, "action": "reject" })
+}
+
+/// Sends there, too, what the user has a name for. A program that uses the proxy asks by that name, and where it leads
+/// is only known after these `steps`. Whoever is kept out of the network stays out.
+pub(crate) fn lead_names(config: &mut Value, steps: &[Value], guests: Option<&Value>) {
+    let is_exit = is_exit(config);
+    let Some(rules) = config["route"]["rules"].as_array_mut() else { return };
+    let Some(at) = rules.iter().rposition(|r| steps.contains(r)) else { return };
+    let others = is_exit.then(|| json!([{ "inbound": [TAG] }]));
+    let kept_out = guests.into_iter().chain(&others).map(refusal);
+    let lead = kept_out.chain(ways()).collect::<Vec<_>>();
+    rules.splice(at + 1..at + 1, lead);
+}
+
+/// To its devices. It takes some seconds to connect: the usual rules would send this to the router meanwhile, and what
+/// goes on over UDP would stay there.
+fn ways() -> [Value; 2] {
+    [
+        json!({ "preferred_by": [TAG], "action": "route", "outbound": TAG }),
+        json!({ "ip_cidr": ranges(), "action": "reject" }),
+    ]
 }
 
 /// Whether a rule is one of those above.

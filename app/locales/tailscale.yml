@@ -9,8 +9,8 @@ tailscale.join:
   zh: "连接 Tailscale（实验）"
 
 tailscale.about:
-  en: "Reach the devices in your Tailscale network without its own app. They cannot reach this Mac unless you open ports to them."
-  zh: "不装官方客户端，也能访问你的 Tailscale 网络里的设备。除非你开放端口，它们不能访问这台电脑。"
+  en: "Reach the devices in your Tailscale network without its own app. They cannot reach the services on this Mac unless you open ports to them."
+  zh: "不装官方客户端，也能访问你的 Tailscale 网络里的设备。除非你开放端口，它们不能访问这台电脑上的服务。"
 
 tailscale.stopped:
   en: "Connects once the kernel runs."
@@ -65,8 +65,8 @@ tailscale.askLogOut:
   zh: "退出 Tailscale 登录？"
 
 tailscale.askLogOutDetail:
-  en: "This Mac leaves the network and Tailscale is turned off. To come back, turn it on and log in again."
-  zh: "这台电脑会离开这个网络，并关闭 Tailscale。以后要重新打开并登录。"
+  en: "This Mac leaves the network and Tailscale is turned off. Ports, shared networks and the exit node close too, and are there again once you log in to the same network."
+  zh: "这台电脑会离开这个网络，并关闭 Tailscale。开放的端口、共享的网段和出口节点也会收起，重新登录同一个网络后恢复。"
 
 tailscale.routes:
   en: "Subnet routes"
@@ -101,8 +101,8 @@ tailscale.ports:
   zh: "允许连入的端口"
 
 tailscale.portsNone:
-  en: "None: your devices cannot reach this Mac. Open ports for screen sharing or remote control, for example."
-  zh: "没有，其他设备不能访问这台电脑。需要远程控制或屏幕共享时再开放。"
+  en: "None: your devices cannot reach the services on this Mac. A port you add is open to every device at once; you can choose devices after that. Services should ask for a password."
+  zh: "没有，其他设备不能访问这台电脑上的服务。填写的端口保存后马上对所有设备开放，之后可以改成只给指定的设备。服务自己要有密码。"
 
 tailscale.portsOpen:
   en: "Your devices can reach these ports, so the services there should ask for a password. New ports are open to every device; choose who may connect below."
@@ -117,12 +117,12 @@ tailscale.asks:
   zh: "「%{device}」想连接端口 %{port}"
 
 tailscale.asked:
-  en: "Blocked (last: %{time}). If you allow it, only this device can reach the port."
-  zh: "已拦下，最近一次是%{time}。允许后，只有这台设备能连接它。"
+  en: "Blocked (last: %{time}). If you allow it, this device can reach the port over TCP and UDP."
+  zh: "已拦下，最近一次是%{time}。允许后，这台设备能用 TCP 和 UDP 连接它。"
 
 tailscale.asksDetail:
-  en: "Blocked. If you allow it, only this device can reach the port. You can let others in later in Settings."
-  zh: "已拦下。允许后，只有这台设备能连接这个端口，以后可以在设置里改。"
+  en: "Blocked. If you allow it, this device can reach the port over TCP and UDP. Nothing changes for other devices."
+  zh: "已拦下。允许后，这台设备能用 TCP 和 UDP 连接这个端口，其他设备不受影响。"
 
 tailscale.asksMany:
   en: "Devices in Tailscale want to connect to %{count} ports"
@@ -261,5 +261,5 @@ tailscale.newThrough:
   zh: "它能使用你共享的网段或出口节点。不认识的话，在 Tailscale 管理后台移除它。"
 
 tailscale.newNothing:
-  en: "It cannot reach this Mac. If you do not know it, remove it in the Tailscale admin console."
-  zh: "它不能访问这台电脑。不认识的话，在 Tailscale 管理后台移除它。"
+  en: "It cannot reach the services on this Mac. If you do not know it, remove it in the Tailscale admin console."
+  zh: "它不能访问这台电脑上的服务。不认识的话，在 Tailscale 管理后台移除它。"

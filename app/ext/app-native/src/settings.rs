@@ -1,6 +1,7 @@
 //! The app's settings, and the permission a TUN needs.
 
 use crate::changes;
+use crate::gateway;
 use crate::journal;
 use crate::kernel::{self, binary, lock};
 use anyhow::{Context, anyhow, bail};
@@ -13,6 +14,7 @@ use core_lib::tr;
 use core_lib::{system_dns, system_proxy, takeover};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
@@ -89,6 +91,10 @@ pub struct Settings {
     pub tailscale_networks: Vec<String>,
     /// Whether they may go to the internet through it.
     pub tailscale_exit: bool,
+    /// The network all this is for, as its server and its name; empty before the first login.
+    pub tailscale_network: String,
+    /// The same for the networks this Mac was in before: nobody of another is to get in by it.
+    pub tailscale_others: BTreeMap<String, Grants>,
     /// The addresses of the devices that are no news; `None` before the first look at the network.
     pub tailscale_known: Option<Vec<String>>,
     /// Whether this Mac stays awake while they may need it and it has power.
@@ -126,13 +132,65 @@ impl Default for Settings {
             tailscale_ignored: vec![],
             tailscale_networks: vec![],
             tailscale_exit: false,
+            tailscale_network: String::new(),
+            tailscale_others: BTreeMap::new(),
             tailscale_known: None,
             tailscale_awake: true,
         }
     }
 }
 
+/// What the devices of a Tailscale network may use here.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Grants {
+    ports: Vec<u16>,
+    only: Only,
+    ignored: Vec<u16>,
+    networks: Vec<String>,
+    exit: bool,
+}
+
 impl Settings {
+    /// Swaps what the devices may use for this.
+    fn grant(&mut self, grants: Grants) -> Grants {
+        Grants {
+            ports: std::mem::replace(&mut self.tailscale_ports, grants.ports),
+            only: std::mem::replace(&mut self.tailscale_only, grants.only),
+            ignored: std::mem::replace(&mut self.tailscale_ignored, grants.ignored),
+            networks: std::mem::replace(&mut self.tailscale_networks, grants.networks),
+            exit: std::mem::replace(&mut self.tailscale_exit, grants.exit),
+        }
+    }
+
+    /// Puts away what the devices of the network may use, for when this Mac is back in it.
+    pub fn leave_tailnet(&mut self) {
+        self.tailscale_known = None;
+        let network = std::mem::take(&mut self.tailscale_network);
+        // Set before the first login, it is for the network to come.
+        if !network.is_empty() {
+            let grants = self.grant(Grants::default());
+            if grants != Grants::default() {
+                self.tailscale_others.insert(network, grants);
+            }
+        }
+    }
+
+    /// Notes the network this Mac is in, with what was put away for it. Whether it is a new one after another.
+    pub fn enter_tailnet(&mut self, network: &str) -> bool {
+        if self.tailscale_network == network {
+            return false;
+        }
+        self.leave_tailnet();
+        network.clone_into(&mut self.tailscale_network);
+        let Some(before) = self.tailscale_others.remove(network) else { return !self.tailscale_others.is_empty() };
+        let now = self.grant(before);
+        if now != Grants::default() {
+            self.grant(now);
+        }
+        false
+    }
+
     /// Whether devices of the Tailscale network use this Mac for something.
     pub fn serves_tailnet(&self) -> bool {
         let is_used = !self.tailscale_ports.is_empty() || !self.tailscale_networks.is_empty() || self.tailscale_exit;
@@ -161,19 +219,33 @@ pub fn change(dir: &Path, f: impl FnOnce(&mut Settings)) -> anyhow::Result<()> {
 
 /// Changes what the kernel follows, or leaves it as it was when the kernel does not go on with it.
 pub fn put_to_use(dir: &Path, f: impl FnOnce(&mut Settings)) -> anyhow::Result<()> {
-    let before = load(dir)?;
-    change(dir, f)?;
+    let mut both = None;
+    change(dir, |s| {
+        let before = s.clone();
+        f(s);
+        both = Some((before, s.clone()));
+    })?;
     kernel::apply(dir).inspect_err(|_| {
-        drop(journal::failed(
-            &tr!("设置没有改回去", "The settings could not be changed back"),
-            change(dir, |s| *s = before),
-        ))
+        let back = both.map_or(Ok(()), |(before, after)| change_back(dir, &before, &after));
+        // It was read for the config that did not come to be.
+        gateway::note_settings(dir);
+        drop(journal::failed(&tr!("设置没有改回去", "The settings could not be changed back"), back));
     })
+}
+
+/// Undoes one change, and leaves what others changed since.
+fn change_back(dir: &Path, before: &Settings, after: &Settings) -> anyhow::Result<()> {
+    let (before, after) = (serde_json::to_value(before)?, serde_json::to_value(after)?);
+    let mut now = serde_json::to_value(load(dir)?)?;
+    let changed = before.as_object().into_iter().flatten().filter(|(key, value)| after[key.as_str()] != **value);
+    changed.for_each(|(key, value)| now[key] = value.clone());
+    let settings: Settings = serde_json::from_value(now)?;
+    change(dir, |s| *s = settings)
 }
 
 /// The settings that need a permission, give one or change the system, which stay as they are when
 /// others come from a backup.
-const OF_THIS_MAC: [&str; 18] = [
+const OF_THIS_MAC: [&str; 20] = [
     "tun",
     "public_dns",
     "system_proxy",
@@ -190,6 +262,8 @@ const OF_THIS_MAC: [&str; 18] = [
     "tailscale_ignored",
     "tailscale_networks",
     "tailscale_exit",
+    "tailscale_network",
+    "tailscale_others",
     "tailscale_known",
     "tailscale_awake",
 ];
@@ -347,6 +421,36 @@ fn refused(what: &str, error: &str) -> anyhow::Error {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lets_nobody_of_another_network_in() {
+        let mut s = Settings { tailscale_ports: vec![5900], tailscale_exit: true, ..Settings::default() };
+        // What was set before the first login is for the network that comes.
+        s.leave_tailnet();
+        assert!(!s.enter_tailnet(" home") && s.tailscale_ports == [5900] && s.tailscale_exit);
+        // Another login to the same network, as when the one before ends.
+        s.leave_tailnet();
+        assert!(s.tailscale_ports.is_empty() && !s.tailscale_exit);
+        assert!(!s.enter_tailnet(" home") && s.tailscale_ports == [5900] && s.tailscale_exit);
+        // Another network, with or without logging out first.
+        assert!(s.enter_tailnet(" work") && s.tailscale_ports.is_empty() && !s.tailscale_exit);
+        s.tailscale_ports = vec![22];
+        s.leave_tailnet();
+        assert!(!s.enter_tailnet(" home") && s.tailscale_ports == [5900]);
+        assert!(!s.enter_tailnet(" work") && s.tailscale_ports == [22] && !s.enter_tailnet(" work"));
+    }
+
+    #[test]
+    fn undoes_one_change_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let dir = dir.path();
+        let before = Settings { tailscale_ports: vec![22], ..Settings::default() };
+        let after = Settings { tailscale_ports: vec![], ..before.clone() };
+        change(dir, |s| *s = Settings { tailscale_known: Some(vec!["100.64.0.3".into()]), ..after.clone() }).unwrap();
+        change_back(dir, &before, &after).unwrap();
+        let now = load(dir).unwrap();
+        assert_eq!((now.tailscale_ports, now.tailscale_known.unwrap().len()), (vec![22], 1));
+    }
 
     #[test]
     fn needs_no_settings_to_give_the_proxy_back() {

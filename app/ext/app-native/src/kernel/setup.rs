@@ -42,11 +42,13 @@ pub(super) fn follow_network(dir: &Path) {
         *moved = None;
         return;
     }
+    // A new address that the rules do not know is one by which others get past them.
+    let is_exposed = active.own.as_ref().is_some_and(|before| now.iter().any(|a| !before.contains(a)));
     let since = match moved.take() {
         Some((addresses, since)) if addresses == now => since,
         _ => Instant::now(),
     };
-    if since.elapsed() < SETTLED {
+    if since.elapsed() < SETTLED && !is_exposed {
         *moved = Some((now, since));
         return;
     }
@@ -54,7 +56,10 @@ pub(super) fn follow_network(dir: &Path) {
     if !MOVING.swap(true, Ordering::Relaxed) {
         let dir = dir.to_owned();
         std::thread::spawn(move || {
-            let _ = journal::failed(&tr!("更换局域网地址失败", "Could not change the LAN address"), apply(&dir));
+            let changed = journal::failed(&tr!("更换局域网地址失败", "Could not change the LAN address"), apply(&dir));
+            if changed.is_err() {
+                std::thread::sleep(SETTLED);
+            }
             MOVING.store(false, Ordering::Relaxed);
         });
     }
@@ -282,6 +287,9 @@ pub(super) fn write_config(dir: &Path, api: &Api, test: &TestEntry) -> anyhow::R
 
 pub(super) fn put_in((active, next_end): (Active, Option<u64>)) {
     relays::release(&active.ports);
+    if self::active().nodes.print != active.nodes.print {
+        probe::forget_no_address();
+    }
     *lock(&NEXT_END) = next_end;
     *lock(&ACTIVE) = Arc::new(active);
 }

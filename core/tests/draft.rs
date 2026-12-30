@@ -418,6 +418,38 @@ fn sends_a_device_of_the_tailnet_one_way() {
 }
 
 #[test]
+fn leads_names_of_the_user_to_the_tailnet() {
+    let mut t = template();
+    names::write(&mut t, "nas.example 100.64.0.2").unwrap();
+    for (is_exit, share) in [(false, Share::Off), (true, Share::Off), (true, Share::Gateway)] {
+        let config = with_tailnet(t.clone(), None, share, Some(Tailnet { is_exit, ..TAILNET })).0;
+        let rules = config["route"]["rules"].as_array().unwrap();
+        let step =
+            rules.iter().position(|r| r["action"] == "resolve" && r.to_string().contains("nas.example")).unwrap();
+        // Only then it is known that it leads there, and the usual rules would send it out directly.
+        let way = step + rules[step..].iter().position(|r| r["preferred_by"][0] == "TAILSCALE").unwrap();
+        assert_eq!((&rules[way]["outbound"], &rules[way + 1]["action"]), (&json!("TAILSCALE"), &json!("reject")));
+        // Whoever is kept out does not get in by the name.
+        let kept_out = &rules[step + 1..way];
+        assert!(kept_out.iter().all(|r| r["action"] == "reject" && r.to_string().contains("preferred_by")));
+        assert_eq!(kept_out.len(), usize::from(is_exit) + usize::from(share != Share::Off));
+    }
+}
+
+#[test]
+fn wants_its_name_for_itself() {
+    let mut t = template();
+    t["outbounds"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({ "type": "selector", "tag": "TAILSCALE", "outbounds": ["DIRECT"] }));
+    let facts = |t: &Value| core_lib::config::build(t, &subscriptions(), &[]).map(drop);
+    assert!(facts(&t).is_ok());
+    t["tailscale"] = json!({ "server": "", "port": 1 });
+    assert!(facts(&t).unwrap_err().to_string().contains("TAILSCALE"));
+}
+
+#[test]
 fn says_in_words_what_the_tailnet_takes() {
     assert_eq!(rules::explain("preferred_by=TAILSCALE => route(TAILSCALE)"), "Tailscale 网络");
     let said = "(inbound=TAILSCALE && ip_cidr=[127.0.0.1/32 ::1/128] && rule_set=TAILSCALE ports) => route(DIRECT)";
