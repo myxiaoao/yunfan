@@ -264,6 +264,8 @@ fn leads_to_the_tailnet_and_lets_nothing_in() {
         let way = at(&|r| r["preferred_by"][0] == "TAILSCALE").unwrap();
         // None of its devices gets to what listens to this Mac only.
         let guard = at(&|r| r["inbound"][0] == "TAILSCALE").unwrap();
+        let open = at(&|r| r["rules"][0]["inbound"][0] == "TAILSCALE").unwrap();
+        assert_eq!((open + 1, &rules[open]["outbound"]), (guard, &json!("DIRECT")));
         assert_eq!((&rules[guard]["action"], &rules[way]["outbound"]), (&json!("reject"), &json!("TAILSCALE")));
         // The usual rules send its addresses out directly, in each mode, and IPv6 is refused.
         let others = [
@@ -289,14 +291,16 @@ fn leads_to_the_tailnet_and_lets_nothing_in() {
         let first = |what: &str| dns.iter().position(|r| r.to_string().contains(what)).unwrap();
         assert!(first("nas.example") < first("preferred_by") && first("preferred_by") < first("HTTPS"));
     }
-    // What the user opens comes first, and never the ports of the app, which may be others by now.
-    let open = Tailnet { ports: &[5900, 7890, 7901], ..TAILNET };
-    let config = with_tailnet(template(), tun(), Share::Off, Some(open)).0;
-    let rules = config["route"]["rules"].as_array().unwrap();
-    let at = rules.iter().position(|r| r["inbound"][0] == "TAILSCALE").unwrap();
-    assert_eq!((&rules[at]["port"], &rules[at]["outbound"]), (&json!([5900]), &json!("DIRECT")));
-    assert_eq!(rules[at]["ip_cidr"], json!(["127.0.0.1/32", "::1/128"]));
-    assert_eq!(rules[at + 1], json!({ "inbound": ["TAILSCALE"], "action": "reject" }));
+    // The ports that are open are in a file, so the kernel stays as it is when they change. Those of the app, which
+    // may be others by now, never are.
+    let open = |ports| with_tailnet(template(), tun(), Share::Off, Some(Tailnet { ports, ..TAILNET }));
+    let ((none, before, _), (some, after, _)) = (open(&[]), open(&[5900, 7890, 7901]));
+    let sets = |config: &Value| config["route"]["rule_set"].to_string().matches("TAILSCALE ports").count();
+    assert_eq!((sets(&none), sets(&some)), (1, 1));
+    assert_eq!(some["route"]["rules"].to_string().matches("5900").count(), 0);
+    assert!(!before.contains("5900") && after.contains("5900"));
+    let in_file = after.split("set-").find(|s| s.contains("5900")).unwrap();
+    assert!(!in_file.contains("7890") && !in_file.contains("7901"), "{in_file}");
     // Another server has keys of its own.
     let own = Tailnet { server: "https://hs.example", ..TAILNET };
     let config = with_tailnet(template(), None, Share::Off, Some(own)).0;
@@ -309,7 +313,8 @@ fn leads_to_the_tailnet_and_lets_nothing_in() {
 #[test]
 fn says_in_words_what_the_tailnet_takes() {
     assert_eq!(rules::explain("preferred_by=TAILSCALE => route(TAILSCALE)"), "Tailscale 网络");
-    let said = "inbound=TAILSCALE port=5900 ip_cidr=[127.0.0.1/32 ::1/128] => route(DIRECT)";
+    let said = "(inbound=TAILSCALE && ip_cidr=[127.0.0.1/32 ::1/128] && rule_set=TAILSCALE ports) => route(DIRECT)";
+    assert!(core_lib::tailscale::is_let_in(said) && !core_lib::tailscale::is_let_in("inbound=TAILSCALE => reject()"));
     assert_eq!(rules::explain(said), "来自 Tailscale 的连接");
     assert_eq!(rules::describe(&json!({ "inbound": ["TAILSCALE"], "action": "reject" })), "来自 Tailscale 的连接");
 }

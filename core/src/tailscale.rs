@@ -19,6 +19,8 @@ const KEY: &str = "tailscale";
 /// What the kernel knows the network by, and the window calls Tailscale.
 pub const TAG: &str = "TAILSCALE";
 const DNS: &str = "tailscale-dns";
+/// The set of the ports that are open to its devices. No set of the user can have a space in its name.
+const PORTS: &str = "TAILSCALE ports";
 /// Where the addresses of its devices are, as the starts of all networks within.
 const RANGES: [(&str, u8); 2] = [("100.64.0.0", 10), ("fd7a:115c:a1e0::", 48)];
 /// Holds the keys of this Mac there. They are root's when the kernel runs as root.
@@ -37,16 +39,21 @@ pub struct Tailnet<'a> {
     pub port: u16,
 }
 
-/// Notes in a template what [`open`] is to do.
+/// Notes in a template what [`open`] is to do. The open ports are a rule set, which comes to a file like those of
+/// the user: the kernel reads it again when it changes, and no connection ends over a port more or less.
 pub(crate) fn join(template: &mut Value, tailnet: &Tailnet, api: &Api) {
     template[KEY] = json!({
-        "server": tailnet.server, "routes": tailnet.routes, "ports": tailnet.ports, "port": tailnet.port, "secret": api.secret,
+        "server": tailnet.server, "routes": tailnet.routes, "port": tailnet.port, "secret": api.secret,
     });
+    let own = own_ports(template);
+    let ports: Vec<u16> = tailnet.ports.iter().copied().filter(|port| !own.contains(port)).collect();
+    let rules = if ports.is_empty() { json!([]) } else { json!([{ "port": ports }]) };
+    push(template, &["route", "rule_set"], json!({ "type": "inline", "tag": PORTS, "rules": rules }));
 }
 
-/// Puts the network and its names into a config. Gives the ports that are open to it, when there is one.
-pub(crate) fn open(config: &mut Value) -> Option<Vec<u16>> {
-    let wanted = config.as_object_mut()?.shift_remove(KEY)?;
+/// Puts the network and its names into a config. Whether there is one.
+pub(crate) fn open(config: &mut Value) -> bool {
+    let Some(wanted) = config.as_object_mut().and_then(|c| c.shift_remove(KEY)) else { return false };
     let server = wanted["server"].as_str().unwrap_or_default();
     // Another server knows nothing of the keys for this one, and this one is there again later.
     let folder = format!("{FOLDER}/{}", if server.is_empty() { KEY.into() } else { rule_sets::id(server) });
@@ -82,18 +89,23 @@ pub(crate) fn open(config: &mut Value) -> Option<Vec<u16>> {
     // Its devices could ask this Mac for names, too.
     let own = [json!({ "inbound": [TAG], "action": "reject" }), json!({ "preferred_by": [DNS], "server": DNS })];
     config["dns"]["rules"] = own.into_iter().chain(rules).collect();
-    Some(serde_json::from_value(wanted["ports"].clone()).unwrap_or_default())
+    true
 }
 
-/// Sends there what is for its devices, before the usual rules send that out directly, and lets them in at `ports`.
-pub(crate) fn lead(config: &mut Value, ports: &[u16]) {
-    let own = own_ports(config);
-    let ports: Vec<u16> = ports.iter().copied().filter(|port| !own.contains(port)).collect();
+/// Sends there what is for its devices, before the usual rules send that out directly, and lets them in at the
+/// ports that are open.
+pub(crate) fn lead(config: &mut Value) {
     let outbounds = config["outbounds"].as_array().into_iter().flatten();
     let direct = outbounds.filter(|o| o["type"] == "direct").map(|o| o["tag"].clone()).next();
-    // What they send to this Mac comes with its loopback address.
-    let open = direct.filter(|_| !ports.is_empty()).map(|tag| {
-        json!({ "inbound": [TAG], "ip_cidr": ["127.0.0.1/32", "::1/128"], "port": ports, "action": "route", "outbound": tag })
+    let open = direct.map(|tag| {
+        // What they send to this Mac comes with its loopback address. One rule with all of it would take what meets
+        // the address or the set.
+        let conditions = [
+            json!({ "inbound": [TAG] }),
+            json!({ "ip_cidr": ["127.0.0.1/32", "::1/128"] }),
+            json!({ "rule_set": [PORTS] }),
+        ];
+        json!({ "type": "logical", "mode": "and", "rules": conditions, "action": "route", "outbound": tag })
     });
     let rules = [
         // The kernel would connect them to programs that listen to this Mac only, and to its own proxy.
@@ -139,7 +151,22 @@ pub(crate) fn keep_out(config: &mut Value, guests: &Value) {
 
 /// Whether a rule is one of those above.
 pub(crate) fn is_way(rule: &Value) -> bool {
-    rule["inbound"][0] == TAG || rule["preferred_by"][0] == TAG || rule["ip_cidr"] == ranges()
+    is_from(rule) || rule["preferred_by"][0] == TAG || rule["ip_cidr"] == ranges()
+}
+
+/// Whether a rule is for what its devices send to this Mac.
+fn is_from(rule: &Value) -> bool {
+    rule["inbound"][0] == TAG || rule["rules"][0]["inbound"][0] == TAG
+}
+
+/// Whether a rule refuses what its devices send to this Mac.
+pub fn refuses(rule: &Value) -> bool {
+    is_from(rule) && rule["action"] == "reject"
+}
+
+/// Whether a connection with this rule, in the words of the kernel, was let in from there.
+pub fn is_let_in(rule: &str) -> bool {
+    rule.contains(&format!("inbound={TAG}")) && !rule.contains("=> reject")
 }
 
 fn ranges() -> Value {
@@ -149,7 +176,7 @@ fn ranges() -> Value {
 /// What a rule of those above takes, in words.
 pub(crate) fn describe(rule: &Value) -> Option<String> {
     is_way(rule).then(|| {
-        if rule.get("inbound").is_some() {
+        if is_from(rule) {
             tr!("来自 Tailscale 的连接", "Connections from Tailscale")
         } else {
             tr!("Tailscale 网络", "Tailscale network")
@@ -219,18 +246,28 @@ pub struct State {
 
 /// Asks the kernel, which listens at `api` for this.
 pub fn state(binary: &Path, api: &Api) -> Result<State> {
-    Ok(read(&ask(binary, api, "status")?))
+    Ok(read(&ask(binary, api, &["status"])?))
 }
 
 /// Takes this Mac out of the network. The kernel then waits for another login.
 pub fn log_out(binary: &Path, api: &Api) -> Result<()> {
-    ask(binary, api, "logout").map(drop)
+    ask(binary, api, &["logout"]).map(drop)
+}
+
+/// The addresses of its devices with their names, without that of the network.
+pub fn devices(binary: &Path, api: &Api) -> Result<Vec<(String, String)>> {
+    let said = ask(binary, api, &["peer", "list"])?;
+    let device = |line: &str| {
+        let (name, rest) = line.split_once('\t')?;
+        Some((rest.split('\t').next()?.to_owned(), name.split('.').next()?.to_owned()))
+    };
+    Ok(said.lines().filter_map(device).collect())
 }
 
 /// The kernel has a client for what it serves there.
-fn ask(binary: &Path, api: &Api, what: &str) -> Result<String> {
+fn ask(binary: &Path, api: &Api, what: &[&str]) -> Result<String> {
     let mut command = Command::new(binary);
-    command.args(["api", "tailscale", what]);
+    command.args(["api", "tailscale"]).args(what);
     // Everybody can read the arguments of a program.
     command.env("BOX_API_URL", format!("http://{}:{}", config::LOCAL, api.port)).env("BOX_API_SECRET", &api.secret);
     let output = command.output().context(tr!("无法运行 sing-box", "Could not run sing-box"))?;
@@ -273,7 +310,7 @@ mod tests {
         assert!(!others.into_iter().any(is_of_tailnet));
         let tun = json!({ "type": "tun", "route_exclude_address": ["100.64.0.0/10", "10.0.0.0/8"] });
         let mut config = json!({ "inbounds": [tun], "dns": {}, (KEY): { "server": "", "port": 1 } });
-        assert_eq!(open(&mut config), Some(vec![]));
+        assert!(open(&mut config));
         assert_eq!(config["inbounds"][0]["route_exclude_address"], json!(["10.0.0.0/8"]));
     }
 

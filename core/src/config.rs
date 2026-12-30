@@ -114,19 +114,19 @@ pub fn build(template: &Value, subscriptions: &[Subscription], skipped: &[Skippe
     outbounds.extend(hulls);
     config["outbounds"] = Value::Array(outbounds);
     // Before the names of the user, which count more.
-    let tailnet = tailscale::open(&mut config);
+    let has_tailnet = tailscale::open(&mut config);
     names::open(&mut config)?;
     refuse_ipv6(&mut config);
     // It has IPv6 too. The ports with a way of their own come first, as they lead nowhere else.
-    if let Some(ports) = &tailnet {
-        tailscale::lead(&mut config, ports);
+    if has_tailnet {
+        tailscale::lead(&mut config);
     }
     ports::open(&mut config)?;
     let guests = lan::open(&mut config)?;
     devices::open(&mut config, guests.is_some(), &groups::locked(template))?;
     if let Some(guests) = guests {
         lan::keep_out(&mut config, &guests)?;
-        if tailnet.is_some() {
+        if has_tailnet {
             tailscale::keep_out(&mut config, &guests);
         }
     }

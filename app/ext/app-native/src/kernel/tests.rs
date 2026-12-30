@@ -1379,7 +1379,7 @@ fn takes_each_change() {
 #[test]
 #[ignore]
 fn joins_a_tailnet() {
-    use crate::tailscale::{State, log_out, set_on, state};
+    use crate::tailscale::{State, asked, ignore_port, log_out, note, open_port, set_on, set_ports, state};
     let dir = tempfile::tempdir().unwrap();
     let dir = dir.path();
     let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
@@ -1398,6 +1398,28 @@ fn joins_a_tailnet() {
     let before = config();
     crate::rules::change(dir, |t| rules::add(t, "domain", "more.example", "DIRECT", "", "")).unwrap();
     assert_eq!(config(), before);
+    // Nor does it load its config again over a port that opens or closes.
+    let ports = || {
+        let files = std::fs::read_dir(dir.join(slots::FOLDER)).unwrap().flatten();
+        let all: Vec<String> = files.filter_map(|f| std::fs::read_to_string(f.path()).ok()).collect();
+        [5900, 5901, 5902].map(|port| all.iter().any(|text| text.contains(&port.to_string())))
+    };
+    let ask = |port: u16| {
+        let source = "100.64.0.9:5000".to_owned();
+        note(&Destination { source, is_udp: true, ..Destination::new("127.0.0.1", port) });
+    };
+    let waiting = || asked(dir).unwrap().iter().map(|a| a.port).collect::<Vec<_>>();
+    [5900, 5901, 5902, 5901, port].into_iter().for_each(ask);
+    // Each once, the last first, and not the app's own.
+    assert_eq!(waiting(), [5901, 5902, 5900]);
+    open_port(dir, 5901).unwrap();
+    open_port(dir, 5900).unwrap();
+    ignore_port(dir, 5902).unwrap();
+    ask(5902);
+    assert_eq!((waiting(), ports()), (vec![], [true, true, false]));
+    assert!(open_port(dir, port).is_err());
+    set_ports(dir, "5902").unwrap();
+    assert_eq!((config() == before, ports()), (true, [false, false, true]));
     settings::put_to_use(dir, |s| s.tailscale_routes = true).unwrap();
     assert_ne!(config(), before);
     assert!(dir.join(core_lib::tailscale::FOLDER).is_dir() && crate::tailscale::is_open(dir));

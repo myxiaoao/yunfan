@@ -1,8 +1,10 @@
-// The Tailscale network the kernel is in, as the window shows it.
-import { openUrl } from "nsh";
-import { Tailscale, type TailscaleState } from "app-native";
+// The Tailscale network the kernel is in, as the window shows it, and what its devices want of this Mac.
+import { cleanup, openUrl } from "nsh";
+import { Tailscale, type AskedPort, type TailscaleState } from "app-native";
 import { newDraft } from "./drafts";
 import { t } from "./i18n";
+import { isRunning } from "./kernel";
+import { notify } from "./notify";
 import { change, changing, settings } from "./settings";
 import { state } from "./state";
 import { confirm } from "./ui/dialog";
@@ -66,8 +68,62 @@ export async function saveTailscaleDraft() {
   if (await act(save)) form.close();
 }
 
+const ASKED_MS = 5000;
+/** More at once are some program that tries them all: that is told once, without a button for each. */
+const MANY = 3;
+/** What stands before the port in the name of a notification: its button can start the app anew. */
+const PORT = "tailscale-port:";
+const [askedPorts, setAskedPorts] = state<AskedPort[]>([]);
+export { askedPorts };
+let told: number[] = [];
+
+/** The ports that wait for the user, which may be told of. */
+async function lookForAsked() {
+  const now = settings().tailscale ? await Tailscale.asked() : [];
+  const news = now.filter((a) => !told.includes(a.port));
+  // One that is closed later is news again.
+  told = now.map((a) => a.port);
+  setAskedPorts(now);
+  if (news.length > MANY)
+    notify(t("tailscale.asksMany", { count: news.length }), t("tailscale.asksManyDetail"), "tailscale");
+  else for (const asked of news) tellOf(asked);
+}
+
+const tellOf = (asked: AskedPort) =>
+  notify(asksFor(asked), t("tailscale.asksDetail"), PORT + asked.port, [
+    { id: "allow", label: t("tailscale.allow") },
+    { id: "ignore", label: t("tailscale.ignore") },
+  ]);
+export const asksFor = (a: AskedPort) =>
+  t("tailscale.asks", { device: a.device, port: a.udp ? `${a.port} (UDP)` : a.port });
+
+/** Looks while the caller lives, also without a window. */
+export function keepLookingForAsked() {
+  const timer = setInterval(() => {
+    if (isRunning() || askedPorts().length) void lookForAsked().catch(() => {});
+  }, ASKED_MS);
+  cleanup(() => clearInterval(timer));
+}
+
+const decide = (action: () => Promise<unknown>) =>
+  change("tailscale", async () => {
+    await action();
+    await lookForAsked();
+  });
+export const allowPort = (port: number) => decide(() => Tailscale.openPort(port));
+export const ignorePort = (port: number) => decide(() => Tailscale.ignorePort(port));
+
+/** Does what the button of a notification says, when it is one about a port. Whether the window has anything to show. */
+export function answerPort(id: string, action: string | null): boolean {
+  if (!id.startsWith(PORT) || !action) return true;
+  const port = Number(id.slice(PORT.length));
+  void (action === "allow" ? allowPort(port) : ignorePort(port));
+  return action === "allow";
+}
+
 /** What needs the user for the network to work; empty when nothing does. */
 export function tailnetNeeds(of: TailscaleState | null = tailnet()): string {
   if (of?.state === "login") return t("tailscale.needsLogin");
-  return of?.state === "locked" ? t("tailscale.locked") : "";
+  if (of?.state === "locked") return t("tailscale.locked");
+  return askedPorts().map(asksFor).join(t("common.semicolon"));
 }

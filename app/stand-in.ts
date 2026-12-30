@@ -73,6 +73,8 @@ interface State {
   gateway: GatewayState;
   networks: Network[];
   tailnet: Rust.TailscaleState;
+  /** The ports of this Mac that devices in it were refused. */
+  askedPorts: Rust.AskedPort[];
   router: string | null;
   exits: Exit[];
   found: ImportReport;
@@ -274,6 +276,7 @@ export function backend() {
     },
     networks: [],
     tailnet: { state: "login", login: "https://login.example/a/1", network: "" },
+    askedPorts: [],
     router: "00:1b:0c:0d:0e:01",
     exits: [],
     found: {
@@ -635,6 +638,15 @@ export function backend() {
     },
     "Tailscale.setRoutes": (on: boolean) => {
       state.settings.tailscaleRoutes = on;
+    },
+    "Tailscale.asked": () => state.askedPorts,
+    "Tailscale.openPort": (port: number) => {
+      state.settings.tailscalePorts = [...state.settings.tailscalePorts, port];
+      state.askedPorts = state.askedPorts.filter((a) => a.port !== port);
+    },
+    "Tailscale.ignorePort": (port: number) => {
+      state.calls.push(`ignore ${port}`);
+      state.askedPorts = state.askedPorts.filter((a) => a.port !== port);
     },
     "Tailscale.setPorts": (text: string) => {
       if (text.includes("7890")) throw new Error("不能开放云帆自己的端口：7890");

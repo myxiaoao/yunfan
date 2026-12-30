@@ -16,6 +16,7 @@ import { statusText, trayLine } from "./src/status";
 import { needsSetup } from "./src/steps";
 import { keepUpdated } from "./src/subscriptions";
 import { takeLink } from "./src/SubscriptionsPage";
+import { answerPort } from "./src/tailscale";
 import { TITLE_BAR } from "./src/ui/title-bar";
 import { keepChecking, settle, settleAtQuit } from "./src/updates";
 import icon from "./tray-off.svg";
@@ -31,7 +32,8 @@ function App() {
   };
 
   Application.on("reopen", show);
-  Notifications.on("press", ({ id }) => {
+  Notifications.on("press", ({ id, action }) => {
+    if (!answerPort(id, action)) return;
     openNews(id);
     show();
   });

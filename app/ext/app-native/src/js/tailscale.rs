@@ -1,8 +1,8 @@
 //! The Tailscale network.
 
 use super::in_dir;
+use crate::settings;
 use crate::tailscale::{self, State};
-use crate::{kernel, settings};
 use nsh_core::prelude::*;
 
 /// How this Mac stands with the network.
@@ -15,6 +15,19 @@ pub struct TailscaleState {
     pub login: String,
     /// The name of the network, when it is known.
     pub network: String,
+}
+
+/// A port of this Mac that a device of the network wanted, and was refused.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct AskedPort {
+    /// The port.
+    pub port: u32,
+    /// Whether that was over UDP.
+    pub udp: bool,
+    /// The name of the device, or its address.
+    pub device: String,
+    /// When it last did, in milliseconds since 1970.
+    pub at: f64,
 }
 
 /// The network of the user's devices, which the kernel is in by itself.
@@ -51,13 +64,31 @@ impl Tailscale {
         in_dir(move |dir| settings::put_to_use(dir, |s| s.tailscale_routes = on)).await
     }
 
+    /// The ports of this Mac that its devices wanted and that wait for the user, the last first.
+    pub async fn asked() -> Result<Vec<AskedPort>, String> {
+        let asked = in_dir(tailscale::asked).await?;
+        let port = |a: tailscale::Asked| AskedPort {
+            port: a.port.into(),
+            udp: a.is_udp,
+            device: a.name.unwrap_or(a.from),
+            at: a.at as f64 * 1000.0,
+        };
+        Ok(asked.into_iter().map(port).collect())
+    }
+
+    /// Opens one more port to all its devices. No connection ends over it.
+    pub async fn open_port(port: u32) -> Result<(), String> {
+        in_dir(move |dir| tailscale::open_port(dir, port.try_into()?)).await
+    }
+
+    /// Says nothing of a port any more; it stays closed.
+    pub async fn ignore_port(port: u32) -> Result<(), String> {
+        in_dir(move |dir| tailscale::ignore_port(dir, port.try_into()?)).await
+    }
+
     /// Lets its devices connect to these ports of this Mac, as in `5900, 21118`, and to no others.
     pub async fn set_ports(text: String) -> Result<(), String> {
-        in_dir(move |dir| {
-            let ports = core_lib::tailscale::read_ports(&kernel::load_template(dir)?, &text)?;
-            settings::put_to_use(dir, |s| s.tailscale_ports = ports)
-        })
-        .await
+        in_dir(move |dir| tailscale::set_ports(dir, &text)).await
     }
 
     /// Sets who runs the network: empty for Tailscale itself. Each has a login of its own.

@@ -79,6 +79,8 @@ pub struct Settings {
     pub tailscale_routes: bool,
     /// The ports of this Mac that its devices may connect to.
     pub tailscale_ports: Vec<u16>,
+    /// Those the user does not want to hear of.
+    pub tailscale_ignored: Vec<u16>,
 }
 
 impl Default for Settings {
@@ -108,6 +110,7 @@ impl Default for Settings {
             tailscale_server: String::new(),
             tailscale_routes: false,
             tailscale_ports: vec![],
+            tailscale_ignored: vec![],
         }
     }
 }
@@ -142,7 +145,7 @@ pub fn put_to_use(dir: &Path, f: impl FnOnce(&mut Settings)) -> anyhow::Result<(
 
 /// The settings that need a permission, give one or change the system, which stay as they are when
 /// others come from a backup.
-const OF_THIS_MAC: [&str; 12] = [
+const OF_THIS_MAC: [&str; 13] = [
     "tun",
     "public_dns",
     "system_proxy",
@@ -155,6 +158,7 @@ const OF_THIS_MAC: [&str; 12] = [
     "tailscale_server",
     "tailscale_routes",
     "tailscale_ports",
+    "tailscale_ignored",
 ];
 
 /// What a backup keeps.

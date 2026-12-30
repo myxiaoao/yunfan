@@ -587,8 +587,9 @@ pub fn explain(rule: &str) -> String {
     if condition == FINAL {
         return others();
     }
-    for field in ["preferred_by", "inbound"] {
-        if condition.split(' ').next() == Some(&format!("{field}={}", tailscale::TAG)) {
+    // What comes from there first: it may go there, too.
+    for field in ["inbound", "preferred_by"] {
+        if condition.contains(&format!("{field}={}", tailscale::TAG)) {
             return describe(&json!({ (field): [tailscale::TAG] }));
         }
     }

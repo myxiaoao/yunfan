@@ -11,6 +11,7 @@ import { isSeen } from "./seen";
 import { open as openAll, settings } from "./settings";
 import { keepSteps } from "./steps";
 import { loadFirst } from "./subscriptions";
+import { keepLookingForAsked } from "./tailscale";
 import { keepBackingUp } from "./webdav";
 
 /** `open` is the page of the window, or `null` while that is closed. */
@@ -29,5 +30,6 @@ export function start(open: () => Page | null) {
   keepAnswering();
   keepSteps();
   keepLookingAtGateway();
+  keepLookingForAsked();
   void loadExits().catch(() => {});
 }

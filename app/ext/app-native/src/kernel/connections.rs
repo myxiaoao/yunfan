@@ -63,6 +63,9 @@ pub(super) fn count_hits(dir: &Path, api: &Api, id: u64) {
             if let Some(rule) = met.filter(|r| rules::target(r).as_deref() == Some(rules::REJECT)) {
                 // One of the user's that counts for a device too says more than that it is one for a device.
                 let own = core_lib::devices::own_condition(rule).unwrap_or(rule);
+                if tailscale::refuses(rule) {
+                    crate::tailscale::note(&to);
+                }
                 note_blocked(active.slots.behind(own, &to).map(rules::describe).unwrap_or_default(), &to);
             }
             let rule = met.filter(|r| !config::is_added(r));

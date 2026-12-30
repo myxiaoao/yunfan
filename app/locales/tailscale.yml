@@ -115,3 +115,39 @@ tailscale.portsPlaceholder:
 tailscale.comma:
   en: ", "
   zh: "、"
+
+tailscale.asks:
+  en: "“%{device}” wants to connect to port %{port}"
+  zh: "「%{device}」想连接端口 %{port}"
+
+tailscale.asked:
+  en: "Blocked (last: %{time}). If you allow it, every device in the network can reach this port."
+  zh: "已拦下，最近一次是%{time}。允许后，网络里的所有设备都能连接它。"
+
+tailscale.asksDetail:
+  en: "Blocked. If you allow it, every device in your Tailscale network can reach this port of the Mac."
+  zh: "已拦下。允许后，Tailscale 网络里的所有设备都能连接这台电脑的这个端口。"
+
+tailscale.asksMany:
+  en: "Devices in Tailscale want to connect to %{count} ports"
+  zh: "Tailscale 里有设备想连接 %{count} 个端口"
+
+tailscale.asksManyDetail:
+  en: "All were blocked. Click to see which."
+  zh: "都已拦下，点击查看。"
+
+tailscale.allow:
+  en: "Allow"
+  zh: "允许"
+
+tailscale.ignore:
+  en: "Ignore"
+  zh: "忽略"
+
+tailscale.allowPort:
+  en: "Allow port %{port}"
+  zh: "允许端口 %{port}"
+
+tailscale.ignorePort:
+  en: "Ignore port %{port}"
+  zh: "忽略端口 %{port}"

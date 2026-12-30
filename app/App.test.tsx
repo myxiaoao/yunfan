@@ -4112,3 +4112,34 @@ test("tells that the Tailscale network wants another login", async () => {
   await app.clock!.runFor(2 * 60_000 + 1000);
   await app.waitUntil(() => told.includes("Tailscale 需要登录"));
 });
+
+test("asks whether a device in the Tailscale network may connect to a port", async () => {
+  const { state, options } = backend();
+  const told: { id: string; title: string; actions?: { id: string }[] }[] = [];
+  const nsh = { "Notifications.show": (n: (typeof told)[number]) => void told.push(n) };
+  Object.assign(state.settings, { tailscale: true, autoStart: true });
+  state.tailnet = { state: "on", login: "", network: "home.example" };
+  const app = await open("./src/Preview.tsx", { ...options, modules: { ...options.modules, nsh } });
+  const ask = (port: number) => ({ port, udp: port === 5901, device: "phone", at: Date.now() });
+  state.askedPorts = [ask(5901), ask(5900)];
+  await app.clock!.runFor(5000);
+  await app.waitUntil(() => told.length === 2);
+  expect(told[0]!.title).toBe("「phone」想连接端口 5901 (UDP)");
+  expect(told[0]!.actions!.map((a) => a.id)).toEqual(["allow", "ignore"]);
+  // The same again is no news.
+  await app.clock!.runFor(20_000);
+  expect(told.length).toBe(2);
+  await app.press("id:page-settings");
+  await app.press("id:allow-port-5900");
+  await app.waitUntil(() => state.settings.tailscalePorts.includes(5900) && app.layout("id:allow-port-5900") === null);
+  await app.press("id:ignore-port-5901");
+  await app.waitUntil(() => app.layout("id:allow-port-5901") === null);
+  expect(state.calls).toContain("ignore 5901");
+  expect(state.settings.tailscalePorts).toEqual([5900]);
+  // Some program that tries them all is told of once.
+  state.askedPorts = [1, 2, 3, 4].map(ask);
+  await app.clock!.runFor(5000);
+  await app.waitUntil(() => told.length === 3);
+  expect(told[2]!.title).toBe("Tailscale 里有设备想连接 4 个端口");
+  expect(told[2]!.actions).toBeUndefined();
+});

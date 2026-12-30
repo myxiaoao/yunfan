@@ -1,12 +1,18 @@
 // The switch for the user's Tailscale network, and how this Mac stands with it.
 import { View } from "nsh";
+import type { AskedPort } from "app-native";
+import { recent } from "./format";
 import { t } from "./i18n";
 import { keepLooking } from "./seen";
 import { ProblemOf, Settings, Switch } from "./SettingRow";
 import { authorize, changing, settings } from "./settings";
 import {
+  allowPort,
+  askedPorts,
+  asksFor,
   changeTailscaleDraft,
   editTailscale,
+  ignorePort,
   leaveTailscaleDraft,
   logIn,
   logOut,
@@ -71,6 +77,29 @@ export function TailscaleGroup() {
         </If>
       </Item>
       <If when={isOn()}>
+        <Each of={askedPorts()} key={(a: AskedPort) => a.port}>
+          {(asked) => (
+            <Item>
+              <Row title={asksFor(asked())} detail={t("tailscale.asked", { time: recent(asked().at) })}>
+                <Button
+                  testID={`ignore-port-${asked().port}`}
+                  label={t("tailscale.ignore")}
+                  accessibilityLabel={t("tailscale.ignorePort", { port: asked().port })}
+                  disabled={changing()}
+                  onPress={() => void ignorePort(asked().port)}
+                />
+                <Button
+                  testID={`allow-port-${asked().port}`}
+                  variant="primary"
+                  label={t("tailscale.allow")}
+                  accessibilityLabel={t("tailscale.allowPort", { port: asked().port })}
+                  busy={changing()}
+                  onPress={() => void allowPort(asked().port)}
+                />
+              </Row>
+            </Item>
+          )}
+        </Each>
         <Item>
           <Row title={t("tailscale.routes")} detail={t("tailscale.routesDetail")}>
             <Switch

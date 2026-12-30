@@ -1,5 +1,5 @@
 // System notifications, for what happens while the window is closed.
-import { Notifications } from "nsh";
+import { Notifications, type NotificationAction } from "nsh";
 
 /** Asks once whether the app may notify. */
 export async function askToNotify() {
@@ -8,7 +8,7 @@ export async function askToNotify() {
 }
 
 /** A later one with the same `id` takes its place. */
-export function notify(title: string, body: string, id = "kernel") {
+export function notify(title: string, body: string, id = "kernel", actions?: NotificationAction[]) {
   // Without the permission the window still tells.
-  Notifications.show({ id, title, body }).catch(() => {});
+  Notifications.show({ id, title, body, actions }).catch(() => {});
 }
