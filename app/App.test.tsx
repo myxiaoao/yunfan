@@ -4120,7 +4120,7 @@ test("asks whether a device in the Tailscale network may connect to a port", asy
   Object.assign(state.settings, { tailscale: true, autoStart: true });
   state.tailnet = { state: "on", login: "", network: "home.example" };
   const app = await open("./src/Preview.tsx", { ...options, modules: { ...options.modules, nsh } });
-  const ask = (port: number) => ({ port, udp: port === 5901, device: "phone", at: Date.now() });
+  const ask = (port: number) => ({ port, udp: port === 5901, device: "phone", from: "100.64.0.3", at: Date.now() });
   state.askedPorts = [ask(5901), ask(5900)];
   await app.clock!.runFor(5000);
   await app.waitUntil(() => told.length === 2);
@@ -4136,20 +4136,103 @@ test("asks whether a device in the Tailscale network may connect to a port", asy
   await app.waitUntil(() => app.layout("id:allow-port-5901") === null);
   expect(state.calls).toContain("ignore 5901");
   expect(state.settings.tailscalePorts).toEqual([5900]);
+  // That was for the one that asked. Another asks for the same port anew.
+  expect(app.texts()).toContain("phone");
+  state.askedPorts = [{ ...ask(5900), device: "nas", from: "fd7a:115c:a1e0::2" }];
+  await app.clock!.runFor(5000);
+  await app.waitUntil(() => told.length === 3);
+  expect(told[2]!.id).toBe("tailscale-port:5900:fd7a:115c:a1e0::2");
+  await app.press("id:allow-port-5900");
+  await app.waitUntil(() => app.texts().includes("2 个设备") && app.texts().includes("phone、nas"));
   // Whoever connects from afar cannot wake this Mac.
   await app.press("id:tailscale-awake");
   await app.waitUntil(() => !state.settings.tailscaleAwake);
   // Another port of a service that is there is not idle, though nobody listens at it yet.
   state.settings.tailscalePorts = [5900, 5901, 21119];
   await app.press("id:tailscale-routes");
-  await app.waitUntil(() => app.texts().some((s) => s.endsWith("21119 现在没有软件在用。")));
-  expect(app.texts().some((s) => s.includes("5900（屏幕共享）、5901（屏幕共享）、21119（RustDesk）"))).toBe(true);
+  await app.waitFor("text:21119（RustDesk）");
+  await app.waitFor("text:现在没有软件在用");
+  expect(app.texts().filter((s) => s === "现在没有软件在用").length).toBe(1);
   // Some program that tries them all is told of once.
   state.askedPorts = [1, 2, 3, 4].map(ask);
   await app.clock!.runFor(5000);
-  await app.waitUntil(() => told.length === 3);
-  expect(told[2]!.title).toBe("Tailscale 里有设备想连接 4 个端口");
-  expect(told[2]!.actions).toBeUndefined();
+  await app.waitUntil(() => told.length === 4);
+  expect(told[3]!.title).toBe("Tailscale 里有设备想连接 4 个端口");
+  expect(told[3]!.actions).toBeUndefined();
+});
+
+test("opens a port to chosen devices of the Tailscale network", async () => {
+  const { state, options } = backend();
+  Object.assign(state.settings, { tailscale: true, tailscalePorts: [5900] });
+  state.tailnet = { state: "on", login: "", network: "home.example" };
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-settings");
+  const choose = async (label: string) => {
+    // The control says it too, when it is the choice now.
+    const isNow = app.texts().includes(label);
+    await app.press("id:port-devices-5900");
+    await app.press(isNow ? `text:${label} >> nth=1` : `text:${label}`);
+    // The menu closes.
+    await app.clock!.runFor(500);
+  };
+  const chosen = () => state.settings.tailscaleOnly.map((p) => p.devices.map((d) => d.title));
+  await app.waitFor("text:所有设备");
+  await choose("nas");
+  await app.waitUntil(() => app.texts().includes("nas"));
+  await choose("phone");
+  await app.waitUntil(() => app.texts().includes("nas、phone"));
+  expect(chosen()).toEqual([["nas", "phone"]]);
+  // The last one taken away leaves none, and not all.
+  Object.assign(state.settings, {
+    tailscaleOnly: [{ port: 5900, devices: [{ title: "nas", address: "100.64.0.2" }] }],
+  });
+  await app.press("id:tailscale-routes");
+  await app.waitUntil(() => !app.texts().includes("nas、phone"));
+  await choose("nas");
+  await app.waitFor("text:没有设备");
+  expect(chosen()).toEqual([[]]);
+  await choose("所有设备");
+  await app.waitUntil(() => state.settings.tailscaleOnly.length === 0);
+});
+
+test("shares the network at home and the way to the internet with the Tailscale network", async () => {
+  const { state, options } = backend();
+  Object.assign(state.settings, { tailscale: true });
+  state.tailnet = { state: "on", login: "", network: "home.example" };
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-settings");
+  await app.waitFor("id:edit-tailscale-networks");
+  expect(app.layout("id:tailscale-awake")).toBeNull();
+  // The one this Mac is in is there to be saved, and nothing is shared before that.
+  await app.press("id:edit-tailscale-networks");
+  expect(state.settings.tailscaleNetworks).toEqual([]);
+  await app.waitFor("id:save-tailscale-networks");
+  await app.press("id:save-tailscale-networks");
+  await app.waitUntil(() => state.settings.tailscaleNetworks[0] === "192.168.1.0/24");
+  await app.waitFor("id:tailscale-awake");
+  await app.waitUntil(() => app.texts().some((s) => s.includes("访问 192.168.1.0/24 里的所有设备")));
+  await app.press("id:tailscale-exit");
+  await app.waitUntil(() => app.texts().some((s) => s.startsWith("还没有批准")));
+  state.tailnetDevices[0]!.exit = true;
+  await app.clock!.runFor(3000);
+  await app.waitUntil(() => app.texts().some((s) => s.startsWith("在手机的 Tailscale App 里选这台电脑")));
+});
+
+test("tells a week before the login to the Tailscale network ends", async () => {
+  for (const [days, titles] of [
+    [8, []],
+    [6, ["Tailscale 的登录快到期了"]],
+  ] as const) {
+    const { state, options } = backend();
+    const told: string[] = [];
+    const nsh = { "Notifications.show": (n: { title: string }) => void told.push(n.title) };
+    state.settings.tailscale = true;
+    state.tailnet = { state: "on", login: "", network: "home.example" };
+    state.tailnetDevices[0]!.expires = new Date(Date.now() + days * 24 * 60 * 60_000).toISOString();
+    const app = await open("./src/Preview.tsx", { ...options, modules: { ...options.modules, nsh } });
+    await app.clock!.runFor(2 * 60_000 + 1000);
+    expect(told).toEqual([...titles]);
+  }
 });
 
 test("lists the devices of the Tailscale network with their connections", async () => {
@@ -4157,9 +4240,10 @@ test("lists the devices of the Tailscale network with their connections", async 
   Object.assign(state.settings, { tailscale: true, autoStart: true });
   state.tailnet = { state: "on", login: "", network: "home.example" };
   const incoming = { ...connection, id: "in", source: "100.64.0.3:5000", host: "127.0.0.1:5900", process: "" };
+  const through = { ...incoming, id: "through", host: "a.example:443" };
   const outgoing = { ...connection, id: "out", host: "nas.home.example:443", chain: ["TAILSCALE"] };
   const beyond = { ...connection, id: "far", host: "10.0.0.8:80", chain: ["TAILSCALE"] };
-  const connections = [connection, incoming, outgoing, beyond];
+  const connections = [connection, incoming, through, outgoing, beyond];
   state.poll = () => ({ upload: 0, download: 0, uploadRate: 0, downloadRate: 0, connections });
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:page-connections");
@@ -4175,6 +4259,7 @@ test("lists the devices of the Tailscale network with their connections", async 
   expect(at("nas")).toBeLessThan(at("curl 连接它的端口 443"));
   expect(at("curl 连接它的端口 443")).toBeLessThan(at("phone"));
   expect(at("phone")).toBeLessThan(at("连接这台电脑的端口 5900"));
+  expect(at("phone")).toBeLessThan(at("经这台电脑访问 a.example:443"));
   expect(at("共享的网段")).toBeLessThan(at("curl 连接 10.0.0.8:80"));
   expect(texts).toContain("上次 2026-01-02 " + new Date("2026-01-02T03:04:05Z").toTimeString().slice(0, 5));
   await app.press("id:tailnet-nas");

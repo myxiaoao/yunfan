@@ -163,3 +163,7 @@ tailnet.gone:
 tailnet.seeDevices:
   en: "Devices"
   zh: "查看设备"
+
+tailnet.through:
+  en: "Goes to %{host} through this Mac"
+  zh: "经这台电脑访问 %{host}"

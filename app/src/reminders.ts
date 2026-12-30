@@ -8,7 +8,7 @@ import type { Page } from "./navigation";
 import { notify } from "./notify";
 import { ruleSets } from "./rule-sets";
 import { subscriptions } from "./subscriptions";
-import { askedPorts, lookAtTailnet, tailnetNeeds } from "./tailscale";
+import { askedPorts, loginEnds, lookAtOwnDevice, lookAtTailnet, tailnetNeeds } from "./tailscale";
 
 /** A download that failed once may only have met a bad moment. */
 const MAX_FAILURES = 3;
@@ -96,8 +96,15 @@ async function remind() {
     keys.push(...tell("webdav", t("webdav.reminder"), [{ key: "webdav", text: server.error }]));
   // A login ends after some months, and the kernel runs all the time.
   await lookAtTailnet();
+  await lookAtOwnDevice();
   const needs = askedPorts().length ? "" : tailnetNeeds();
-  if (needs) keys.push(...tell("tailscale", needs, [{ key: "tailscale", text: t("reminders.tailscale") }]));
+  const ends = loginEnds();
+  // The day is part of it: the next login ends too.
+  const need = {
+    key: `tailscale ${ends}`,
+    text: ends ? t("tailscale.endsDetail", { date: ends }) : t("reminders.tailscale"),
+  };
+  if (needs) keys.push(...tell("tailscale", needs, [need]));
   // What is over is forgotten, so it is told when it comes again.
   await Storage.setItem(TOLD, JSON.stringify(keys));
 }

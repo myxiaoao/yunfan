@@ -3,12 +3,15 @@
 
 use crate::api::Api;
 use crate::config;
+use crate::lan;
 use crate::options;
 use crate::ports;
 use crate::rule_sets;
 use crate::tr;
 use anyhow::{Context, Result, bail};
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 use std::fs;
 use std::net::IpAddr;
 use std::os::unix::fs::MetadataExt;
@@ -22,8 +25,12 @@ pub const TAG: &str = "TAILSCALE";
 const DNS: &str = "tailscale-dns";
 /// The set of the ports that are open to its devices. No set of the user can have a space in its name.
 const PORTS: &str = "TAILSCALE ports";
+/// The set of the addresses this Mac has itself, which change with the network it is in.
+const OWN: &str = "TAILSCALE own";
 /// Where the addresses of its devices are, as the starts of all networks within.
 const RANGES: [(&str, u8); 2] = [("100.64.0.0", 10), ("fd7a:115c:a1e0::", 48)];
+/// Where the networks can be that this Mac shares.
+const PRIVATE: [(&str, u8); 4] = [("10.0.0.0", 8), ("172.16.0.0", 12), ("192.168.0.0", 16), ("fc00::", 7)];
 /// How long a device is asked for a direct way.
 const PING_TIME: Duration = Duration::from_secs(5);
 /// Holds the keys of this Mac there. They are root's when the kernel runs as root.
@@ -38,20 +45,60 @@ pub struct Tailnet<'a> {
     pub routes: bool,
     /// The ports of this Mac that its devices may connect to.
     pub ports: &'a [u16],
+    /// The only devices that may, for some of these ports.
+    pub only: &'a Only,
+    /// The networks around this Mac that its devices may reach through it.
+    pub networks: &'a [String],
+    /// Whether they may go to the internet through it, by the rules of the user.
+    pub is_exit: bool,
+    /// The addresses of this Mac, which would lead them past the ports above.
+    pub own: &'a [IpAddr],
     /// Where the kernel tells of it.
     pub port: u16,
 }
 
-/// Notes in a template what [`open`] is to do. The open ports are a rule set, which comes to a file like those of
-/// the user: the kernel reads it again when it changes, and no connection ends over a port more or less.
+/// The devices that may connect to a port, by the port. One that is not in it is for all.
+pub type Only = BTreeMap<u16, Vec<Guest>>;
+
+/// A device that may connect. Nobody else can have its addresses, as each packet proves whose it is.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Guest {
+    /// For the user, as it is not always listed.
+    pub name: String,
+    pub addresses: Vec<IpAddr>,
+}
+
+/// Whether a device may connect to a port.
+pub fn lets_in(ports: &[u16], only: &Only, port: u16, from: IpAddr) -> bool {
+    ports.contains(&port) && only.get(&port).is_none_or(|all| all.iter().any(|g| g.addresses.contains(&from)))
+}
+
+/// Notes in a template what [`open`] is to do. The open ports and the addresses of this Mac are rule sets, which come
+/// to files like those of the user: the kernel reads them again when they change, and no connection ends over a port
+/// more or less.
 pub(crate) fn join(template: &mut Value, tailnet: &Tailnet, api: &Api) {
     template[KEY] = json!({
-        "server": tailnet.server, "routes": tailnet.routes, "port": tailnet.port, "secret": api.secret,
+        "server": tailnet.server, "routes": tailnet.routes, "networks": tailnet.networks, "exit": tailnet.is_exit,
+        "port": tailnet.port, "secret": api.secret,
     });
-    let own = own_ports(template);
-    let ports: Vec<u16> = tailnet.ports.iter().copied().filter(|port| !own.contains(port)).collect();
-    let rules = if ports.is_empty() { json!([]) } else { json!([{ "port": ports }]) };
+    let closed = own_ports(template);
+    let ports = tailnet.ports.iter().filter(|port| !closed.contains(port));
+    let (some, all): (Vec<u16>, Vec<u16>) = ports.partition(|port| tailnet.only.contains_key(port));
+    let to_some = some.into_iter().filter_map(|port| {
+        let from: Vec<IpAddr> = tailnet.only[&port].iter().flat_map(|g| g.addresses.clone()).collect();
+        // Without any address the rule would count for all.
+        (!from.is_empty()).then(|| json!({ "port": [port], "source_ip_cidr": from }))
+    });
+    let to_all = (!all.is_empty()).then(|| json!({ "port": all }));
+    let rules: Vec<Value> = to_all.into_iter().chain(to_some).collect();
     push(template, &["route", "rule_set"], json!({ "type": "inline", "tag": PORTS, "rules": rules }));
+    if tailnet.is_exit || !tailnet.networks.is_empty() {
+        let tuns = template["inbounds"].as_array().into_iter().flatten().filter(|i| i["type"] == "tun");
+        let tuns = tuns.flat_map(|i| i["address"].as_array().cloned().unwrap_or_default());
+        let own = lan::LOOPBACK.iter().map(|n| json!(n)).chain(tailnet.own.iter().map(|a| json!(a))).chain(tuns);
+        let rules = json!([{ "ip_cidr": own.collect::<Vec<_>>() }]);
+        push(template, &["route", "rule_set"], json!({ "type": "inline", "tag": OWN, "rules": rules }));
+    }
 }
 
 /// Puts the network and its names into a config. Whether there is one.
@@ -65,7 +112,8 @@ pub(crate) fn open(config: &mut Value) -> bool {
         &["endpoints"],
         json!({
             "type": "tailscale", "tag": TAG, "state_directory": folder, "taildrop_directory": format!("{FOLDER}/files"),
-            "control_url": server, "accept_routes": wanted["routes"],
+            "control_url": server, "accept_routes": wanted["routes"], "advertise_routes": wanted["networks"],
+            "advertise_exit_node": wanted["exit"],
         }),
     );
     push(
@@ -89,36 +137,66 @@ pub(crate) fn open(config: &mut Value) -> bool {
         }
     }
     let rules = config["dns"]["rules"].as_array().cloned().unwrap_or_default();
-    // Its devices could ask this Mac for names, too.
-    let own = [json!({ "inbound": [TAG], "action": "reject" }), json!({ "preferred_by": [DNS], "server": DNS })];
-    config["dns"]["rules"] = own.into_iter().chain(rules).collect();
+    // Its devices could ask this Mac for names, too. Those that go to the internet through it have to.
+    let refuse = (wanted["exit"] != true).then(|| json!({ "inbound": [TAG], "action": "reject" }));
+    let lead = json!({ "preferred_by": [DNS], "server": DNS });
+    config["dns"]["rules"] = refuse.into_iter().chain([lead]).chain(rules).collect();
     true
 }
 
 /// Sends there what is for its devices, before the usual rules send that out directly, and lets them in at the
 /// ports that are open.
-pub(crate) fn lead(config: &mut Value) {
+pub(crate) fn lead(config: &mut Value) -> Result<()> {
+    let endpoint = config["endpoints"].as_array().into_iter().flatten().find(|e| e["tag"] == TAG);
+    let networks = endpoint.map(|e| e["advertise_routes"].clone()).filter(|n| n[0].is_string());
+    let is_exit = endpoint.is_some_and(|e| e["advertise_exit_node"] == true);
     let outbounds = config["outbounds"].as_array().into_iter().flatten();
     let direct = outbounds.filter(|o| o["type"] == "direct").map(|o| o["tag"].clone()).next();
-    let open = direct.map(|tag| {
-        // What they send to this Mac comes with its loopback address. One rule with all of it would take what meets
-        // the address or the set.
+    if is_exit {
+        // The rules of the user are next for what goes to the internet, and could lead back here.
+        let private = json!({ "ip_is_private": true });
+        let mut beyond = vec![private];
+        beyond.extend(networks.clone().map(|networks| json!({ "ip_cidr": networks, "invert": true })));
+        let own = [
+            json!({ "rule_set": [OWN] }),
+            lan::own_names(),
+            json!({ "type": "logical", "mode": "and", "rules": beyond }),
+        ];
+        let hidden = json!({ "type": "logical", "mode": "or", "rules": own });
+        lan::keep_out(config, &json!([{ "inbound": [TAG] }]), &hidden)?;
+    }
+    let mut rules: Vec<Value> = vec![];
+    // What they send to this Mac comes with its loopback address. One rule with all of it would take what meets the
+    // address or the set.
+    rules.extend(direct.as_ref().map(|tag| {
         let conditions = [
             json!({ "inbound": [TAG] }),
             json!({ "ip_cidr": ["127.0.0.1/32", "::1/128"] }),
             json!({ "rule_set": [PORTS] }),
         ];
         json!({ "type": "logical", "mode": "and", "rules": conditions, "action": "route", "outbound": tag })
-    });
-    let rules = [
+    }));
+    if is_exit || networks.is_some() {
+        rules.push(json!({ "inbound": [TAG], "rule_set": [OWN], "action": "reject" }));
+    }
+    rules.extend(
+        direct.zip(networks).map(
+            |(tag, networks)| json!({ "inbound": [TAG], "ip_cidr": networks, "action": "route", "outbound": tag }),
+        ),
+    );
+    rules.push(if is_exit {
+        // They reach each other by themselves, as far as the network lets them.
+        json!({ "inbound": [TAG], "preferred_by": [TAG], "action": "reject" })
+    } else {
         // The kernel would connect them to programs that listen to this Mac only, and to its own proxy.
-        json!({ "inbound": [TAG], "action": "reject" }),
-        json!({ "preferred_by": [TAG], "action": "route", "outbound": TAG }),
-        // It takes some seconds to connect. The usual rules would send this to the router meanwhile, and what goes on
-        // over UDP would stay there.
-        json!({ "ip_cidr": ranges(), "action": "reject" }),
-    ];
-    config::put_first(config, open.into_iter().chain(rules).collect());
+        json!({ "inbound": [TAG], "action": "reject" })
+    });
+    rules.push(json!({ "preferred_by": [TAG], "action": "route", "outbound": TAG }));
+    // It takes some seconds to connect. The usual rules would send this to the router meanwhile, and what goes on over
+    // UDP would stay there.
+    rules.push(json!({ "ip_cidr": ranges(), "action": "reject" }));
+    config::put_first(config, rules);
+    Ok(())
 }
 
 /// The ports of the app itself: a proxy without a password for whoever gets there.
@@ -126,11 +204,42 @@ fn own_ports(template: &Value) -> Vec<u16> {
     ports::list(template).into_iter().map(|p| p.port).chain(options::port(template)).collect()
 }
 
+/// The networks in a text like `192.168.1.0/24, 10.0.0.0/8`. Only private ones: what is on the internet has its rules.
+pub fn read_networks(text: &str) -> Result<Vec<String>> {
+    let mut networks = vec![];
+    for word in words(text) {
+        let Some(network) = network(word) else {
+            bail!(tr!(
+                "请填写内网网段，例如 192.168.1.0/24：{word}",
+                "Enter private networks such as 192.168.1.0/24: {word}"
+            ));
+        };
+        if !networks.contains(&network) {
+            networks.push(network);
+        }
+    }
+    Ok(networks)
+}
+
+/// A private network with its first address, whichever of its addresses was given.
+fn network(text: &str) -> Option<String> {
+    let (address, length) = text.split_once('/')?;
+    let (address, length) = (address.parse::<IpAddr>().ok()?, length.parse::<u8>().ok()?);
+    let is_in = |of: &str, bits: u8| length >= bits && lan::first(address, bits) == of.parse().ok();
+    let is_private = PRIVATE.iter().any(|(of, bits)| is_in(of, *bits));
+    let first = lan::first(address, length).filter(|_| is_private && !is_of_tailnet(text))?;
+    Some(format!("{first}/{length}"))
+}
+
+fn words(text: &str) -> impl Iterator<Item = &str> {
+    text.split(|c: char| c.is_whitespace() || [',', '，', '、'].contains(&c)).filter(|w| !w.is_empty())
+}
+
 /// Reads ports like `5900, 21118`, for the user to open to the network.
 pub fn read_ports(template: &Value, text: &str) -> Result<Vec<u16>> {
     let own = own_ports(template);
     let mut ports = vec![];
-    for word in text.split(|c: char| c.is_whitespace() || [',', '，', '、'].contains(&c)).filter(|w| !w.is_empty()) {
+    for word in words(text) {
         let Some(port) = word.parse::<u16>().ok().filter(|port| *port > 0) else {
             bail!(tr!("端口应在 1 到 65535 之间：{word}", "A port must be between 1 and 65535: {word}"));
         };
@@ -167,9 +276,9 @@ pub fn refuses(rule: &Value) -> bool {
     is_from(rule) && rule["action"] == "reject"
 }
 
-/// Whether a connection with this rule, in the words of the kernel, was let in from there.
+/// Whether a connection with this rule, in the words of the kernel, was let in to an open port.
 pub fn is_let_in(rule: &str) -> bool {
-    rule.contains(&format!("inbound={TAG}")) && !rule.contains("=> reject")
+    rule.contains(&format!("inbound={TAG}")) && rule.contains(PORTS) && !rule.contains("=> reject")
 }
 
 fn ranges() -> Value {
@@ -191,11 +300,7 @@ pub(crate) fn describe(rule: &Value) -> Option<String> {
 fn is_of_tailnet(network: &str) -> bool {
     let (address, length) = network.split_once('/').unwrap_or((network, "128"));
     let (Ok(address), Ok(length)) = (address.parse::<IpAddr>(), length.parse::<u8>()) else { return false };
-    RANGES.iter().any(|(range, bits)| match (address, range.parse()) {
-        (IpAddr::V4(a), Ok(IpAddr::V4(of))) => length >= *bits && (a.to_bits() ^ of.to_bits()) >> (32 - bits) == 0,
-        (IpAddr::V6(a), Ok(IpAddr::V6(of))) => length >= *bits && (a.to_bits() ^ of.to_bits()) >> (128 - bits) == 0,
-        _ => false,
-    })
+    RANGES.iter().any(|(range, bits)| length >= *bits && lan::first(address, *bits) == range.parse().ok())
 }
 
 fn push(config: &mut Value, path: &[&str], item: Value) {
@@ -433,6 +538,27 @@ mod tests {
         assert_eq!(read_ports(&template, " 21118，5900, 5900").unwrap(), [5900, 21118]);
         assert!(read_ports(&template, "").unwrap().is_empty());
         assert!(["0", "70000", "ssh", "5900, 7890", "7901"].iter().all(|text| read_ports(&template, text).is_err()));
+    }
+
+    #[test]
+    fn shares_only_private_networks() {
+        let read = |text: &str| read_networks(text).unwrap();
+        assert_eq!(read(" 192.168.1.7/24，10.0.0.0/8 192.168.1.0/24"), ["192.168.1.0/24", "10.0.0.0/8"]);
+        assert_eq!(read("172.16.5.4/32, fd00:1::1/64"), ["172.16.5.4/32", "fd00:1::/64"]);
+        assert!(read("").is_empty());
+        let not = [
+            "192.168.1.1",
+            "nas",
+            "0.0.0.0/0",
+            "::/0",
+            "192.168.0.0/8",
+            "203.0.113.0/24",
+            "127.0.0.0/8",
+            "10.0.0.0/33",
+            "100.64.0.0/10",
+            "fd7a:115c:a1e0::/64",
+        ];
+        assert!(not.iter().all(|text| read_networks(text).is_err()));
     }
 
     #[test]

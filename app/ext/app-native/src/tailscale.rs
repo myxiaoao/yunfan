@@ -2,14 +2,14 @@
 
 use crate::{gateway, journal, kernel, settings};
 use anyhow::Context;
-use core_lib::api::{Api, Monitor};
+use core_lib::api::{Api, Connection, Monitor};
 use core_lib::destination::Destination;
 use core_lib::process::is_used;
 use core_lib::subscription::now;
-use core_lib::tailscale::{self, Details, FOLDER, Link, Listed};
+use core_lib::tailscale::{self, Details, FOLDER, Guest, Link, Listed, Only};
 use core_lib::tr;
 use serde_json::Value;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::path::Path;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -35,7 +35,7 @@ const KNOWN: Duration = Duration::from_secs(10 * 60);
 const AT_ONCE: usize = 8;
 static DETAILS: Mutex<Vec<(Listed, Details, Instant)>> = Mutex::new(vec![]);
 
-/// The last first, each port once.
+/// The last first, each port of a device once.
 static ASKED: Mutex<Vec<Asked>> = Mutex::new(vec![]);
 
 /// How this Mac stands with the network.
@@ -93,14 +93,14 @@ fn client(dir: &Path, api: Api) -> anyhow::Result<Api> {
 /// Keeps what was refused, for the user to decide on.
 pub fn note(to: &Destination) {
     let Ok(source) = to.source.parse::<SocketAddr>() else { return };
-    // Anything else is not for this Mac.
-    if !to.addresses.iter().any(|a| a.is_loopback()) {
+    // Anything else is not for this Mac. More addresses are those of a name, which may lead here by mistake.
+    if !to.addresses.first().is_some_and(|a| a.is_loopback()) {
         return;
     }
     let from = source.ip().to_string();
     let mut asked = kernel::lock(&ASKED);
     let name = asked.iter().find(|a| a.from == from).and_then(|a| a.name.clone());
-    asked.retain(|a| a.port != to.port);
+    asked.retain(|a| (a.port, &a.from) != (to.port, &from));
     asked.insert(0, Asked { port: to.port, is_udp: to.is_udp, from, name, at: now() });
     asked.truncate(MOST_ASKED);
 }
@@ -118,7 +118,8 @@ pub fn asked(dir: &Path) -> anyhow::Result<Vec<Asked>> {
     let template = kernel::load_template(dir)?;
     // Those of the app stay closed, so there is nothing to decide.
     let waits = |a: &Asked| {
-        let is_known = settings.tailscale_ports.contains(&a.port) || settings.tailscale_ignored.contains(&a.port);
+        let is_in = |from| tailscale::lets_in(&settings.tailscale_ports, &settings.tailscale_only, a.port, from);
+        let is_known = a.from.parse().is_ok_and(is_in) || settings.tailscale_ignored.contains(&a.port);
         !is_known && tailscale::read_ports(&template, &a.port.to_string()).is_ok()
     };
     kernel::lock(&ASKED).retain(waits);
@@ -133,30 +134,76 @@ pub fn asked(dir: &Path) -> anyhow::Result<Vec<Asked>> {
     Ok(kernel::lock(&ASKED).clone())
 }
 
-/// Opens one more port.
-pub fn open_port(dir: &Path, port: u16) -> anyhow::Result<()> {
-    let ports = settings::load(dir)?.tailscale_ports;
-    let all: Vec<String> = ports.iter().chain([&port]).map(ToString::to_string).collect();
-    set_ports(dir, &all.join(" "))
+/// Lets a device that asked connect to a port, and no other by that.
+pub fn allow(dir: &Path, port: u16, from: &str) -> anyhow::Result<()> {
+    tailscale::read_ports(&kernel::load_template(dir)?, &port.to_string())?;
+    let guest = guest(dir, from.parse()?);
+    change_ports(dir, |ports, only| {
+        if !ports.contains(&port) {
+            ports.push(port);
+            ports.sort_unstable();
+            only.insert(port, vec![guest]);
+        } else if let Some(guests) = only.get_mut(&port) {
+            guests.retain(|g| !g.addresses.iter().any(|a| guest.addresses.contains(a)));
+            guests.push(guest);
+        }
+    })
 }
 
-/// Lets the devices connect to these ports and to no others, also not any more.
+/// Lets the devices connect to these ports and to no others, also not any more. A new one is for all.
 pub fn set_ports(dir: &Path, text: &str) -> anyhow::Result<()> {
-    let ports = tailscale::read_ports(&kernel::load_template(dir)?, text)?;
-    let before = settings::load(dir)?.tailscale_ports;
+    let wanted = tailscale::read_ports(&kernel::load_template(dir)?, text)?;
+    change_ports(dir, |ports, _| *ports = wanted)
+}
+
+/// Opens a port to the devices with these addresses only, or to all with `None`.
+pub fn set_guests(dir: &Path, port: u16, addresses: Option<&[String]>) -> anyhow::Result<()> {
+    let before = settings::load(dir)?.tailscale_only.remove(&port).unwrap_or_default();
+    let guest_at = |address: &String| {
+        let address: IpAddr = address.parse()?;
+        // One that is not in the network any more is only known from before.
+        let known = before.iter().find(|g| g.addresses.contains(&address)).cloned();
+        anyhow::Ok(known.unwrap_or_else(|| guest(dir, address)))
+    };
+    let guests = addresses.map(|all| all.iter().map(guest_at).collect::<anyhow::Result<Vec<_>>>()).transpose()?;
+    change_ports(dir, |_, only| match guests {
+        Some(guests) => drop(only.insert(port, guests)),
+        None => drop(only.remove(&port)),
+    })
+}
+
+/// The device at an address with all it has: it can use any of them.
+fn guest(dir: &Path, address: IpAddr) -> Guest {
+    let text = address.to_string();
+    let found = devices(dir)
+        .unwrap_or_default()
+        .into_iter()
+        .find(|(listed, details)| listed.address == text || details.addresses.contains(&text));
+    let Some((listed, details)) = found else { return Guest { name: text, addresses: vec![address] } };
+    let mut addresses: Vec<IpAddr> = details.addresses.iter().filter_map(|a| a.parse().ok()).collect();
+    if !addresses.contains(&address) {
+        addresses.push(address);
+    }
+    Guest { name: tailscale::title(&listed.name).to_owned(), addresses }
+}
+
+/// Changes who may connect to what, and ends the connections of those that may not any more.
+fn change_ports(dir: &Path, f: impl FnOnce(&mut Vec<u16>, &mut Only)) -> anyhow::Result<()> {
     settings::put_to_use(dir, |s| {
-        s.tailscale_ignored.retain(|port| !ports.contains(port));
-        s.tailscale_ports.clone_from(&ports);
+        f(&mut s.tailscale_ports, &mut s.tailscale_only);
+        s.tailscale_only.retain(|port, _| s.tailscale_ports.contains(port));
+        s.tailscale_ignored.retain(|port| !s.tailscale_ports.contains(port));
     })?;
-    let closed: Vec<u16> = before.into_iter().filter(|port| !ports.contains(port)).collect();
-    if !closed.is_empty()
-        && let Ok(api) = kernel::api()
-    {
-        let is_closed = |host: &str| closed.iter().any(|port| host.ends_with(&format!(":{port}")));
-        for connection in Monitor::new(api.clone()).poll()?.connections {
-            if tailscale::is_let_in(&connection.rule) && is_closed(&connection.host) {
-                api.close(Some(&connection.id))?;
-            }
+    let Ok(api) = kernel::api() else { return Ok(()) };
+    let settings = settings::load(dir)?;
+    let may = |connection: &Connection| {
+        let to = Destination::from_pair(&connection.host);
+        let from = connection.source.parse::<SocketAddr>().ok().map(|a| a.ip());
+        from.is_none_or(|from| tailscale::lets_in(&settings.tailscale_ports, &settings.tailscale_only, to.port, from))
+    };
+    for connection in Monitor::new(api.clone()).poll()?.connections {
+        if tailscale::is_let_in(&connection.rule) && !may(&connection) {
+            api.close(Some(&connection.id))?;
         }
     }
     Ok(())
@@ -201,6 +248,14 @@ pub fn device(dir: &Path, name: &str) -> anyhow::Result<Option<(Listed, Details)
     Ok(Some((listed, details)))
 }
 
+/// This Mac as the network has it now.
+pub fn own(dir: &Path) -> anyhow::Result<Option<(Listed, Details)>> {
+    let (binary, api) = (kernel::binary(dir), client(dir, kernel::api()?)?);
+    let Some(listed) = tailscale::devices(&binary, &api)?.into_iter().find(|d| d.is_own) else { return Ok(None) };
+    let details = tailscale::details(&binary, &api, &listed.name)?;
+    Ok(Some((listed, details)))
+}
+
 fn ask_for(binary: &Path, api: &Api, device: &Listed) {
     // One that went meanwhile is not listed the next time.
     let Ok(details) = tailscale::details(binary, api, &device.name) else { return };
@@ -217,6 +272,12 @@ pub fn ping(dir: &Path, name: &str) -> anyhow::Result<Option<Link>> {
 pub fn unused_ports(dir: &Path) -> anyhow::Result<Vec<u16>> {
     let open = settings::load(dir)?.tailscale_ports;
     Ok(open.into_iter().filter(|port| !is_used(*port)).collect())
+}
+
+/// Shares these networks around this Mac with the devices.
+pub fn set_networks(dir: &Path, text: &str) -> anyhow::Result<()> {
+    let networks = tailscale::read_networks(text)?;
+    settings::put_to_use(dir, |s| s.tailscale_networks = networks)
 }
 
 pub fn set_awake(dir: &Path, on: bool) -> anyhow::Result<()> {

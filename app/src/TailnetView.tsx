@@ -16,6 +16,7 @@ import {
   endsSoon,
   factsOf,
   isFromTailnet,
+  isToThisMac,
   links,
   linkText,
   loadTailnetDevices,
@@ -194,7 +195,10 @@ function ConnectionRow(props: { of: Connection; onOpen: () => void }) {
   const isToDevice = () => !otherConnections().some((c) => c.id === props.of.id);
   const what = () => {
     const [app, to] = [maker(props.of) || t("connections.unknown"), portOf(props.of)];
-    if (isIncoming()) return t("tailnet.incoming", { port: to });
+    if (isIncoming())
+      return isToThisMac(props.of)
+        ? t("tailnet.incoming", { port: to })
+        : t("tailnet.through", { host: props.of.host });
     return isToDevice() ? t("tailnet.outgoing", { app, port: to }) : t("tailnet.toOther", { app, host: props.of.host });
   };
   const actions = (): MenuItem[] => [

@@ -1,34 +1,32 @@
 // The switch for the user's Tailscale network, and how this Mac stands with it.
 import { View } from "nsh";
-import type { AskedPort } from "app-native";
 import { showTailnet } from "./connection-view";
-import { recent } from "./format";
-import { t } from "./i18n";
+import { listed, t } from "./i18n";
 import { keepLooking } from "./seen";
 import { ProblemOf, Settings, Switch } from "./SettingRow";
 import { authorize, changing, settings } from "./settings";
+import { loadTailnetDevices } from "./tailnet";
 import {
-  allowPort,
-  askedPorts,
-  asksFor,
   changeTailscaleDraft,
   editTailscale,
-  ignorePort,
   leaveTailscaleDraft,
   logIn,
+  loginEnds,
   logOut,
+  lookAtOwnDevice,
   lookAtPorts,
   lookAtTailnet,
-  portName,
+  ownDevice,
   saveTailscaleDraft,
   setTailscale,
   setTailscaleAwake,
+  setTailscaleExit,
   setTailscaleRoutes,
   tailnet,
   tailscaleDraft,
   type TailscaleField,
-  unusedPorts,
 } from "./tailscale";
+import { AskedPorts, OpenPorts } from "./TailscalePorts";
 import { Button } from "./ui/button";
 import { TextField } from "./ui/field";
 import { onEscape } from "./ui/keys";
@@ -38,17 +36,21 @@ import { Item, Row } from "./ui/surface";
 const REFRESH_MS = 3000;
 
 export function TailscaleGroup() {
-  void lookAtTailnet();
-  void lookAtPorts();
-  keepLooking(() => settings().tailscale && Promise.all([lookAtTailnet(), lookAtPorts()]), REFRESH_MS);
-  const portsText = () => {
-    const comma = t("tailscale.comma");
-    const ports = settings().tailscalePorts;
-    if (!ports.length) return t("tailscale.portsNone");
-    const idle = unusedPorts().join(comma);
-    const open = t("tailscale.portsOpen", { ports: ports.map(portName).join(comma) });
-    return idle ? `${open}${t("tailscale.portsUnused", { ports: idle })}` : open;
+  const look = () => Promise.all([lookAtTailnet().then(lookAtOwnDevice), lookAtPorts(), loadTailnetDevices()]);
+  if (settings().tailscale) void look();
+  keepLooking(() => settings().tailscale && look(), REFRESH_MS);
+  const networksText = () => {
+    const networks = settings().tailscaleNetworks;
+    if (!networks.length) return t("tailscale.networksNone");
+    return t("tailscale.networksShared", { networks: listed(networks) });
   };
+  const exitText = () => {
+    if (!settings().tailscaleExit) return t("tailscale.exitAbout");
+    // It is offered once the network lets it.
+    return ownDevice()?.exit === false ? t("tailscale.exitWaits") : t("tailscale.exitOn");
+  };
+  const isServing = () =>
+    settings().tailscalePorts.length > 0 || settings().tailscaleNetworks.length > 0 || settings().tailscaleExit;
   const isOn = () => settings().tailscale;
   const is = (state: string) => isOn() && tailnet()?.state === state;
   const detail = () => {
@@ -59,7 +61,8 @@ export function TailscaleGroup() {
     if (is("approval")) return t("tailscale.approval");
     if (!is("on")) return t("tailscale.connecting");
     const reach = settings().tun ? "" : t("tailscale.needsTun");
-    return t("tailscale.connected", { network: tailnet()!.network, reach });
+    const more = loginEnds() ? t("tailscale.endsDetail", { date: loginEnds() }) : reach;
+    return t("tailscale.connected", { network: tailnet()!.network, more });
   };
   return (
     <Settings title="tailscale.title">
@@ -94,29 +97,7 @@ export function TailscaleGroup() {
         </If>
       </Item>
       <If when={isOn()}>
-        <Each of={askedPorts()} key={(a: AskedPort) => a.port}>
-          {(asked) => (
-            <Item>
-              <Row title={asksFor(asked())} detail={t("tailscale.asked", { time: recent(asked().at) })}>
-                <Button
-                  testID={`ignore-port-${asked().port}`}
-                  label={t("tailscale.ignore")}
-                  accessibilityLabel={t("tailscale.ignorePort", { port: asked().port })}
-                  disabled={changing()}
-                  onPress={() => void ignorePort(asked().port)}
-                />
-                <Button
-                  testID={`allow-port-${asked().port}`}
-                  variant="primary"
-                  label={t("tailscale.allow")}
-                  accessibilityLabel={t("tailscale.allowPort", { port: asked().port })}
-                  busy={changing()}
-                  onPress={() => void allowPort(asked().port)}
-                />
-              </Row>
-            </Item>
-          )}
-        </Each>
+        <AskedPorts />
         <Item>
           <Row title={t("tailscale.routes")} detail={t("tailscale.routesDetail")}>
             <Switch
@@ -130,10 +111,27 @@ export function TailscaleGroup() {
         <TextItem
           of="ports"
           title={t("tailscale.ports")}
-          detail={portsText()}
+          detail={settings().tailscalePorts.length ? t("tailscale.portsOpen") : t("tailscale.portsNone")}
           placeholder={t("tailscale.portsPlaceholder")}
         />
-        <If when={settings().tailscalePorts.length}>
+        <OpenPorts />
+        <TextItem
+          of="networks"
+          title={t("tailscale.networks")}
+          detail={networksText()}
+          placeholder={t("tailscale.networksPlaceholder")}
+        />
+        <Item>
+          <Row title={t("tailscale.exit")} detail={exitText()}>
+            <Switch
+              id="tailscale-exit"
+              label={t("tailscale.exit")}
+              on={settings().tailscaleExit}
+              onChange={setTailscaleExit}
+            />
+          </Row>
+        </Item>
+        <If when={isServing()}>
           <Item>
             <Row title={t("gateway.keepAwake")} detail={t("tailscale.awake")}>
               <Switch

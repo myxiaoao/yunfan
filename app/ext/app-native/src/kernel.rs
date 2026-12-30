@@ -133,6 +133,8 @@ struct Active {
     router: Option<Option<IpAddr>>,
     /// The addresses other devices reach the kernel at, when they may.
     shared: Option<Vec<Ipv4Addr>>,
+    /// All addresses of this Mac, when the rules keep devices from them that go through it.
+    own: Option<Vec<IpAddr>>,
 }
 
 static ACTIVE: LazyLock<Mutex<Arc<Active>>> = LazyLock::new(Mutex::default);

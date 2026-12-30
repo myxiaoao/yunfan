@@ -1,7 +1,8 @@
 // The Tailscale network the kernel is in, as the window shows it, and what its devices want of this Mac.
 import { cleanup, openUrl } from "nsh";
-import { Tailscale, type AskedPort, type TailscaleState } from "app-native";
+import { Tailscale, type AskedPort, type PortDevice, type TailnetDevice, type TailscaleState } from "app-native";
 import { newDraft } from "./drafts";
+import { date } from "./format";
 import { t } from "./i18n";
 import { isRunning } from "./kernel";
 import { notify } from "./notify";
@@ -29,6 +30,19 @@ export async function lookAtTailnet() {
   }
 }
 
+/** This Mac as the network has it, or `null` when that is not known. */
+const [ownDevice, setOwnDevice] = state<TailnetDevice | null>(null);
+export { ownDevice };
+export const lookAtOwnDevice = async () =>
+  setOwnDevice(tailnet()?.state === "on" ? await Tailscale.own().catch(() => null) : null);
+
+const WEEK_MS = 7 * 24 * 60 * 60_000;
+/** The day the login of this Mac ends, when that is soon; otherwise empty. */
+export function loginEnds(): string {
+  const end = Date.parse(ownDevice()?.expires ?? "");
+  return end - Date.now() < WEEK_MS ? date(end) : "";
+}
+
 const act = (action: () => Promise<unknown>) =>
   change("tailscale", async () => {
     await action();
@@ -39,6 +53,7 @@ const act = (action: () => Promise<unknown>) =>
 export const setTailscale = (on: boolean) => act(() => Tailscale.setOn(on));
 export const setTailscaleAwake = (on: boolean) => change("tailscale", () => Tailscale.setAwake(on));
 export const setTailscaleRoutes = (on: boolean) => act(() => Tailscale.setRoutes(on));
+export const setTailscaleExit = (on: boolean) => act(() => Tailscale.setExit(on));
 export const logIn = () => void openUrl(tailnet()!.login);
 
 /** It takes another login to come back, and the network may ask for its administrator again. */
@@ -52,21 +67,39 @@ export async function logOut() {
 }
 
 /** What is put in as text, and is the only one open: a problem is told below it. */
-export type TailscaleField = "ports" | "server";
-const form = newDraft<{ of: TailscaleField; text: string }>(
-  (d) => (d.of === "ports" ? t("tailscale.ports") : t("tailscale.server")),
-  glide,
-);
+export type TailscaleField = "ports" | "networks" | "server";
+const FIELDS: Record<
+  TailscaleField,
+  { title: () => string; now: () => string | Promise<string>; save: (text: string) => Promise<void> }
+> = {
+  ports: {
+    title: () => t("tailscale.ports"),
+    now: () => settings().tailscalePorts.join(", "),
+    save: (text) => Tailscale.setPorts(text),
+  },
+  networks: {
+    title: () => t("tailscale.networks"),
+    // Most want the one they are in.
+    now: async () => {
+      const shared = settings().tailscaleNetworks;
+      return (shared.length ? shared : await Tailscale.networks()).join(", ");
+    },
+    save: (text) => Tailscale.setNetworks(text),
+  },
+  server: {
+    title: () => t("tailscale.server"),
+    now: () => settings().tailscaleServer,
+    save: (text) => Tailscale.setServer(text),
+  },
+};
+const form = newDraft<{ of: TailscaleField; text: string }>((d) => FIELDS[d.of].title(), glide);
 export const { now: tailscaleDraft, change: changeTailscaleDraft, leave: leaveTailscaleDraft } = form;
-export const editTailscale = (of: TailscaleField) =>
-  tailscaleDraft()?.of === of
-    ? form.leave()
-    : form.open({ of, text: of === "ports" ? settings().tailscalePorts.join(", ") : settings().tailscaleServer });
+export const editTailscale = async (of: TailscaleField) =>
+  tailscaleDraft()?.of === of ? form.leave() : form.open({ of, text: await FIELDS[of].now() });
 export async function saveTailscaleDraft() {
   const now = tailscaleDraft();
   if (!now || changing()) return;
-  const save = now.of === "ports" ? () => Tailscale.setPorts(now.text) : () => Tailscale.setServer(now.text);
-  if (await act(save)) form.close();
+  if (await act(() => FIELDS[now.of].save(now.text))) form.close();
 }
 
 /** What people know by a port. The screen of a Mac has some for UDP beside its own. */
@@ -96,21 +129,29 @@ export function unusedPorts(): number[] {
   return open.filter((port) => unused().includes(port) && !(serviceOf(port) && used.includes(serviceOf(port))));
 }
 
+/** The only devices that may connect to a port, or `null` when all may. */
+export const devicesOf = (port: number): PortDevice[] | null =>
+  settings().tailscaleOnly.find((p) => p.port === port)?.devices ?? null;
+/** Opens a port to the devices with these addresses only, or to all with `null`. */
+export const setPortDevices = (port: number, addresses: string[] | null) =>
+  change("tailscale", () => Tailscale.setPortDevices(port, addresses));
+
 const ASKED_MS = 5000;
 /** More at once are some program that tries them all: that is told once, without a button for each. */
 const MANY = 3;
-/** What stands before the port in the name of a notification: its button can start the app anew. */
+/** What stands before the port and the device in the name of a notification: its button can start the app anew. */
 const PORT = "tailscale-port:";
 const [askedPorts, setAskedPorts] = state<AskedPort[]>([]);
 export { askedPorts };
-let told: number[] = [];
+let told: string[] = [];
+export const askedKey = (a: AskedPort) => `${a.port}:${a.from}`;
 
 /** The ports that wait for the user, which may be told of. */
 async function lookForAsked() {
   const now = settings().tailscale ? await Tailscale.asked() : [];
-  const news = now.filter((a) => !told.includes(a.port));
+  const news = now.filter((a) => !told.includes(askedKey(a)));
   // One that is closed later is news again.
-  told = now.map((a) => a.port);
+  told = now.map(askedKey);
   setAskedPorts(now);
   if (news.length > MANY)
     notify(t("tailscale.asksMany", { count: news.length }), t("tailscale.asksManyDetail"), "tailscale");
@@ -118,7 +159,7 @@ async function lookForAsked() {
 }
 
 const tellOf = (asked: AskedPort) =>
-  notify(asksFor(asked), t("tailscale.asksDetail"), PORT + asked.port, [
+  notify(asksFor(asked), t("tailscale.asksDetail"), PORT + askedKey(asked), [
     { id: "allow", label: t("tailscale.allow") },
     { id: "ignore", label: t("tailscale.ignore") },
   ]);
@@ -138,14 +179,15 @@ const decide = (action: () => Promise<unknown>) =>
     await action();
     await lookForAsked();
   });
-export const allowPort = (port: number) => decide(() => Tailscale.openPort(port));
+export const allowPort = (port: number, from: string) => decide(() => Tailscale.allowPort(port, from));
 export const ignorePort = (port: number) => decide(() => Tailscale.ignorePort(port));
 
 /** Does what the button of a notification says, when it is one about a port. Whether the window has anything to show. */
 export function answerPort(id: string, action: string | null): boolean {
   if (!id.startsWith(PORT) || !action) return true;
-  const port = Number(id.slice(PORT.length));
-  void (action === "allow" ? allowPort(port) : ignorePort(port));
+  // The address can have colons of its own.
+  const [port = "", ...from] = id.slice(PORT.length).split(":");
+  void (action === "allow" ? allowPort(Number(port), from.join(":")) : ignorePort(Number(port)));
   return action === "allow";
 }
 
@@ -153,5 +195,6 @@ export function answerPort(id: string, action: string | null): boolean {
 export function tailnetNeeds(of: TailscaleState | null = tailnet()): string {
   if (of?.state === "login") return t("tailscale.needsLogin");
   if (of?.state === "locked") return t("tailscale.locked");
-  return askedPorts().map(asksFor).join(t("common.semicolon"));
+  if (askedPorts().length) return askedPorts().map(asksFor).join(t("common.semicolon"));
+  return loginEnds() && t("tailscale.ends");
 }

@@ -27,6 +27,8 @@ pub struct AskedPort {
     pub udp: bool,
     /// The name of the device, or its address.
     pub device: String,
+    /// The address it came from.
+    pub from: String,
     /// When it last did, in milliseconds since 1970.
     pub at: f64,
 }
@@ -146,6 +148,11 @@ impl Tailscale {
         Ok(in_dir(move |dir| tailscale::device(dir, &name)).await?.map(device))
     }
 
+    /// This Mac as the network has it now: when its login ends, and whether others may use it as an exit.
+    pub async fn own() -> Result<Option<TailnetDevice>, String> {
+        Ok(in_dir(tailscale::own).await?.map(device))
+    }
+
     /// Asks one for an answer, for up to five seconds; `null` without one.
     pub async fn ping(name: String) -> Result<Option<TailnetLink>, String> {
         let link = |l: Link| TailnetLink { direct: l.is_direct, via: l.via, delay: l.delay.as_secs_f64() * 1000.0 };
@@ -158,7 +165,8 @@ impl Tailscale {
         let port = |a: tailscale::Asked| AskedPort {
             port: a.port.into(),
             udp: a.is_udp,
-            device: a.name.unwrap_or(a.from),
+            device: a.name.unwrap_or_else(|| a.from.clone()),
+            from: a.from,
             at: a.at as f64 * 1000.0,
         };
         Ok(asked.into_iter().map(port).collect())
@@ -169,14 +177,34 @@ impl Tailscale {
         Ok(in_dir(tailscale::unused_ports).await?.into_iter().map(u32::from).collect())
     }
 
-    /// Keeps this Mac awake while a port is open and it has power, or lets it sleep.
+    /// Keeps this Mac awake while its devices may need it and it has power, or lets it sleep.
     pub async fn set_awake(on: bool) -> Result<(), String> {
         in_dir(move |dir| tailscale::set_awake(dir, on)).await
     }
 
-    /// Opens one more port to all its devices. No connection ends over it.
-    pub async fn open_port(port: u32) -> Result<(), String> {
-        in_dir(move |dir| tailscale::open_port(dir, port.try_into()?)).await
+    /// Opens a port to the device at an address, beside those that may connect to it already.
+    pub async fn allow_port(port: u32, from: String) -> Result<(), String> {
+        in_dir(move |dir| tailscale::allow(dir, port.try_into()?, &from)).await
+    }
+
+    /// Opens a port to the devices with these addresses only, or to all with `null`.
+    pub async fn set_port_devices(port: u32, addresses: Option<Vec<String>>) -> Result<(), String> {
+        in_dir(move |dir| tailscale::set_guests(dir, port.try_into()?, addresses.as_deref())).await
+    }
+
+    /// The private networks this Mac is in, as `192.168.1.0/24`.
+    pub async fn networks() -> Result<Vec<String>, String> {
+        in_dir(|_| Ok(core_lib::lan::networks())).await
+    }
+
+    /// Lets its devices reach these networks through this Mac: none for an empty text.
+    pub async fn set_networks(text: String) -> Result<(), String> {
+        in_dir(move |dir| tailscale::set_networks(dir, &text)).await
+    }
+
+    /// Lets its devices go to the internet through this Mac, by the rules here, or not.
+    pub async fn set_exit(on: bool) -> Result<(), String> {
+        in_dir(move |dir| settings::put_to_use(dir, |s| s.tailscale_exit = on)).await
     }
 
     /// Says nothing of a port any more; it stays closed.
@@ -184,7 +212,8 @@ impl Tailscale {
         in_dir(move |dir| tailscale::ignore_port(dir, port.try_into()?)).await
     }
 
-    /// Lets its devices connect to these ports of this Mac, as in `5900, 21118`, and to no others.
+    /// Lets its devices connect to these ports of this Mac, as in `5900, 21118`, and to no others. A new one is
+    /// open to all of them.
     pub async fn set_ports(text: String) -> Result<(), String> {
         in_dir(move |dir| tailscale::set_ports(dir, &text)).await
     }

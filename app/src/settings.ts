@@ -37,6 +37,9 @@ const [settings, setSettings] = state<SettingsState>({
   tailscaleServer: "",
   tailscaleRoutes: false,
   tailscalePorts: [],
+  tailscaleOnly: [],
+  tailscaleNetworks: [],
+  tailscaleExit: false,
   tailscaleAwake: true,
 });
 /** What the window looks like: as the system does, or always the same. */

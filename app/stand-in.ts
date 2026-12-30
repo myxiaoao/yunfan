@@ -251,6 +251,9 @@ export function backend() {
       tailscaleServer: "",
       tailscaleRoutes: false,
       tailscalePorts: [],
+      tailscaleOnly: [],
+      tailscaleNetworks: [],
+      tailscaleExit: false,
       tailscaleAwake: true,
     },
     options: {
@@ -675,9 +678,28 @@ export function backend() {
     "Tailscale.setAwake": (on: boolean) => {
       state.settings.tailscaleAwake = on;
     },
-    "Tailscale.openPort": (port: number) => {
-      state.settings.tailscalePorts = [...state.settings.tailscalePorts, port];
-      state.askedPorts = state.askedPorts.filter((a) => a.port !== port);
+    "Tailscale.own": () => state.tailnetDevices.find((d) => d.own) ?? null,
+    "Tailscale.allowPort": (port: number, from: string) => {
+      const { tailscaleOnly: only, tailscalePorts: ports } = state.settings;
+      const device = { title: state.askedPorts.find((a) => a.from === from)!.device, address: from };
+      const before = only.find((p) => p.port === port)?.devices ?? [];
+      state.settings.tailscalePorts = [...new Set([...ports, port])];
+      state.settings.tailscaleOnly = [...only.filter((p) => p.port !== port), { port, devices: [...before, device] }];
+      state.askedPorts = state.askedPorts.filter((a) => a.port !== port || a.from !== from);
+    },
+    "Tailscale.setPortDevices": (port: number, addresses?: string[] | null) => {
+      const titleOf = (address: string) => state.tailnetDevices.find((d) => d.addresses.includes(address))!.title;
+      const devices = addresses?.map((address) => ({ title: titleOf(address), address }));
+      const others = state.settings.tailscaleOnly.filter((p) => p.port !== port);
+      state.settings.tailscaleOnly = devices ? [...others, { port, devices }] : others;
+    },
+    "Tailscale.networks": () => ["192.168.1.0/24"],
+    "Tailscale.setNetworks": (text: string) => {
+      if (text && !text.includes("/")) throw new Error(`请填写内网网段，例如 192.168.1.0/24：${text}`);
+      state.settings.tailscaleNetworks = text.split(",").filter(Boolean);
+    },
+    "Tailscale.setExit": (on: boolean) => {
+      state.settings.tailscaleExit = on;
     },
     "Tailscale.ignorePort": (port: number) => {
       state.calls.push(`ignore ${port}`);

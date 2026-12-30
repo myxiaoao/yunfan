@@ -1379,7 +1379,9 @@ fn takes_each_change() {
 #[test]
 #[ignore]
 fn joins_a_tailnet() {
-    use crate::tailscale::{State, asked, ignore_port, log_out, note, open_port, set_on, set_ports, state};
+    use crate::tailscale::{
+        State, allow, asked, ignore_port, log_out, note, set_guests, set_networks, set_on, set_ports, state,
+    };
     let dir = tempfile::tempdir().unwrap();
     let dir = dir.path();
     let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
@@ -1404,24 +1406,46 @@ fn joins_a_tailnet() {
         let all: Vec<String> = files.filter_map(|f| std::fs::read_to_string(f.path()).ok()).collect();
         [5900, 5901, 5902].map(|port| all.iter().any(|text| text.contains(&port.to_string())))
     };
-    let ask = |port: u16| {
-        let source = "100.64.0.9:5000".to_owned();
+    let ask_from = |from: &str, port: u16| {
+        let source = format!("{from}:5000");
         note(&Destination { source, is_udp: true, ..Destination::new("127.0.0.1", port) });
     };
+    let ask = |port: u16| ask_from("100.64.0.9", port);
     let waiting = || asked(dir).unwrap().iter().map(|a| a.port).collect::<Vec<_>>();
+    // One that goes through this Mac to a name with such an address is none.
+    let addresses = ["198.19.0.4", "127.0.0.1"].map(|a| a.parse().unwrap()).to_vec();
+    note(&Destination { source: "100.64.0.9:1".into(), addresses, port: 5903, ..Destination::default() });
     [5900, 5901, 5902, 5901, port].into_iter().for_each(ask);
     // Each once, the last first, and not the app's own.
     assert_eq!(waiting(), [5901, 5902, 5900]);
-    open_port(dir, 5901).unwrap();
-    open_port(dir, 5900).unwrap();
+    allow(dir, 5901, "100.64.0.9").unwrap();
+    allow(dir, 5900, "100.64.0.9").unwrap();
     ignore_port(dir, 5902).unwrap();
     ask(5902);
     assert_eq!((waiting(), ports()), (vec![], [true, true, false]));
-    assert!(open_port(dir, port).is_err());
+    assert!(allow(dir, port, "100.64.0.9").is_err());
+    // That was for one device: another still has to ask, and is let in beside it.
+    let devices =
+        || settings::load(dir).unwrap().tailscale_only[&5900].iter().map(|g| g.name.clone()).collect::<Vec<_>>();
+    ask_from("100.64.0.8", 5900);
+    ask(5900);
+    assert_eq!(waiting(), [5900]);
+    allow(dir, 5900, "100.64.0.8").unwrap();
+    assert_eq!((waiting().len(), devices()), (0, vec!["100.64.0.9".to_owned(), "100.64.0.8".to_owned()]));
+    set_guests(dir, 5900, Some(&["100.64.0.8".to_owned()])).unwrap();
+    ask(5900);
+    assert_eq!((waiting().len(), devices().len()), (1, 1));
+    set_guests(dir, 5900, None).unwrap();
+    assert_eq!((waiting().len(), config() == before), (0, true));
     set_ports(dir, "5902").unwrap();
     assert_eq!((config() == before, ports()), (true, [false, false, true]));
     settings::put_to_use(dir, |s| s.tailscale_routes = true).unwrap();
     assert_ne!(config(), before);
+    // The kernel takes the rules for what goes through this Mac.
+    assert!(set_networks(dir, "203.0.113.0/24").is_err());
+    set_networks(dir, "10.99.0.0/24").unwrap();
+    settings::put_to_use(dir, |s| s.tailscale_exit = true).unwrap();
+    assert!(state(dir).is_ok_and(|s| matches!(s, State::Known(_))));
     assert!(dir.join(core_lib::tailscale::FOLDER).is_dir() && crate::tailscale::is_open(dir));
     set_on(dir, false).unwrap();
     assert_eq!(state(dir).unwrap(), State::Off);

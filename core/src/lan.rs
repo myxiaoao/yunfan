@@ -14,7 +14,7 @@ const KEY: &str = "lan";
 /// What the tags of its inbounds begin with.
 pub(crate) const MARK: &str = "lan-";
 /// This Mac itself, which a system also reaches when it is asked for no address.
-const LOOPBACK: [&str; 4] = ["127.0.0.0/8", "0.0.0.0/8", "::1/128", "::/128"];
+pub(crate) const LOOPBACK: [&str; 4] = ["127.0.0.0/8", "0.0.0.0/8", "::1/128", "::/128"];
 /// Where a device can be: private networks, and the address this Mac has on its own TUN.
 const PRIVATE: [&str; 5] = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "198.18.0.0/15"];
 
@@ -116,14 +116,15 @@ pub(crate) fn open(config: &mut Value) -> Result<Option<Value>> {
 /// Keeps what comes from `guests` from programs of this Mac that only listen to it: the kernel would connect
 /// there in their name. A name tells where it leads only once it is looked up. That is done for what goes
 /// directly, right before the rules that send it there: a node finds its own answer.
-pub(crate) fn keep_out(config: &mut Value, guests: &Value) -> Result<()> {
+///
+/// `own` is what they are kept from.
+pub(crate) fn keep_out(config: &mut Value, guests: &Value, own: &Value) -> Result<()> {
     let with = |more: Value, action: Value| {
         let conditions: Vec<Value> = guests.as_array().cloned().unwrap_or_default().into_iter().chain([more]).collect();
         let mut rule = json!({ "type": "logical", "mode": "and", "rules": conditions });
         rule.as_object_mut().into_iter().zip(action.as_object()).for_each(|(r, a)| r.extend(a.clone()));
         rule
     };
-    let own = json!({ "ip_cidr": LOOPBACK, "domain": ["localhost"], "domain_suffix": [".localhost"] });
     let refuse = || with(own.clone(), json!({ "action": "reject" }));
     let resolver = config["route"]["default_domain_resolver"].clone();
     let mut look_up = json!({ "action": "resolve" });
@@ -173,8 +174,35 @@ pub(crate) fn keep_out(config: &mut Value, guests: &Value) -> Result<()> {
     Ok(())
 }
 
+/// This Mac as the devices of its networks could ask for it.
+pub(crate) fn itself() -> Value {
+    let mut own = own_names();
+    own["ip_cidr"] = json!(LOOPBACK);
+    own
+}
+
+/// The names this Mac has for itself.
+pub(crate) fn own_names() -> Value {
+    json!({ "domain": ["localhost"], "domain_suffix": [".localhost"] })
+}
+
 fn strings(value: &Value) -> Vec<Value> {
     value.as_array().cloned().unwrap_or_else(|| value.as_str().map(|text| json!(text)).into_iter().collect())
+}
+
+/// The first address of the network of `length` bits that an address is in; `None` when it has not as many.
+pub(crate) fn first(address: IpAddr, length: u8) -> Option<IpAddr> {
+    let length = u32::from(length);
+    Some(match address {
+        IpAddr::V4(a) => {
+            let rest = u32::BITS.checked_sub(length)?;
+            Ipv4Addr::from_bits(a.to_bits() & u32::MAX.checked_shl(rest).unwrap_or(0)).into()
+        }
+        IpAddr::V6(a) => {
+            let rest = u128::BITS.checked_sub(length)?;
+            Ipv6Addr::from_bits(a.to_bits() & u128::MAX.checked_shl(rest).unwrap_or(0)).into()
+        }
+    })
 }
 
 /// The addresses of this Mac in private networks, by cable or Wi-Fi.
@@ -183,9 +211,36 @@ pub fn addresses() -> Vec<Ipv4Addr> {
     own.filter(Ipv4Addr::is_private).collect()
 }
 
+/// The private networks these are in, as `192.168.1.0/24`.
+pub fn networks() -> Vec<String> {
+    let all = interfaces("en").into_iter();
+    let mut networks: Vec<String> = all
+        .filter(|(a, _)| matches!(a, IpAddr::V4(a) if a.is_private()))
+        .filter_map(|(address, length)| Some(format!("{}/{length}", first(address, length)?)))
+        .collect();
+    networks.dedup();
+    networks
+}
+
 /// All of them by cable or Wi-Fi, but for those that say nothing of a network: every port has one.
 pub fn all_addresses() -> Vec<IpAddr> {
-    let mut found: Vec<IpAddr> = vec![];
+    of_interfaces("en")
+}
+
+/// All that lead to this Mac, also those it only has for virtual machines or a VPN.
+pub fn own_addresses() -> Vec<IpAddr> {
+    of_interfaces("")
+}
+
+fn of_interfaces(prefix: &str) -> Vec<IpAddr> {
+    let mut all: Vec<IpAddr> = interfaces(prefix).into_iter().map(|(address, _)| address).collect();
+    all.dedup();
+    all
+}
+
+/// The addresses of the interfaces whose names begin so, each with how many bits all of its network have in common.
+fn interfaces(prefix: &str) -> Vec<(IpAddr, u8)> {
+    let mut found: Vec<(IpAddr, u8)> = vec![];
     let mut all: *mut libc::ifaddrs = std::ptr::null_mut();
     // SAFETY: the list is only read, and between the calls that make and free it.
     unsafe {
@@ -198,20 +253,23 @@ pub fn all_addresses() -> Vec<IpAddr> {
             let is_up = interface.ifa_flags & libc::IFF_UP as u32 != 0;
             let name = CStr::from_ptr(interface.ifa_name).to_bytes();
             let family = interface.ifa_addr.as_ref().map(|a| i32::from(a.sa_family));
-            if !is_up || !name.starts_with(b"en") {
+            if !is_up || !name.starts_with(prefix.as_bytes()) {
                 continue;
             }
             if family == Some(libc::AF_INET) {
                 let address = &*interface.ifa_addr.cast::<libc::sockaddr_in>();
-                found.push(Ipv4Addr::from(u32::from_be(address.sin_addr.s_addr)).into());
+                let mask = interface.ifa_netmask.cast::<libc::sockaddr_in>().as_ref();
+                let length = mask.map_or(32, |m| m.sin_addr.s_addr.count_ones());
+                found.push((Ipv4Addr::from(u32::from_be(address.sin_addr.s_addr)).into(), length as u8));
             } else if family == Some(libc::AF_INET6) {
                 let address = &*interface.ifa_addr.cast::<libc::sockaddr_in6>();
-                found.push(Ipv6Addr::from(address.sin6_addr.s6_addr).into());
+                // Nobody asks for the network of one.
+                found.push((Ipv6Addr::from(address.sin6_addr.s6_addr).into(), 128));
             }
         }
         libc::freeifaddrs(all);
     }
-    found.retain(|a| match a {
+    found.retain(|(a, _)| match a {
         IpAddr::V4(a) => !a.is_link_local(),
         IpAddr::V6(a) => !a.is_unicast_link_local(),
     });
@@ -316,5 +374,8 @@ mod tests {
     #[test]
     fn finds_only_private_addresses() {
         assert!(addresses().iter().all(|a| a.is_private()));
+        // Those of all interfaces have them too, and more.
+        let own = own_addresses();
+        assert!(own.contains(&Ipv4Addr::LOCALHOST.into()) && all_addresses().iter().all(|a| own.contains(a)));
     }
 }

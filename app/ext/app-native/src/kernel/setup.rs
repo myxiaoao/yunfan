@@ -4,8 +4,8 @@ use super::*;
 
 /// How long an address stays before it is the one of a new network.
 pub(super) const SETTLED: Duration = Duration::from_secs(5);
-/// Other addresses this Mac has now than those it shares, and since when.
-pub(super) static MOVED: Mutex<Option<(Vec<Ipv4Addr>, Instant)>> = Mutex::new(None);
+/// Other addresses this Mac has now than those the config knows, and since when.
+pub(super) static MOVED: Mutex<Option<(Vec<IpAddr>, Instant)>> = Mutex::new(None);
 /// Whether a thread puts those to use.
 pub(super) static MOVING: AtomicBool = AtomicBool::new(false);
 
@@ -30,10 +30,15 @@ pub fn apply_template(dir: &Path, again: impl Fn(&Group) -> Option<Choosing>) ->
 /// Listens at the new addresses once this Mac has kept them for a moment: a change of the network
 /// goes through a few.
 pub(super) fn follow_network(dir: &Path) {
-    let Some(before) = active().shared.clone() else { return };
-    let now = lan::addresses();
+    let active = active();
+    if active.shared.is_none() && active.own.is_none() {
+        return;
+    }
+    let (near, now) = (lan::addresses(), lan::own_addresses());
+    let is_same = active.shared.as_ref().is_none_or(|before| *before == near || near.is_empty())
+        && active.own.as_ref().is_none_or(|before| *before == now || now.is_empty());
     let mut moved = lock(&MOVED);
-    if now == before || now.is_empty() {
+    if is_same {
         *moved = None;
         return;
     }
@@ -216,9 +221,17 @@ fn with_facts<R>(
         None => TcpListener::bind("127.0.0.1:0")?.local_addr().map(|a| a.port()),
     };
     let is_in = settings.tailscale && crate::tailscale::is_open(dir);
-    let (server, routes) = (settings.tailscale_server.as_str(), settings.tailscale_routes);
-    let tailnet =
-        is_in.then(port).transpose()?.map(|port| Tailnet { server, routes, ports: &settings.tailscale_ports, port });
+    let own = lan::own_addresses();
+    let tailnet = is_in.then(port).transpose()?.map(|port| Tailnet {
+        server: &settings.tailscale_server,
+        routes: settings.tailscale_routes,
+        ports: &settings.tailscale_ports,
+        only: &settings.tailscale_only,
+        networks: &settings.tailscale_networks,
+        is_exit: settings.tailscale_exit,
+        own: &own,
+        port,
+    });
     let facts = Facts {
         dir,
         now: now(),
@@ -259,6 +272,7 @@ pub(super) fn write_config(dir: &Path, api: &Api, test: &TestEntry) -> anyhow::R
             ports: draft.ports,
             router,
             shared: (facts.share != Share::Off).then(|| facts.addresses.to_vec()),
+            own: facts.tailnet.filter(|t| t.is_exit || !t.networks.is_empty()).map(|t| t.own.to_vec()),
         };
         Ok((active, draft.next_end))
     })

@@ -27,7 +27,7 @@ macOS 上的 sing-box 代理客户端。界面是 NSH（TSX），其余是 Rust�
 - 内核不是 root 时查不到连接所属的软件，按软件的规则不生效，测试里也一样。
 - 改动 `core/src/names.rs` 或 `core/src/visit.rs` 后，要运行 `opens_sites`。
 - 改动 `core/src/chain.rs`，或锁定策略组（`groups::lock`、`rules::add_modes`）后，要运行 `keeps_to_the`。
-- 改动 `core/src/tailscale.rs` 后，要运行 `joins_a`。除了用户开放的端口，拒绝来自 `TAILSCALE` 的连接的规则不能去掉或移后：内核会把它们接到只对本机开放的服务上。
+- 改动 `core/src/tailscale.rs` 后，要运行 `joins_a`。除了用户开放的端口、共享的网段和出口，拒绝来自 `TAILSCALE` 的连接的规则不能去掉或移后：内核会把它们接到只对本机开放的服务上。打开共享网段或出口时，仍要先拒绝目标是本机 IP 的连接。
 - 官方 sing-box 没有限速，限速在 `core/src/relay.rs` 中实现。
 - `takes_each`、`leaves_a`、`takes_what`、`keeps_going`、`opens_sites`、`keeps_to_the` 和 `joins_a` 七个测试共用全局状态，要分开运行。
 - 测速、检测节点用 `kernel::probe`，只传节点的名称。它知道节点的位置，配置换过后不给结果。

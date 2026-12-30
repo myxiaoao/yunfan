@@ -33,8 +33,8 @@ tailscale.connecting:
   zh: "正在连接…"
 
 tailscale.connected:
-  en: "Connected to %{network}. %{reach}"
-  zh: "已连接 %{network}。%{reach}"
+  en: "Connected to %{network}. %{more}"
+  zh: "已连接 %{network}。%{more}"
 
 tailscale.needsTun:
   en: "Only apps that use the proxy can reach it while TUN mode is off."
@@ -105,28 +105,24 @@ tailscale.portsNone:
   zh: "没有，其他设备不能访问这台电脑。需要远程控制或屏幕共享时再开放。"
 
 tailscale.portsOpen:
-  en: "Every device in the network can reach %{ports}, so these services should ask for a password."
-  zh: "网络里的所有设备都能连接 %{ports}，这些服务自己要有密码。"
+  en: "Your devices can reach these ports, so the services there should ask for a password. New ports are open to every device; choose who may connect below."
+  zh: "其他设备能连接这些端口，服务自己要有密码。新加的端口对所有设备开放，可以在下面改成只给指定的设备。"
 
 tailscale.portsPlaceholder:
   en: "Such as 5900, 21118. Leave empty for none"
   zh: "例如 5900, 21118，留空就不开放"
-
-tailscale.comma:
-  en: ", "
-  zh: "、"
 
 tailscale.asks:
   en: "“%{device}” wants to connect to port %{port}"
   zh: "「%{device}」想连接端口 %{port}"
 
 tailscale.asked:
-  en: "Blocked (last: %{time}). If you allow it, every device in the network can reach this port."
-  zh: "已拦下，最近一次是%{time}。允许后，网络里的所有设备都能连接它。"
+  en: "Blocked (last: %{time}). If you allow it, only this device can reach the port."
+  zh: "已拦下，最近一次是%{time}。允许后，只有这台设备能连接它。"
 
 tailscale.asksDetail:
-  en: "Blocked. If you allow it, every device in your Tailscale network can reach this port of the Mac."
-  zh: "已拦下。允许后，Tailscale 网络里的所有设备都能连接这台电脑的这个端口。"
+  en: "Blocked. If you allow it, only this device can reach the port. You can let others in later in Settings."
+  zh: "已拦下。允许后，只有这台设备能连接这个端口，以后可以在设置里改。"
 
 tailscale.asksMany:
   en: "Devices in Tailscale want to connect to %{count} ports"
@@ -145,8 +141,8 @@ tailscale.ignore:
   zh: "忽略"
 
 tailscale.allowPort:
-  en: "Allow port %{port}"
-  zh: "允许端口 %{port}"
+  en: "Allow “%{device}” to connect to port %{port}"
+  zh: "允许「%{device}」连接端口 %{port}"
 
 tailscale.ignorePort:
   en: "Ignore port %{port}"
@@ -168,10 +164,62 @@ tailscale.portOf:
   en: "%{port} (%{service})"
   zh: "%{port}（%{service}）"
 
-tailscale.portsUnused:
-  en: " No app listens on %{ports} right now."
-  zh: "%{ports} 现在没有软件在用。"
-
 tailscale.awake:
-  en: "So that devices can reach it any time, it does not sleep by itself while plugged in and a port is open. The display still turns off, and closing the lid puts it to sleep."
-  zh: "开放端口期间，接通电源时不会自动睡眠，设备随时能连上。屏幕照常关闭，用电池或合上盖子仍会睡眠。"
+  en: "So that devices can use it any time, it does not sleep by itself while plugged in. The display still turns off, and closing the lid puts it to sleep."
+  zh: "其他设备随时能用到这台电脑：接通电源时不会自动睡眠。屏幕照常关闭，用电池或合上盖子仍会睡眠。"
+
+tailscale.portUnused:
+  en: "No app is listening right now"
+  zh: "现在没有软件在用"
+
+tailscale.allDevices:
+  en: "All devices"
+  zh: "所有设备"
+
+tailscale.noDevice:
+  en: "No device"
+  zh: "没有设备"
+
+tailscale.whoMay:
+  en: "Who can connect to port %{port}: %{who}"
+  zh: "谁能连接端口 %{port}：%{who}"
+
+tailscale.networks:
+  en: "Share networks"
+  zh: "共享网段"
+
+tailscale.networksNone:
+  en: "None. Share the network at home, and your other devices can reach what is in it from anywhere, such as a NAS."
+  zh: "没有共享。共享家里的网段后，你的其他设备在外面也能访问家里的设备，例如 NAS。"
+
+tailscale.networksShared:
+  en: "Your devices can reach everything in %{networks} through this Mac, once you approve these routes for it in the Tailscale admin console."
+  zh: "其他设备能经这台电脑访问 %{networks} 里的所有设备。先要在 Tailscale 管理后台批准这台电脑的这些路由。"
+
+tailscale.networksPlaceholder:
+  en: "Such as 192.168.1.0/24. Leave empty for none"
+  zh: "例如 192.168.1.0/24，留空就不共享"
+
+tailscale.exit:
+  en: "Use as an exit node"
+  zh: "用作出口节点"
+
+tailscale.exitAbout:
+  en: "Lets your phone and other devices go online through this Mac when you are out, by the rules and nodes set here."
+  zh: "手机等设备在外面时，可以经这台电脑上网，按这里的规则和节点走。"
+
+tailscale.exitWaits:
+  en: "Not approved yet. Allow this Mac as an exit node in the Tailscale admin console: “Machines”, its menu, “Edit route settings”."
+  zh: "还没有批准。在 Tailscale 管理后台的 Machines 里，打开这台电脑的菜单，选 Edit route settings，勾选 Use as exit node。"
+
+tailscale.exitOn:
+  en: "Choose this Mac as the exit node in the Tailscale app of your phone. Its speed depends on the upload of the network here."
+  zh: "在手机的 Tailscale App 里选这台电脑作出口节点。速度取决于这边网络的上行带宽。"
+
+tailscale.ends:
+  en: "The Tailscale login ends soon"
+  zh: "Tailscale 的登录快到期了"
+
+tailscale.endsDetail:
+  en: "The login ends on %{date}, and its devices cannot be reached after that. Log out and in again to renew it, or choose “Disable key expiry” for this Mac in the Tailscale admin console."
+  zh: "登录 %{date} 到期，之后访问不了其中的设备。退出后重新登录就能续期；也可以在 Tailscale 管理后台对这台电脑选 Disable key expiry，不再过期。"

@@ -4,6 +4,7 @@ use super::{in_dir, run};
 use crate::{kernel, lan, report, rules, settings, updates};
 use anyhow::Context as _;
 use core_lib::language::Choice;
+use core_lib::tailscale::Guest;
 use core_lib::tr;
 use nsh_core::prelude::*;
 
@@ -118,6 +119,30 @@ impl Updates {
     }
 }
 
+/// A device that may connect to a port.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct PortDevice {
+    /// Its name, as it was when it was let in.
+    pub title: String,
+    /// One of its addresses in the network.
+    pub address: String,
+}
+
+/// A port of this Mac that only some devices may connect to.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct PortDevices {
+    /// The port.
+    pub port: u32,
+    /// Those that may; none at all when it is empty.
+    pub devices: Vec<PortDevice>,
+}
+
+fn port_devices((port, guests): (u16, Vec<Guest>)) -> PortDevices {
+    let address = |g: &Guest| g.addresses.first().map(ToString::to_string).unwrap_or_default();
+    let devices = guests.into_iter().map(|g| PortDevice { address: address(&g), title: g.name }).collect();
+    PortDevices { port: port.into(), devices }
+}
+
 /// The app's settings.
 #[derive(Debug, Clone, PartialEq, JsObject)]
 pub struct SettingsState {
@@ -173,6 +198,12 @@ pub struct SettingsState {
     pub tailscale_routes: bool,
     /// The ports of this Mac that its devices may connect to.
     pub tailscale_ports: Vec<u32>,
+    /// The only devices that may, for some of these.
+    pub tailscale_only: Vec<PortDevices>,
+    /// The networks around this Mac that its devices may reach through it.
+    pub tailscale_networks: Vec<String>,
+    /// Whether they may go to the internet through it.
+    pub tailscale_exit: bool,
     /// Whether this Mac stays awake while a port is open to them and it has power.
     pub tailscale_awake: bool,
 }
@@ -214,6 +245,9 @@ impl Settings {
                 tailscale_server: settings.tailscale_server,
                 tailscale_routes: settings.tailscale_routes,
                 tailscale_awake: settings.tailscale_awake,
+                tailscale_only: settings.tailscale_only.into_iter().map(port_devices).collect(),
+                tailscale_networks: settings.tailscale_networks,
+                tailscale_exit: settings.tailscale_exit,
                 tailscale_ports: settings.tailscale_ports.into_iter().map(u32::from).collect(),
             })
         })

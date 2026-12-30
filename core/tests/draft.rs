@@ -7,14 +7,23 @@ use core_lib::lan::{Login, Share};
 use core_lib::networks::{self, Network};
 use core_lib::ports::{self, Limit, Port};
 use core_lib::subscription::{Store, Subscription};
-use core_lib::tailscale::Tailnet;
+use core_lib::tailscale::{Guest, Only, Tailnet, lets_in};
 use core_lib::{names, rule_groups, rule_sets, rules};
 use serde_json::{Value, json};
-use std::net::Ipv4Addr;
+use std::net::{IpAddr, Ipv4Addr};
 use std::path::Path;
 
 const NOW: u64 = 1_000;
-const TAILNET: Tailnet = Tailnet { server: "", routes: true, ports: &[], port: 3 };
+const TAILNET: Tailnet = Tailnet {
+    server: "",
+    routes: true,
+    ports: &[],
+    only: &Only::new(),
+    networks: &[],
+    is_exit: false,
+    own: &[IpAddr::V4(Ipv4Addr::new(192, 0, 2, 5))],
+    port: 3,
+};
 
 fn subscriptions() -> Vec<Subscription> {
     let mut store = Store::default();
@@ -308,6 +317,70 @@ fn leads_to_the_tailnet_and_lets_nothing_in() {
     assert_ne!(config["endpoints"][0]["state_directory"], "tailscale/tailscale");
     let without = drafted(template(), tun(), Share::Gateway).0;
     assert!(without.get("endpoints").is_none() && !without.to_string().contains("TAILSCALE"));
+}
+
+#[test]
+fn opens_a_port_to_some_devices() {
+    let guest = |last: u8| Guest { name: "phone".into(), addresses: vec![Ipv4Addr::new(100, 64, 0, last).into()] };
+    let only = Only::from([(22, vec![guest(2), guest(3)]), (5901, vec![]), (7000, vec![guest(4)])]);
+    let ports = [22, 5900, 5901];
+    let tailnet = Tailnet { ports: &ports, only: &only, ..TAILNET };
+    let (_, files, _) = with_tailnet(template(), None, Share::Off, Some(tailnet));
+    let open = r#"[Object {"port": Array [Number(5900)]}, Object {"port": Array [Number(22)], "source_ip_cidr": Array [String("100.64.0.2"), String("100.64.0.3")]}]"#;
+    // One that is for nobody is not for all, and one that is closed is for none.
+    assert!(files.contains(open) && !files.contains("5901") && !files.contains("7000"), "{files}");
+    let lets_in = |port, last| lets_in(&ports, &only, port, Ipv4Addr::new(100, 64, 0, last).into());
+    assert!(lets_in(22, 3) && lets_in(5900, 9));
+    assert!(!lets_in(22, 9) && !lets_in(5901, 2) && !lets_in(7000, 4));
+}
+
+#[test]
+fn keeps_the_tailnet_out_of_this_mac_on_the_way_through() {
+    let networks = ["192.0.2.0/24".to_owned()];
+    let make = |networks, is_exit, share| {
+        let tun = Some(Tun { block_ipv6: true, router: None });
+        with_tailnet(template(), tun, share, Some(Tailnet { networks, is_exit, ..TAILNET }))
+    };
+    let of = |config: &Value| -> Vec<Value> {
+        let is_from = |r: &&Value| r["inbound"][0] == "TAILSCALE" || r["rules"][0]["inbound"][0] == "TAILSCALE";
+        config["route"]["rules"].as_array().unwrap().iter().filter(is_from).cloned().collect()
+    };
+    let own = json!({ "inbound": ["TAILSCALE"], "rule_set": ["TAILSCALE own"], "action": "reject" });
+    let refused = json!({ "inbound": ["TAILSCALE"], "action": "reject" });
+    let asks = |config: &Value| {
+        let refuses = |r: &Value| r["inbound"][0] == "TAILSCALE" && r["action"] == "reject";
+        !config["dns"]["rules"].as_array().unwrap().iter().any(refuses)
+    };
+    // Nothing goes through as long as the user does not say so.
+    let config = make(&[], false, Share::Off).0;
+    assert_eq!((of(&config).len(), &of(&config)[1], asks(&config)), (2, &refused, false));
+    // To a network around this Mac, but not to this Mac by its address there: that goes past the open ports.
+    let (config, files, _) = make(&networks, false, Share::Off);
+    let rules = of(&config);
+    assert_eq!((&rules[1], &rules[3], rules.len(), asks(&config)), (&own, &refused, 4, false));
+    assert_eq!((&rules[2]["ip_cidr"], &rules[2]["outbound"]), (&json!(networks), &json!("DIRECT")));
+    assert_eq!(config["endpoints"][0]["advertise_routes"], json!(networks));
+    assert!(["127.0.0.0/8", "192.0.2.5", "198.18.0.1/30"].iter().all(|own| files.contains(own)));
+    // To the internet by the rules of the user, for which they ask for names here.
+    for share in [Share::Off, Share::Gateway] {
+        let (config, ..) = make(&networks, true, share);
+        let rules = of(&config);
+        assert_eq!((&rules[1], asks(&config)), (&own, true));
+        assert_eq!((&rules[3]["preferred_by"][0], &rules[3]["action"]), (&json!("TAILSCALE"), &json!("reject")));
+        // Nothing private but what is shared, also not by a name: whatever goes directly was looked up right before.
+        let hides = |r: &Value| r["action"] == "reject" && r.to_string().contains("ip_is_private");
+        assert!(hides(&rules[4]) && rules[4].to_string().contains(r#""invert":true"#));
+        let all = config["route"]["rules"].as_array().unwrap();
+        let mut from = all.iter().skip_while(|r| !hides(r));
+        let mut guarded = false;
+        for rule in from.by_ref() {
+            let leads_out = rule["outbound"] == "DIRECT" && rule["rules"][0].get("ip_version").is_none();
+            assert!(!leads_out || guarded, "{rule}");
+            // What the local network is kept from stands between.
+            guarded = hides(rule) || (guarded && (leads_out || rule["rules"][0]["inbound"][0] != "TAILSCALE"));
+        }
+        assert!(!all.contains(&refused));
+    }
 }
 
 #[test]

@@ -55,6 +55,9 @@ export const tailnetDeviceAt = (source: string) =>
 /** Whether a connection comes from a device of the network, and not from this Mac. */
 export const isFromTailnet = (c: Connection) => tailnetDeviceAt(c.source) !== "";
 
+/** Whether one of those is for this Mac, and does not only go through it: the kernel says so by its loopback address. */
+export const isToThisMac = (c: Connection) => ["127.0.0.1", "[::1]"].includes(ipOf(c.host));
+
 /** The open connections of a device, in both directions. */
 export const connectionsOf = (d: TailnetDevice) =>
   d.own ? [] : snapshot().connections.filter((c) => d.addresses.includes(ipOf(c.source)) || leadsTo(c, d));

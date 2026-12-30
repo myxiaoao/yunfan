@@ -7,6 +7,7 @@ use core_lib::agent::{Access, RELEASE};
 use core_lib::lan::{Login, Share};
 use core_lib::language::Choice;
 use core_lib::subscription::write_private;
+use core_lib::tailscale::Only;
 use core_lib::tr;
 use core_lib::{system_dns, system_proxy, takeover};
 use serde::{Deserialize, Serialize};
@@ -79,9 +80,15 @@ pub struct Settings {
     pub tailscale_routes: bool,
     /// The ports of this Mac that its devices may connect to.
     pub tailscale_ports: Vec<u16>,
+    /// The only devices that may, for some of these.
+    pub tailscale_only: Only,
     /// Those the user does not want to hear of.
     pub tailscale_ignored: Vec<u16>,
-    /// Whether this Mac stays awake while a port is open to them and it has power.
+    /// The networks around this Mac that its devices may reach through it.
+    pub tailscale_networks: Vec<String>,
+    /// Whether they may go to the internet through it.
+    pub tailscale_exit: bool,
+    /// Whether this Mac stays awake while they may need it and it has power.
     pub tailscale_awake: bool,
 }
 
@@ -112,9 +119,20 @@ impl Default for Settings {
             tailscale_server: String::new(),
             tailscale_routes: false,
             tailscale_ports: vec![],
+            tailscale_only: Only::new(),
             tailscale_ignored: vec![],
+            tailscale_networks: vec![],
+            tailscale_exit: false,
             tailscale_awake: true,
         }
+    }
+}
+
+impl Settings {
+    /// Whether devices of the Tailscale network use this Mac for something.
+    pub fn serves_tailnet(&self) -> bool {
+        let is_used = !self.tailscale_ports.is_empty() || !self.tailscale_networks.is_empty() || self.tailscale_exit;
+        self.tailscale && is_used
     }
 }
 
@@ -148,7 +166,7 @@ pub fn put_to_use(dir: &Path, f: impl FnOnce(&mut Settings)) -> anyhow::Result<(
 
 /// The settings that need a permission, give one or change the system, which stay as they are when
 /// others come from a backup.
-const OF_THIS_MAC: [&str; 14] = [
+const OF_THIS_MAC: [&str; 17] = [
     "tun",
     "public_dns",
     "system_proxy",
@@ -161,7 +179,10 @@ const OF_THIS_MAC: [&str; 14] = [
     "tailscale_server",
     "tailscale_routes",
     "tailscale_ports",
+    "tailscale_only",
     "tailscale_ignored",
+    "tailscale_networks",
+    "tailscale_exit",
     "tailscale_awake",
 ];
 

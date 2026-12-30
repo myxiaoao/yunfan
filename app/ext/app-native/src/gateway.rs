@@ -40,8 +40,8 @@ static WANTED: AtomicBool = AtomicBool::new(false);
 pub fn note_settings(dir: &Path) {
     let is_wanted = settings::load(dir).is_ok_and(|s| {
         let is_gateway = s.tun && s.share == Share::Gateway && s.keep_awake;
-        // Who opened a port wants to get here from afar, where nobody can wake this Mac.
-        is_gateway || (s.tailscale && !s.tailscale_ports.is_empty() && s.tailscale_awake)
+        // Who needs it from afar cannot wake it there.
+        is_gateway || (s.serves_tailnet() && s.tailscale_awake)
     });
     WANTED.store(is_wanted, Ordering::Relaxed);
 }
