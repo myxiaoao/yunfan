@@ -37,5 +37,5 @@ reminders.runsOut:
   zh: "照最近的用量，流量约 %{date} 用完"
 
 reminders.tailscale:
-  en: "Its devices cannot be reached until then. Open “Settings → Network”."
-  zh: "在那之前访问不了其中的设备。打开“设置 → 网络”处理。"
+  en: "Its devices cannot be reached until then. Open “Settings → Tailscale”."
+  zh: "在那之前访问不了其中的设备。打开“设置 → Tailscale”处理。"

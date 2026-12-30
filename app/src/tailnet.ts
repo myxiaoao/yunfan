@@ -11,7 +11,8 @@ const [tailnetProblem, setTailnetProblem] = state("");
 /** The last answer of each device by its name: `null` for none. One that is asked now has none here. */
 const [links, setLinks] = state<Record<string, TailnetLink | null>>({});
 const [asking, setAsking] = state<string[]>([]);
-export { asking, links, tailnetDevices, tailnetProblem };
+const [savingTarget, setSavingTarget] = state(false);
+export { asking, links, savingTarget, tailnetDevices, tailnetProblem };
 
 let isLoading = false;
 export async function loadTailnetDevices() {
@@ -26,6 +27,20 @@ export async function loadTailnetDevices() {
     setTailnetProblem(message(e));
   } finally {
     isLoading = false;
+  }
+}
+
+/** Where all that a device has go to the internet through this Mac goes; empty for the rules. */
+export async function setDeviceTarget(name: string, target: string) {
+  if (savingTarget()) return;
+  setSavingTarget(true);
+  try {
+    await Tailscale.setTarget(name, target);
+    await loadTailnetDevices();
+  } catch (e) {
+    setTailnetProblem(message(e));
+  } finally {
+    setSavingTarget(false);
   }
 }
 
@@ -103,6 +118,9 @@ export const endsSoon = (d: TailnetDevice) =>
     ? t("tailnet.ends", { date: date(Date.parse(d.expires)) })
     : "";
 
+/** What a device moved through this Mac today, in bytes. */
+export const todayOf = (d: TailnetDevice) => (d.own ? 0 : d.todaySent + d.todayReceived);
+
 /** All there is to say of a device, each with its name. What is not known is left out. */
 export function factsOf(d: TailnetDevice): { name: string; value: string }[] {
   const link = links()[d.name];
@@ -119,6 +137,10 @@ export function factsOf(d: TailnetDevice): { name: string; value: string }[] {
     {
       name: t("tailnet.traffic"),
       value: d.own ? "" : t("tailnet.moved", { received: bytes(d.received), sent: bytes(d.sent) }),
+    },
+    {
+      name: t("tailnet.today"),
+      value: todayOf(d) ? t("connections.moved", { down: bytes(d.todayReceived), up: bytes(d.todaySent) }) : "",
     },
     {
       name: t("tailnet.login"),

@@ -167,3 +167,7 @@ tailnet.seeDevices:
 tailnet.through:
   en: "Goes to %{host} through this Mac"
   zh: "经这台电脑访问 %{host}"
+
+tailnet.today:
+  en: "Through this Mac today"
+  zh: "今天经这台电脑"

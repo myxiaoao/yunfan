@@ -223,3 +223,43 @@ tailscale.ends:
 tailscale.endsDetail:
   en: "The login ends on %{date}, and its devices cannot be reached after that. Log out and in again to renew it, or choose “Disable key expiry” for this Mac in the Tailscale admin console."
   zh: "登录 %{date} 到期，之后访问不了其中的设备。退出后重新登录就能续期；也可以在 Tailscale 管理后台对这台电脑选 Disable key expiry，不再过期。"
+
+tailscale.incoming:
+  en: "Connections to this Mac"
+  zh: "连接这台电脑"
+
+tailscale.through:
+  en: "Through this Mac"
+  zh: "经这台电脑"
+
+tailscale.offline:
+  en: "Tailscale’s servers cannot be reached; retrying. Devices that are connected may still work."
+  zh: "连不上 Tailscale 的服务器，正在重试。已经连上的设备可能还能用。"
+
+tailscale.console:
+  en: "Admin console"
+  zh: "管理后台"
+
+tailscale.consoleDetail:
+  en: "Approve shared networks and the exit node, remove devices, or keep the login from expiring."
+  zh: "批准共享的网段和出口节点，移除设备，或让登录不再过期。"
+
+tailscale.openConsole:
+  en: "Open…"
+  zh: "打开…"
+
+tailscale.new:
+  en: "New in your Tailscale network: %{devices}"
+  zh: "Tailscale 网络里有新设备：%{devices}"
+
+tailscale.newPorts:
+  en: "It can reach port %{ports} of this Mac. If you do not know it, remove it in the Tailscale admin console."
+  zh: "它能连接这台电脑的端口 %{ports}。不认识的话，在 Tailscale 管理后台移除它。"
+
+tailscale.newThrough:
+  en: "It can use the network or the exit node you share. If you do not know it, remove it in the Tailscale admin console."
+  zh: "它能使用你共享的网段或出口节点。不认识的话，在 Tailscale 管理后台移除它。"
+
+tailscale.newNothing:
+  en: "It cannot reach this Mac. If you do not know it, remove it in the Tailscale admin console."
+  zh: "它不能访问这台电脑。不认识的话，在 Tailscale 管理后台移除它。"

@@ -26,12 +26,16 @@ export const PLACES: Place[] = [
     "settingsForms.port": "7890 port http socks5 混合端口",
     "settingsForms.terminal": "命令行 terminal https_proxy export 复制",
   }),
-  ...at("network", "tailscale.title", {
+  ...at("network", "networksGroup.title", { "networksGroup.byNetwork": "wifi 公司 家里 路由器 自动 模式" }),
+  // Under the title that is also there while it is off.
+  ...at("tailscale", "tailscale.title", {
     "tailscale.join": "tailnet headscale wireguard 组网 异地 内网 nas 登录",
     "tailscale.ports": "tailscale 远程控制 屏幕共享 vnc rustdesk ssh 端口 连入 开放",
+    "tailscale.networks": "tailscale 子网 内网 nas 路由 subnet routes",
+    "tailscale.exit": "tailscale 手机 出口 上网 exit node",
+    "tailscale.server": "headscale 自建",
     "gateway.keepAwake": "tailscale 睡眠 休眠 唤醒 sleep awake",
   }),
-  ...at("network", "networksGroup.title", { "networksGroup.byNetwork": "wifi 公司 家里 路由器 自动 模式" }),
   ...at("sharing", "portsGroup.title", {
     "portsGroup.ports": "添加端口 密码 限速 规则",
     "settingPlaces.extension": "chrome edge extension profile",

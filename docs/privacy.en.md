@@ -37,7 +37,7 @@ All of it is in `~/Library/Application Support/io.github.myxiaoao.yunfan`:
 - Traffic of the last 90 days by date, node and app, without the addresses visited
 - LAN sharing: the IP address, the traffic of each day and the last use of devices that used the proxy, for 90 days; and the names you give devices, with their MAC or IP address
 - Switching by network: the names of the networks you set up, and the MAC addresses of their routers
-- The Tailscale login, which is not part of a backup; only root can read it while the kernel runs as root. The list of its devices is only kept in memory. For ports that are open to chosen devices, the settings keep the names and IP addresses of these; they are not part of a backup
+- The Tailscale login, which is not part of a backup; only root can read it while the kernel runs as root. The list of its devices is only kept in memory. For ports that are open to chosen devices, the settings keep the names and IP addresses of these. To tell you of new devices, they also keep the IP addresses of those seen before. Neither is part of a backup. A route you choose for a device is in the template with its IP address, which is part of a backup
 - The exits found for nodes: IP address, region and which services work
 - The cache of the kernel, which has domains, the fake IP addresses given to them, and the IP addresses found for them in the last day
 - How often each rule matched

@@ -3,7 +3,7 @@ import { cleanup, openUrl } from "nsh";
 import { Tailscale, type AskedPort, type PortDevice, type TailnetDevice, type TailscaleState } from "app-native";
 import { newDraft } from "./drafts";
 import { date } from "./format";
-import { t } from "./i18n";
+import { listed, t } from "./i18n";
 import { isRunning } from "./kernel";
 import { notify } from "./notify";
 import { change, changing, settings } from "./settings";
@@ -54,6 +54,8 @@ export const setTailscale = (on: boolean) => act(() => Tailscale.setOn(on));
 export const setTailscaleAwake = (on: boolean) => change("tailscale", () => Tailscale.setAwake(on));
 export const setTailscaleRoutes = (on: boolean) => act(() => Tailscale.setRoutes(on));
 export const setTailscaleExit = (on: boolean) => act(() => Tailscale.setExit(on));
+/** Where the user approves what this Mac offers, and removes devices. */
+export const openConsole = () => void openUrl("https://login.tailscale.com/admin/machines");
 export const logIn = () => void openUrl(tailnet()!.login);
 
 /** It takes another login to come back, and the network may ask for its administrator again. */
@@ -166,10 +168,25 @@ const tellOf = (asked: AskedPort) =>
 export const asksFor = (a: AskedPort) =>
   t("tailscale.asks", { device: a.device, port: (a.udp ? "UDP " : "") + portName(a.port) });
 
+/** Tells of devices that came to the network, and of what they can use here. */
+async function lookForNew() {
+  if (!settings().tailscale) return;
+  const names = await Tailscale.arrived();
+  if (!names.length) return;
+  const open = settings().tailscalePorts.filter((port) => !devicesOf(port));
+  const isThrough = settings().tailscaleNetworks.length > 0 || settings().tailscaleExit;
+  const detail = () => {
+    if (open.length) return t("tailscale.newPorts", { ports: listed(open.map(portName)) });
+    return isThrough ? t("tailscale.newThrough") : t("tailscale.newNothing");
+  };
+  notify(t("tailscale.new", { devices: listed(names) }), detail(), "tailnet-new");
+}
+
 /** Looks while the caller lives, also without a window. */
 export function keepLookingForAsked() {
   const timer = setInterval(() => {
     if (isRunning() || askedPorts().length) void lookForAsked().catch(() => {});
+    if (isRunning()) void lookForNew().catch(() => {});
   }, ASKED_MS);
   cleanup(() => clearInterval(timer));
 }

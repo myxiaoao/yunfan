@@ -4,6 +4,7 @@ use crate::kernel::{self, lock};
 use crate::records;
 use core_lib::api::Snapshot;
 use core_lib::devices::{self, Device};
+use core_lib::tailscale::is_of_tailnet;
 use core_lib::traffic::{Visit, date};
 use std::collections::HashMap;
 use std::net::Ipv4Addr;
@@ -58,11 +59,16 @@ pub fn note(own: &[Ipv4Addr], snapshot: &Snapshot) {
 
 /// Those the user said something of, then the others that came.
 pub fn list(dir: &Path) -> anyhow::Result<Vec<Seen>> {
-    let saved = devices::list(&kernel::load_template(dir)?);
+    // Those of the Tailscale network have a list of their own.
+    let mut saved = devices::list(&kernel::load_template(dir)?);
+    saved.retain(|d| !is_of_tailnet(&d.key));
     let used = lock(&USED).clone();
     let visits = records::with(dir, |r| r.traffic.devices(&date(KEPT_DAYS), &date(0)));
-    let visits: HashMap<Ipv4Addr, Visit> =
-        visits.into_iter().filter_map(|(ip, visit)| Some((ip.parse().ok()?, visit))).collect();
+    let visits: HashMap<Ipv4Addr, Visit> = visits
+        .into_iter()
+        .filter(|(ip, _)| !is_of_tailnet(ip))
+        .filter_map(|(ip, visit)| Some((ip.parse().ok()?, visit)))
+        .collect();
     if saved.is_empty() && used.is_empty() && visits.is_empty() {
         return Ok(vec![]);
     }

@@ -147,9 +147,8 @@ pub(crate) fn open(config: &mut Value) -> bool {
 /// Sends there what is for its devices, before the usual rules send that out directly, and lets them in at the
 /// ports that are open.
 pub(crate) fn lead(config: &mut Value) -> Result<()> {
-    let endpoint = config["endpoints"].as_array().into_iter().flatten().find(|e| e["tag"] == TAG);
-    let networks = endpoint.map(|e| e["advertise_routes"].clone()).filter(|n| n[0].is_string());
-    let is_exit = endpoint.is_some_and(|e| e["advertise_exit_node"] == true);
+    let networks = endpoint(config).map(|e| e["advertise_routes"].clone()).filter(|n| n[0].is_string());
+    let is_exit = is_exit(config);
     let outbounds = config["outbounds"].as_array().into_iter().flatten();
     let direct = outbounds.filter(|o| o["type"] == "direct").map(|o| o["tag"].clone()).next();
     if is_exit {
@@ -197,6 +196,15 @@ pub(crate) fn lead(config: &mut Value) -> Result<()> {
     rules.push(json!({ "ip_cidr": ranges(), "action": "reject" }));
     config::put_first(config, rules);
     Ok(())
+}
+
+fn endpoint(config: &Value) -> Option<&Value> {
+    config["endpoints"].as_array().into_iter().flatten().find(|e| e["tag"] == TAG)
+}
+
+/// Whether its devices go to the internet through this Mac.
+pub(crate) fn is_exit(config: &Value) -> bool {
+    endpoint(config).is_some_and(|e| e["advertise_exit_node"] == true)
 }
 
 /// The ports of the app itself: a proxy without a password for whoever gets there.
@@ -296,8 +304,8 @@ pub(crate) fn describe(rule: &Value) -> Option<String> {
     })
 }
 
-/// Whether a network like `100.64.0.0/10` has only addresses of its devices.
-fn is_of_tailnet(network: &str) -> bool {
+/// Whether an address, or a network like `100.64.0.0/10`, has only addresses of its devices.
+pub fn is_of_tailnet(network: &str) -> bool {
     let (address, length) = network.split_once('/').unwrap_or((network, "128"));
     let (Ok(address), Ok(length)) = (address.parse::<IpAddr>(), length.parse::<u8>()) else { return false };
     RANGES.iter().any(|(range, bits)| length >= *bits && lan::first(address, *bits) == range.parse().ok())

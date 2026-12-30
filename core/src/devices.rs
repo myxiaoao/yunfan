@@ -11,7 +11,7 @@ use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
-use std::net::Ipv4Addr;
+use std::net::{IpAddr, Ipv4Addr};
 use std::process::Command;
 
 const KEY: &str = "devices";
@@ -21,6 +21,9 @@ pub struct Device {
     /// Its hardware address, which stays when the network gives it another IP, or its IP when that one
     /// is not known.
     pub key: String,
+    /// Its other addresses, for one of the Tailscale network: it can come with any of them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub also: Vec<String>,
     #[serde(default)]
     pub name: String,
     /// Where all of it goes, as rules say it; empty for one that goes by the rules.
@@ -62,20 +65,27 @@ pub(crate) fn rename_subscription(template: &mut Value, old: &str, new: &str) ->
     all.filter_map(|device| rename_node(device, &old, &new).then_some(())).count() > 0
 }
 
-/// Puts the ways into a config that has all its outbounds, after the kernel's own steps, which find out
-/// names, and before the modes. `is_shared` says whether any device can come. What the rules refuse stays
-/// refused for a device, and what they send to a `locked` group goes there.
-pub(crate) fn open(config: &mut Value, is_shared: bool, locked: &[String]) -> Result<()> {
+/// Takes them out of a config, which the kernel would refuse with them.
+pub(crate) fn take(config: &mut Value) -> Result<Vec<Device>> {
     let devices = list(config);
     config.as_object_mut().context(tr!("模板格式错误", "The template is damaged"))?.shift_remove(KEY);
+    Ok(devices)
+}
+
+/// Puts the ways of these into a config that has all its outbounds, after the kernel's own steps, which find out
+/// names, and before the modes. What the rules refuse stays refused for a device, and what they send to a `locked`
+/// group goes there.
+pub(crate) fn open(config: &mut Value, devices: &[Device], locked: &[String]) -> Result<()> {
     let known = groups::choices(config);
     let kept = kept_rules(rules(config), locked);
     let mut ways: Vec<Value> = vec![];
-    for device in devices.iter().filter(|d| is_shared && !d.outbound.is_empty()) {
+    for device in devices.iter().filter(|d| !d.outbound.is_empty()) {
         let source = if is_mac(&device.key) {
             json!({ "source_mac_address": [device.key] })
         } else {
-            json!({ "source_ip_cidr": [format!("{}/32", device.key)] })
+            let addresses = [&device.key].into_iter().chain(&device.also).filter_map(|a| a.parse::<IpAddr>().ok());
+            let network = |a: IpAddr| format!("{a}/{}", if a.is_ipv4() { 32 } else { 128 });
+            json!({ "source_ip_cidr": addresses.map(network).collect::<Vec<_>>() })
         };
         // The printer beside it is not behind any node.
         let from = [source, json!({ "ip_is_private": true, "invert": true })];
@@ -100,7 +110,9 @@ pub(crate) fn open(config: &mut Value, is_shared: bool, locked: &[String]) -> Re
     if ways.is_empty() {
         return Ok(());
     }
-    config["route"]["find_neighbor"] = json!(true);
+    if devices.iter().any(|d| is_mac(&d.key)) {
+        config["route"]["find_neighbor"] = json!(true);
+    }
     let rules = rules_mut(config)?;
     let at = rules.iter().position(|r| target(r).is_some() && !is_added(r)).unwrap_or(rules.len());
     rules.splice(at..at, ways);
@@ -191,7 +203,7 @@ mod tests {
     const MAC: &str = "00:1b:0c:0d:0e:0f";
 
     fn device(key: &str, name: &str, outbound: &str) -> Device {
-        Device { key: key.into(), name: name.into(), outbound: outbound.into() }
+        Device { key: key.into(), name: name.into(), outbound: outbound.into(), ..Device::default() }
     }
 
     fn template() -> Value {

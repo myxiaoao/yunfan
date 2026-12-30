@@ -68,7 +68,7 @@ const [page, setPage] = state<Page>("overview");
 export type RulesView = "rules" | "groups" | "programs" | "sets";
 const [rulesView, setRulesView] = state<RulesView>("rules");
 /** The kinds of settings. */
-export type SettingsSection = "network" | "sharing" | "kernel" | "general" | "tools";
+export type SettingsSection = "network" | "tailscale" | "sharing" | "kernel" | "general" | "tools";
 const [settingsSection, setSettingsSection] = state<SettingsSection>("network");
 /** What is looked for among the settings; the kinds do not matter while it is not empty. */
 const [settingsSearch, setSettingsSearch] = state("");
@@ -128,7 +128,7 @@ export function openNews(id: string) {
   if (id === "app-update") return openSettings("general", "settingsPage.about");
   if (id === "webdav") return openSettings("tools", "settingsPage.data");
   if (id === "settings") return openSettings("network");
-  if (id.startsWith("tailscale")) return openSettings("network", "tailscale.title");
+  if (id.startsWith("tailscale")) return openSettings("tailscale");
   if (id === "rule-sets") {
     setRulesView("sets");
     return openPage("rules");

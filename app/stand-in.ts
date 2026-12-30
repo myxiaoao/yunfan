@@ -75,6 +75,8 @@ interface State {
   tailnet: Rust.TailscaleState;
   /** The ports of this Mac that devices in it were refused. */
   askedPorts: Rust.AskedPort[];
+  /** The devices that came to it. */
+  arrived: string[];
   tailnetDevices: Rust.TailnetDevice[];
   /** The way to a device of these; the others do not answer. */
   tailnetLinks: Record<string, Rust.TailnetLink>;
@@ -169,6 +171,9 @@ const tailnetDevice = (title: string, n: number): Rust.TailnetDevice => ({
   exit: false,
   received: 2048,
   sent: 1024,
+  todaySent: 0,
+  todayReceived: 0,
+  target: "",
   expired: false,
   expires: "2099-01-02T03:04:05Z",
   seen: n === 3 ? "2026-01-02T03:04:05Z" : "",
@@ -303,6 +308,7 @@ export function backend() {
     networks: [],
     tailnet: { state: "login", login: "https://login.example/a/1", network: "" },
     askedPorts: [],
+    arrived: [],
     tailnetDevices: [tailnetDevice("mac", 1), tailnetDevice("nas", 2), tailnetDevice("phone", 3)],
     tailnetLinks: { nas: { direct: true, via: "192.168.1.9:41641", delay: 4.6 } },
     router: "00:1b:0c:0d:0e:01",
@@ -674,6 +680,10 @@ export function backend() {
       return state.tailnetLinks[name.split(".")[0]!] ?? null;
     },
     "Tailscale.asked": () => state.askedPorts,
+    "Tailscale.arrived": () => state.arrived.splice(0),
+    "Tailscale.setTarget": (name: string, target: string) => {
+      state.tailnetDevices = state.tailnetDevices.map((d) => (d.name === name ? { ...d, target } : d));
+    },
     "Tailscale.unusedPorts": () => state.settings.tailscalePorts.filter((port) => port !== 5900),
     "Tailscale.setAwake": (on: boolean) => {
       state.settings.tailscaleAwake = on;

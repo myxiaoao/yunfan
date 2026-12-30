@@ -47,7 +47,7 @@ import {
 } from "./settings";
 import { matches } from "./search";
 import { PLACES, wordsOf, type Place } from "./setting-places";
-import { TailscaleGroup } from "./TailscaleGroup";
+import { TailscaleSettings } from "./TailscaleSettings";
 import { Button, Tile } from "./ui/button";
 import { Choices, Tabs } from "./ui/choice";
 import { confirm } from "./ui/dialog";
@@ -82,6 +82,13 @@ const SECTIONS: { value: SettingsSection; label: string; testID: string }[] = [
       return t("settingsPage.network");
     },
     testID: "settings-network",
+  },
+  {
+    value: "tailscale",
+    get label() {
+      return t("tailscale.title");
+    },
+    testID: "settings-tailscale",
   },
   {
     value: "sharing",
@@ -142,6 +149,9 @@ export function SettingsPage() {
         <If when={!settingsSearch().trim()} else={<Found />}>
           <If when={settingsSection() === "network"}>
             <Network />
+          </If>
+          <If when={settingsSection() === "tailscale"}>
+            <TailscaleSettings />
           </If>
           <If when={settingsSection() === "sharing"}>
             <PortsGroup />
@@ -249,7 +259,6 @@ function Network() {
         <PortRow />
         <TerminalRow />
       </Settings>
-      <TailscaleGroup />
       <NetworksGroup />
     </>
   );

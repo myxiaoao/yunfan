@@ -89,6 +89,8 @@ pub struct Settings {
     pub tailscale_networks: Vec<String>,
     /// Whether they may go to the internet through it.
     pub tailscale_exit: bool,
+    /// The addresses of the devices that are no news; `None` before the first look at the network.
+    pub tailscale_known: Option<Vec<String>>,
     /// Whether this Mac stays awake while they may need it and it has power.
     pub tailscale_awake: bool,
 }
@@ -124,6 +126,7 @@ impl Default for Settings {
             tailscale_ignored: vec![],
             tailscale_networks: vec![],
             tailscale_exit: false,
+            tailscale_known: None,
             tailscale_awake: true,
         }
     }
@@ -170,7 +173,7 @@ pub fn put_to_use(dir: &Path, f: impl FnOnce(&mut Settings)) -> anyhow::Result<(
 
 /// The settings that need a permission, give one or change the system, which stay as they are when
 /// others come from a backup.
-const OF_THIS_MAC: [&str; 17] = [
+const OF_THIS_MAC: [&str; 18] = [
     "tun",
     "public_dns",
     "system_proxy",
@@ -187,6 +190,7 @@ const OF_THIS_MAC: [&str; 17] = [
     "tailscale_ignored",
     "tailscale_networks",
     "tailscale_exit",
+    "tailscale_known",
     "tailscale_awake",
 ];
 

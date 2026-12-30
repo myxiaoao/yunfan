@@ -8,6 +8,7 @@ import { keepListening } from "./src/global-keys";
 import { isRunning, snapshot } from "./src/kernel";
 import { Main } from "./src/Main";
 import { applicationMenu, askToQuit, proxyMenu, restartItem } from "./src/menus";
+import { showTailnet } from "./src/connection-view";
 import { openNews, page } from "./src/navigation";
 import { kept } from "./src/relaunch";
 import { settings } from "./src/settings";
@@ -34,7 +35,8 @@ function App() {
   Application.on("reopen", show);
   Notifications.on("press", ({ id, action }) => {
     if (!answerPort(id, action)) return;
-    openNews(id);
+    if (id === "tailnet-new") showTailnet();
+    else openNews(id);
     show();
   });
   UrlScheme.on("open", ({ url }) => {

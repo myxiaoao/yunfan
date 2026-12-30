@@ -915,7 +915,12 @@ fn keeps_to_the_way_in_and_out() {
         let outbound = "DIRECT".into();
         core_lib::devices::save(
             t,
-            &core_lib::devices::Device { key: address.to_string(), name: String::new(), outbound },
+            &core_lib::devices::Device {
+                key: address.to_string(),
+                name: String::new(),
+                outbound,
+                ..Default::default()
+            },
         )
     })
     .unwrap();
@@ -1210,8 +1215,12 @@ fn takes_each_change() {
         assert!(!reaches("") && reaches("Proxy-Authorization: Basic dHY6c2VjcmV0\r\n"));
         crate::settings::change(dir, |s| s.login = None).unwrap();
         let held = |outbound: &str| {
-            let device =
-                core_lib::devices::Device { key: address.to_string(), name: String::new(), outbound: outbound.into() };
+            let device = core_lib::devices::Device {
+                key: address.to_string(),
+                name: String::new(),
+                outbound: outbound.into(),
+                ..Default::default()
+            };
             crate::rules::change(dir, |t| core_lib::devices::save(t, &device)).unwrap();
             let mut stream = std::net::TcpStream::connect((*address, port)).unwrap();
             write!(stream, "CONNECT 203.0.113.7:80 HTTP/1.1\r\nHost: x\r\n\r\n").unwrap();
@@ -1380,7 +1389,7 @@ fn takes_each_change() {
 #[ignore]
 fn joins_a_tailnet() {
     use crate::tailscale::{
-        State, allow, asked, ignore_port, log_out, note, set_guests, set_networks, set_on, set_ports, state,
+        State, allow, asked, ignore_port, log_out, note, set_guests, set_networks, set_on, set_ports, set_server, state,
     };
     let dir = tempfile::tempdir().unwrap();
     let dir = dir.path();
@@ -1447,6 +1456,13 @@ fn joins_a_tailnet() {
     settings::put_to_use(dir, |s| s.tailscale_exit = true).unwrap();
     assert!(state(dir).is_ok_and(|s| matches!(s, State::Known(_))));
     assert!(dir.join(core_lib::tailscale::FOLDER).is_dir() && crate::tailscale::is_open(dir));
+    // Another server has other devices.
+    settings::change(dir, |s| s.tailscale_known = Some(vec!["100.64.0.9".into()])).unwrap();
+    let known = || settings::load(dir).unwrap().tailscale_known;
+    set_server(dir, "http://127.0.0.1:9").unwrap();
+    assert!(known().is_some());
+    set_server(dir, "http://127.0.0.1:19").unwrap();
+    assert_eq!(known(), None);
     set_on(dir, false).unwrap();
     assert_eq!(state(dir).unwrap(), State::Off);
     assert!(!String::from_utf8(config()).unwrap().contains("TAILSCALE"));

@@ -120,7 +120,7 @@ impl Devices {
 
     /// Keeps a name for one and where it goes. Both empty forgets it.
     pub async fn save(key: String, name: String, target: String) -> Result<(), String> {
-        let device = core_lib::devices::Device { key, name, outbound: target };
+        let device = core_lib::devices::Device { key, name, outbound: target, ..Default::default() };
         in_dir(move |dir| rules::change(dir, |t| core_lib::devices::save(t, &device))).await
     }
 }

@@ -1,14 +1,17 @@
 // The devices of the Tailscale network, each with its connections.
-import { Clipboard, resource, signal, View, type JSX } from "nsh";
+import { Clipboard, resource, signal, View, windowSize, type JSX } from "nsh";
 import type { MenuItem } from "nsh/desktop";
 import { Tailscale, type Connection, type TailnetDevice } from "app-native";
 import { age, ConnectionDetails, maker, port } from "./ConnectionDetails";
+import { ROOM_FOR_FOUR } from "./connection-view";
+import { DeviceWay } from "./DeviceWay";
 import { bytes, duration, rate } from "./format";
 import { clauses, counted, t } from "./i18n";
 import { disconnect } from "./kernel";
 import { openSettings } from "./navigation";
 import { PageBar } from "./PageBar";
 import { keepLooking } from "./seen";
+import { settings } from "./settings";
 import {
   askDevices,
   asking,
@@ -21,10 +24,13 @@ import {
   linkText,
   loadTailnetDevices,
   otherConnections,
+  savingTarget,
+  setDeviceTarget,
   statusText,
   systemOf,
   tailnetDevices,
   tailnetProblem,
+  todayOf,
 } from "./tailnet";
 import { lookAtTailnet, tailnet } from "./tailscale";
 import { Button, IconButton, Tile } from "./ui/button";
@@ -87,11 +93,7 @@ export function TailnetView(props: { tabs: JSX.Element }) {
           disabled={count() < 2}
           onPress={() => void askDevices()}
         />
-        <Button
-          testID="open-tailscale"
-          label={t("tailnet.settings")}
-          onPress={() => openSettings("network", "tailscale.title")}
-        />
+        <Button testID="open-tailscale" label={t("tailnet.settings")} onPress={() => openSettings("tailscale")} />
       </PageBar>
       <Above when={isOn() && tailnetProblem() !== ""}>
         <Problem text={tailnetProblem()} />
@@ -140,6 +142,9 @@ const copy = (text: string) => void Clipboard.writeText(text);
 
 function DeviceRow(props: { of: TailnetDevice; onOpen: () => void }) {
   const title = () => (props.of.own ? t("tailnet.thisMac", { name: props.of.title }) : props.of.title);
+  const today = () => (todayOf(props.of) ? t("devicesView.today", { traffic: bytes(todayOf(props.of)) }) : "");
+  // The choice of a way takes the place, and the details have it too.
+  const hasRoom = () => !settings().tailscaleExit || windowSize().width >= ROOM_FOR_FOUR;
   const actions = (): MenuItem[] => [
     { label: t("tailnet.show"), onSelect: props.onOpen },
     {
@@ -171,14 +176,27 @@ function DeviceRow(props: { of: TailnetDevice; onOpen: () => void }) {
             class="flex-1 tabular-nums"
             text={[props.of.addresses[0] ?? "", systemOf(props.of)].filter((part) => part !== "").join(" · ")}
           />
-          <Clipped kind="note" class="w-32 text-end tabular-nums" text={linkText(props.of)} />
+          <If when={hasRoom()}>
+            <Clipped kind="note" class="w-32 text-end tabular-nums" text={linkText(props.of)} />
+          </If>
           <Clipped
             kind="note"
             class="w-36 text-end tabular-nums"
-            text={clauses([statusText(props.of), endsSoon(props.of)])}
+            text={clauses([statusText(props.of), endsSoon(props.of), today()])}
           />
         </Baseline>
       </Tile>
+      <If when={settings().tailscaleExit}>
+        <If when={!props.of.own} else={<View class="w-36" />}>
+          <DeviceWay
+            testID={`tailnet-target-${props.of.title}`}
+            name={props.of.title}
+            target={props.of.target}
+            disabled={savingTarget()}
+            onChange={(target) => void setDeviceTarget(props.of.name, target)}
+          />
+        </If>
+      </If>
       <Dropdown
         testID={`tailnet-more-${props.of.title}`}
         accessibilityLabel={t("devicesView.moreFor", { name: props.of.title })}

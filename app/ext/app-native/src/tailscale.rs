@@ -1,14 +1,16 @@
 //! The Tailscale network this Mac is in by way of the kernel.
 
-use crate::{gateway, journal, kernel, settings};
+use crate::{gateway, journal, kernel, records, settings};
 use anyhow::Context;
 use core_lib::api::{Api, Connection, Monitor};
 use core_lib::destination::Destination;
+use core_lib::devices::{self, Device};
 use core_lib::process::is_used;
 use core_lib::standing::{Standing, Watch};
 use core_lib::subscription::now;
 use core_lib::tailscale::{self, Details, FOLDER, Guest, Link, Listed, Only};
 use core_lib::tr;
+use core_lib::traffic::date;
 use serde_json::Value;
 use std::net::{IpAddr, SocketAddr};
 use std::path::Path;
@@ -92,7 +94,10 @@ pub fn follow(dir: &Path) {
     }
     let dir = dir.to_owned();
     std::thread::spawn(move || {
-        let standing = standing(&dir);
+        let (standing, listed) = standing(&dir);
+        if standing == Standing::On {
+            let _ = note_arrivals(&dir, &listed);
+        }
         // One that began meanwhile has nothing to do with what was found.
         if let Some((watch, next)) = kernel::lock(&WATCH).as_mut().filter(|(_, next)| Some(*next) == due) {
             let now = Instant::now();
@@ -107,31 +112,115 @@ pub fn follow(dir: &Path) {
     });
 }
 
-fn standing(dir: &Path) -> Standing {
-    match state(dir) {
+/// How it stands, with its devices when it is there.
+fn standing(dir: &Path) -> (Standing, Vec<Listed>) {
+    let standing = match state(dir) {
         Ok(State::Off) => Standing::Off,
         Ok(State::Locked) => Standing::Locked,
         Ok(State::Known(known)) => match known.state.as_str() {
             // It says so also while the server cannot be reached.
-            "Running" if is_online(dir).unwrap_or(false) => Standing::On,
+            "Running" => {
+                let listed = list(dir).unwrap_or_default();
+                let is_online = listed.iter().any(|d| d.is_own && d.is_online);
+                return (if is_online { Standing::On } else { Standing::Connecting }, listed);
+            }
             "NeedsLogin" => Standing::Login,
             "NeedsMachineAuth" => Standing::Approval,
             _ => Standing::Connecting,
         },
         // The kernel may be about to start or to load its config again.
         Ok(State::Stopped) | Err(_) => Standing::Connecting,
-    }
+    };
+    (standing, vec![])
 }
 
-fn is_online(dir: &Path) -> anyhow::Result<bool> {
-    let devices = tailscale::devices(&kernel::binary(dir), &client(dir, kernel::api()?)?)?;
-    Ok(devices.iter().any(|d| d.is_own && d.is_online))
+fn list(dir: &Path) -> anyhow::Result<Vec<Listed>> {
+    tailscale::devices(&kernel::binary(dir), &client(dir, kernel::api()?)?)
+}
+
+/// Devices that came to the network and that nobody was told of.
+static ARRIVED: Mutex<Vec<Listed>> = Mutex::new(vec![]);
+
+/// Whoever is in the network can use what is open to all, so the user is to know of each new one.
+fn note_arrivals(dir: &Path, listed: &[Listed]) -> anyhow::Result<()> {
+    let known = settings::load(dir)?.tailscale_known;
+    let is_new = |d: &&Listed| !d.is_own && !known.iter().flatten().any(|a| *a == d.address);
+    let new: Vec<Listed> = listed.iter().filter(is_new).cloned().collect();
+    if known.is_some() && new.is_empty() {
+        return Ok(());
+    }
+    settings::change(dir, |s| s.tailscale_known.get_or_insert_default().extend(new.iter().map(|d| d.address.clone())))?;
+    // Those there from the start are none.
+    if known.is_some() {
+        for device in &new {
+            let name = tailscale::title(&device.name);
+            journal::info(&tr!("Tailscale 网络里有新设备「{name}」", "New device in the Tailscale network: “{name}”"));
+        }
+        kernel::lock(&ARRIVED).extend(new);
+    }
+    Ok(())
+}
+
+/// The new devices since the last time.
+pub fn arrived() -> Vec<Listed> {
+    std::mem::take(&mut kernel::lock(&ARRIVED))
+}
+
+/// Whether one of its devices has a connection to this Mac or through it.
+pub fn has_visitors(dir: &Path) -> bool {
+    let is_from =
+        |c: &Connection| c.source.parse::<SocketAddr>().is_ok_and(|a| tailscale::is_of_tailnet(&a.ip().to_string()));
+    let connections = || Some(Monitor::new(kernel::api().ok()?).poll().ok()?.connections);
+    settings::load(dir).is_ok_and(|s| s.serves_tailnet()) && connections().is_some_and(|all| all.iter().any(is_from))
+}
+
+/// Who runs the network. Each has devices of its own.
+pub fn set_server(dir: &Path, address: &str) -> anyhow::Result<()> {
+    let server = tailscale::server(address)?;
+    settings::put_to_use(dir, |s| {
+        if s.tailscale_server != server {
+            (s.tailscale_server, s.tailscale_known) = (server, None);
+        }
+    })
+}
+
+/// What this Mac has of a device by itself.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Own {
+    /// What it sent and received through this Mac today.
+    pub moved: (u64, u64),
+    /// Where all of it goes, as rules say it; empty for one that goes by the rules.
+    pub way: String,
+}
+
+/// The same for these addresses of each.
+pub fn own_of(dir: &Path, all: &[&[String]]) -> anyhow::Result<Vec<Own>> {
+    let visits = records::with(dir, |r| r.traffic.devices(&date(0), &date(0)));
+    let ways = devices::list(&kernel::load_template(dir)?);
+    let own = |addresses: &&[String]| {
+        let moved = addresses.iter().filter_map(|a| visits.get(a)).map(|v| v.moved);
+        Own {
+            moved: moved.fold((0, 0), |sum, m| (sum.0 + m.0, sum.1 + m.1)),
+            way: ways.iter().find(|d| addresses.contains(&d.key)).map(|d| d.outbound.clone()).unwrap_or_default(),
+        }
+    };
+    Ok(all.iter().map(own).collect())
+}
+
+/// Sends all that a device has go through this Mac one way, or by the rules with an empty `target`.
+pub fn set_way(dir: &Path, name: &str, target: &str) -> anyhow::Result<()> {
+    let found = self::devices(dir)?.into_iter().find(|(d, _)| d.name == name);
+    let (listed, details) = found.context(tr!("网络里没有这台设备", "This device is not in the network"))?;
+    let also = details.addresses.into_iter().filter(|a| *a != listed.address).collect();
+    let device = Device { key: listed.address, also, outbound: target.into(), ..Device::default() };
+    crate::rules::change(dir, |t| devices::save(t, &device))
 }
 
 /// Takes this Mac out of the network, and turns it off: the kernel would ask for another login at once.
 pub fn log_out(dir: &Path) -> anyhow::Result<()> {
     tailscale::log_out(&kernel::binary(dir), &client(dir, kernel::api()?)?)?;
-    set_on(dir, false)
+    // The next login may be in another network.
+    settings::put_to_use(dir, |s| (s.tailscale, s.tailscale_known) = (false, None))
 }
 
 fn client(dir: &Path, api: Api) -> anyhow::Result<Api> {
@@ -335,4 +424,34 @@ pub fn set_awake(dir: &Path, on: bool) -> anyhow::Result<()> {
     gateway::note_settings(dir);
     gateway::keep_awake(kernel::is_wanted());
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tells_of_devices_that_came_later() {
+        let dir = tempfile::tempdir().unwrap();
+        let dir = dir.path();
+        let device = |name: &str, last: u8| Listed {
+            name: format!("{name}.example.ts.net"),
+            address: format!("100.64.0.{last}"),
+            is_online: true,
+            is_own: last == 1,
+        };
+        let mut listed = vec![device("mac", 1), device("nas", 2)];
+        let new = |listed: &[Listed]| {
+            note_arrivals(dir, listed).unwrap();
+            arrived().iter().map(|d| tailscale::title(&d.name).to_owned()).collect::<Vec<_>>()
+        };
+        // Those there at the first look are the user's own.
+        assert!(new(&listed).is_empty());
+        listed.push(device("phone", 3));
+        assert_eq!(new(&listed), ["phone"]);
+        assert!(new(&listed).is_empty());
+        // One that is away for a while is no news when it is back.
+        assert!(new(&listed[..2]).is_empty() && new(&listed).is_empty());
+        assert_eq!(settings::load(dir).unwrap().tailscale_known.unwrap(), ["100.64.0.2", "100.64.0.3"]);
+    }
 }

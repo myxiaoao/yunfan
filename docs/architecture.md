@@ -79,6 +79,9 @@ sing-box 没有限速功能。端口设置了限速时，由云帆监听这个�
 - 用过官方客户端的，常把 `100.64.0.0/10` 设为不经过 TUN 的网段，流量就到不了内核。开着 Tailscale 时，生成的配置去掉这些网段，用户的设置不变。
 - 设置在 `settings.json`，不在模板里：它属于这台 Mac，不进入备份。谁能连进来、流量走不走云帆的设置，改动时由 `changes.rs` 记到 `app.log`。
 - 登录信息在 `tailscale/`，每个控制服务器一个文件夹。内核以 root 身份运行时它们属于 root，不是 root 的内核读不了就会退出，所以撤销授权时一起改所有者；仍读不了的，生成配置时先去掉 Tailscale，并在设置里说明。
+- 为设备单独指定的线路和局域网设备的一样，存在模板的 `devices` 里，用 Tailscale 的 IP（`key` 和 `also`，IPv4 和 IPv6 都要）认出它。只在用作出口时写进配置，而且在 `tailscale::lead` 之前，这样走直连的也先查过是不是指向本机。
+- 自动更新订阅前用 `has_visitors` 看有没有设备连着，有就推迟（`subscriptions::update_due`）。
+- 新设备由 `follow` 每分钟对比一次 `tailscale_known`，第一次看到的都算认识；退出登录和换服务器时清空。
 - 内核的日志不写 Tailscale 何时连上、断开，所以 `follow` 在内核运行时查询并记到 `app.log`：没连上时每 2 秒，稳定后每 60 秒，规则在 `core/src/standing.rs`。`Running` 不代表连着控制服务器，要看本机是否在线。
 - 状态、设备、线路和退出登录用内核的 `sing-box api tailscale`，它连接配置里的 `api` 服务。端口沿用正在运行的配置里的，否则每次生成的配置都不一样。
 

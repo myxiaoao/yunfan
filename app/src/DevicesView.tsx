@@ -2,15 +2,14 @@
 import { View, type JSX } from "nsh";
 import type { MenuItem } from "nsh/desktop";
 import type { Device } from "app-native";
+import { DeviceWay } from "./DeviceWay";
 import { devices, devicesProblem, loadDevices, saveDevice, savingDevice, titleOf } from "./devices";
 import { showMaker } from "./connection-view";
 import { newDraft } from "./drafts";
 import { bytes, dateTime, rate } from "./format";
-import { kindOfWay } from "./groups";
 import { counted, t } from "./i18n";
 import { openSettings } from "./navigation";
 import { PageBar } from "./PageBar";
-import { targetName, targets } from "./rules";
 import { keepLooking } from "./seen";
 import { settings } from "./settings";
 import { Button } from "./ui/button";
@@ -21,8 +20,6 @@ import { Baseline, Label } from "./ui/label";
 import { Above, Empty, Problem } from "./ui/layout";
 import { List, ListEditor, ListRow } from "./ui/list";
 import { Dropdown } from "./ui/menu";
-import { Select } from "./ui/select";
-import { WayMark } from "./ui/way";
 
 const REFRESH_MS = 2000;
 
@@ -85,11 +82,6 @@ function DeviceRow(props: { of: Device }) {
     const isToday = dateTime(last).slice(0, 10) === dateTime(Date.now()).slice(0, 10);
     return t("devicesView.lastSeen", { time: isToday ? dateTime(last).slice(11) : dateTime(last).slice(5, 10) });
   };
-  // One that goes by the rules says so, as an empty choice would look like a fault.
-  const ways = () => [
-    { value: "", label: t("devicesView.byRules") },
-    ...targets().map((t) => ({ value: t, label: targetName(t) })),
-  ];
   const actions = (): MenuItem[] => [
     {
       label: t("devicesView.connections"),
@@ -133,19 +125,13 @@ function DeviceRow(props: { of: Device }) {
           detail={t("connections.moved", { down: bytes(props.of.todayDownload), up: bytes(props.of.todayUpload) })}
         />
       </Baseline>
-      <View class="w-36 flex-row items-center">
-        <WayMark of={kindOfWay(props.of.target)} off={!props.of.target} />
-        <Select
-          testID={`device-target-${props.of.key}`}
-          accessibilityLabel={t("devicesView.route", { name: titleOf(props.of) })}
-          quiet
-          disabled={savingDevice()}
-          of={ways()}
-          value={props.of.target}
-          other={targetName(props.of.target)}
-          onChange={({ value }) => void saveDevice(props.of, { target: value })}
-        />
-      </View>
+      <DeviceWay
+        testID={`device-target-${props.of.key}`}
+        name={titleOf(props.of)}
+        target={props.of.target}
+        disabled={savingDevice()}
+        onChange={(target) => void saveDevice(props.of, { target })}
+      />
       <Dropdown
         testID={`device-more-${props.of.key}`}
         accessibilityLabel={t("devicesView.moreFor", { name: titleOf(props.of) })}

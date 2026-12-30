@@ -118,12 +118,20 @@ pub fn build(template: &Value, subscriptions: &[Subscription], skipped: &[Skippe
     names::open(&mut config)?;
     refuse_ipv6(&mut config);
     // It has IPv6 too. The ports with a way of their own come first, as they lead nowhere else.
+    let (of_tailnet, of_lan): (Vec<_>, Vec<_>) =
+        devices::take(&mut config)?.into_iter().partition(|d| tailscale::is_of_tailnet(&d.key));
+    let locked = groups::locked(template);
     if has_tailnet {
+        if tailscale::is_exit(&config) {
+            devices::open(&mut config, &of_tailnet, &locked)?;
+        }
         tailscale::lead(&mut config)?;
     }
     ports::open(&mut config)?;
     let guests = lan::open(&mut config)?;
-    devices::open(&mut config, guests.is_some(), &groups::locked(template))?;
+    if guests.is_some() {
+        devices::open(&mut config, &of_lan, &locked)?;
+    }
     if let Some(guests) = guests {
         lan::keep_out(&mut config, &guests, &lan::itself())?;
         if has_tailnet {

@@ -2540,7 +2540,8 @@ test("speaks English on every page, and in its menus", async () => {
   await look("page-rules", "open-add");
   await look("open-lookup");
   await look("page-settings");
-  for (const section of ["network", "sharing", "kernel", "general", "tools"]) await look(`settings-${section}`);
+  for (const section of ["network", "tailscale", "sharing", "kernel", "general", "tools"])
+    await look(`settings-${section}`);
   const labels = (items: Menu[]): string[] => items.flatMap((i) => [i.label ?? "", ...labels(i.submenu ?? [])]);
   expect(labels(menus).filter((label) => CHINESE.test(label))).toEqual([]);
 });
@@ -4063,6 +4064,7 @@ test("joins the Tailscale network with a switch, and says what it waits for", as
   const { state, options } = backend();
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:page-settings");
+  await app.press("id:settings-tailscale");
   await app.waitFor("id:tailscale");
   // Off as the app comes, with nothing else to set.
   expect(app.layout("id:tailscale-routes")).toBeNull();
@@ -4130,6 +4132,7 @@ test("asks whether a device in the Tailscale network may connect to a port", asy
   await app.clock!.runFor(20_000);
   expect(told.length).toBe(2);
   await app.press("id:page-settings");
+  await app.press("id:settings-tailscale");
   await app.press("id:allow-port-5900");
   await app.waitUntil(() => state.settings.tailscalePorts.includes(5900) && app.layout("id:allow-port-5900") === null);
   await app.press("id:ignore-port-5901");
@@ -4167,6 +4170,7 @@ test("opens a port to chosen devices of the Tailscale network", async () => {
   state.tailnet = { state: "on", login: "", network: "home.example" };
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:page-settings");
+  await app.press("id:settings-tailscale");
   const choose = async (label: string) => {
     // The control says it too, when it is the choice now.
     const isNow = app.texts().includes(label);
@@ -4201,6 +4205,7 @@ test("shares the network at home and the way to the internet with the Tailscale 
   state.tailnet = { state: "on", login: "", network: "home.example" };
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:page-settings");
+  await app.press("id:settings-tailscale");
   await app.waitFor("id:edit-tailscale-networks");
   expect(app.layout("id:tailscale-awake")).toBeNull();
   // The one this Mac is in is there to be saved, and nothing is shared before that.
@@ -4233,6 +4238,62 @@ test("tells a week before the login to the Tailscale network ends", async () => 
     await app.clock!.runFor(2 * 60_000 + 1000);
     expect(told).toEqual([...titles]);
   }
+});
+
+test("tells of a new device in the Tailscale network, and of what it can use", async () => {
+  const { state, options } = backend();
+  const told: { id: string; title: string; body: string }[] = [];
+  const nsh = { "Notifications.show": (n: (typeof told)[number]) => void told.push(n) };
+  Object.assign(state.settings, { tailscale: true, autoStart: true, tailscalePorts: [22, 5900] });
+  state.settings.tailscaleOnly = [{ port: 22, devices: [] }];
+  state.tailnet = { state: "on", login: "", network: "home.example" };
+  const app = await open("./src/Preview.tsx", { ...options, modules: { ...options.modules, nsh } });
+  await app.clock!.runFor(5000);
+  expect(told).toEqual([]);
+  state.arrived = ["tablet", "tv"];
+  await app.clock!.runFor(10_000);
+  await app.waitUntil(() => told.length === 1);
+  expect(told[0]!.title).toBe("Tailscale 网络里有新设备：tablet、tv");
+  // Not the port that is for chosen devices.
+  expect(JSON.stringify(told[0])).toContain("端口 5900（屏幕共享）。");
+});
+
+test("sends a device of the Tailscale network one way, once it goes through this Mac", async () => {
+  const { state, options } = backend();
+  Object.assign(state.settings, { tailscale: true, autoStart: true });
+  state.tailnet = { state: "on", login: "", network: "home.example" };
+  Object.assign(state.tailnetDevices[2]!, { todayReceived: 3_000_000, todaySent: 1000 });
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-connections");
+  await app.press("id:show-tailnet");
+  await app.waitUntil(() => app.texts().some((s) => s.startsWith("上次 2026-01-02") && s.includes("，今天 ")));
+  expect(app.layout("id:tailnet-target-phone")).toBeNull();
+  await app.press("id:open-tailscale");
+  await app.press("id:tailscale-exit");
+  await app.waitUntil(() => state.settings.tailscaleExit);
+  await app.press("id:page-connections");
+  await app.waitFor("id:tailnet-target-phone");
+  // This Mac goes by the rules like all else on it.
+  expect(app.layout("id:tailnet-target-mac")).toBeNull();
+  await app.press("id:tailnet-target-phone");
+  await app.press("text:拦截");
+  await app.waitUntil(() => state.tailnetDevices[2]!.target === "REJECT");
+});
+
+test("says so when the servers of Tailscale cannot be reached", async () => {
+  const { state, options } = backend();
+  state.settings.tailscale = true;
+  state.tailnet = { state: "on", login: "", network: "home.example" };
+  state.tailnetDevices[0]!.online = false;
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-settings");
+  await app.press("id:settings-tailscale");
+  await app.waitUntil(() => app.texts().some((s) => s.startsWith("连不上 Tailscale 的服务器")));
+  // Who runs the network themselves has another place for that.
+  expect(app.layout("id:tailscale-console")).not.toBeNull();
+  state.settings.tailscaleServer = "https://hs.example";
+  await app.press("id:tailscale-routes");
+  await app.waitUntil(() => app.layout("id:tailscale-console") === null);
 });
 
 test("lists the devices of the Tailscale network with their connections", async () => {

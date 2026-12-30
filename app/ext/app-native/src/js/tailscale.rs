@@ -2,9 +2,10 @@
 
 use super::in_dir;
 use crate::settings;
-use crate::tailscale::{self, State};
+use crate::tailscale::{self, Own, State};
 use core_lib::tailscale::{Details, Link, Listed};
 use nsh_core::prelude::*;
+use std::path::Path;
 
 /// How this Mac stands with the network.
 #[derive(Debug, Clone, PartialEq, JsObject)]
@@ -62,6 +63,13 @@ pub struct TailnetDevice {
     pub received: f64,
     /// Bytes since the kernel started.
     pub sent: f64,
+    /// Bytes it sent through this Mac today.
+    pub today_sent: f64,
+    /// Bytes it received through this Mac today.
+    pub today_received: f64,
+    /// Where all it sends to the internet through this Mac goes: a group, a node, `DIRECT` or `REJECT`. Empty for
+    /// the rules.
+    pub target: String,
     /// Whether its login has ended.
     pub expired: bool,
     /// When that ends, as RFC 3339 has it, or empty.
@@ -81,9 +89,20 @@ pub struct TailnetLink {
     pub delay: f64,
 }
 
-fn device((listed, details): (Listed, Details)) -> TailnetDevice {
+/// With what this Mac has of each by itself.
+fn known(dir: &Path, all: Vec<(Listed, Details)>) -> anyhow::Result<Vec<TailnetDevice>> {
     // Without details there still is the address it is listed with.
-    let addresses = if details.addresses.is_empty() { vec![listed.address] } else { details.addresses };
+    let addresses = |(listed, details): &(Listed, Details)| match &details.addresses[..] {
+        [] => vec![listed.address.clone()],
+        all => all.to_vec(),
+    };
+    let addresses: Vec<Vec<String>> = all.iter().map(addresses).collect();
+    let own = tailscale::own_of(dir, &addresses.iter().map(Vec::as_slice).collect::<Vec<_>>())?;
+    let all = all.into_iter().zip(addresses).zip(own);
+    Ok(all.map(|(((listed, details), addresses), own)| device(listed, details, addresses, own)).collect())
+}
+
+fn device(listed: Listed, details: Details, addresses: Vec<String>, own: Own) -> TailnetDevice {
     TailnetDevice {
         title: core_lib::tailscale::title(&listed.name).to_owned(),
         name: listed.name,
@@ -98,6 +117,9 @@ fn device((listed, details): (Listed, Details)) -> TailnetDevice {
         exit: details.is_exit,
         received: details.received as f64,
         sent: details.sent as f64,
+        today_sent: own.moved.0 as f64,
+        today_received: own.moved.1 as f64,
+        target: own.way,
         expired: details.is_expired,
         expires: details.expires,
         seen: details.seen,
@@ -140,17 +162,17 @@ impl Tailscale {
 
     /// Its devices, this Mac first and then those that are online.
     pub async fn devices() -> Result<Vec<TailnetDevice>, String> {
-        Ok(in_dir(tailscale::devices).await?.into_iter().map(device).collect())
+        in_dir(|dir| known(dir, tailscale::devices(dir)?)).await
     }
 
     /// One by its name, as it is now; `null` when it is gone.
     pub async fn device(name: String) -> Result<Option<TailnetDevice>, String> {
-        Ok(in_dir(move |dir| tailscale::device(dir, &name)).await?.map(device))
+        in_dir(move |dir| Ok(known(dir, tailscale::device(dir, &name)?.into_iter().collect())?.pop())).await
     }
 
     /// This Mac as the network has it now: when its login ends, and whether others may use it as an exit.
     pub async fn own() -> Result<Option<TailnetDevice>, String> {
-        Ok(in_dir(tailscale::own).await?.map(device))
+        in_dir(|dir| Ok(known(dir, tailscale::own(dir)?.into_iter().collect())?.pop())).await
     }
 
     /// Asks one for an answer, for up to five seconds; `null` without one.
@@ -170,6 +192,18 @@ impl Tailscale {
             at: a.at as f64 * 1000.0,
         };
         Ok(asked.into_iter().map(port).collect())
+    }
+
+    /// The names of the devices that came to the network since the last time this was asked.
+    pub async fn arrived() -> Result<Vec<String>, String> {
+        let title = |d: &Listed| core_lib::tailscale::title(&d.name).to_owned();
+        in_dir(move |_| Ok(tailscale::arrived().iter().map(title).collect())).await
+    }
+
+    /// Sends all that a device has go to the internet through this Mac to a group or a node, or by the rules when it
+    /// is empty.
+    pub async fn set_target(name: String, target: String) -> Result<(), String> {
+        in_dir(move |dir| tailscale::set_way(dir, &name, &target)).await
     }
 
     /// The open ports that no program of this Mac listens at.
@@ -220,11 +254,7 @@ impl Tailscale {
 
     /// Sets who runs the network: empty for Tailscale itself. Each has a login of its own.
     pub async fn set_server(address: String) -> Result<(), String> {
-        in_dir(move |dir| {
-            let server = core_lib::tailscale::server(&address)?;
-            settings::put_to_use(dir, |s| s.tailscale_server = server)
-        })
-        .await
+        in_dir(move |dir| tailscale::set_server(dir, &address)).await
     }
 
     /// Takes this Mac out of the network, and turns it off.

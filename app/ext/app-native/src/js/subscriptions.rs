@@ -165,14 +165,7 @@ impl Subscriptions {
 
     /// Downloads those whose interval is over; whether there were any.
     pub async fn update_due() -> Result<bool, String> {
-        in_dir(|dir| {
-            if !subscriptions::load(dir)?.iter().any(|s| s.is_due()) {
-                return Ok(false);
-            }
-            subscriptions::put_to_use(dir, || subscriptions::update(dir, |s| s.is_due()))?;
-            Ok(true)
-        })
-        .await
+        in_dir(subscriptions::update_due).await
     }
 }
 

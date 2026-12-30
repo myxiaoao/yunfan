@@ -48,7 +48,7 @@ fn template() -> Value {
     let (outbound, note) = ("PROXY".to_owned(), "a note".to_owned());
     let port = Port { port: 7901, outbound, rules: vec![], note, login: None, limit, to: None, inner: None };
     ports::save(&mut t, None, &port).unwrap();
-    let device = Device { key: "192.0.2.9".into(), name: "TV".into(), outbound: "Japan".into() };
+    let device = Device { key: "192.0.2.9".into(), name: "TV".into(), outbound: "Japan".into(), ..Device::default() };
     devices::save(&mut t, &device).unwrap();
     let (router, mode) = ("office".to_owned(), "global".to_owned());
     networks::save(&mut t, &Network { router, name: "Office".into(), mode, outbound: String::new() }).unwrap();
@@ -380,6 +380,40 @@ fn keeps_the_tailnet_out_of_this_mac_on_the_way_through() {
             guarded = hides(rule) || (guarded && (leads_out || rule["rules"][0]["inbound"][0] != "TAILSCALE"));
         }
         assert!(!all.contains(&refused));
+    }
+}
+
+#[test]
+fn sends_a_device_of_the_tailnet_one_way() {
+    let mut t = template();
+    let phone = Device { key: "100.64.0.3".into(), also: vec!["fd7a:115c:a1e0::3".into()], ..Device::default() };
+    devices::save(&mut t, &Device { outbound: "DIRECT".into(), ..phone.clone() }).unwrap();
+    let make =
+        |is_exit, share| with_tailnet(t.clone(), Some(Tun::default()), share, Some(Tailnet { is_exit, ..TAILNET })).0;
+    let at = |config: &Value, what: &dyn Fn(&Value) -> bool| {
+        config["route"]["rules"].as_array().unwrap().iter().position(what)
+    };
+    let is_own = |r: &Value| r["rules"][0]["source_ip_cidr"] == json!(["100.64.0.3/32", "fd7a:115c:a1e0::3/128"]);
+    // Only what goes through this Mac has a way to choose, whoever else may use it.
+    assert!(at(&make(false, Share::Gateway), &is_own).is_none());
+    for share in [Share::Off, Share::Gateway] {
+        let config = make(true, share);
+        let rules = config["route"]["rules"].as_array().unwrap();
+        let last = rules.iter().rposition(is_own).unwrap();
+        assert_eq!(rules[last]["outbound"], "DIRECT");
+        // What it must not reach is refused before, also by a name that was looked up.
+        let refuses = |r: &Value| r["rules"][0]["inbound"][0] == "TAILSCALE" && r["action"] == "reject";
+        let looks_up = |r: &Value| r["rules"][0]["inbound"][0] == "TAILSCALE" && r["action"] == "resolve";
+        let guard = rules[..last].iter().rposition(refuses).unwrap();
+        // What stands between is for the devices of the local network.
+        let is_others = |r: &Value| r["rules"][0]["inbound"][0] == "lan-192.0.2.5";
+        assert!(looks_up(&rules[guard - 1]) && rules[guard + 1..last].iter().all(is_others));
+        // The modes and the rules of the user come later, and the other device keeps its way.
+        let modes = at(&config, &|r| r["clash_mode"] == "direct" || r["rules"][0]["clash_mode"] == "direct");
+        assert!(modes.is_none_or(|modes| last < modes));
+        assert!(last < at(&config, &|r| r["outbound"] == "Japan" && !is_own(r)).unwrap());
+        let other = at(&config, &|r| r["rules"][0]["source_ip_cidr"] == json!(["192.0.2.9/32"]));
+        assert_eq!(other.is_some(), share == Share::Gateway);
     }
 }
 

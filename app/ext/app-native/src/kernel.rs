@@ -283,6 +283,9 @@ pub fn poll(dir: &Path, only_alive: bool) -> Result<Option<Snapshot>, String> {
     if let Some(snapshot) = &snapshot {
         let own = active().shared.clone().unwrap_or_default();
         records::add(dir, snapshot, |from| {
+            if tailscale::is_of_tailnet(from) {
+                return true;
+            }
             from.parse::<Ipv4Addr>().is_ok_and(|ip| ip.is_private() && !own.is_empty() && !own.contains(&ip))
         });
         let heard = snapshot.moved_by.iter().filter(|(_, _, moved)| moved.1 > 0);

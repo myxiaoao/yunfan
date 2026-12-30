@@ -2,7 +2,7 @@
 //! running kernel, and is undone when that does not go on with it.
 
 use crate::kernel::{self, STORE_FILE, lock};
-use crate::{backups, journal, networks, rules, services, updates};
+use crate::{backups, journal, networks, rules, services, tailscale, updates};
 use anyhow::bail;
 use core_lib::api::Group;
 use core_lib::config::tag_prefix;
@@ -12,6 +12,7 @@ use core_lib::{groups, tr};
 use serde_json::{Value, json};
 use std::path::Path;
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 static STORE: Mutex<()> = Mutex::new(());
 
@@ -146,6 +147,37 @@ pub fn change_some(dir: &Path, f: impl FnOnce(&mut Store) -> anyhow::Result<()>)
         ids.dedup();
         Ok(ids)
     })
+}
+
+/// An update by itself waits so long at most.
+const PATIENCE: Duration = Duration::from_secs(6 * 60 * 60);
+/// Since when one waits.
+static WAITS: Mutex<Option<Instant>> = Mutex::new(None);
+
+/// Downloads those whose interval is over; whether it did. New nodes have the kernel load its config again, which
+/// throws out whoever works on this Mac from afar: that waits until they are gone.
+pub fn update_due(dir: &Path) -> anyhow::Result<bool> {
+    if !load(dir)?.iter().any(Subscription::is_due) {
+        return Ok(false);
+    }
+    {
+        let mut waits = lock(&WAITS);
+        if tailscale::has_visitors(dir) {
+            let since = waits.get_or_insert_with(|| {
+                journal::info(&tr!(
+                    "有 Tailscale 设备连着，等它断开再更新订阅",
+                    "A Tailscale device is connected: subscriptions are updated once it is gone"
+                ));
+                Instant::now()
+            });
+            if since.elapsed() < PATIENCE {
+                return Ok(false);
+            }
+        }
+        *waits = None;
+    }
+    put_to_use(dir, || update(dir, |s| s.is_due()))?;
+    Ok(true)
 }
 
 /// Makes a change, which gives the ids of what it was made to, and puts it to use. That is as it was again
