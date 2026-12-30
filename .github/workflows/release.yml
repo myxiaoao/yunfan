@@ -39,7 +39,7 @@ jobs:
           fi
       - uses: native-shell/setup-nsh@1c198b17b9d7af36855917cf8c1934652c70e54c # v1.0.0
         with:
-          version: "0.11.1"
+          version: "0.12.0"
       # The crates of others: `nsh` builds in app/target. GitHub drops what nobody used for a week.
       - uses: actions/cache@v6
         with:
@@ -48,8 +48,8 @@ jobs:
             ~/.cargo/registry/cache
             target/release
             app/target
-          key: release-0.11.1-${{ hashFiles('Cargo.lock', 'app/nsh-rust.lock') }}
-          restore-keys: release-0.11.1-
+          key: release-0.12.0-${{ hashFiles('Cargo.lock', 'app/nsh-rust.lock') }}
+          restore-keys: release-0.12.0-
       - run: scripts/release.sh
       - name: Collect the files
         run: |
