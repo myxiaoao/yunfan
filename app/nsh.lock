@@ -3,7 +3,7 @@
   "packages": [
     {
       "name": "app-native",
-      "version": "2026.12.29",
+      "version": "2026.12.30",
       "path": "ext/app-native",
       "module": "app-native"
     }
