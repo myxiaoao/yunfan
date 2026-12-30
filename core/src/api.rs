@@ -4,7 +4,7 @@ use crate::config::TEST_INBOUND;
 use crate::tr;
 use crate::traffic::Moved;
 use anyhow::{Context, Result};
-use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
+use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde::Deserialize;
 use serde_json::json;
 use std::collections::HashMap;
@@ -274,7 +274,9 @@ impl Api {
 }
 
 fn encode(text: &str) -> String {
-    utf8_percent_encode(text, NON_ALPHANUMERIC).to_string()
+    // The kernel looks for the id of a connection as it stands in the path.
+    const KEPT: AsciiSet = NON_ALPHANUMERIC.remove(b'-');
+    utf8_percent_encode(text, &KEPT).to_string()
 }
 
 /// Reads snapshots and works out the rates between them.

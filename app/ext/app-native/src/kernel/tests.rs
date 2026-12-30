@@ -893,6 +893,19 @@ fn keeps_to_the_way_in_and_out() {
     let mut stream = ask("chain.example");
     let _ = stream.write_all(b"x");
     next(&format!("127.0.0.1:{landing}"));
+    // The kernel says yes to an id it does not know, too.
+    let until = |is_there: bool| {
+        (0..30).find_map(|_| {
+            std::thread::sleep(Duration::from_millis(100));
+            let all = Monitor::new(api().unwrap()).poll().unwrap().connections;
+            let id = all.into_iter().find(|c| c.host.starts_with("a.locked.example")).map(|c| c.id);
+            (id.is_some() == is_there).then_some(id.unwrap_or_default())
+        })
+    };
+    let _stream = ask("a.locked.example");
+    let id = until(true).unwrap();
+    api().unwrap().close(Some(&id)).unwrap();
+    assert!(until(false).is_some());
 
     // This Mac by its own address is a device like others. One that goes directly still meets both.
     let Some(address) = lan::addresses().first().copied() else { return halt() };
