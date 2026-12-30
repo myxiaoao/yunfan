@@ -17,13 +17,17 @@ import {
   leaveTailscaleDraft,
   logIn,
   logOut,
+  lookAtPorts,
   lookAtTailnet,
+  portName,
   saveTailscaleDraft,
   setTailscale,
+  setTailscaleAwake,
   setTailscaleRoutes,
   tailnet,
   tailscaleDraft,
   type TailscaleField,
+  unusedPorts,
 } from "./tailscale";
 import { Button } from "./ui/button";
 import { TextField } from "./ui/field";
@@ -35,7 +39,16 @@ const REFRESH_MS = 3000;
 
 export function TailscaleGroup() {
   void lookAtTailnet();
-  keepLooking(() => settings().tailscale && lookAtTailnet(), REFRESH_MS);
+  void lookAtPorts();
+  keepLooking(() => settings().tailscale && Promise.all([lookAtTailnet(), lookAtPorts()]), REFRESH_MS);
+  const portsText = () => {
+    const comma = t("tailscale.comma");
+    const ports = settings().tailscalePorts;
+    if (!ports.length) return t("tailscale.portsNone");
+    const idle = unusedPorts().join(comma);
+    const open = t("tailscale.portsOpen", { ports: ports.map(portName).join(comma) });
+    return idle ? `${open}${t("tailscale.portsUnused", { ports: idle })}` : open;
+  };
   const isOn = () => settings().tailscale;
   const is = (state: string) => isOn() && tailnet()?.state === state;
   const detail = () => {
@@ -117,13 +130,21 @@ export function TailscaleGroup() {
         <TextItem
           of="ports"
           title={t("tailscale.ports")}
-          detail={
-            settings().tailscalePorts.length
-              ? t("tailscale.portsOpen", { ports: settings().tailscalePorts.join(t("tailscale.comma")) })
-              : t("tailscale.portsNone")
-          }
+          detail={portsText()}
           placeholder={t("tailscale.portsPlaceholder")}
         />
+        <If when={settings().tailscalePorts.length}>
+          <Item>
+            <Row title={t("gateway.keepAwake")} detail={t("tailscale.awake")}>
+              <Switch
+                id="tailscale-awake"
+                label={t("gateway.keepAwake")}
+                on={settings().tailscaleAwake}
+                onChange={setTailscaleAwake}
+              />
+            </Row>
+          </Item>
+        </If>
         <TextItem
           of="server"
           title={t("tailscale.server")}

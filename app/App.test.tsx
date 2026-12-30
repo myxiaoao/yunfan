@@ -4124,7 +4124,7 @@ test("asks whether a device in the Tailscale network may connect to a port", asy
   state.askedPorts = [ask(5901), ask(5900)];
   await app.clock!.runFor(5000);
   await app.waitUntil(() => told.length === 2);
-  expect(told[0]!.title).toBe("「phone」想连接端口 5901 (UDP)");
+  expect(told[0]!.title).toBe("「phone」想连接端口 UDP 5901（屏幕共享）");
   expect(told[0]!.actions!.map((a) => a.id)).toEqual(["allow", "ignore"]);
   // The same again is no news.
   await app.clock!.runFor(20_000);
@@ -4136,6 +4136,14 @@ test("asks whether a device in the Tailscale network may connect to a port", asy
   await app.waitUntil(() => app.layout("id:allow-port-5901") === null);
   expect(state.calls).toContain("ignore 5901");
   expect(state.settings.tailscalePorts).toEqual([5900]);
+  // Whoever connects from afar cannot wake this Mac.
+  await app.press("id:tailscale-awake");
+  await app.waitUntil(() => !state.settings.tailscaleAwake);
+  // Another port of a service that is there is not idle, though nobody listens at it yet.
+  state.settings.tailscalePorts = [5900, 5901, 21119];
+  await app.press("id:tailscale-routes");
+  await app.waitUntil(() => app.texts().some((s) => s.endsWith("21119 现在没有软件在用。")));
+  expect(app.texts().some((s) => s.includes("5900（屏幕共享）、5901（屏幕共享）、21119（RustDesk）"))).toBe(true);
   // Some program that tries them all is told of once.
   state.askedPorts = [1, 2, 3, 4].map(ask);
   await app.clock!.runFor(5000);

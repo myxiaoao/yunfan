@@ -37,6 +37,7 @@ const [settings, setSettings] = state<SettingsState>({
   tailscaleServer: "",
   tailscaleRoutes: false,
   tailscalePorts: [],
+  tailscaleAwake: true,
 });
 /** What the window looks like: as the system does, or always the same. */
 export type Appearance = Parameters<typeof setColorScheme>[0];

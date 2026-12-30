@@ -1,9 +1,10 @@
 //! The Tailscale network this Mac is in by way of the kernel.
 
-use crate::{journal, kernel, settings};
+use crate::{gateway, journal, kernel, settings};
 use anyhow::Context;
 use core_lib::api::{Api, Monitor};
 use core_lib::destination::Destination;
+use core_lib::process::is_used;
 use core_lib::subscription::now;
 use core_lib::tailscale::{self, Details, FOLDER, Link, Listed};
 use core_lib::tr;
@@ -210,4 +211,17 @@ fn ask_for(binary: &Path, api: &Api, device: &Listed) {
 
 pub fn ping(dir: &Path, name: &str) -> anyhow::Result<Option<Link>> {
     tailscale::ping(&kernel::binary(dir), &client(dir, kernel::api()?)?, name)
+}
+
+/// The open ports that no program listens at.
+pub fn unused_ports(dir: &Path) -> anyhow::Result<Vec<u16>> {
+    let open = settings::load(dir)?.tailscale_ports;
+    Ok(open.into_iter().filter(|port| !is_used(*port)).collect())
+}
+
+pub fn set_awake(dir: &Path, on: bool) -> anyhow::Result<()> {
+    settings::change(dir, |s| s.tailscale_awake = on)?;
+    gateway::note_settings(dir);
+    gateway::keep_awake(kernel::is_wanted());
+    Ok(())
 }

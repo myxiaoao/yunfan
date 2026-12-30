@@ -81,6 +81,8 @@ pub struct Settings {
     pub tailscale_ports: Vec<u16>,
     /// Those the user does not want to hear of.
     pub tailscale_ignored: Vec<u16>,
+    /// Whether this Mac stays awake while a port is open to them and it has power.
+    pub tailscale_awake: bool,
 }
 
 impl Default for Settings {
@@ -111,6 +113,7 @@ impl Default for Settings {
             tailscale_routes: false,
             tailscale_ports: vec![],
             tailscale_ignored: vec![],
+            tailscale_awake: true,
         }
     }
 }
@@ -145,7 +148,7 @@ pub fn put_to_use(dir: &Path, f: impl FnOnce(&mut Settings)) -> anyhow::Result<(
 
 /// The settings that need a permission, give one or change the system, which stay as they are when
 /// others come from a backup.
-const OF_THIS_MAC: [&str; 13] = [
+const OF_THIS_MAC: [&str; 14] = [
     "tun",
     "public_dns",
     "system_proxy",
@@ -159,6 +162,7 @@ const OF_THIS_MAC: [&str; 13] = [
     "tailscale_routes",
     "tailscale_ports",
     "tailscale_ignored",
+    "tailscale_awake",
 ];
 
 /// What a backup keeps.

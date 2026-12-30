@@ -173,6 +173,8 @@ pub struct SettingsState {
     pub tailscale_routes: bool,
     /// The ports of this Mac that its devices may connect to.
     pub tailscale_ports: Vec<u32>,
+    /// Whether this Mac stays awake while a port is open to them and it has power.
+    pub tailscale_awake: bool,
 }
 
 /// The app's settings. The kernel follows them when it starts.
@@ -211,6 +213,7 @@ impl Settings {
                 tailscale: settings.tailscale,
                 tailscale_server: settings.tailscale_server,
                 tailscale_routes: settings.tailscale_routes,
+                tailscale_awake: settings.tailscale_awake,
                 tailscale_ports: settings.tailscale_ports.into_iter().map(u32::from).collect(),
             })
         })

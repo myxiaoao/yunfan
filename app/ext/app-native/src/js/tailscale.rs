@@ -164,6 +164,16 @@ impl Tailscale {
         Ok(asked.into_iter().map(port).collect())
     }
 
+    /// The open ports that no program of this Mac listens at.
+    pub async fn unused_ports() -> Result<Vec<u32>, String> {
+        Ok(in_dir(tailscale::unused_ports).await?.into_iter().map(u32::from).collect())
+    }
+
+    /// Keeps this Mac awake while a port is open and it has power, or lets it sleep.
+    pub async fn set_awake(on: bool) -> Result<(), String> {
+        in_dir(move |dir| tailscale::set_awake(dir, on)).await
+    }
+
     /// Opens one more port to all its devices. No connection ends over it.
     pub async fn open_port(port: u32) -> Result<(), String> {
         in_dir(move |dir| tailscale::open_port(dir, port.try_into()?)).await

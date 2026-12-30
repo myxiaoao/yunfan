@@ -38,7 +38,11 @@ static WANTED: AtomicBool = AtomicBool::new(false);
 
 /// Reads the settings again.
 pub fn note_settings(dir: &Path) {
-    let is_wanted = settings::load(dir).is_ok_and(|s| s.tun && s.share == Share::Gateway && s.keep_awake);
+    let is_wanted = settings::load(dir).is_ok_and(|s| {
+        let is_gateway = s.tun && s.share == Share::Gateway && s.keep_awake;
+        // Who opened a port wants to get here from afar, where nobody can wake this Mac.
+        is_gateway || (s.tailscale && !s.tailscale_ports.is_empty() && s.tailscale_awake)
+    });
     WANTED.store(is_wanted, Ordering::Relaxed);
 }
 

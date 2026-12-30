@@ -29,6 +29,7 @@ export const PLACES: Place[] = [
   ...at("network", "tailscale.title", {
     "tailscale.join": "tailnet headscale wireguard 组网 异地 内网 nas 登录",
     "tailscale.ports": "tailscale 远程控制 屏幕共享 vnc rustdesk ssh 端口 连入 开放",
+    "gateway.keepAwake": "tailscale 睡眠 休眠 唤醒 sleep awake",
   }),
   ...at("network", "networksGroup.title", { "networksGroup.byNetwork": "wifi 公司 家里 路由器 自动 模式" }),
   ...at("sharing", "portsGroup.title", {

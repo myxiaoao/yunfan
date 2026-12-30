@@ -106,6 +106,27 @@ fn footprint(id: u32) -> Option<u64> {
     }
 }
 
+/// Whether a program has this port, for TCP or UDP. Those of root count too, which `lsof` does not tell a user of, and
+/// `netstat` leaves TCP out when an app asks it.
+pub fn is_used(port: u16) -> bool {
+    [libc::SOCK_STREAM, libc::SOCK_DGRAM].into_iter().any(|kind| {
+        // SAFETY: the address is a whole one of the size given, and the socket is closed here. It never listens.
+        unsafe {
+            let socket = libc::socket(libc::AF_INET, kind, 0);
+            if socket < 0 {
+                return false;
+            }
+            let mut address: libc::sockaddr_in = std::mem::zeroed();
+            (address.sin_family, address.sin_port) = (libc::AF_INET as libc::sa_family_t, port.to_be());
+            let size = size_of::<libc::sockaddr_in>() as libc::socklen_t;
+            let is_taken = libc::bind(socket, (&raw const address).cast(), size) != 0
+                && std::io::Error::last_os_error().kind() == std::io::ErrorKind::AddrInUse;
+            libc::close(socket);
+            is_taken
+        }
+    })
+}
+
 /// The program that listens at a port, as an app or a file. `None` also when it is another user's, of
 /// which the system does not tell.
 pub fn holder_of(port: u16) -> Option<String> {
@@ -188,6 +209,21 @@ fn secret() -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn knows_a_port_that_is_used() {
+        let port = |own: std::io::Result<std::net::SocketAddr>| own.unwrap().port();
+        // For this Mac only, for all, and without a connection.
+        let own = TcpListener::bind("127.0.0.1:0").unwrap();
+        assert!(is_used(port(own.local_addr())));
+        let all = TcpListener::bind("[::]:0").unwrap();
+        assert!(is_used(port(all.local_addr())));
+        let udp = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        assert!(is_used(port(udp.local_addr())));
+        let free = port(own.local_addr());
+        drop(own);
+        assert!(!is_used(free));
+    }
 
     #[test]
     fn finds_who_holds_a_port() {

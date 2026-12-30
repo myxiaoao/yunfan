@@ -151,3 +151,27 @@ tailscale.allowPort:
 tailscale.ignorePort:
   en: "Ignore port %{port}"
   zh: "忽略端口 %{port}"
+
+tailscale.files:
+  en: "file sharing"
+  zh: "文件共享"
+
+tailscale.screen:
+  en: "screen sharing"
+  zh: "屏幕共享"
+
+tailscale.remoteDesktop:
+  en: "Remote Desktop"
+  zh: "Apple 远程桌面"
+
+tailscale.portOf:
+  en: "%{port} (%{service})"
+  zh: "%{port}（%{service}）"
+
+tailscale.portsUnused:
+  en: " No app listens on %{ports} right now."
+  zh: "%{ports} 现在没有软件在用。"
+
+tailscale.awake:
+  en: "So that devices can reach it any time, it does not sleep by itself while plugged in and a port is open. The display still turns off, and closing the lid puts it to sleep."
+  zh: "开放端口期间，接通电源时不会自动睡眠，设备随时能连上。屏幕照常关闭，用电池或合上盖子仍会睡眠。"

@@ -251,6 +251,7 @@ export function backend() {
       tailscaleServer: "",
       tailscaleRoutes: false,
       tailscalePorts: [],
+      tailscaleAwake: true,
     },
     options: {
       directDns: "https://223.5.5.5/dns-query",
@@ -670,6 +671,10 @@ export function backend() {
       return state.tailnetLinks[name.split(".")[0]!] ?? null;
     },
     "Tailscale.asked": () => state.askedPorts,
+    "Tailscale.unusedPorts": () => state.settings.tailscalePorts.filter((port) => port !== 5900),
+    "Tailscale.setAwake": (on: boolean) => {
+      state.settings.tailscaleAwake = on;
+    },
     "Tailscale.openPort": (port: number) => {
       state.settings.tailscalePorts = [...state.settings.tailscalePorts, port];
       state.askedPorts = state.askedPorts.filter((a) => a.port !== port);

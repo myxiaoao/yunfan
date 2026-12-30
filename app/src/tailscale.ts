@@ -37,6 +37,7 @@ const act = (action: () => Promise<unknown>) =>
   });
 
 export const setTailscale = (on: boolean) => act(() => Tailscale.setOn(on));
+export const setTailscaleAwake = (on: boolean) => change("tailscale", () => Tailscale.setAwake(on));
 export const setTailscaleRoutes = (on: boolean) => act(() => Tailscale.setRoutes(on));
 export const logIn = () => void openUrl(tailnet()!.login);
 
@@ -68,6 +69,33 @@ export async function saveTailscaleDraft() {
   if (await act(save)) form.close();
 }
 
+/** What people know by a port. The screen of a Mac has some for UDP beside its own. */
+const SERVICES: Record<number, () => string> = {
+  22: () => "SSH",
+  80: () => "HTTP",
+  443: () => "HTTPS",
+  445: () => t("tailscale.files"),
+  3283: () => t("tailscale.remoteDesktop"),
+  5900: () => t("tailscale.screen"),
+  5901: () => t("tailscale.screen"),
+  5902: () => t("tailscale.screen"),
+  21118: () => "RustDesk",
+  21119: () => "RustDesk",
+};
+const serviceOf = (port: number) => SERVICES[port]?.() ?? "";
+/** A port with what it is for, when that is known. */
+export const portName = (port: number) =>
+  serviceOf(port) ? t("tailscale.portOf", { port, service: serviceOf(port) }) : String(port);
+
+const [unused, setUnused] = state<number[]>([]);
+export const lookAtPorts = async () => setUnused(await Tailscale.unusedPorts().catch(() => []));
+/** The open ports nobody listens at. A service that is there may open its others only when they are needed. */
+export function unusedPorts(): number[] {
+  const open = settings().tailscalePorts;
+  const used = open.filter((port) => !unused().includes(port)).map(serviceOf);
+  return open.filter((port) => unused().includes(port) && !(serviceOf(port) && used.includes(serviceOf(port))));
+}
+
 const ASKED_MS = 5000;
 /** More at once are some program that tries them all: that is told once, without a button for each. */
 const MANY = 3;
@@ -95,7 +123,7 @@ const tellOf = (asked: AskedPort) =>
     { id: "ignore", label: t("tailscale.ignore") },
   ]);
 export const asksFor = (a: AskedPort) =>
-  t("tailscale.asks", { device: a.device, port: a.udp ? `${a.port} (UDP)` : a.port });
+  t("tailscale.asks", { device: a.device, port: (a.udp ? "UDP " : "") + portName(a.port) });
 
 /** Looks while the caller lives, also without a window. */
 export function keepLookingForAsked() {
