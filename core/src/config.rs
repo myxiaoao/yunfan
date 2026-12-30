@@ -77,7 +77,8 @@ pub fn build(template: &Value, subscriptions: &[Subscription], skipped: &[Skippe
     networks::strip(&mut config);
     rule_sets::strip(&mut config);
     let mut outbounds: Vec<Value> = entries.iter().map(|e| e.outbound.clone()).collect();
-    let hulls: Vec<Value> = outbounds.iter_mut().filter_map(take_hull).collect();
+    let mut hulls: Vec<Value> = outbounds.iter_mut().filter_map(take_hull).collect();
+    outbounds.iter_mut().chain(&mut hulls).for_each(keep_alive);
     let mut needs_block = false;
 
     let own =
@@ -140,6 +141,15 @@ fn take_hull(node: &mut Value) -> Option<Value> {
     }
     node["detour"] = json!(tag);
     Some(hull)
+}
+
+/// Routers and firewalls on the way forget a connection that was silent for some minutes, and tell nobody. The kernel
+/// says nothing for five by itself, and then gives what a program asks next to a connection that is dead.
+fn keep_alive(node: &mut Value) {
+    // One behind another makes no connection of its own.
+    if node.get("detour").is_none() {
+        (node["tcp_keep_alive"], node["tcp_keep_alive_interval"]) = (json!("30s"), json!("15s"));
+    }
 }
 
 /// The node that `outbound` belongs to: itself, or the one that goes through it.

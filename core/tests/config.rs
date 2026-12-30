@@ -146,6 +146,25 @@ fn delay_tests_reach_each_node_first() {
 }
 
 #[test]
+fn keeps_the_connections_to_nodes_alive() {
+    let text = "proxies:\n  - {name: in, type: trojan, server: a.example, port: 443, password: p}\n  \
+                - {name: out, type: trojan, server: b.example, port: 443, password: p, dialer-proxy: in}\n  \
+                - {name: st, type: ss, server: c.example, port: 443, cipher: aes-128-gcm, password: p, \
+                plugin: shadow-tls, plugin-opts: {host: h.example, password: x, version: 3}}\n";
+    let mut store = Store::default();
+    store.add("A", "https://a.example").unwrap().nodes = parse(text).unwrap();
+    let template = json!({ "outbounds": [{ "type": "direct", "tag": "D" }] });
+    let config = build(&template, &store.subscriptions, &[]).unwrap().config;
+    let every = |tag: &str| {
+        let all = config["outbounds"].as_array().unwrap();
+        all.iter().find(|o| o["tag"] == tag).unwrap()["tcp_keep_alive"].as_str().map(str::to_owned)
+    };
+    // Only what makes a connection to a server does so, and that is not one that goes through another.
+    let is_kept = ["A / in", "shadow-tls: A / st", "A / out", "A / st", "D"].map(|tag| every(tag).is_some());
+    assert_eq!(is_kept, [true, true, false, false, false]);
+}
+
+#[test]
 fn reaches_a_node_through_its_shadow_tls() {
     let node = "proxies:\n  - {name: s, type: ss, server: a.example, port: 443, cipher: aes-128-gcm, password: p, \
         plugin: shadow-tls, plugin-opts: {host: b.example, password: x, version: 3}, dialer-proxy: in}\n\
