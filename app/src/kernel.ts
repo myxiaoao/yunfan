@@ -61,12 +61,15 @@ const [restarting, setRestarting] = state(false);
 const [memory, setMemory] = state<Memory | null>(null);
 /** Why the system's proxy could not be set. */
 const [proxyProblem, setProxyProblem] = state("");
+/** The same of its DNS servers. */
+const [dnsProblem, setDnsProblem] = state("");
 /** Whether something else changed the system's proxy, which is to lead here. */
 const [proxyTaken, setProxyTaken] = state(false);
 /** Whether the system asks the router for names, around the TUN. */
 const [asksRouter, setAsksRouter] = state(false);
 export {
   asksRouter,
+  dnsProblem,
   failed,
   groups,
   mainWay,
@@ -151,15 +154,14 @@ export async function syncProxy() {
   const problem = await Settings.syncProxy().then(() => "", message);
   setProxyProblem(problem);
   setProxyTaken(false);
-  await syncDns().catch((e) => {
-    if (!focusedWindow()) notify(t("kernel.dnsFailed"), message(e), "settings");
-  });
+  await syncDns();
+  if (dnsProblem() && !focusedWindow()) notify(t("kernel.dnsFailed"), dnsProblem(), "settings");
   if (problem && !focusedWindow()) notify(t("kernel.proxyFailed"), problem, "settings");
 }
 
 /** Lets the system's DNS servers follow the setting and the TUN. */
 export async function syncDns() {
-  await Settings.syncDns();
+  setDnsProblem(await Settings.syncDns().then(() => "", message));
   setAsksRouter(false);
 }
 

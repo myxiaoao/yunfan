@@ -124,8 +124,8 @@ export type Subject =
   | "agent";
 /** What other programs may ask of the app. */
 export type AgentAccess = "off" | "read" | "control";
-/** Why the last change failed, and of what. */
-const [settingsProblem, setSettingsProblem] = state<{ of: Subject; text: string } | null>(null);
+/** Why the last change failed, and of what; `seen` once the user went on from where that stands beside it. */
+const [settingsProblem, setSettingsProblem] = state<{ of: Subject; text: string; seen?: boolean } | null>(null);
 const [changing, setChanging] = state(false);
 export { changing, openAtLogin, settings, settingsProblem };
 
@@ -259,6 +259,10 @@ function useFont(family: string) {
 
 export const reportProblem = (of: Subject, text: string) => setSettingsProblem({ of, text });
 export const dismissProblem = () => setSettingsProblem(null);
+export function noteSeen() {
+  const problem = settingsProblem();
+  if (problem) setSettingsProblem({ ...problem, seen: true });
+}
 /** What the user answers the system's question for the password with. */
 const CANCELLED = /^(已取消|Cancelled)/;
 

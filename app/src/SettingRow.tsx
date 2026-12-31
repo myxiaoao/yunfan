@@ -1,7 +1,7 @@
 // A setting in its row, with why changing it failed.
 import { cleanup, type JSX } from "nsh";
 import { t, type TranslationKey } from "./i18n";
-import { proxyProblem } from "./kernel";
+import { dnsProblem, proxyProblem } from "./kernel";
 import { settingsGroups } from "./navigation";
 import { changing, settingsProblem, type Subject } from "./settings";
 import { Switch as BaseSwitch } from "./ui/choice";
@@ -34,6 +34,7 @@ export function ProblemOf(props: { subject: Subject }) {
   const text = () => {
     const problem = settingsProblem();
     if (problem?.of === props.subject) return problem.text;
+    if (props.subject === "public-dns") return dnsProblem();
     return props.subject === "system-proxy" ? proxyProblem() : "";
   };
   return <Problem text={text()} />;

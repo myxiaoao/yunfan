@@ -3,7 +3,7 @@ import type { ViewRef } from "nsh";
 import { loadExits } from "./exits";
 import { t, type TranslationKey } from "./i18n";
 import { openRules } from "./rules";
-import { read } from "./settings";
+import { noteSeen, read, settingsProblem, type Subject } from "./settings";
 import { state } from "./state";
 import type { IconName } from "./ui/icon";
 
@@ -96,8 +96,57 @@ export {
   shortcutsShown,
 };
 
+/** Where the reason stands beside a setting whose change failed. */
+const BESIDE: Record<Subject, SettingsSection[] | "every section" | "rule sets"> = {
+  page: "every section",
+  tun: ["network"],
+  "block-ipv6": ["network"],
+  "public-dns": ["network"],
+  "system-proxy": ["network"],
+  bypass: ["network"],
+  port: ["network"],
+  networks: ["network"],
+  tailscale: ["tailscale"],
+  ports: ["sharing"],
+  share: ["sharing"],
+  authorize: ["kernel", "tailscale"],
+  "auto-switch": ["kernel"],
+  "delay-way": ["kernel"],
+  "delay-test": ["kernel"],
+  names: ["kernel"],
+  kernel: ["kernel"],
+  "open-at-login": ["general"],
+  "auto-start": ["general"],
+  "tray-speed": ["general"],
+  font: ["general"],
+  appearance: ["general"],
+  language: ["general"],
+  agent: ["tools"],
+  "rule-sets": "rule sets",
+};
+
+/** Whether the page in sight says beside this setting what is wrong with it. */
+export function isSaidBeside(of: Subject): boolean {
+  const at = BESIDE[of];
+  if (at === "rule sets") return page() === "rules" && rulesView() === "sets";
+  return page() === "settings" && (at === "every section" || at.includes(settingsSection()));
+}
+
+/** Why the last change of a setting failed, when nothing else in sight says it. */
+export function problemElsewhere(): string {
+  const problem = settingsProblem();
+  return problem && !problem.seen && !isSaidBeside(problem.of) ? problem.text : "";
+}
+
+/** What the user saw beside the setting need not follow them. */
+function leaveProblem() {
+  const problem = settingsProblem();
+  if (problem && isSaidBeside(problem.of)) noteSeen();
+}
+
 /** Shows a page, with what may have changed outside the app read again. */
 export function openPage(next: Page) {
+  leaveProblem();
   if (next === "rules" || next === "connections") openRules();
   // Another program may have had them looked at.
   if (next === "nodes") void loadExits().catch(() => {});
@@ -108,6 +157,7 @@ export function openPage(next: Page) {
 /** Shows one kind of settings, and in it the group of this title: a notice that sends people there is to
  * end where the setting is. */
 export function openSettings(section: SettingsSection, group?: TranslationKey) {
+  leaveProblem();
   setSettingsSearch("");
   setSettingsSection(section);
   openPage("settings");

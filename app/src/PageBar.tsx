@@ -18,6 +18,7 @@ import {
   advice,
   asksRouter,
   dismissFailed,
+  dnsProblem,
   failed,
   proxyProblem,
   proxyTaken,
@@ -26,9 +27,9 @@ import {
   toggle,
 } from "./kernel";
 import { targetName } from "./names";
-import { openPage, openSettings, page, settingsSection } from "./navigation";
+import { isSaidBeside, openPage, openSettings, page, problemElsewhere } from "./navigation";
 import { checkNetwork } from "./network";
-import { changing, dismissProblem, setPublicDns, setSystemProxy, settings, settingsProblem } from "./settings";
+import { changing, dismissProblem, setPublicDns, setSystemProxy, settings } from "./settings";
 import { state } from "./state";
 import { Button } from "./ui/button";
 import { Notice } from "./ui/notice";
@@ -58,7 +59,7 @@ export function PageBar(props: {
             </View>
           )}
         </If>
-        <If when={takerProblem()}>
+        <If when={problemElsewhere()}>
           {(text) => (
             <View class="px-4 pb-3">
               <Notice tone="danger" text={t("pageBar.settingFailed")} detail={text()}>
@@ -67,7 +68,7 @@ export function PageBar(props: {
             </View>
           )}
         </If>
-        <If when={isSaidBelow() ? "" : proxyProblem()}>
+        <If when={isSaidBeside("system-proxy") ? "" : proxyProblem()}>
           {(text) => (
             <View class="px-4 pb-3">
               <Notice tone="danger" text={t("pageBar.proxyFailed")} detail={text()}>
@@ -76,6 +77,20 @@ export function PageBar(props: {
                   label={t("common.retry")}
                   busy={changing()}
                   onPress={() => void setSystemProxy(settings().systemProxy)}
+                />
+              </Notice>
+            </View>
+          )}
+        </If>
+        <If when={isSaidBeside("public-dns") ? "" : dnsProblem()}>
+          {(text) => (
+            <View class="px-4 pb-3">
+              <Notice tone="danger" text={t("kernel.dnsFailed")} detail={text()}>
+                <Button
+                  testID="retry-dns"
+                  label={t("common.retry")}
+                  busy={changing()}
+                  onPress={() => void setPublicDns(settings().publicDns)}
                 />
               </Notice>
             </View>
@@ -93,7 +108,7 @@ export function PageBar(props: {
             </Notice>
           </View>
         </If>
-        <If when={asksRouter() && !keepsRouter() && !isSaidBelow()}>
+        <If when={asksRouter() && !dnsProblem() && !keepsRouter() && !isSaidBeside("public-dns")}>
           <View class="px-4 pb-3">
             <Notice text={t("pageBar.asksRouter")}>
               <Button testID="keep-router-dns" label={t("pageBar.dontRemind")} onPress={keepRouter} />
@@ -143,15 +158,6 @@ function keepRouter() {
 function reason(): string {
   const now = status();
   return now.kind === "failed" ? now.reason : "";
-}
-
-/** Whether the settings in sight say what is wrong with the switches of the sidebar beside their own. */
-const isSaidBelow = () => page() === "settings" && settingsSection() === "network";
-
-/** What went wrong as the user turned a switch of the sidebar. */
-function takerProblem(): string {
-  const problem = settingsProblem();
-  return problem && !isSaidBelow() && ["tun", "system-proxy"].includes(problem.of) ? problem.text : "";
 }
 
 function KernelNotice(props: { reason: string }) {

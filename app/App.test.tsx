@@ -508,6 +508,49 @@ test("lets the user go on with the next one while a rule set downloads", async (
   await app.waitUntil(() => state.ruleSets.some((s) => s.name === "first"));
 });
 
+test("says on any page why a setting failed, and once where it stands", async () => {
+  const { state, options } = backend();
+  Object.assign(state.settings, { tun: true, authorized: true });
+  state.asksRouter = true;
+  let [isRefused, isStuck] = [true, true];
+  const setPublicDns = options.modules["app-native"]["Settings.setPublicDns"];
+  const native: Native = {
+    ...options.modules["app-native"],
+    "Settings.setPublicDns": (on: boolean) => {
+      if (isRefused) throw new Error("磁盘已满");
+      return setPublicDns(on);
+    },
+    "Settings.syncDns": () => {
+      if (isStuck && state.settings.publicDns) throw new Error("没有权限修改网络设置");
+    },
+  };
+  const app = await open("./src/Preview.tsx", { ...options, modules: { ...options.modules, "app-native": native } });
+  await app.press("id:toggle");
+  await app.press("id:page-nodes");
+  await app.clock!.runFor(10_000);
+  await app.press("id:use-public-dns");
+  await app.waitFor("text:磁盘已满");
+  await app.press("id:dismiss-problem");
+  await app.waitUntil(() => !app.texts().includes("磁盘已满"));
+  // The setting is kept, but macOS does not follow.
+  isRefused = false;
+  await app.press("id:use-public-dns");
+  await app.waitFor("text:没有权限修改网络设置");
+  isStuck = false;
+  await app.press("id:retry-dns");
+  await app.waitUntil(() => app.layout("id:retry-dns") === null);
+  // Beside the setting it need not stand above the page too, nor follow the user from there.
+  isRefused = true;
+  await app.press("id:page-settings");
+  await app.press("id:public-dns");
+  await app.waitFor("text:磁盘已满");
+  expect(app.layout("id:dismiss-problem")).toBeNull();
+  await app.press("id:page-nodes");
+  expect(app.texts()).not.toContain("磁盘已满");
+  await app.press("id:page-settings");
+  await app.waitFor("text:磁盘已满");
+});
+
 test("keeps an exported backup behind a password", async () => {
   const { state, options } = backend();
   const app = await open("./src/Preview.tsx", options);
