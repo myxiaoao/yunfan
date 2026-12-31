@@ -144,9 +144,7 @@ function DeviceRow(props: { of: Device }) {
 
 function NameRow(props: { of: Device }) {
   onEscape(() => void naming.leave());
-  const save = async () => {
-    if (await saveDevice(props.of, { name: naming.now()?.name ?? "" })) naming.close();
-  };
+  const save = () => void naming.save(({ name }) => saveDevice(props.of, { name }));
   return (
     <ListEditor>
       <View class="flex-row items-center gap-2">

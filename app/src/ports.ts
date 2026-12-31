@@ -75,15 +75,18 @@ export const editPort = (of: Port) => {
   return form.open({ ...of, old: of.port, port: String(of.port), password: "", down, up });
 };
 export async function savePort() {
-  const now = portDraft();
-  if (!now || changing()) return;
+  if (changing()) return;
+  await form.save(send, (sent) => ({ old: Number(sent.port) }));
+}
+
+function send(now: PortDraft) {
   const { old, port, target, note, password, to } = now;
   // What only a proxy has is out of sight for a port that is none. And a row that was never filled in is no rule.
   const user = to.trim() ? "" : now.user;
   const rules = to.trim() ? [] : now.rules.filter((r) => r.value.trim() !== "");
   const limits = { down: Number(now.down), up: Number(now.up) };
   const next = { port: Number(port), target, note, rules, user, to, ...limits, taken: false };
-  if (await act(() => Ports.save(old, next, password))) closePort();
+  return act(() => Ports.save(old, next, password));
 }
 
 export async function removePort(port: number) {

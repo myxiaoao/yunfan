@@ -1,6 +1,7 @@
 // A node made of two: the traffic goes in by the one, and comes out of the other.
 import { signal, View } from "nsh";
 import { Subscriptions } from "app-native";
+import { remember } from "./drafts";
 import { t } from "./i18n";
 import { act, busy, subscriptions } from "./subscriptions";
 import { Button } from "./ui/button";
@@ -26,7 +27,9 @@ const nodes = () =>
 export function ChainForm(props: { onDone: () => void }) {
   const isReady = () => entry() !== "" && landing() !== "" && entry() !== landing();
   const add = async () => {
+    const isSame = remember(() => [name(), entry(), landing()]);
     if (!isReady() || !(await act("add", () => Subscriptions.addChain(name(), entry(), landing())))) return;
+    if (!isSame()) return;
     [name, entry, landing].forEach((field) => field.set(""));
     props.onDone();
   };

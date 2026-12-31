@@ -72,12 +72,15 @@ const change = (
     | { url: string },
 ) => form.change(part as Partial<Editing>);
 
-/** Ends the change once it is made. */
-async function finish(save: Promise<boolean>) {
-  const saved = editing();
-  // Another may be open by then, with something typed in it.
-  if ((await save) && saved && isEdited(saved.what, saved.id)) form.close();
-}
+/** Ends the change once it is made. A group has another name by then, and a rule cannot be found by what it was. */
+const finish = (save: Promise<boolean>) =>
+  form.save(
+    () => save,
+    (sent) => {
+      if (sent.what === "rule" || sent.what === "new-group") return null;
+      return sent.what === "group" ? { id: sent.name.trim() } : {};
+    },
+  );
 
 const isSaving = () => saving() || changingSets();
 

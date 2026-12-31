@@ -2,6 +2,7 @@
 import { signal, View } from "nsh";
 import type { Condition } from "app-native";
 import { SERVICES } from "./common";
+import { remember } from "./drafts";
 import { t } from "./i18n";
 import { ruleSets } from "./rule-sets";
 import { RightsNotice } from "./RulesTabs";
@@ -301,9 +302,12 @@ export function AddForm() {
     const name = isNew() ? newGroup!.trim() : group();
     if (isNew() && !name) return void refuse(t("rulePanels.nameNeeded"));
     const rule = { condition, target, note, group: name, minutes };
-    if (await (isMany() ? addRules(rule, draft().set) : addRule(rule)))
-      // The next one goes beside it.
-      draft.set({ ...draft(), condition: { ...condition, value: "" }, note: "", group: name, newGroup: null, set: "" });
+    const isSame = remember(draft);
+    if (!(await (isMany() ? addRules(rule, draft().set) : addRule(rule)))) return;
+    // The next one goes beside it, and may be typed already.
+    const beside = draft().newGroup === newGroup ? { group: name, newGroup: null } : {};
+    const empty = isSame() ? { condition: { ...condition, value: "" }, note: "", set: "" } : {};
+    draft.set({ ...draft(), ...empty, ...beside });
   };
   const places = () => [
     { value: "", label: t("rulePanels.first") },

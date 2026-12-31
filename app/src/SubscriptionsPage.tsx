@@ -4,7 +4,7 @@ import { Codes, Subscriptions, type Found, type Node, type Subscription } from "
 import type { MenuItem } from "nsh/desktop";
 import { ChainForm } from "./ChainForm";
 import { readClipboard, readDropped, readPasted, readPicked, showSubscriptionCode } from "./codes";
-import { newDraft } from "./drafts";
+import { newDraft, remember } from "./drafts";
 import { bytes, date, recent } from "./format";
 import { clauses, counted, listed, t } from "./i18n";
 import { importing, importOwner, importProblem, lookInto, report } from "./imports";
@@ -209,15 +209,14 @@ export function SubscriptionsPage() {
 function AddForm() {
   onEscape(() => setAdding(false));
   const adding = () => busy().includes("add");
-  const typed = () => [newName(), url(), links()].join("\n");
   const add = async () => {
     const isLink = !byHand();
-    const sent = typed();
+    const isSame = remember(() => [newName(), url(), links()]);
     const added = await act("add", () =>
       isLink ? Subscriptions.add(newName(), url()) : Subscriptions.addManual(newName(), links()),
     );
     // While it downloads the user may go on with the next one.
-    if (!added || typed() !== sent) return;
+    if (!added || !isSame()) return;
     glide();
     setAdding(false);
     newName.set("");
@@ -573,15 +572,15 @@ function EditForm(props: { of: Subscription }) {
   const now = () => edit.now() ?? { name: "", added: "" };
   onEscape(() => void edit.leave());
   const working = () => busy().includes(props.of.id);
-  const save = async () => {
+  const save = () => {
     const { id, manual } = props.of;
-    const { name, added } = now();
-    const change = async () => {
+    const change = async ({ name, added }: Edit) => {
       await Subscriptions.edit(id, name, manual ? null : added || null);
       if (manual && added.trim()) await Subscriptions.addNodes(id, added);
     };
-    // Another may be open by then, with something typed in it.
-    if ((await act(id, change)) && edit.now()?.id === id) edit.close();
+    // The nodes that were typed would come in once more.
+    const after = (sent: Edit) => (manual && sent.added.trim() ? null : { of: sent.name });
+    void edit.save((sent) => act(id, () => change(sent)), after);
   };
   return (
     <View class="flex-row items-start gap-2">

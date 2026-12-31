@@ -3,6 +3,7 @@ import { signal, View } from "nsh";
 import type { MenuItem } from "nsh/desktop";
 import type { RuleSet } from "app-native";
 import { recent } from "./format";
+import { remember } from "./drafts";
 import { counted, listed, t } from "./i18n";
 import { PageBar } from "./PageBar";
 import {
@@ -155,7 +156,10 @@ function AddSet() {
   onEscape(() => isAdding.set(false));
   const add = async () => {
     const { name, url, text } = newSet();
-    if (await (byHand() ? addOwnRuleSet(name, text) : addRuleSet(name, url))) newSet.set(NOTHING);
+    const isSame = remember(newSet);
+    const isAdded = await (byHand() ? addOwnRuleSet(name, text) : addRuleSet(name, url));
+    // While it downloads the user may go on with the next one.
+    if (isAdded && isSame()) newSet.set(NOTHING);
   };
   return (
     <View class="gap-2">

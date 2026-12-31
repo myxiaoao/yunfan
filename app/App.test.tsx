@@ -4,6 +4,7 @@ import type { Group, Member, Switch } from "app-native";
 import { expect, open as openApp, test } from "nsh/test";
 import { type Native, backend, connection, node } from "./stand-in";
 import { siteOf } from "./src/domains";
+import { newDraft } from "./src/drafts";
 import { isEnough } from "./src/global-keys";
 import { arrange, orderOf } from "./src/groups";
 import { partsOf, patternOf } from "./src/policies";
@@ -444,6 +445,69 @@ test("finds each setting of the Tailscale network by its own name", async () => 
   }
 });
 
+test("keeps what the user goes on to type while a form is saved", async () => {
+  const names: { old: string; name: string }[] = [];
+  const form = newDraft<{ old: string; name: string }>((d) => d.name);
+  let done: (worked: boolean) => void = () => {};
+  const save = () =>
+    form.save(
+      (sent) => {
+        names.push(sent);
+        return new Promise((resolve) => (done = resolve));
+      },
+      (sent) => ({ old: sent.name }),
+    );
+  // It closes with what was saved, and stays with what was not.
+  await form.open({ old: "a", name: "b" });
+  let saving = save();
+  done(false);
+  expect([await saving, form.now()]).toEqual([false, { old: "a", name: "b" }]);
+  saving = save();
+  done(true);
+  expect([await saving, form.now()]).toEqual([true, null]);
+  // What came later is a change of what there is by then.
+  await form.open({ old: "a", name: "b" });
+  saving = save();
+  form.change({ name: "c" });
+  done(true);
+  expect([await saving, form.now()]).toEqual([true, { old: "b", name: "c" }]);
+  form.close();
+  // Another form is none of its business, not even one that looks the same.
+  await form.open({ old: "a", name: "b" });
+  saving = save();
+  form.close();
+  await form.open({ old: "a", name: "b" });
+  done(true);
+  expect([await saving, form.now()]).toEqual([true, { old: "a", name: "b" }]);
+  form.close();
+  expect(names.length).toBe(4);
+});
+
+test("lets the user go on with the next one while a rule set downloads", async () => {
+  const { state, options } = backend();
+  let arrive = () => {};
+  const add = options.modules["app-native"]["RuleSets.add"];
+  const native: Native = {
+    ...options.modules["app-native"],
+    "RuleSets.add": async (name: string, url: string) => {
+      await new Promise<void>((resolve) => (arrive = resolve));
+      return add(name, url);
+    },
+  };
+  const app = await open("./src/Preview.tsx", { ...options, modules: { ...options.modules, "app-native": native } });
+  await app.press("id:page-rules");
+  await app.press("id:show-rule-sets");
+  await app.press("id:open-add-set");
+  await app.type("id:set-name", "first");
+  await app.press("id:add-set");
+  await app.clear("id:set-name");
+  await app.type("id:set-name", "second");
+  arrive();
+  await app.waitFor("text:first");
+  expect(app.value("id:set-name")).toBe("second");
+  await app.waitUntil(() => state.ruleSets.some((s) => s.name === "first"));
+});
+
 test("keeps an exported backup behind a password", async () => {
   const { state, options } = backend();
   const app = await open("./src/Preview.tsx", options);
@@ -548,6 +612,29 @@ test("keeps backups on a server", async () => {
   app.onDialog(() => "恢复");
   await app.press("id:take-b");
   await app.waitUntil(() => state.calls.includes("restore b"));
+});
+
+test("asks before it drops what was typed for the backups on a server", async () => {
+  const { options } = backend();
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-settings");
+  await app.press("id:settings-tools");
+  await app.press("id:webdav-edit");
+  await app.type("id:webdav-url", "https://dav.example.com/a");
+  let answer = "取消";
+  let asked = 0;
+  app.onDialog(() => (asked++, answer));
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => asked === 1);
+  expect(app.value("id:webdav-url")).toBe("https://dav.example.com/a");
+  answer = "放弃修改";
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => app.layout("id:webdav-url") === null);
+  // One with nothing in it closes at once.
+  await app.press("id:webdav-edit");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => app.layout("id:webdav-url") === null);
+  expect(asked).toBe(2);
 });
 
 test("listens for the user's keys in any app", async () => {

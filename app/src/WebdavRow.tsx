@@ -2,6 +2,7 @@
 import { signal, View } from "nsh";
 import { Webdav, type WebdavCopy } from "app-native";
 import { showAll } from "./BackupRow";
+import { newDraft } from "./drafts";
 import { dateTime, recent } from "./format";
 import { t } from "./i18n";
 import { message } from "./kernel";
@@ -34,6 +35,16 @@ const OFTEN = [
     },
   },
 ];
+/** What is typed of the place, while it is put in. */
+const form = newDraft<{ url: string; user: string; password: string; lock: string; hours: string }>(() =>
+  t("subscriptionsPage.quoted", { name: t("webdav.title") }),
+);
+function edit() {
+  const now = place();
+  const hours = now?.url ? String(now.hours ?? "") : "24";
+  void form.open({ url: now?.url ?? "", user: now?.user ?? "", password: "", lock: "", hours });
+}
+
 /** The newest there are; who looks for an older one finds it on the server. */
 const MOST_SHOWN = 12;
 
@@ -42,7 +53,6 @@ export function WebdavRow() {
   const busy = signal<"send" | "look" | "restore" | null>(null);
   const problem = signal("");
   const note = signal("");
-  const isEditing = signal(false);
   const copies = signal<WebdavCopy[] | null>(null);
   const isSet = () => !!place()?.url;
 
@@ -98,25 +108,17 @@ export function WebdavRow() {
           />
           <Button testID="webdav-send" label={t("webdav.send")} busy={busy() === "send"} onPress={send} />
         </If>
-        <Button
-          testID="webdav-edit"
-          label={isSet() ? t("common.edit") : t("webdav.setUp")}
-          onPress={() => isEditing.set(true)}
-        />
+        <Button testID="webdav-edit" label={isSet() ? t("common.edit") : t("webdav.setUp")} onPress={edit} />
       </Row>
       <If when={note()}>
         <Label kind="detail">{note()}</Label>
       </If>
       <Problem text={problem() || (place()?.error ? t("webdav.failed", { why: place()!.error! }) : "")} />
-      <Dialog open={isEditing()} accessibilityLabel={t("webdav.title")} onClose={() => isEditing.set(false)}>
-        <PlaceForm
-          onClose={() => isEditing.set(false)}
-          onSaved={() => {
-            isEditing.set(false);
-            // At once, so what is wrong shows while the user is here.
-            void send();
-          }}
-        />
+      <Dialog open={form.now() !== null} accessibilityLabel={t("webdav.title")} onClose={() => void form.leave()}>
+        <If when={form.now()}>
+          {/* At once, so what is wrong shows while the user is here. */}
+          {(now) => <PlaceForm of={now()} onSaved={() => void send()} />}
+        </If>
       </Dialog>
       <Dialog open={copies() !== null} accessibilityLabel={t("webdav.look")} onClose={() => copies.set(null)}>
         <Label kind="title">{t("webdav.look")}</Label>
@@ -148,22 +150,25 @@ export function WebdavRow() {
   );
 }
 
-function PlaceForm(props: { onClose: () => void; onSaved: () => void }) {
-  const before = place();
-  const isNew = !before?.url;
-  const url = signal(before?.url ?? "");
-  const user = signal(before?.user ?? "");
-  const password = signal("");
-  const lock = signal("");
-  const hours = signal(before?.url ? String(before.hours ?? "") : "24");
+function PlaceForm(props: { of: NonNullable<ReturnType<typeof form.now>>; onSaved: () => void }) {
+  const isNew = !place()?.url;
   const problem = signal("");
-  const save = async () => {
+  /** Whether it worked. */
+  const attempt = async (action: () => Promise<unknown>) => {
+    problem.set("");
     try {
-      await Webdav.set(url(), user(), password(), lock(), hours() ? Number(hours()) : null);
-      props.onSaved();
+      await action();
+      return true;
     } catch (e) {
       problem.set(message(e));
+      return false;
     }
+  };
+  const save = async () => {
+    const isSaved = await form.save(({ url, user, password, lock, hours }) =>
+      attempt(() => Webdav.set(url, user, password, lock, hours ? Number(hours) : null)),
+    );
+    if (isSaved) props.onSaved();
   };
   const forget = async () => {
     const goOn = await confirm({
@@ -171,10 +176,7 @@ function PlaceForm(props: { onClose: () => void; onSaved: () => void }) {
       description: t("webdav.askForgetDetail"),
       action: t("webdav.forget"),
     });
-    if (!goOn) return;
-    await Webdav.forget();
-    await loadPlace();
-    props.onClose();
+    if (goOn && (await attempt(() => Webdav.forget().then(loadPlace)))) form.close();
   };
   const kept = () => (isNew ? "" : t("webdav.unchanged"));
   return (
@@ -189,8 +191,8 @@ function PlaceForm(props: { onClose: () => void; onSaved: () => void }) {
           autoFocus
           accessibilityLabel={t("webdav.url")}
           placeholder="https://dav.example.com/yunfan"
-          value={url()}
-          onChange={({ value }) => url.set(value)}
+          value={props.of.url}
+          onChange={({ value }) => form.change({ url: value })}
         />
       </Field>
       <View class="flex-row gap-3">
@@ -199,8 +201,8 @@ function PlaceForm(props: { onClose: () => void; onSaved: () => void }) {
             <TextField
               testID="webdav-user"
               accessibilityLabel={t("webdav.user")}
-              value={user()}
-              onChange={({ value }) => user.set(value)}
+              value={props.of.user}
+              onChange={({ value }) => form.change({ user: value })}
             />
           </Field>
         </View>
@@ -211,8 +213,8 @@ function PlaceForm(props: { onClose: () => void; onSaved: () => void }) {
               masked
               accessibilityLabel={t("webdav.password")}
               placeholder={kept()}
-              value={password()}
-              onChange={({ value }) => password.set(value)}
+              value={props.of.password}
+              onChange={({ value }) => form.change({ password: value })}
             />
           </Field>
         </View>
@@ -222,16 +224,16 @@ function PlaceForm(props: { onClose: () => void; onSaved: () => void }) {
           testID="webdav-lock"
           accessibilityLabel={t("webdav.lock")}
           placeholder={kept()}
-          value={lock()}
-          onChange={({ value }) => lock.set(value)}
+          value={props.of.lock}
+          onChange={({ value }) => form.change({ lock: value })}
         />
       </Field>
       <Field title={t("webdav.often")}>
         <Choices
           accessibilityLabel={t("webdav.often")}
           of={OFTEN}
-          value={hours()}
-          onChange={({ value }) => hours.set(value)}
+          value={props.of.hours}
+          onChange={({ value }) => form.change({ hours: value })}
         />
       </Field>
       <Problem text={problem()} />
@@ -240,7 +242,7 @@ function PlaceForm(props: { onClose: () => void; onSaved: () => void }) {
           <Button testID="webdav-forget" label={t("webdav.forget")} onPress={() => void forget()} />
         </If>
         <View class="flex-1" />
-        <Button testID="webdav-cancel" label={t("common.cancel")} onPress={props.onClose} />
+        <Button testID="webdav-cancel" label={t("common.cancel")} onPress={form.close} />
         <Button testID="webdav-save" variant="primary" label={t("webdav.save")} onPress={() => void save()} />
       </View>
     </>

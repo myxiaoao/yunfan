@@ -44,9 +44,7 @@ const isTyping = () => login.now() !== null;
 function LoginFields() {
   const now = () => login.now() ?? { user: "", password: "" };
   onEscape(() => void login.leave());
-  const save = async () => {
-    if (await setShareLogin(now().user, now().password)) login.close();
-  };
+  const save = () => void login.save(({ user, password }) => setShareLogin(user, password));
   return (
     <View class="gap-2">
       <View class="flex-row items-center gap-2">

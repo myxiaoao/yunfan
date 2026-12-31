@@ -124,13 +124,20 @@ const draftOf = (policy: Policy): Draft => ({
 });
 
 export async function savePolicy() {
-  const now = draft();
-  if (!now) return;
+  await form.save(
+    async (now) => {
+      const isSaved = await act(true, () => save(now));
+      if (isSaved) showGroup(now.name.trim());
+      return isSaved;
+    },
+    (sent) => ({ old: sent.name.trim() }),
+  );
+}
+
+function save(now: Draft) {
   const { old, name, choice, members, hasNodes, subscriptions, countries, services, locked } = now;
   const nodes = hasNodes ? { pattern: patternOf(now), subscriptions, countries, services } : null;
-  if (!(await act(true, () => Policies.save(old, { name, choice, members, nodes, locked })))) return;
-  showGroup(name.trim());
-  closeDraft();
+  return Policies.save(old, { name, choice, members, nodes, locked });
 }
 
 /** Lets these groups choose from all nodes too; whether it could. */

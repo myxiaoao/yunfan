@@ -1,6 +1,7 @@
 // The settings that open in place to be typed.
 import { Clipboard, signal, View, type Accessor, type JSX, type Signal } from "nsh";
 import { Settings as Native, type DelayTest, type KernelOptions } from "app-native";
+import { remember } from "./drafts";
 import { listed, t } from "./i18n";
 import { message } from "./kernel";
 import { terminalCommand } from "./menus";
@@ -101,8 +102,11 @@ function Form<T>(props: {
   };
   const save = async () => {
     const current = draft();
+    const isSame = remember(() => draft()?.now);
     if (!current || !(await props.save(current.now))) return;
-    await start();
+    // What was typed meanwhile is a change of what is in use by now.
+    if (isSame()) await start();
+    else props.draft.update((d) => d && { ...d, saved: current.now });
     isSaved.set(true);
     setTimeout(() => isSaved.set(false), 2000);
   };
@@ -157,7 +161,8 @@ const portDraft = signal<string | null>(null);
 export function PortRow() {
   const isPortChanged = () => portDraft() != null && portDraft() !== String(settings().port);
   const save = async () => {
-    if (isPortChanged() && (await setPort(Number(portDraft())))) portDraft.set(null);
+    const isSame = remember(portDraft);
+    if (isPortChanged() && (await setPort(Number(portDraft()))) && isSame()) portDraft.set(null);
   };
   return (
     <If when={settings().port}>

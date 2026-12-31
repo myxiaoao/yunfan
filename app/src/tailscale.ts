@@ -114,9 +114,7 @@ export const { now: tailscaleDraft, change: changeTailscaleDraft, leave: leaveTa
 export const editTailscale = async (of: TailscaleField) =>
   tailscaleDraft()?.of === of ? form.leave() : form.open({ of, text: await FIELDS[of].now() });
 export async function saveTailscaleDraft() {
-  const now = tailscaleDraft();
-  if (!now || changing()) return;
-  if (await act(() => FIELDS[now.of].save(now.text))) form.close();
+  if (!changing()) await form.save((now) => act(() => FIELDS[now.of].save(now.text)));
 }
 
 /** The ports of these and the open ones that a program listens at; `null` before the first look. */

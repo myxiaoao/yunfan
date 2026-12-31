@@ -35,8 +35,7 @@ export async function newNetwork() {
   if (router) await form.open({ router, name: "", mode: "", target: "" });
 }
 export async function saveNetwork() {
-  const now = networkDraft();
-  if (now && !changing() && (await act(() => Networks.save(now)))) closeNetwork();
+  if (!changing()) await form.save((now) => act(() => Networks.save(now)));
 }
 
 /** One can only be made while this Mac is on it, so it does not go without asking. */
