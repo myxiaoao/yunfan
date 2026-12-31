@@ -2,12 +2,18 @@ use super::*;
 use core_lib::rule_sets;
 use serde_json::json;
 
+/// A folder with the mock kernel in it. Not by `SING_BOX`, which other tests that run meanwhile would read.
+fn with_mock_kernel() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let mock = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/mock-kernel.py");
+    std::os::unix::fs::symlink(mock, dir.path().join("sing-box")).unwrap();
+    dir
+}
+
 /// Runs the mock kernel: start, read connections, end by itself, start again, stop.
 #[test]
 fn from_start_to_stop() {
-    let dir = tempfile::tempdir().unwrap();
-    // SAFETY: the only test of this binary that runs without being asked for.
-    unsafe { std::env::set_var("SING_BOX", concat!(env!("CARGO_MANIFEST_DIR"), "/tests/mock-kernel.py")) };
+    let dir = with_mock_kernel();
     assert!(poll(dir.path(), false).is_err());
     // Read once, before the first start.
     let found = json!({ "ip": "203.0.113.1", "country": "JP", "services": {}, "at": 1 });
@@ -22,6 +28,9 @@ fn from_start_to_stop() {
         assert!(poll(dir.path(), false).unwrap().is_none());
         start(dir.path()).unwrap();
     });
+    assert!(poll(dir.path(), false).unwrap().is_some());
+    // Nor does one that ends in a panic leave the app without eyes for a real one.
+    std::thread::spawn(|| replacing(|| panic!("as meant"))).join().unwrap_err();
     assert!(poll(dir.path(), false).unwrap().is_some());
     assert!(memory().unwrap().1.is_some());
 
@@ -324,7 +333,21 @@ fn from_start_to_stop() {
     start(dir.path()).unwrap();
     stop();
     assert!(poll(dir.path(), false).is_err());
+    // What changes meanwhile is looked at, but the config stays that of the last kernel: the next one tells by it
+    // that its cache has answers of another server.
+    let (before, had) = (config(), forgets());
+    crate::rules::change(dir.path(), |t| {
+        t["dns"]["servers"][0]["server"] = json!("203.0.113.6");
+        Ok(())
+    })
+    .unwrap();
+    assert!(config() == before && !dir.path().join("config.check.json").exists());
+    ASKS_OTHERS.store(false, Ordering::Relaxed);
+    start(dir.path()).unwrap();
+    assert_eq!(forgets(), had + 1);
+    stop();
     goes_back_to_a_backup_over_broken_files();
+    changes_without_a_kernel();
 }
 
 /// A part of the test above. All that knows a subscription by its name follows it, or nothing does.
@@ -425,7 +448,7 @@ fn counts_on_after_a_refusal(dir: &Path) {
 
 /// A part of the test above: a kernel that runs would take these for its own.
 fn goes_back_to_a_backup_over_broken_files() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = with_mock_kernel();
     let dir = dir.path();
     let mut kept = crate::backups::current(dir).unwrap();
     kept.template["route"]["final"] = json!("DIRECT");
@@ -443,6 +466,24 @@ fn goes_back_to_a_backup_over_broken_files() {
     let aside =
         std::fs::read_dir(dir).unwrap().flatten().filter(|f| f.file_name().to_string_lossy().contains("broken"));
     assert_eq!(aside.count(), 3);
+}
+
+/// A part of the test above, for the same reason. On a new Mac a backup can come before the kernel.
+fn changes_without_a_kernel() {
+    let dir = tempfile::tempdir().unwrap();
+    let dir = dir.path();
+    if binary(dir).exists() {
+        return;
+    }
+    crate::rules::change(dir, |t| rules::add(t, "domain", "a.example", "DIRECT", "", "")).unwrap();
+    let mut kept = crate::backups::current(dir).unwrap();
+    crate::rules::change(dir, |t| rules::add(t, "domain", "b.example", "DIRECT", "", "")).unwrap();
+    crate::rules::restore(dir, &kept).unwrap();
+    assert_eq!(load_template(dir).unwrap(), kept.template);
+    // What can be told without one still is.
+    rules::add(&mut kept.template, "rule_set", "cn", "DIRECT", "", "").unwrap();
+    kept.template["route"]["rule_set"] = json!([]);
+    assert!(format!("{:#}", crate::rules::restore(dir, &kept).unwrap_err()).contains("没有这个规则集"));
 }
 
 #[test]
@@ -910,7 +951,7 @@ fn keeps_to_the_way_in_and_out() {
     assert!(until(false).is_some());
 
     // This Mac by its own address is a device like others. One that goes directly still meets both.
-    let Some(address) = lan::addresses().first().copied() else { return halt() };
+    let address = lan::addresses().first().copied().expect("this needs a local network");
     crate::lan::set(dir, Share::Proxy).unwrap();
     crate::rules::change(dir, |t| {
         rules::add(t, "domain_suffix", "ads.example", "REJECT", "", "")?;
@@ -1171,6 +1212,7 @@ fn takes_each_change() {
     assert!(!is_by_speed("Fast"));
 
     // Other devices reach the proxy at this Mac's own address, and the kernel takes the gateway's config.
+    assert!(!lan::addresses().is_empty(), "this needs a local network");
     if let Some(address) = lan::addresses().first() {
         assert!(std::net::TcpStream::connect((*address, super::port(dir).unwrap())).is_err());
         crate::lan::set(dir, Share::Proxy).unwrap();
@@ -1208,7 +1250,7 @@ fn takes_each_change() {
             private.accept().is_ok()
         };
         let own = std::net::IpAddr::from([127, 0, 0, 1]);
-        for host in ["127.0.0.1", "localhost", "me.example"] {
+        for host in ["127.0.0.1", "[::ffff:127.0.0.1]", "localhost", "me.example"] {
             assert!(!asks((*address).into(), host) && asks(own, host), "{host}");
         }
         let login = core_lib::lan::Login { user: "tv".into(), password: "secret".into() };

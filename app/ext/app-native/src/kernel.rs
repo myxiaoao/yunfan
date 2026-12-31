@@ -218,12 +218,21 @@ pub fn runs(id: u64) -> bool {
     kernel().as_ref().is_some_and(|r| r.id == id)
 }
 
+/// Does something at the end of its scope, also when that ends in a panic.
+pub struct Finally<F: Fn()>(pub F);
+
+impl<F: Fn()> Drop for Finally<F> {
+    fn drop(&mut self) {
+        (self.0)();
+    }
+}
+
 /// Lets `f` stop the kernel and start another one, which is no crash.
 pub fn replacing<T>(f: impl FnOnce() -> T) -> T {
     CHANGING.fetch_add(1, Ordering::Relaxed);
-    let result = f();
-    CHANGING.fetch_sub(1, Ordering::Relaxed);
-    result
+    // Were it left behind, nobody would see any more that the kernel ended.
+    let _changing = Finally(|| _ = CHANGING.fetch_sub(1, Ordering::Relaxed));
+    f()
 }
 
 /// `Err` when no kernel runs any more. `None` when it cannot be read now, or with `only_alive`, which asks
@@ -244,11 +253,14 @@ pub fn poll(dir: &Path, only_alive: bool) -> Result<Option<Snapshot>, String> {
     }
     running.wake(sleep::total());
     gateway::keep_awake(true);
+    let monitor = running.monitor.as_mut().filter(|_| !only_alive);
+    let snapshot = monitor.and_then(|m| m.poll().ok());
+    drop(guard);
+    // Each time: by a new address others get past the rules until these know it.
+    follow_network(dir);
     if only_alive {
         return Ok(None);
     }
-    let snapshot = running.monitor.as_mut().and_then(|m| m.poll().ok());
-    drop(guard);
     let _ = core_lib::log::trim(dir);
     choices::keep(dir);
     if let (Some(own), Some(snapshot)) = (active().shared.clone(), &snapshot) {
@@ -257,7 +269,6 @@ pub fn poll(dir: &Path, only_alive: bool) -> Result<Option<Snapshot>, String> {
     if relays::is_due() {
         std::thread::spawn(|| relays::open(&active().ports));
     }
-    follow_network(dir);
     networks::follow(dir);
     crate::tailscale::follow(dir);
     if lock(&TIDIED).is_none_or(|at| at.elapsed() > TIDY_EVERY) {
@@ -327,7 +338,7 @@ pub fn run(dir: &Path) -> anyhow::Result<()> {
     // No kernel reads the files of earlier configs any more.
     let _ = std::fs::remove_dir_all(dir.join(slots::FOLDER));
     let (api, test) = new_addresses()?;
-    put_in(write_config(dir, &api, &test)?);
+    put_in(write_config(dir, &api, &test, CONFIG_FILE)?);
     let start = Instant::now();
     spawn(dir, api, test)?;
     let version = core_lib::update::installed(&binary(dir)).unwrap_or_default();

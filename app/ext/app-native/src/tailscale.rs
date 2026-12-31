@@ -93,6 +93,7 @@ pub fn follow(dir: &Path) {
     }
     let dir = dir.to_owned();
     std::thread::spawn(move || {
+        let _looking = kernel::Finally(|| LOOKING.store(false, Ordering::Relaxed));
         let (standing, network, listed) = standing(&dir);
         if standing == Standing::On {
             let _ = enter(&dir, &network).and_then(|()| note_arrivals(&dir, &listed));
@@ -107,7 +108,6 @@ pub fn follow(dir: &Path) {
             }
             *next = now + watch.pause(now);
         }
-        LOOKING.store(false, Ordering::Relaxed);
     });
 }
 

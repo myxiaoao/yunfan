@@ -4,6 +4,8 @@ use super::*;
 
 /// How long an address stays before it is the one of a new network.
 pub(super) const SETTLED: Duration = Duration::from_secs(5);
+/// A config that is only looked at, while no kernel runs.
+const CHECKED_FILE: &str = "config.check.json";
 /// Other addresses this Mac has now than those the config knows, and since when.
 pub(super) static MOVED: Mutex<Option<(Vec<IpAddr>, Instant)>> = Mutex::new(None);
 /// Whether a thread puts those to use.
@@ -22,7 +24,15 @@ pub fn apply_template(dir: &Path, again: impl Fn(&Group) -> Option<Choosing>) ->
         return apply_choosing(dir, again);
     }
     let (api, test) = new_addresses()?;
-    write_config(dir, &api, &test).map(put_in)?;
+    if binary(dir).exists() {
+        // Beside the config the last kernel had: the next one compares it with its own, for what is in its cache.
+        let checked = write_config(dir, &api, &test, CHECKED_FILE);
+        let _ = std::fs::remove_file(dir.join(CHECKED_FILE));
+        put_in(checked?);
+    } else {
+        // On a new Mac a backup can come before the kernel, which will be asked as it starts.
+        render(dir, load_template(dir)?, &api, &test, &[])?;
+    }
     choices::later(dir, again);
     Ok(())
 }
@@ -56,11 +66,11 @@ pub(super) fn follow_network(dir: &Path) {
     if !MOVING.swap(true, Ordering::Relaxed) {
         let dir = dir.to_owned();
         std::thread::spawn(move || {
+            let _moving = Finally(|| MOVING.store(false, Ordering::Relaxed));
             let changed = journal::failed(&tr!("更换局域网地址失败", "Could not change the LAN address"), apply(&dir));
             if changed.is_err() {
                 std::thread::sleep(SETTLED);
             }
-            MOVING.store(false, Ordering::Relaxed);
         });
     }
 }
@@ -130,7 +140,7 @@ pub(super) fn load_anew(dir: &Path) -> anyhow::Result<()> {
     let Some((api, test)) = addresses() else { return Ok(()) };
     let path = dir.join(CONFIG_FILE);
     let (before, was, next_end) = (std::fs::read(&path)?, active(), *lock(&NEXT_END));
-    let result = write_config(dir, &api, &test).and_then(|new| {
+    let result = write_config(dir, &api, &test, CONFIG_FILE).and_then(|new| {
         put_in(new);
         if std::fs::read(&path)? == before {
             // A limit alone is none of the kernel's.
@@ -197,11 +207,17 @@ pub(super) fn bring_back(dir: &Path, api: Api, test: TestEntry) -> anyhow::Resul
 /// Whether this template would end all connections, as the kernel would have to load its config anew.
 pub fn closes_connections(dir: &Path, wanted: &Value) -> anyhow::Result<bool> {
     let Some((api, test)) = addresses() else { return Ok(false) };
-    let store = Store::load(&dir.join(STORE_FILE))?;
-    let (_, config) = with_facts(dir, &api, &test, |facts, _| {
-        draft::draft(wanted.clone(), facts, relays::inner)?.render(&store.subscriptions, &active().skipped)
-    })?;
+    let config = render(dir, wanted.clone(), &api, &test, &active().skipped)?;
     Ok(config != std::fs::read(dir.join(CONFIG_FILE))?)
+}
+
+/// The config this template makes, without asking the kernel.
+fn render(dir: &Path, template: Value, api: &Api, test: &TestEntry, skipped: &[Skipped]) -> anyhow::Result<Vec<u8>> {
+    let store = Store::load(&dir.join(STORE_FILE))?;
+    let rendered = with_facts(dir, api, test, |facts, _| {
+        draft::draft(template, facts, relays::inner)?.render(&store.subscriptions, skipped)
+    })?;
+    Ok(rendered.1)
 }
 
 /// Refuses rules the kernel could not read, without putting them to use.
@@ -256,15 +272,20 @@ fn with_facts<R>(
     f(&facts, router)
 }
 
-/// Writes the config and all its files. `put_in` then takes over what there is to know of it.
-pub(super) fn write_config(dir: &Path, api: &Api, test: &TestEntry) -> anyhow::Result<(Active, Option<u64>)> {
+/// Writes the config to this `file` and all its files. `put_in` then takes over what there is to know of it.
+pub(super) fn write_config(
+    dir: &Path,
+    api: &Api,
+    test: &TestEntry,
+    file: &str,
+) -> anyhow::Result<(Active, Option<u64>)> {
     gateway::note_settings(dir);
     let store = Store::load(&dir.join(STORE_FILE))?;
     with_facts(dir, api, test, |facts, router| {
         let draft = draft::draft(load_template(dir)?, facts, relays::inner)?;
-        let path = dir.join(CONFIG_FILE);
-        let before = std::fs::read(&path).ok().and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
-        let (built, skipped) = draft.write(&binary(dir), &store.subscriptions, &path)?;
+        let before =
+            std::fs::read(dir.join(CONFIG_FILE)).ok().and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
+        let (built, skipped) = draft.write(&binary(dir), &store.subscriptions, &dir.join(file))?;
         if before.is_some_and(|before| before["dns"] != built.config["dns"]) {
             ASKS_OTHERS.store(true, Ordering::Relaxed);
         }
