@@ -177,6 +177,14 @@ pub(crate) fn keep_out(config: &mut Value, guests: &Value, own: &Value) -> Resul
     Ok(())
 }
 
+/// What a rule of [`open`] or [`keep_out`] refuses, in words.
+pub(crate) fn describe(rule: &Value) -> Option<String> {
+    let from = rule["rules"][0]["inbound"].as_array().into_iter().flatten().filter_map(Value::as_str);
+    let is_from = from.into_iter().any(|tag| tag.starts_with(MARK));
+    (is_from && rule["action"] == "reject")
+        .then(|| tr!("局域网设备访问这台电脑", "Devices of the local network to this Mac"))
+}
+
 /// This Mac as the devices of its networks could ask for it.
 pub(crate) fn itself() -> Value {
     let mut own = own_names();

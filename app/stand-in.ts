@@ -656,11 +656,12 @@ export function backend() {
     "Rules.moveBefore": (key, before) => void state.calls.push(`move ${key} ${before}`),
     "Rules.remove": (key: string) => {
       state.rules = state.rules.filter((r) => r.key !== key);
+      return key;
     },
     "Rules.setTarget": (key: string, target: string) => {
       state.rules = state.rules.map((r) => (r.key === key ? { ...r, target } : r));
     },
-    "Rules.putBack": (key: string) => void state.calls.push(`put back ${key}`),
+    "Rules.putBack": (removed: string) => void state.calls.push(`put back ${removed}`),
     "Rules.lookup": (text: string) => {
       if (!text) throw new Error("请填写网址、域名或 IP");
       return { condition: "规则集 cn", path: ["DIRECT"] };

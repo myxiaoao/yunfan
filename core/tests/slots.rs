@@ -148,7 +148,7 @@ fn the_order_holds_through_any_changes() {
         let target = ["DIRECT", "PROXY", "REJECT"][random(3)];
         match random(6) {
             0 | 1 => add(&mut t, "domain", &format!("{i}.example"), target, "", "").unwrap(),
-            2 if keys.len() > 6 => remove(&mut t, &keys[random(keys.len())]).unwrap(),
+            2 if keys.len() > 6 => drop(remove(&mut t, &keys[random(keys.len())]).unwrap()),
             3 => set_target(&mut t, &keys[random(keys.len())], target).unwrap(),
             _ => {
                 let before = Some(random(keys.len() + 1)).and_then(|i| keys.get(i)).map(String::as_str);

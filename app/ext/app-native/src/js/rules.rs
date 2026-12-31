@@ -261,14 +261,19 @@ impl Rules {
         in_dir(move |dir| rules::change(dir, |t| core_lib::rules::move_before(t, &key, before.as_deref()))).await
     }
 
-    /// Removes one.
-    pub async fn remove(key: String) -> Result<(), String> {
-        in_dir(move |dir| rules::change(dir, |t| core_lib::rules::remove(t, &key))).await
+    /// Removes one, and gives what puts it back.
+    pub async fn remove(key: String) -> Result<String, String> {
+        in_dir(move |dir| {
+            let mut removed = String::new();
+            rules::change(dir, |t| core_lib::rules::remove(t, &key).map(|what| removed = what))?;
+            Ok(removed)
+        })
+        .await
     }
 
-    /// Puts back one that was removed, by the key it had.
-    pub async fn put_back(key: String) -> Result<(), String> {
-        in_dir(move |dir| rules::change(dir, |t| core_lib::rules::put_back(t, &key))).await
+    /// Puts back one that was removed, by what that gave.
+    pub async fn put_back(removed: String) -> Result<(), String> {
+        in_dir(move |dir| rules::change(dir, |t| core_lib::rules::put_back(t, &removed))).await
     }
 
     /// Asks the running kernel where a domain or an address goes.

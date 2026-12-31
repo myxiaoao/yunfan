@@ -125,9 +125,10 @@ fn from_start_to_stop() {
     crate::rules::change(dir.path(), |t| rule_sets::add_own(t, "mine", "+.d.example")).unwrap();
     crate::rules::change(dir.path(), |t| rules::add(t, "rule_set", "mine", "DIRECT", "", "")).unwrap();
     let key = rules::list(&load_template(dir.path()).unwrap())[0].key.clone();
-    crate::rules::change(dir.path(), |t| rules::remove(t, &key)).unwrap();
+    let mut removed = String::new();
+    crate::rules::change(dir.path(), |t| rules::remove(t, &key).map(|what| removed = what)).unwrap();
     crate::rules::change(dir.path(), |t| rule_sets::remove(t, "mine")).unwrap();
-    let back = crate::rules::change(dir.path(), |t| rules::put_back(t, &key));
+    let back = crate::rules::change(dir.path(), |t| rules::put_back(t, &removed));
     assert!(back.unwrap_err().to_string().contains("没有这个规则集"));
     assert!(poll(dir.path(), false).unwrap().is_some());
     // Nor do nodes stay that the kernel does not go on with.
@@ -724,10 +725,11 @@ fn keeps_going_with_what_works() {
     crate::rules::change(dir, |t| rule_sets::add_own(t, "mine", "+.d.example")).unwrap();
     crate::rules::change(dir, |t| rules::add(t, "rule_set", "mine", "DIRECT", "", "")).unwrap();
     let mine = rules::list(&load_template(dir).unwrap()).into_iter().find(|r| r.value == "mine").unwrap().key;
-    crate::rules::change(dir, |t| rules::remove(t, &mine)).unwrap();
+    let mut removed = String::new();
+    crate::rules::change(dir, |t| rules::remove(t, &mine).map(|what| removed = what)).unwrap();
     crate::rules::change(dir, |t| rule_sets::remove(t, "mine")).unwrap();
     let now_id = id();
-    assert!(crate::rules::change(dir, |t| rules::put_back(t, &mine)).is_err());
+    assert!(crate::rules::change(dir, |t| rules::put_back(t, &removed)).is_err());
     assert!(id() == now_id && poll(dir, true).is_ok());
 
     // A download with nothing for this kernel in it is a failure, and what there was stays.

@@ -263,6 +263,13 @@ fn is_ipv6_rule(rule: &Value) -> bool {
     rule["type"] == "logical" && rule["rules"][0]["ip_version"] == 6 && rule["rules"][0].get("inbound").is_some()
 }
 
+/// A rule of [`refuse_ipv6`] in words.
+pub(crate) fn describe(rule: &Value) -> Option<String> {
+    let is_refused = rule["action"] == "reject";
+    is_ipv6_rule(rule)
+        .then(|| if is_refused { tr!("拦截 IPv6", "Block IPv6") } else { tr!("局域网 IPv6", "Local IPv6") })
+}
+
 /// The server that asks the router, for names of the local network.
 const LAN_DNS: &str = "lan-dns";
 

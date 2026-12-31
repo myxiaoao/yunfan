@@ -6,7 +6,7 @@
 //! the groups by their names.
 
 use crate::tr;
-use crate::{groups, ports, rule_groups, rule_sets, tailscale};
+use crate::{config, groups, lan, ports, rule_groups, rule_sets, tailscale};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 
@@ -433,18 +433,33 @@ pub fn follow_address(template: &mut Value, old: &str, new: &str) -> Result<bool
     Ok(any)
 }
 
-pub fn remove(template: &mut Value, key: &str) -> Result<()> {
+/// Gives what [`put_back`] needs.
+pub fn remove(template: &mut Value, key: &str) -> Result<String> {
     let index = find(template, key)?;
-    rules_mut(template)?.remove(index);
-    Ok(())
+    let rules = rules_mut(template)?;
+    let rule = rules.remove(index);
+    let (before, after) = around(rules, index);
+    Ok(json!([index, rule, before, after]).to_string())
 }
 
-/// Puts back a rule that was removed, where its key says it was. Others may have come or gone before it since, so
-/// not into the middle of another group, and rather next to those of its own.
-pub fn put_back(template: &mut Value, key: &str) -> Result<()> {
-    let removed = key.split_once(':').and_then(|(i, rule)| Some((i.parse().ok()?, serde_json::from_str(rule).ok()?)));
-    let (index, rule): (usize, Value) = removed.context(tr!("无法撤销", "Cannot undo this"))?;
+/// The rules beside this place; `null` where there is none.
+fn around(rules: &[Value], at: usize) -> (Value, Value) {
+    let rule = |at: Option<usize>| at.and_then(|at| rules.get(at)).cloned().unwrap_or_default();
+    (rule(at.checked_sub(1)), rule(Some(at)))
+}
+
+/// Puts back a rule by what [`remove`] gave: between those it stood between. When these are no longer together, near
+/// there, but not in the middle of another group, and rather next to those of its own.
+pub fn put_back(template: &mut Value, removed: &str) -> Result<()> {
+    let removed = serde_json::from_str(removed).ok().context(tr!("无法撤销", "Cannot undo this"))?;
+    let (index, rule, before, after): (usize, Value, Value, Value) = removed;
     let rules = rules_mut(template)?;
+    let beside = (before, after);
+    let same = (0..=rules.len()).filter(|at| self::around(rules, *at) == beside);
+    if let Some(place) = same.min_by_key(|at| at.abs_diff(index)) {
+        rules.insert(place, rule);
+        return Ok(());
+    }
     let group = |at: Option<usize>| at.and_then(|at| rules.get(at)).map(|r| &r[GROUP]).filter(|g| g.is_string());
     let own = Some(&rule[GROUP]).filter(|g| g.is_string());
     let around = |at: usize| (group(at.checked_sub(1)), group(Some(at)));
@@ -560,7 +575,7 @@ fn parts(rule: &Value) -> (String, String) {
         Some("direct") => return (tr!("直连模式", "Direct mode"), String::new()),
         _ => {}
     }
-    if let Some(words) = tailscale::describe(rule) {
+    if let Some(words) = tailscale::describe(rule).or_else(|| lan::describe(rule)).or_else(|| config::describe(rule)) {
         return (words, String::new());
     }
     let rule = bare(rule);
@@ -623,7 +638,7 @@ pub fn explain(rule: &str) -> String {
     }
 }
 
-fn label(field: &str) -> String {
+pub(crate) fn label(field: &str) -> String {
     match field {
         "domain" => tr!("完整域名", "Exact domain"),
         "domain_suffix" => tr!("域名", "Domain"),
@@ -632,7 +647,10 @@ fn label(field: &str) -> String {
         "ip_cidr" => "IP".into(),
         "port" | "port_range" => tr!("端口", "Port"),
         "process_name" => tr!("软件", "App"),
+        "process_path" => tr!("软件路径", "App path"),
         "process_path_regex" => tr!("软件正则", "App regex"),
+        "source_ip_cidr" => tr!("来源 IP", "Source IP"),
+        "source_port" | "source_port_range" => tr!("来源端口", "Source port"),
         "rule_set" => tr!("规则集", "Rule set"),
         "network" => tr!("协议", "Protocol"),
         "inbound" => tr!("代理端口", "Proxy port"),
@@ -660,8 +678,10 @@ fn values(field: &str, value: &Value) -> String {
 fn plain(field: &str, value: &str) -> String {
     match field {
         // A network of one address is that address.
-        "ip_cidr" => value.strip_suffix("/32").or(value.strip_suffix("/128")).unwrap_or(value).into(),
-        "port_range" => value.replace(':', "–"),
+        "ip_cidr" | "source_ip_cidr" => {
+            value.strip_suffix("/32").or(value.strip_suffix("/128")).unwrap_or(value).into()
+        }
+        "port_range" | "source_port_range" => value.replace(':', "–"),
         "network" => value.to_uppercase(),
         "inbound" => value.strip_prefix(ports::MARK).unwrap_or(value).trim_end_matches(ports::UDP).into(),
         "process_name" => app_of(value).unwrap_or_else(|| value.into()),

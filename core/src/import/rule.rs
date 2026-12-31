@@ -220,3 +220,33 @@ fn file_name(url: &str) -> String {
     let name = name.rsplit_once('.').map_or(name, |(name, _)| name);
     if name.is_empty() { "imported".into() } else { name.replace(char::is_whitespace, "-") }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn makes_only_what_has_a_word_for_the_user() {
+        let kinds = [
+            ("DOMAIN", "a.example"),
+            ("DOMAIN-SUFFIX", "a.example"),
+            ("DOMAIN-KEYWORD", "a"),
+            ("DOMAIN-REGEX", "a"),
+            ("DOMAIN-WILDCARD", "*.a.example"),
+            ("IP-CIDR", "192.0.2.0/24"),
+            ("SRC-IP-CIDR", "192.0.2.0/24"),
+            ("DST-PORT", "443/8000-9000"),
+            ("SRC-PORT", "443/8000-9000"),
+            ("PROCESS-NAME", "curl"),
+            ("PROCESS-PATH", "/usr/bin/curl"),
+            ("PROCESS-PATH-REGEX", "curl"),
+            ("NETWORK", "udp"),
+        ];
+        for (kind, value) in kinds {
+            let condition = plain(kind, value).unwrap().unwrap();
+            for field in condition.as_object().unwrap().keys() {
+                assert_ne!(crate::rules::label(field), *field, "{kind}");
+            }
+        }
+    }
+}

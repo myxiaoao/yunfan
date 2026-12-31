@@ -250,8 +250,9 @@ export async function editGroup(name: string, newName: string, detail: string): 
 }
 
 export async function removeRule(rule: Rule) {
-  if (await save(() => Rules.remove(rule.key)))
-    tell({ text: t("rules.removed", { value: rule.value }), removed: rule.key });
+  let removed = "";
+  if (await save(async () => (removed = await Rules.remove(rule.key))))
+    tell({ text: t("rules.removed", { value: rule.value }), removed });
 }
 
 /** Tells of changes that an AI tool proposed and the user agreed to, on the page that has them. */
@@ -263,7 +264,7 @@ export function tellOfAgent(count: number, undo: () => Promise<unknown>) {
 export const undoChange = (undo: () => Promise<unknown>) => save(undo);
 
 /** Puts the removed rule back. */
-export const undoRemove = (key: string) => save(() => Rules.putBack(key));
+export const undoRemove = (removed: string) => save(() => Rules.putBack(removed));
 
 /** Counts what was asked, as an answer may come after the next question. */
 let questions = 0;

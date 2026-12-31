@@ -115,9 +115,9 @@ fn moves_rules_among_those_listed() {
 fn a_removed_rule_goes_back_to_its_place() {
     let mut t = template();
     let key = list(&t)[1].key.clone();
-    remove(&mut t, &key).unwrap();
+    let removed = remove(&mut t, &key).unwrap();
     assert_eq!(list(&t).len(), 3);
-    put_back(&mut t, &key).unwrap();
+    put_back(&mut t, &removed).unwrap();
     assert_eq!(t, template());
     assert!(put_back(&mut t, "final").is_err());
 }
@@ -126,10 +126,15 @@ fn a_removed_rule_goes_back_to_its_place() {
 fn a_removed_rule_goes_back_to_its_group() {
     let rule =
         |name: &str, group: &str| json!({ "domain": [name], "action": "route", "outbound": "DIRECT", "group": group });
+    let of = |rules: &[Value]| json!({ "outbounds": [], "route": { "rules": rules } });
+    let shown =
+        |t: &Value| list(t).into_iter().map(|r| r.value).filter(|v| !v.is_empty()).collect::<Vec<_>>().join(" ");
+    // Those beside it are others by now.
+    let removed = json!([2, rule("b1", "B"), rule("gone", "A"), null]).to_string();
     let back = |rules: &[Value]| {
-        let mut t = json!({ "outbounds": [], "route": { "rules": rules } });
-        put_back(&mut t, &format!("2:{}", rule("b1", "B"))).unwrap();
-        list(&t).into_iter().map(|r| r.value).filter(|v| !v.is_empty()).collect::<Vec<_>>().join(" ")
+        let mut t = of(rules);
+        put_back(&mut t, &removed).unwrap();
+        shown(&t)
     };
     let (a1, a2, b2) = (rule("a1", "A"), rule("a2", "A"), rule("b2", "B"));
     assert_eq!(back(&[a1.clone(), a2.clone(), b2.clone()]), "a1 a2 b1 b2");
@@ -137,7 +142,30 @@ fn a_removed_rule_goes_back_to_its_group() {
     let new = rule("n", "N");
     assert_eq!(back(&[new.clone(), a1.clone(), a2.clone(), b2]), "n a1 a2 b1 b2");
     // It was the only one of its group.
-    assert_eq!(back(&[a1, a2]), "a1 a2 b1");
+    assert_eq!(back(&[a1.clone(), a2.clone()]), "a1 a2 b1");
+    // A group that stood in two parts around it does again, also when another rule came before all.
+    let mut t = of(&[a1, rule("b1", "B"), a2]);
+    let key = list(&t)[1].key.clone();
+    let removed = remove(&mut t, &key).unwrap();
+    let mut later = t.clone();
+    put_back(&mut t, &removed).unwrap();
+    assert_eq!(shown(&t), "a1 b1 a2");
+    later["route"]["rules"].as_array_mut().unwrap().insert(0, rule("n", "N"));
+    put_back(&mut later, &removed).unwrap();
+    assert_eq!(shown(&later), "n a1 b1 a2");
+}
+
+#[test]
+fn has_words_for_the_rules_of_the_app() {
+    let tun = json!({ "inbound": ["tun"], "ip_version": 6 });
+    let ipv6 = json!({ "type": "logical", "mode": "and", "action": "reject", "rules": [tun, { "port": [53], "invert": true }] });
+    let lan = json!({ "type": "logical", "mode": "and", "action": "reject", "rules": [{ "inbound": ["lan-192.0.2.5", "tun"] }] });
+    assert_eq!(rules::describe(&ipv6), "拦截 IPv6");
+    assert_eq!(rules::describe(&lan), "局域网设备访问这台电脑");
+    assert_eq!(
+        rules::describe(&json!({ "source_ip_cidr": ["192.0.2.1/32"], "action": "reject" })),
+        "来源 IP 192.0.2.1"
+    );
 }
 
 #[test]
