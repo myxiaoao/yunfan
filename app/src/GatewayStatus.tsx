@@ -1,5 +1,5 @@
 // Whether the gateway has all it needs, what to type in on other devices, and which of them came.
-import { Clipboard, signal, View } from "nsh";
+import { View } from "nsh";
 import { showDevices } from "./connection-view";
 import { loadDevices, titleOf } from "./devices";
 import { devicesThere, gateway, lookAtGateway } from "./gateway";
@@ -8,6 +8,7 @@ import { isRunning } from "./kernel";
 import { keepLooking } from "./seen";
 import { changing, setKeepAwake, settings } from "./settings";
 import { Button } from "./ui/button";
+import { CopyButton } from "./ui/copy";
 import { Switch } from "./ui/choice";
 import { Check } from "./ui/notice";
 import { Baseline, Label } from "./ui/label";
@@ -79,12 +80,6 @@ export function GatewayStatus() {
 
 /** Something to type in, which can be copied. */
 function Value(props: { name: string; value: string; note?: string }) {
-  const copied = signal(false);
-  const copy = async () => {
-    await Clipboard.writeText(props.value);
-    copied.set(true);
-    setTimeout(() => copied.set(false), 1500);
-  };
   return (
     <View class="min-h-7 flex-row items-center gap-3">
       <Baseline>
@@ -99,11 +94,11 @@ function Value(props: { name: string; value: string; note?: string }) {
         </Label>
       </Baseline>
       <If when={props.value}>
-        <Button
+        <CopyButton
           size="sm"
-          label={copied() ? t("common.copied") : t("logs.copy")}
+          label={t("logs.copy")}
           accessibilityLabel={t("gateway.copy", { name: props.name })}
-          onPress={copy}
+          text={() => props.value}
         />
       </If>
     </View>

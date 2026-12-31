@@ -1,9 +1,10 @@
 // The QR code of a node or a subscription, for another device to read.
-import { Clipboard, Image, signal, View } from "nsh";
+import { Image, View } from "nsh";
 import type { Code } from "app-native";
 import { closeCode, shownCode } from "./codes";
 import { t } from "./i18n";
 import { Button } from "./ui/button";
+import { CopyButton } from "./ui/copy";
 import { Dialog } from "./ui/dialog";
 import { Label } from "./ui/label";
 import { Problem } from "./ui/layout";
@@ -30,10 +31,5 @@ export function CodeDialog() {
 }
 
 function CopyLink(props: { of: Code }) {
-  const copied = signal(false);
-  const copy = async () => {
-    await Clipboard.writeText(props.of.link);
-    copied.set(true);
-  };
-  return <Button testID="copy-link" label={copied() ? t("common.copied") : t("codes.copyLink")} onPress={copy} />;
+  return <CopyButton testID="copy-link" label={t("codes.copyLink")} text={() => props.of.link} />;
 }

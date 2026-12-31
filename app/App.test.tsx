@@ -3072,7 +3072,7 @@ test("shows the last minute, what an update changed, and a report to copy", asyn
   await app.press("id:diagnosis");
   await app.waitFor("text:Yunfan 0.1.0, <host>");
   await app.press("id:copy-report");
-  await app.waitFor("text:已复制");
+  await app.waitUntil(() => app.clipboard() === "Yunfan 0.1.0, <host>");
 });
 
 test("keeps the names of the user, and says which line is wrong", async () => {

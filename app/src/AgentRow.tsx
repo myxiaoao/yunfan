@@ -1,11 +1,11 @@
 // Whether the command line and AI tools may ask the app, and how to set them up.
-import { Clipboard, signal } from "nsh";
 import { done, installCommand, installNote, MCP_COMMAND } from "./agent";
 import { recent } from "./format";
 import { t } from "./i18n";
 import { ProblemOf, Switch } from "./SettingRow";
 import { changing, setAgent, setAgentUsage, settings, type AgentAccess } from "./settings";
 import { Button } from "./ui/button";
+import { CopyButton } from "./ui/copy";
 import { Label } from "./ui/label";
 import { Select } from "./ui/select";
 import { Item, Row } from "./ui/surface";
@@ -43,12 +43,6 @@ const ABOUT: Record<AgentAccess, string> = {
 };
 
 export function AgentRow() {
-  const copied = signal(false);
-  const copy = async () => {
-    await Clipboard.writeText(MCP_COMMAND);
-    copied.set(true);
-    setTimeout(() => copied.set(false), 1500);
-  };
   const access = () => settings().agent as AgentAccess;
   return (
     <>
@@ -80,7 +74,7 @@ export function AgentRow() {
         <Item>
           <Row title={t("agentRow.connect")} detail={t("agentRow.connectDetail")}>
             <Button testID="install-command" label={t("agentRow.install")} onPress={installCommand} />
-            <Button testID="copy-mcp" label={copied() ? t("common.copied") : t("agentRow.copy")} onPress={copy} />
+            <CopyButton testID="copy-mcp" label={t("agentRow.copy")} text={() => MCP_COMMAND} />
           </Row>
           <If when={installNote()}>
             {(note) => (

@@ -35,6 +35,7 @@ import {
 import { lookAtTailnet, tailnet } from "./tailscale";
 import { Button, IconButton, Tile } from "./ui/button";
 import { Clipped } from "./ui/clipped";
+import { CopyButton } from "./ui/copy";
 import { Dialog } from "./ui/dialog";
 import { Baseline, Label } from "./ui/label";
 import { Above, Empty, Problem } from "./ui/layout";
@@ -263,7 +264,6 @@ function DeviceDetails(props: { name: string; onClose: () => void }) {
   const now = resource(() => Tailscale.device(props.name).catch(() => null));
   keepLooking(() => now.refetch(), REFRESH_MS);
   const device = () => now() ?? tailnetDevices()?.find((d) => d.name === props.name) ?? null;
-  const copied = signal(false);
   const text = () => factsOf(device()!).map((fact) => `${fact.name}: ${fact.value}`);
   return (
     <If when={device()} else={<Label kind="detail">{t("tailnet.gone")}</Label>}>
@@ -293,14 +293,7 @@ function DeviceDetails(props: { name: string; onClose: () => void }) {
                 onPress={() => void askDevices([d().name])}
               />
             </If>
-            <Button
-              testID="copy-device"
-              label={copied() ? t("common.copied") : t("tailnet.copyAll")}
-              onPress={() => {
-                copy(text().join("\n"));
-                copied.set(true);
-              }}
-            />
+            <CopyButton testID="copy-device" label={t("tailnet.copyAll")} text={() => text().join("\n")} />
             <Button testID="close-device" label={t("common.close")} onPress={props.onClose} />
           </View>
         </>

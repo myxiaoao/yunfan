@@ -7,6 +7,7 @@ import { openPage } from "./navigation";
 import { keepLooking } from "./seen";
 import { PageBar } from "./PageBar";
 import { Button, IconButton } from "./ui/button";
+import { CopyButton } from "./ui/copy";
 import { Tabs } from "./ui/choice";
 import { SearchField } from "./ui/field";
 import { Label, type LabelLook } from "./ui/label";
@@ -61,7 +62,6 @@ export function showLog(text: string) {
 
 export function Logs() {
   const paused = signal(false);
-  const copied = signal(false);
   /** What the lines that are shown were read for. */
   let asked = "";
   const log: Resource<LogLine[]> = resource(
@@ -85,11 +85,6 @@ export function Logs() {
     shown().length < LIMIT ? counted("line", shown().length) : t("logs.latest", { lines: counted("line", LIMIT) });
   /** The lines of the last minutes need no date. */
   const isToday = () => source() === "recent" && !words();
-  const copy = async () => {
-    await Clipboard.writeText(shown().map(asText).join("\n"));
-    copied.set(true);
-    setTimeout(() => copied.set(false), 1500);
-  };
   return (
     <View class="flex-1">
       <PageBar
@@ -115,7 +110,7 @@ export function Logs() {
           label={paused() ? t("logs.resume") : t("logs.pause")}
           onPress={() => paused.set(!paused())}
         />
-        <Button label={copied() ? t("common.copied") : t("logs.copy")} onPress={copy} />
+        <CopyButton label={t("logs.copy")} text={() => shown().map(asText).join("\n")} />
       </PageBar>
       <List
         each={shown()}

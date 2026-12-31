@@ -96,7 +96,7 @@
 | 指针移到控件上 | 淡入底色 | `TINT`，120ms，ease-out |
 | 按下按钮 | 缩到 0.97，图标按钮 0.95，底色加深 | `PRESS`、`PRESS_ICON`，180ms |
 | 按下行、卡片、标签 | 只加深底色 | `TINT` |
-| 按钮换字（启动和停止、复制和已复制） | 新文字上升 4pt 淡入 | `SWAP`，180ms |
+| 按钮换字（启动和停止、复制和已复制；复制用 `ui/copy` 的 `CopyButton`） | 新文字上升 4pt 淡入 | `SWAP`，180ms |
 | 操作进行中 | 文字换成旋转图标，按钮尺寸不变 | `animate-spin` |
 | `Tabs`、`NavTabs` 换选中项 | 同一条线或底色滑过去 | `nsh/base` 自带的弹簧 |
 | `Choices`、`Switch` 换值 | 同一块底色或滑块滑过去 | `MOVE`，240ms，ease-in-out |

@@ -1,5 +1,5 @@
 // The settings that open in place to be typed.
-import { Clipboard, signal, View, type Accessor, type JSX, type Signal } from "nsh";
+import { signal, View, type Accessor, type JSX, type Signal } from "nsh";
 import { Settings as Native, type DelayTest, type KernelOptions } from "app-native";
 import { remember } from "./drafts";
 import { listed, t } from "./i18n";
@@ -9,6 +9,7 @@ import { ProblemOf, Setting } from "./SettingRow";
 import { changing, setBypass, setDelayTest, setNames, setOptions, setPort, settings, type Subject } from "./settings";
 import { Button } from "./ui/button";
 import { Choices, Switch } from "./ui/choice";
+import { CopyButton } from "./ui/copy";
 import { Field, TextField } from "./ui/field";
 import { Problem } from "./ui/layout";
 import { glide } from "./ui/motion";
@@ -190,20 +191,14 @@ const FEW = 3;
 
 /** Programs in a terminal go by what is set there, and not by the system. */
 export function TerminalRow() {
-  const copied = signal(false);
-  const copy = async () => {
-    await Clipboard.writeText(terminalCommand(settings().port ?? 0));
-    copied.set(true);
-    setTimeout(() => copied.set(false), 1500);
-  };
   return (
     <If when={settings().port}>
       <Item>
         <Row title={t("settingsForms.terminal")} detail={t("settingsForms.terminalDetail")}>
-          <Button
+          <CopyButton
             testID="copy-terminal"
-            label={copied() ? t("common.copied") : t("settingsForms.copyCommand")}
-            onPress={copy}
+            label={t("settingsForms.copyCommand")}
+            text={() => terminalCommand(settings().port ?? 0)}
           />
         </Row>
       </Item>
