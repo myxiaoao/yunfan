@@ -203,6 +203,18 @@ impl Subscription {
         tag.strip_prefix(&config::tag_prefix(&self.name)).is_some_and(|node| self.hidden.iter().any(|h| h == node))
     }
 
+    /// Where the nodes stand that the user added: behind those of the file, which may have the same names.
+    fn places_of_added(&self) -> Vec<usize> {
+        let mut names = self.added.clone();
+        let mut is_added = |at: &usize| {
+            let found = names.iter().position(|name| *name == self.nodes[*at].name);
+            found.map(|found| names.swap_remove(found)).is_some()
+        };
+        let mut places: Vec<usize> = (0..self.nodes.len()).rev().filter(|at| is_added(at)).collect();
+        places.reverse();
+        places
+    }
+
     /// Records an update. A failure keeps the nodes in use.
     pub fn apply(&mut self, result: Result<Fetched>) {
         self.tried = Some(now());
@@ -275,7 +287,7 @@ impl Subscription {
     }
 }
 
-#[derive(Debug, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Store {
     pub subscriptions: Vec<Subscription>,
 }
@@ -313,7 +325,8 @@ impl Store {
     /// they have, another one when that is taken.
     pub(crate) fn put_manual(&mut self, name: &str, from: &str, nodes: Vec<Node>) -> Result<String> {
         if let Some(same) = self.subscriptions.iter_mut().find(|s| s.is_manual() && s.from.as_deref() == Some(from)) {
-            let added = std::mem::take(&mut same.nodes).into_iter().filter(|n| same.added.contains(&n.name));
+            let added: Vec<Node> = same.places_of_added().into_iter().map(|at| same.nodes[at].clone()).collect();
+            same.added = added.iter().map(|n| n.name.clone()).collect();
             same.nodes = nodes.into_iter().chain(added).collect();
             same.enabled = true;
             return Ok(same.name.clone());
@@ -365,11 +378,16 @@ impl Store {
     /// Removes one node put in by hand. `name` is what stood there, so a list that changed
     /// meanwhile loses no other.
     pub fn remove_node(&mut self, id: &str, index: usize, name: &str) -> Result<()> {
-        let nodes = &mut self.manual(id)?.nodes;
+        let subscription = self.manual(id)?;
+        let is_added = subscription.places_of_added().contains(&index);
+        let nodes = &mut subscription.nodes;
         if nodes.get(index).is_none_or(|n| n.name != name) {
             bail!(tr!("节点已变化，请重试", "The nodes have changed. Try again"));
         }
         nodes.remove(index);
+        if let Some(at) = subscription.added.iter().position(|added| is_added && added == name) {
+            subscription.added.remove(at);
+        }
         Ok(())
     }
 
@@ -382,6 +400,9 @@ impl Store {
         let node = chain::node(&name, entry, landing);
         let is_chains = |s: &&mut Subscription| s.is_manual() && s.nodes.iter().any(|n| n.protocol == chain::PROTOCOL);
         if let Some(chains) = self.subscriptions.iter_mut().find(is_chains) {
+            if chains.from.is_some() {
+                chains.added.push(name);
+            }
             chains.nodes.push(node);
             return Ok(());
         }

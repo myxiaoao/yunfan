@@ -364,6 +364,18 @@ fn starts_a_group_where_the_file_does() {
     assert_eq!(members(&t, &store, "AI"), Some(json!(["file / HK", "DIRECT"])));
     let names: Vec<_> = store.subscriptions[0].nodes.iter().map(|n| n.name.as_str()).collect();
     assert_eq!(names, ["US", "HK", "mine"]);
+    // Also one with the name of one in the file, which itself is not the user's.
+    let nodes =
+        |store: &Store| store.subscriptions[0].nodes.iter().map(|n| n.name.clone()).collect::<Vec<_>>().join(" ");
+    let mut other = store.clone();
+    other.add_nodes(&from_file, "trojan://p@e.example:443#HK").unwrap();
+    for _ in 0..2 {
+        import(text, &mut t.clone(), &mut other);
+        assert_eq!(nodes(&other), "US HK mine HK");
+    }
+    other.remove_node(&from_file, 3, "HK").unwrap();
+    import(text, &mut t.clone(), &mut other);
+    assert_eq!(nodes(&other), "US HK mine");
     // What has no node left would go directly, so it does not come in, and neither do its rules.
     assert_eq!(members(&t, &store, "Gone"), None);
     assert!(!shown(&t).iter().any(|r| r.contains("gone.example")));
