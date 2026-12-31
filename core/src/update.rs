@@ -13,8 +13,10 @@ use std::process::Command;
 use std::time::Duration;
 
 const LATEST: &str = "https://api.github.com/repos/SagerNet/sing-box/releases/latest";
-/// The latest a hundred, for when the latest is not for this app.
-const ALL: &str = "https://api.github.com/repos/SagerNet/sing-box/releases?per_page=100";
+/// All of them, for when the latest is not for this app. A few at a time: each is some 350 KB, and an answer of more
+/// than 10 MB is not read.
+const ALL: &str = "https://api.github.com/repos/SagerNet/sing-box/releases?per_page=10&page=";
+const MOST_PAGES: usize = 10;
 /// What this version of the app was tested with. The next one may read its config in another way, and a new
 /// user would have a kernel that does not start.
 const TESTED: &str = "1.14.";
@@ -113,10 +115,24 @@ pub fn latest(ways: &Ways) -> Result<Release> {
     if version_of(&latest).starts_with(TESTED) {
         return parse(latest);
     }
-    parse(tested(serde_json::from_str(&ask(ALL)?)?).context(tr!(
+    let page = |number: usize| Ok(serde_json::from_str(&ask(&format!("{ALL}{number}"))?)?);
+    parse(newest_tested(page)?.context(tr!(
         "没有找到云帆支持的内核版本，请先更新云帆",
         "No kernel version that Yunfan supports was found. Update Yunfan first"
     ))?)
+}
+
+/// The newest of the first page that has one, as they are listed from the newest on.
+fn newest_tested(page: impl Fn(usize) -> Result<Vec<RawRelease>>) -> Result<Option<RawRelease>> {
+    for number in 1..=MOST_PAGES {
+        let all = page(number)?;
+        let is_last = all.is_empty();
+        let found = tested(all);
+        if found.is_some() || is_last {
+            return Ok(found);
+        }
+    }
+    Ok(None)
 }
 
 fn version_of(release: &RawRelease) -> &str {
@@ -271,6 +287,33 @@ mod tests {
         ];
         assert_eq!(tested(all).unwrap().tag_name, own("11"));
         assert!(tested(vec![release("v9.0.0", false)]).is_none());
+        // On a later page, and no further than that; or on none at all.
+        let asked = std::cell::Cell::new(0);
+        let find = |has: usize| {
+            newest_tested(|number| {
+                asked.set(number);
+                Ok(match number {
+                    _ if number == has => vec![release(&own("11"), false)],
+                    4.. => vec![],
+                    _ => vec![release("v9.0.0", false)],
+                })
+            })
+        };
+        assert_eq!((find(3).unwrap().unwrap().tag_name, asked.get()), (own("11"), 3));
+        assert!(find(9).unwrap().is_none() && asked.get() == 4);
+    }
+
+    /// Asks GitHub as it will be once the latest is not for this app: its answers have to be small enough.
+    #[test]
+    #[ignore]
+    fn finds_one_among_all() {
+        let ask = |number| {
+            let url = format!("{ALL}{number}");
+            let text = Ways::default().ask(ASK_TIMEOUT, |a| a.get(&url).call()?.body_mut().read_to_string())?;
+            Ok(serde_json::from_str(&text)?)
+        };
+        assert!(version_of(&newest_tested(ask).unwrap().unwrap()).starts_with(TESTED));
+        assert_eq!(ask(MOST_PAGES).unwrap().len(), 10);
     }
 
     #[test]
