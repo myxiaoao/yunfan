@@ -3,7 +3,7 @@ resolver = "3"
 members = ["app/ext/app-native", "cli", "core"]
 
 [workspace.package]
-version = "2026.12.30"
+version = "2026.12.31"
 
 # It is slow by design, and without this the tests would wait for it many times as long.
 [profile.dev.package.argon2]

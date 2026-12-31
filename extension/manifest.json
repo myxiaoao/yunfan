@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "default_locale": "en",
   "name": "__MSG_name__",
-  "version": "2026.12.29",
+  "version": "2026.12.31",
   "description": "__MSG_description__",
   "minimum_chrome_version": "116",
   "permissions": ["proxy", "privacy", "storage", "alarms", "declarativeNetRequest", "webNavigation"],
