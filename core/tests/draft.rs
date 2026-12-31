@@ -1,4 +1,5 @@
 use core_lib::api::Api;
+use core_lib::backup::Backup;
 use core_lib::delay::TestEntry;
 use core_lib::devices::{self, Device};
 use core_lib::draft::{Facts, Tun, draft};
@@ -251,6 +252,13 @@ fn a_plain_rule_closes_no_connection() {
         names::write(&mut t, "nas.example 192.0.2.11").unwrap();
         assert!(!is_same(&t), "{share:?}");
     }
+}
+
+#[test]
+fn a_backup_may_hold_all_that_the_user_can_put_in() {
+    // Whoever changes to another Mac would hear only there that their own backup is refused.
+    let backup = Backup { template: template(), subscriptions: subscriptions(), settings: None };
+    assert_eq!(backup.stranger(), None);
 }
 
 #[test]

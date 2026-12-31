@@ -1,6 +1,6 @@
 //! The Tailscale network this Mac is in by way of the kernel.
 
-use crate::{gateway, journal, kernel, records, settings};
+use crate::{journal, kernel, records, settings};
 use anyhow::{Context, bail};
 use core_lib::api::{Api, Connection, Monitor};
 use core_lib::destination::Destination;
@@ -467,10 +467,7 @@ pub fn set_networks(dir: &Path, text: &str) -> anyhow::Result<()> {
 }
 
 pub fn set_awake(dir: &Path, on: bool) -> anyhow::Result<()> {
-    settings::change(dir, |s| s.tailscale_awake = on)?;
-    gateway::note_settings(dir);
-    gateway::keep_awake(kernel::is_wanted());
-    Ok(())
+    settings::change(dir, |s| s.tailscale_awake = on)
 }
 
 #[cfg(test)]

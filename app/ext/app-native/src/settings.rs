@@ -222,7 +222,24 @@ pub fn change(dir: &Path, f: impl FnOnce(&mut Settings)) -> anyhow::Result<()> {
     f(&mut settings);
     write_private(&dir.join(FILE), &serde_json::to_vec_pretty(&settings)?)?;
     changes::between(&before, &settings).iter().for_each(|what| journal::info(what));
+    follow(dir, &before, &settings);
     Ok(())
+}
+
+/// Does what goes along with a change of the settings, whoever made it: the settings page, a backup that is restored,
+/// or a change that is undone. What the kernel follows is for [`put_to_use`].
+fn follow(dir: &Path, before: &Settings, now: &Settings) {
+    if now.language != before.language {
+        now.language.apply();
+    }
+    if now.delay_connects != before.delay_connects {
+        // They count something else.
+        kernel::forget_delays();
+    }
+    if (now.keep_awake, now.tailscale_awake) != (before.keep_awake, before.tailscale_awake) {
+        gateway::note_settings(dir);
+        gateway::keep_awake(kernel::is_wanted());
+    }
 }
 
 /// Changes what the kernel follows, or leaves it as it was when the kernel does not go on with it.
@@ -251,37 +268,27 @@ fn change_back(dir: &Path, before: &Settings, after: &Settings) -> anyhow::Resul
     change(dir, |s| *s = settings)
 }
 
-/// The settings that need a permission, give one or change the system, which stay as they are when
-/// others come from a backup.
-const OF_THIS_MAC: [&str; 21] = [
-    "tun",
-    "public_dns",
-    "system_proxy",
-    "agent",
-    "agent_usage",
-    "share",
-    "login",
-    "forwards",
-    "tailscale",
-    "tailscale_server",
-    "tailscale_routes",
-    "tailscale_ports",
-    "tailscale_only",
-    "tailscale_ignored",
-    "tailscale_networks",
-    "tailscale_exit",
-    "tailscale_network",
-    "tailscale_last",
-    "tailscale_others",
-    "tailscale_known",
-    "tailscale_awake",
+/// The settings that go into a backup and come from one. Those that need a permission, give one or change the system
+/// are not among them: they are for this Mac, and somebody else may have made the file.
+const PREFERENCES: [&str; 11] = [
+    "block_ipv6",
+    "auto_start",
+    "tray_speed",
+    "bypass",
+    "font",
+    "appearance",
+    "language",
+    "rule_set_minutes",
+    "auto_switch",
+    "delay_connects",
+    "keep_awake",
 ];
 
 /// What a backup keeps.
 pub fn preferences(dir: &Path) -> anyhow::Result<Value> {
     let mut settings = serde_json::to_value(load(dir)?)?;
     if let Some(fields) = settings.as_object_mut() {
-        fields.retain(|key, _| !OF_THIS_MAC.contains(&key.as_str()));
+        fields.retain(|key, _| PREFERENCES.contains(&key.as_str()));
     }
     Ok(settings)
 }
@@ -289,7 +296,7 @@ pub fn preferences(dir: &Path) -> anyhow::Result<Value> {
 /// Takes over what a backup kept.
 pub fn restore(dir: &Path, preferences: &Value) -> anyhow::Result<()> {
     let mut all = serde_json::to_value(load(dir)?)?;
-    let kept = preferences.as_object().into_iter().flatten().filter(|(key, _)| !OF_THIS_MAC.contains(&key.as_str()));
+    let kept = preferences.as_object().into_iter().flatten().filter(|(key, _)| PREFERENCES.contains(&key.as_str()));
     kept.for_each(|(key, value)| all[key] = value.clone());
     let settings: Settings =
         serde_json::from_value(all).context(tr!("备份中的设置格式错误", "The settings in the backup are damaged"))?;
@@ -486,6 +493,46 @@ mod tests {
         change_back(dir, &before, &after).unwrap();
         let now = load(dir).unwrap();
         assert_eq!((now.tailscale_ports, now.tailscale_known.unwrap().len()), (vec![22], 1));
+    }
+
+    #[test]
+    fn a_backup_opens_nothing() {
+        // A new setting has to be put in one of the two lists.
+        let of_this_mac = [
+            "tun",
+            "public_dns",
+            "system_proxy",
+            "agent",
+            "agent_usage",
+            "share",
+            "login",
+            "forwards",
+            "tailscale",
+            "tailscale_server",
+            "tailscale_routes",
+            "tailscale_ports",
+            "tailscale_only",
+            "tailscale_ignored",
+            "tailscale_networks",
+            "tailscale_exit",
+            "tailscale_network",
+            "tailscale_last",
+            "tailscale_others",
+            "tailscale_known",
+            "tailscale_awake",
+        ];
+        let all = serde_json::to_value(Settings::default()).unwrap();
+        let mut keys: Vec<&str> = all.as_object().unwrap().keys().map(String::as_str).collect();
+        let mut known: Vec<&str> = PREFERENCES.into_iter().chain(of_this_mac).collect();
+        keys.sort_unstable();
+        known.sort_unstable();
+        assert_eq!(keys, known);
+        let dir = tempfile::tempdir().unwrap();
+        let theirs = serde_json::json!({ "font": "Menlo", "tun": true, "agent": "control", "tailscale_ports": [22] });
+        restore(dir.path(), &theirs).unwrap();
+        let now = load(dir.path()).unwrap();
+        assert_eq!((now.font.as_str(), now.tun, now.agent), ("Menlo", false, Access::Off));
+        assert!(now.tailscale_ports.is_empty() && preferences(dir.path()).unwrap().get("tun").is_none());
     }
 
     #[test]

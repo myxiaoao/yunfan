@@ -291,12 +291,7 @@ impl Settings {
 
     /// Counts the time to connect in the delay of a node, or not. The delays there are go.
     pub async fn set_delay_connects(on: bool) -> Result<(), String> {
-        in_dir(move |dir| {
-            settings::change(dir, |s| s.delay_connects = on)?;
-            kernel::forget_delays();
-            Ok(())
-        })
-        .await
+        in_dir(move |dir| settings::change(dir, |s| s.delay_connects = on)).await
     }
 
     /// Sets the system's proxy while the kernel runs, or not. `sync_proxy` puts it to use.
@@ -333,9 +328,7 @@ impl Settings {
     pub async fn set_language(language: String) -> Result<(), String> {
         in_dir(move |dir| {
             let choice = Choice::of(&language).context(tr!("没有这个选项", "No such option"))?;
-            settings::change(dir, |s| s.language = choice)?;
-            choice.apply();
-            Ok(())
+            settings::change(dir, |s| s.language = choice)
         })
         .await
     }

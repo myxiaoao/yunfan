@@ -321,6 +321,11 @@ fn from_start_to_stop() {
     assert_eq!(delay_of(&groups, "PROXY"), Some(0));
     assert_eq!(delay_of(&groups, "DIRECT"), None);
     assert!(!answers(dir.path(), "A / n").unwrap());
+    // Those of a backup that counts them in another way are no good any more.
+    let mut kept = crate::backups::current(dir.path()).unwrap();
+    kept.settings.as_mut().unwrap()["delay_connects"] = json!(true);
+    crate::rules::restore(dir.path(), &kept).unwrap();
+    assert_eq!(delay_of(&groups, "A / n"), None);
 
     terminate();
     // A change that goes on meanwhile starts no other.

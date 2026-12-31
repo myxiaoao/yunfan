@@ -1,7 +1,7 @@
 //! The other devices of the network.
 
 use super::in_dir;
-use crate::{devices, gateway, kernel, rules};
+use crate::{devices, gateway, rules};
 use nsh_core::prelude::*;
 use std::time::UNIX_EPOCH;
 
@@ -81,13 +81,7 @@ impl Gateway {
 
     /// Keeps this Mac awake while it is a gateway and has power, or lets it sleep.
     pub async fn set_keep_awake(on: bool) -> Result<(), String> {
-        in_dir(move |dir| {
-            crate::settings::change(dir, |s| s.keep_awake = on)?;
-            gateway::note_settings(dir);
-            gateway::keep_awake(kernel::is_wanted());
-            Ok(())
-        })
-        .await
+        in_dir(move |dir| crate::settings::change(dir, |s| s.keep_awake = on)).await
     }
 }
 

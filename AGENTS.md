@@ -20,7 +20,8 @@ macOS 上的 sing-box 代理客户端。界面是 NSH（TSX），其余是 Rust�
 
 ## 容易出错的地方
 
-- 给 `template.json` 增加云帆自己的键时，必须在 `core/src/config.rs` 的 `build` 中去掉，否则内核拒绝启动。把它加进 `core/tests/draft.rs` 的模板和键的列表，测试会检查。
+- 给 `template.json` 增加云帆自己的键时，必须在 `core/src/config.rs` 的 `build` 中去掉，否则内核拒绝启动。把它加进 `core/tests/draft.rs` 的模板和键的列表，测试会检查。顶层的键还要加进 `core/src/backup.rs` 的 `KEYS`，否则用户自己的备份在另一台电脑上会被拒绝，同一个文件里的测试会检查。
+- 新增设置时，在 `app-native` 的 `settings.rs` 里归类：能进备份的加进 `PREFERENCES`，其余的加进测试里的列表。改动后要跟着做的事写在同一个文件的 `follow` 里，不写在 `js/` 里，这样恢复备份时也会做。
 - `sing-box check` 查不出端口被占用这类启动时才有的问题。规则引用了不存在的规则集由 `config::build` 拦下。改动 `kernel.rs`、`kernel/setup.rs` 的重新加载或回滚后，要运行 `keeps_going`。
 - 普通规则在 `rules/own-*.json` 中，自己填写的规则集在 `rules/set-*.json` 中，修改它们不应重新加载内核。改动 `core/src/slots.rs` 后，要运行 `core/tests/slots.rs` 和 `takes_each`。
 - 改动自带的 `template.json` 后，要运行 `takes_what`：新用户在规则集下载之前就要能启动。

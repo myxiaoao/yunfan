@@ -1,5 +1,7 @@
 use base64::{Engine, engine::general_purpose::STANDARD};
+use core_lib::backup::Backup;
 use core_lib::parse::{Node, parse};
+use core_lib::subscription::Store;
 use serde_json::{Value, json};
 
 fn ok(node: &Node) -> &Value {
@@ -328,4 +330,32 @@ fn reads_yaml_as_the_programs_that_write_it_mean_it() {
     let bomb: String =
         (1..12).map(|i| format!("a{i}: &a{i} [{}]\n", vec![format!("*a{}", i - 1); 9].join(","))).collect();
     assert!(parse(&format!("a0: &a0 [x]\n{bomb}proxies: []\n")).is_err());
+}
+
+#[test]
+fn makes_only_nodes_that_a_backup_may_hold() {
+    let secret = "password: p, uuid: 00000000-0000-0000-0000-000000000001, psk: p, version: 4, cipher: aes-128-gcm, up: 1, down: 1, tls: true";
+    let kinds = [
+        "ss",
+        "socks5",
+        "vmess",
+        "vless",
+        "trojan",
+        "hysteria",
+        "hysteria2",
+        "tuic",
+        "anytls",
+        "http",
+        "snell",
+        "naive",
+    ];
+    for kind in kinds {
+        let text = format!("proxies:\n  - {{ name: n, type: {kind}, server: a.example, port: 443, {secret} }}\n");
+        let text = if kind == "socks5" { text.replace(", tls: true", "") } else { text };
+        let mut store = Store::default();
+        store.add_manual("A", &text).unwrap();
+        ok(&store.subscriptions[0].nodes[0]);
+        let backup = Backup { template: json!({}), subscriptions: store.subscriptions, settings: None };
+        assert_eq!(backup.stranger(), None, "{kind}");
+    }
 }

@@ -131,6 +131,11 @@ impl Backup {
         if let Some(key) = keys.next() {
             return Some(key.to_owned());
         }
+        // What is no object would make the app panic as it puts something in.
+        if let Some(key) = ["dns", "route"].iter().find(|key| self.template.get(**key).is_some_and(|v| !v.is_object()))
+        {
+            return Some((*key).to_owned());
+        }
         let all = ["outbounds", "inbounds"].iter().filter_map(|key| self.template[*key].as_array()).flatten();
         let mut kinds = all.map(|o| o["type"].as_str().unwrap_or_default()).filter(|kind| !OWN.contains(kind));
         if let Some(kind) = kinds.next() {
@@ -278,6 +283,7 @@ mod tests {
         assert!(push("outbounds", json!({ "type": "tor", "tag": "x", "executable_path": "/bin/x" })).is_some());
         assert!(push("inbounds", json!({ "type": "http", "tls": { "key_path": "/x" } })).is_some());
         assert!(with(&|t| t["services"] = json!([])).is_some());
+        assert!(with(&|t| t["dns"] = json!("x")).is_some() && with(&|t| t["route"] = json!([])).is_some());
         assert!(with(&|t| t["inbounds"][0]["listen"] = json!("0.0.0.0")).is_some());
         assert!(with(&|t| t["inbounds"][0]["set_system_proxy"] = json!(true)).is_some());
         let hosts = json!({ "type": "hosts", "tag": "x", "path": ["/etc/hosts"] });
