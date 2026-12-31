@@ -205,6 +205,26 @@ pub fn tool(name: &str) -> Option<&'static Tool> {
 }
 
 impl Tool {
+    /// Refuses arguments that the schema does not have: a `dry_run` or an end that is not understood would be one that
+    /// does not count.
+    fn check(&self, arguments: &Value) -> Result<()> {
+        for (name, value) in arguments.as_object().into_iter().flatten().filter(|(_, value)| !value.is_null()) {
+            let Some((_, kind, ..)) = self.arguments.iter().find(|a| a.0 == name) else {
+                bail!(tr!("没有参数 {name}", "No such argument: {name}"));
+            };
+            let fits = match *kind {
+                "boolean" => value.is_boolean(),
+                "integer" => value.is_u64(),
+                "array" => value.is_array(),
+                _ => value.is_string(),
+            };
+            if !fits {
+                bail!(tr!("参数 {name} 的类型应为 {kind}", "Argument {name} must be of type {kind}"));
+            }
+        }
+        Ok(())
+    }
+
     /// Its arguments as a JSON schema.
     pub fn schema(&self) -> Value {
         let property = |(name, kind, _, about): &Argument| {
@@ -279,13 +299,14 @@ fn serve(line: &str, access: Access, act: impl FnOnce(&str, &Value) -> Result<Va
     }
     let tool = tool(&request.tool).with_context(|| tr!("没有这个操作：{}", "No such operation: {}", request.tool))?;
     // To look at a change needs no more than to look at anything else.
-    let is_dry = request.arguments["dry_run"] == true;
+    let is_dry = tool.arguments.contains(&DRY_RUN) && request.arguments[DRY_RUN.0] == true;
     if tool.needs > access && !is_dry {
         bail!(tr!(
             "现在只能查看。要切换或修改，请在云帆的“设置 → 数据和工具 → 命令行和 AI 工具”中改为“可以查看和切换”",
             "Access is view only. To switch or change things, choose “View and switch” in Yunfan under “Settings → Data & Tools → Command line and AI tools”"
         ));
     }
+    tool.check(&request.arguments)?;
     if let Some(missing) = tool.arguments.iter().find(|a| !a.2 && request.arguments[a.0].is_null()) {
         bail!(tr!("缺少参数 {}", "Missing argument {}", missing.0));
     }
@@ -307,8 +328,25 @@ mod tests {
         let dry = r#"{"tool":"set_mode","arguments":{"mode":"rule","dry_run":true}}"#;
         assert_eq!(ask(Access::Read, dry).unwrap(), "set_mode");
         assert!(ask(Access::Off, dry).is_err());
+        // Whatever is not understood changes nothing, rather than all but that.
+        for wrong in [r#""dry_run":"true""#, r#""dry-run":true"#, r#""dry_run":1"#] {
+            let line = format!(r#"{{"tool":"set_mode","arguments":{{"mode":"rule",{wrong}}}}}"#);
+            assert!(ask(Access::Control, &line).unwrap_err().contains("dry"), "{wrong}");
+        }
+        let rule = |minutes: &str| {
+            let rule = r#""kind":"domain","value":"a.example","target":"DIRECT""#;
+            ask(Access::Control, &format!(r#"{{"tool":"add_rule","arguments":{{{rule},"minutes":{minutes}}}}}"#))
+        };
+        assert!(rule(r#""30""#).unwrap_err().contains("minutes") && rule("30").is_ok() && rule("null").is_ok());
         assert!(ask(Access::Control, r#"{"tool":"set_mode"}"#).unwrap_err().contains("mode"));
         assert!(ask(Access::Control, r#"{"tool":"stop"}"#).unwrap_err().contains("stop"));
+    }
+
+    #[test]
+    fn looks_only_with_tools_that_know_how() {
+        for tool in TOOLS.iter().filter(|t| t.needs > Access::Read) {
+            assert!(tool.arguments.contains(&DRY_RUN), "{}", tool.name);
+        }
     }
 
     #[test]
