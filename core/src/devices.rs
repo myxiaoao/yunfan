@@ -2,9 +2,8 @@
 //! node, or nowhere, whatever the rules and the mode say. The template keeps them under a key of the
 //! app's own.
 
-use crate::config::{is_added, tag_prefix};
+use crate::config::is_added;
 use crate::groups;
-use crate::ports::rename_node;
 use crate::rules::{self, REJECT, mode_of, rules, rules_mut, target};
 use crate::tailscale::is_of_tailnet;
 use crate::tr;
@@ -68,13 +67,6 @@ fn store(template: &mut Value, all: &[Device]) -> Result<()> {
         false => drop(template.insert(KEY.into(), json!(all))),
     }
     Ok(())
-}
-
-/// Follows a subscription's new name; whether a device went to one of its nodes.
-pub(crate) fn rename_subscription(template: &mut Value, old: &str, new: &str) -> bool {
-    let (old, new) = (tag_prefix(old), tag_prefix(new));
-    let all = template.get_mut(KEY).and_then(Value::as_array_mut).into_iter().flatten();
-    all.filter_map(|device| rename_node(device, &old, &new).then_some(())).count() > 0
 }
 
 /// Takes them out of a config, which the kernel would refuse with them.

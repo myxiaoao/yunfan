@@ -18,7 +18,7 @@ const GLOBAL: &str = "GLOBAL";
 /// What stands before the name of a node in its tag.
 const NODE_MARK: &str = " / ";
 /// The keys that name an outbound, wherever they are.
-const REFERENCES: [&str; 4] = ["outbound", "detour", "download_detour", "default"];
+const REFERENCES: [&str; 5] = ["outbound", "detour", "download_detour", "default", FIRST];
 /// The key of the app's own that marks a group for the fastest download, which the app chooses.
 const PICK: &str = "pick";
 /// The key of a group whose traffic never goes directly.
@@ -307,24 +307,12 @@ pub fn preview(subscriptions: &[Subscription], nodes: &Nodes, places: &Places) -
         .context(tr!("筛选条件不是有效的正则表达式", "The filter is not a valid regular expression"))
 }
 
-/// Follows a subscription's new name; whether a group or a port named the old one.
+/// Follows a subscription's new name; whether anything named the old one, or led to one of its nodes.
 pub fn rename_subscription(template: &mut Value, old: &str, new: &str) -> bool {
-    let mut any = ports::rename_subscription(template, old, new);
-    any |= devices::rename_subscription(template, old, new);
-    any |= networks::rename_subscription(template, old, new);
     let (before, after) = (config::tag_prefix(old), config::tag_prefix(new));
+    let mut any = rename_in(template, &|name| name.strip_prefix(&before).map(|node| format!("{after}{node}")));
     for group in template["outbounds"].as_array_mut().into_iter().flatten() {
-        let Some(nodes) = group.get_mut("nodes") else { continue };
-        let first = nodes
-            .get(FIRST)
-            .and_then(Value::as_str)
-            .and_then(|n| n.strip_prefix(&before))
-            .map(|n| format!("{after}{n}"));
-        if let Some(first) = first {
-            nodes[FIRST] = json!(first);
-            any = true;
-        }
-        let Some(names) = nodes.get_mut("subscriptions") else { continue };
+        let Some(names) = group.get_mut("nodes").and_then(|nodes| nodes.get_mut("subscriptions")) else { continue };
         for name in names.as_array_mut().into_iter().flatten().filter(|n| *n == old) {
             *name = json!(new);
             any = true;
@@ -425,23 +413,26 @@ fn rename(template: &mut Value, old: &str, new: &str) {
     if template["route"]["final"] == old {
         template["route"]["final"] = json!(new);
     }
-    rename_in(template, old, new);
+    rename_in(template, &|name| (name == old).then(|| new.to_owned()));
 }
 
-fn rename_in(value: &mut Value, old: &str, new: &str) {
+/// Gives all that leads somewhere, wherever it stands, the new name that `renamed` has for it. Whether there was any.
+fn rename_in(value: &mut Value, renamed: &impl Fn(&str) -> Option<String>) -> bool {
+    let mut any = false;
     match value {
         Value::Object(fields) => {
             for (key, v) in fields.iter_mut() {
-                if REFERENCES.contains(&key.as_str()) && v == old {
-                    *v = json!(new);
-                } else {
-                    rename_in(v, old, new);
+                let name = v.as_str().filter(|_| REFERENCES.contains(&key.as_str())).and_then(renamed);
+                match name {
+                    Some(name) => (*v, any) = (json!(name), true),
+                    None => any |= rename_in(v, renamed),
                 }
             }
         }
-        Value::Array(items) => items.iter_mut().for_each(|v| rename_in(v, old, new)),
+        Value::Array(items) => items.iter_mut().for_each(|v| any |= rename_in(v, renamed)),
         _ => {}
     }
+    any
 }
 
 fn selection(nodes: &Nodes) -> Value {

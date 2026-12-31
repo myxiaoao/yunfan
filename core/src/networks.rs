@@ -2,9 +2,7 @@
 //! is known by the hardware address of its router: macOS tells the name of a Wi-Fi only to programs that
 //! may know where the user is.
 
-use crate::config::tag_prefix;
 use crate::devices::mac;
-use crate::ports::rename_node;
 use crate::tr;
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
@@ -76,13 +74,6 @@ pub(crate) fn strip(config: &mut Value) {
     }
 }
 
-/// Follows a subscription's new name; whether a network used one of its nodes.
-pub(crate) fn rename_subscription(template: &mut Value, old: &str, new: &str) -> bool {
-    let (old, new) = (tag_prefix(old), tag_prefix(new));
-    let all = template.get_mut(KEY).and_then(Value::as_array_mut).into_iter().flatten();
-    all.filter_map(|network| rename_node(network, &old, &new).then_some(())).count() > 0
-}
-
 /// The router of the network this Mac is on; `None` without one, or before the system has talked to it.
 pub fn router() -> Option<String> {
     let routes = Command::new("/usr/sbin/netstat").args(["-rn", "-f", "inet"]).output().ok()?;
@@ -152,7 +143,7 @@ mod tests {
         save(&mut t, &network("a", "global", "")).unwrap();
         assert_eq!((list(&t).len(), list(&t)[0].mode.as_str(), list(&t)[0].name.as_str()), (2, "global", "公司"));
         assert!(save(&mut t, &network("c", "", "")).is_err() && save(&mut t, &network("c", "off", "")).is_err());
-        assert!(rename_subscription(&mut t, "A", "B"));
+        assert!(crate::groups::rename_subscription(&mut t, "A", "B"));
         assert_eq!(list(&t)[1].outbound, "B / n");
         assert!(crate::config::build(&t, &[], &[]).unwrap().config.get(KEY).is_none());
         remove(&mut t, "a").unwrap();

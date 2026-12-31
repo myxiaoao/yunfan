@@ -2,7 +2,7 @@
 //! through one group or node, whatever the user's other rules and the mode say. The template keeps them
 //! under a key of the app's own.
 
-use crate::config::{self, tag_prefix};
+use crate::config;
 use crate::groups;
 use crate::lan::Login;
 use crate::options;
@@ -152,24 +152,6 @@ pub fn remove(template: &mut Value, port: u16) -> Result<()> {
     let mut all = list(template);
     all.retain(|p| p.port != port);
     write(template, &all)
-}
-
-/// Follows a subscription's new name; whether a port led to one of its nodes.
-pub(crate) fn rename_subscription(template: &mut Value, old: &str, new: &str) -> bool {
-    let (old, new) = (tag_prefix(old), tag_prefix(new));
-    let mut any = false;
-    for port in template.get_mut(KEY).and_then(Value::as_array_mut).into_iter().flatten() {
-        any |= rename_node(port, &old, &new);
-        for rule in port.get_mut("rules").and_then(Value::as_array_mut).into_iter().flatten() {
-            any |= rename_node(rule, &old, &new);
-        }
-    }
-    any
-}
-
-pub(crate) fn rename_node(way: &mut Value, old: &str, new: &str) -> bool {
-    let node = way["outbound"].as_str().and_then(|o| o.strip_prefix(old)).map(|node| format!("{new}{node}"));
-    node.map(|node| way["outbound"] = json!(node)).is_some()
 }
 
 impl Port {
