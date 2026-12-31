@@ -1,0 +1,45 @@
+_version: 2
+
+portNames.portOf:
+  en: "%{port} (%{service})"
+  zh: "%{port}（%{service}）"
+
+portNames.devServer:
+  en: "dev server"
+  zh: "开发服务器"
+
+portNames.files:
+  en: "file sharing"
+  zh: "文件共享"
+
+portNames.screen:
+  en: "screen sharing"
+  zh: "屏幕共享"
+
+portNames.remoteDesktop:
+  en: "Remote Desktop"
+  zh: "Apple 远程桌面"
+
+portNames.agents:
+  en: "Coding agents"
+  zh: "AI 编程工具"
+
+portNames.remote:
+  en: "Remote control & files"
+  zh: "远程控制和文件"
+
+portNames.development:
+  en: "Development"
+  zh: "网页开发"
+
+portNames.models:
+  en: "Local AI"
+  zh: "本地 AI"
+
+portNames.data:
+  en: "Databases & queues"
+  zh: "数据库和消息队列"
+
+portNames.home:
+  en: "Home & self-hosted"
+  zh: "家庭和自建服务"

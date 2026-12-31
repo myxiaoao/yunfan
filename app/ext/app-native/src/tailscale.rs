@@ -5,7 +5,6 @@ use anyhow::{Context, bail};
 use core_lib::api::{Api, Connection, Monitor};
 use core_lib::destination::Destination;
 use core_lib::devices::{self, Device};
-use core_lib::process::is_used;
 use core_lib::standing::{Standing, Watch};
 use core_lib::subscription::now;
 use core_lib::tailscale::{self, Details, FOLDER, Guest, Link, Listed, Only};
@@ -459,12 +458,6 @@ fn ask_for(binary: &Path, api: &Api, device: &Listed) {
 
 pub fn ping(dir: &Path, name: &str) -> anyhow::Result<Option<Link>> {
     tailscale::ping(&kernel::binary(dir), &client(dir, kernel::api()?)?, name)
-}
-
-/// The open ports that no program listens at.
-pub fn unused_ports(dir: &Path) -> anyhow::Result<Vec<u16>> {
-    let open = settings::load(dir)?.tailscale_ports;
-    Ok(open.into_iter().filter(|port| !is_used(*port)).collect())
 }
 
 /// Shares these networks around this Mac with the devices.

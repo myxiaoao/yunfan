@@ -684,7 +684,7 @@ export function backend() {
     "Tailscale.setTarget": (name: string, target: string) => {
       state.tailnetDevices = state.tailnetDevices.map((d) => (d.name === name ? { ...d, target } : d));
     },
-    "Tailscale.unusedPorts": () => state.settings.tailscalePorts.filter((port) => port !== 5900),
+    "Tailscale.usedPorts": (ports: number[]) => ports.filter((port) => [5900, 6767].includes(port)),
     "Tailscale.setAwake": (on: boolean) => {
       state.settings.tailscaleAwake = on;
     },

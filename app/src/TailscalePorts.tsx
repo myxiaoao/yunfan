@@ -12,11 +12,14 @@ import {
   asksFor,
   devicesOf,
   ignorePort,
-  portName,
+  isClosed,
+  offerPort,
+  runningPorts,
   setPortDevices,
   unusedPorts,
 } from "./tailscale";
 import { Button } from "./ui/button";
+import { KINDS, portName } from "./port-names";
 import { Dropdown } from "./ui/menu";
 import { Item, Row } from "./ui/surface";
 
@@ -46,6 +49,25 @@ export function AskedPorts() {
       )}
     </Each>
   );
+}
+
+/** Services by their names, for those who do not know the ports: first what runs here, then all by their kind. */
+export function OfferedPorts() {
+  const offer = (port: number) => ({ label: portName(port), onSelect: () => void offerPort(port) });
+  const items = (): MenuItem[] => {
+    const kinds = KINDS.map(({ title, ports }) => ({
+      label: t(title),
+      submenu: ports.map(([port]) => ({ ...offer(port), disabled: !isClosed(port) })),
+    }));
+    if (!runningPorts().length) return kinds;
+    return [
+      { label: t("tailscale.runsHere"), disabled: true },
+      ...runningPorts().map(offer),
+      { type: "separator" },
+      ...kinds,
+    ];
+  };
+  return <Dropdown testID="offered-ports" label={t("tailscale.addService")} disabled={changing()} items={items()} />;
 }
 
 export function OpenPorts() {

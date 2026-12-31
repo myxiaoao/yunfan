@@ -6,6 +6,7 @@ import { date } from "./format";
 import { listed, t } from "./i18n";
 import { isRunning } from "./kernel";
 import { notify } from "./notify";
+import { OFFERED, portName, serviceOf } from "./port-names";
 import { change, changing, settings } from "./settings";
 import { state } from "./state";
 import { confirm } from "./ui/dialog";
@@ -113,31 +114,29 @@ export async function saveTailscaleDraft() {
   if (await act(() => FIELDS[now.of].save(now.text))) form.close();
 }
 
-/** What people know by a port. The screen of a Mac has some for UDP beside its own. */
-const SERVICES: Record<number, () => string> = {
-  22: () => "SSH",
-  80: () => "HTTP",
-  443: () => "HTTPS",
-  445: () => t("tailscale.files"),
-  3283: () => t("tailscale.remoteDesktop"),
-  5900: () => t("tailscale.screen"),
-  5901: () => t("tailscale.screen"),
-  5902: () => t("tailscale.screen"),
-  21118: () => "RustDesk",
-  21119: () => "RustDesk",
-};
-const serviceOf = (port: number) => SERVICES[port]?.() ?? "";
-/** A port with what it is for, when that is known. */
-export const portName = (port: number) =>
-  serviceOf(port) ? t("tailscale.portOf", { port, service: serviceOf(port) }) : String(port);
+/** The ports of these and the open ones that a program listens at; `null` before the first look. */
+const [used, setUsed] = state<number[] | null>(null);
+const isUsed = (port: number) => used()?.includes(port) ?? true;
+export const lookAtPorts = async () =>
+  setUsed(await Tailscale.usedPorts([...OFFERED, ...settings().tailscalePorts]).catch(() => null));
 
-const [unused, setUnused] = state<number[]>([]);
-export const lookAtPorts = async () => setUnused(await Tailscale.unusedPorts().catch(() => []));
+/** Those that run here and are not open; the first ones only, as the menu has the rest by their kind. */
+export const runningPorts = () => OFFERED.filter((port) => isClosed(port) && used()?.includes(port)).slice(0, 8);
+export const isClosed = (port: number) => !settings().tailscalePorts.includes(port);
+
+/** Puts a port into the field for them. Saving is left to the user: it is open to all devices then. */
+export async function offerPort(port: number) {
+  if (tailscaleDraft()?.of !== "ports") await editTailscale("ports");
+  const now = tailscaleDraft();
+  if (now?.of !== "ports") return;
+  const has = now.text.split(/\D+/).includes(String(port));
+  if (!has) changeTailscaleDraft({ text: [now.text.trim().replace(/[,，]$/, ""), port].filter(Boolean).join(", ") });
+}
 /** The open ports nobody listens at. A service that is there may open its others only when they are needed. */
 export function unusedPorts(): number[] {
   const open = settings().tailscalePorts;
-  const used = open.filter((port) => !unused().includes(port)).map(serviceOf);
-  return open.filter((port) => unused().includes(port) && !(serviceOf(port) && used.includes(serviceOf(port))));
+  const there = open.filter(isUsed).map(serviceOf);
+  return open.filter((port) => !isUsed(port) && !(serviceOf(port) && there.includes(serviceOf(port))));
 }
 
 /** The only devices that may connect to a port, or `null` when all may. */

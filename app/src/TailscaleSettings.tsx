@@ -1,5 +1,5 @@
 // The user's Tailscale network: how this Mac stands with it, and what its devices may use here.
-import { View } from "nsh";
+import { View, type JSX } from "nsh";
 import { showTailnet } from "./connection-view";
 import { listed, t } from "./i18n";
 import { keepLooking } from "./seen";
@@ -27,7 +27,7 @@ import {
   tailscaleDraft,
   type TailscaleField,
 } from "./tailscale";
-import { AskedPorts, OpenPorts } from "./TailscalePorts";
+import { AskedPorts, OfferedPorts, OpenPorts } from "./TailscalePorts";
 import { Button } from "./ui/button";
 import { TextField } from "./ui/field";
 import { onEscape } from "./ui/keys";
@@ -147,7 +147,9 @@ export function TailscaleSettings() {
             title={t("tailscale.ports")}
             detail={settings().tailscalePorts.length ? t("tailscale.portsOpen") : t("tailscale.portsNone")}
             placeholder={t("tailscale.portsPlaceholder")}
-          />
+          >
+            <OfferedPorts />
+          </TextItem>
           <OpenPorts />
         </Settings>
         <Settings title="tailscale.through">
@@ -174,11 +176,18 @@ export function TailscaleSettings() {
 }
 
 /** A setting that is put in as text, in a field that opens below it. */
-function TextItem(props: { of: TailscaleField; title: string; detail: string; placeholder: string }) {
+function TextItem(props: {
+  of: TailscaleField;
+  title: string;
+  detail: string;
+  placeholder: string;
+  children?: JSX.Element;
+}) {
   const isOpen = () => tailscaleDraft()?.of === props.of;
   return (
     <Item>
       <Row title={props.title} detail={props.detail}>
+        {props.children}
         <Button
           testID={`edit-tailscale-${props.of}`}
           label={t("common.edit")}

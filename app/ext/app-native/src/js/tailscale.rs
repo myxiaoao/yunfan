@@ -1,8 +1,9 @@
 //! The Tailscale network.
 
-use super::in_dir;
+use super::{in_dir, run};
 use crate::settings;
 use crate::tailscale::{self, Own, State};
+use core_lib::process;
 use core_lib::tailscale::{Details, Link, Listed};
 use nsh_core::prelude::*;
 use std::path::Path;
@@ -206,9 +207,10 @@ impl Tailscale {
         in_dir(move |dir| tailscale::set_way(dir, &name, &target)).await
     }
 
-    /// The open ports that no program of this Mac listens at.
-    pub async fn unused_ports() -> Result<Vec<u32>, String> {
-        Ok(in_dir(tailscale::unused_ports).await?.into_iter().map(u32::from).collect())
+    /// Those of these ports that a program of this Mac listens at.
+    pub async fn used_ports(ports: Vec<u32>) -> Result<Vec<u32>, String> {
+        let is_used = |port: &u32| u16::try_from(*port).is_ok_and(process::is_used);
+        run(move || ports.into_iter().filter(is_used).collect()).await
     }
 
     /// Keeps this Mac awake while its devices may need it and it has power, or lets it sleep.

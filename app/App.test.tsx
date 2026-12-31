@@ -4158,6 +4158,20 @@ test("joins the Tailscale network with a switch, and says what it waits for", as
   await app.press("id:save-tailscale-ports");
   await app.waitUntil(() => app.layout("id:tailscale-ports") === null);
   expect(state.settings.tailscalePorts).toEqual([5900, 21118]);
+  // A service by its name goes into the field, and is open once the user saves it.
+  // What runs here comes first, once it was looked for.
+  await app.clock!.runFor(3000);
+  await app.press("id:offered-ports");
+  await app.press("role:menuitem[6767（Paseo）]");
+  await app.waitUntil(() => app.value("id:tailscale-ports") === "5900, 21118, 6767");
+  await app.press("id:offered-ports");
+  await app.press("role:menuitem[远程控制和文件]");
+  await app.press("role:menuitem[22（SSH）]");
+  await app.waitUntil(() => app.value("id:tailscale-ports") === "5900, 21118, 6767, 22");
+  expect(state.settings.tailscalePorts).toEqual([5900, 21118]);
+  await app.press("id:save-tailscale-ports");
+  await app.waitUntil(() => app.layout("id:tailscale-ports") === null);
+  expect(state.settings.tailscalePorts).toEqual([5900, 21118, 6767, 22]);
   // A server of the user's own. What is wrong with it is told at the field, which stays.
   await app.press("id:edit-tailscale-server");
   await app.type("id:tailscale-server", "hs.example");
@@ -4226,9 +4240,10 @@ test("asks whether a device in the Tailscale network may connect to a port", asy
   await app.press("id:tailscale-awake");
   await app.waitUntil(() => !state.settings.tailscaleAwake);
   // Another port of a service that is there is not idle, though nobody listens at it yet.
-  state.settings.tailscalePorts = [5900, 5901, 21119];
+  state.settings.tailscalePorts = [5900, 5901, 6767, 21119];
   await app.press("id:tailscale-routes");
   await app.waitFor("text:21119（RustDesk）");
+  expect(app.texts()).toContain("6767（Paseo）");
   await app.waitFor("text:现在没有软件在用");
   expect(app.texts().filter((s) => s === "现在没有软件在用").length).toBe(1);
   // Some program that tries them all is told of once.

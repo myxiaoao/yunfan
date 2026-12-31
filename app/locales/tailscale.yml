@@ -108,6 +108,14 @@ tailscale.portsOpen:
   en: "Your devices can reach these ports, so the services there should ask for a password. New ports are open to every device; choose who may connect below."
   zh: "其他设备能连接这些端口，服务自己要有密码。新加的端口对所有设备开放，可以在下面改成只给指定的设备。"
 
+tailscale.addService:
+  en: "Add a Service"
+  zh: "添加常用服务"
+
+tailscale.runsHere:
+  en: "Running on this Mac"
+  zh: "这台电脑上正在运行"
+
 tailscale.portsPlaceholder:
   en: "Such as 5900, 21118. Leave empty for none"
   zh: "例如 5900, 21118，留空就不开放"
@@ -147,22 +155,6 @@ tailscale.allowPort:
 tailscale.ignorePort:
   en: "Ignore port %{port}"
   zh: "忽略端口 %{port}"
-
-tailscale.files:
-  en: "file sharing"
-  zh: "文件共享"
-
-tailscale.screen:
-  en: "screen sharing"
-  zh: "屏幕共享"
-
-tailscale.remoteDesktop:
-  en: "Remote Desktop"
-  zh: "Apple 远程桌面"
-
-tailscale.portOf:
-  en: "%{port} (%{service})"
-  zh: "%{port}（%{service}）"
 
 tailscale.awake:
   en: "So that devices can use it any time, it does not sleep by itself while plugged in. The display still turns off, and closing the lid puts it to sleep."
