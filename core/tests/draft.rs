@@ -411,6 +411,9 @@ fn keeps_the_tailnet_out_of_this_mac_on_the_way_through() {
         }
         assert!(!all.contains(&refused));
     }
+    // With all of them shared there is nothing left to refuse by its address, which without one would be everything.
+    let all = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"].map(str::to_owned);
+    assert!(!make(&all, true, Share::Off).0.to_string().contains(r#""ip_cidr":[]"#));
 }
 
 #[test]

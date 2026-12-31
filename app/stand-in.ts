@@ -73,6 +73,8 @@ interface State {
   gateway: GatewayState;
   networks: Network[];
   tailnet: Rust.TailscaleState;
+  /** What was open to the devices of a network before this Mac left it, which Rust gives back once it is there again. */
+  putAway: Partial<Rust.SettingsState>;
   /** The ports of this Mac that devices in it were refused. */
   askedPorts: Rust.AskedPort[];
   /** The devices that came to it. */
@@ -306,7 +308,8 @@ export function backend() {
       plugged: true,
     },
     networks: [],
-    tailnet: { state: "login", login: "https://login.example/a/1", network: "" },
+    tailnet: { state: "login", login: "https://login.example/a/1", network: "", entered: "" },
+    putAway: {},
     askedPorts: [],
     arrived: [],
     tailnetDevices: [tailnetDevice("mac", 1), tailnetDevice("nas", 2), tailnetDevice("phone", 3)],
@@ -417,6 +420,13 @@ export function backend() {
   const read = () => {
     if (!state.inPicture) throw new Error("图片里没有找到二维码");
     return state.inPicture;
+  };
+  const leaveTailnet = () => {
+    const { tailscalePorts, tailscaleOnly, tailscaleNetworks, tailscaleExit } = state.settings;
+    state.putAway = { tailscalePorts, tailscaleOnly, tailscaleNetworks, tailscaleExit };
+    const nothing = { tailscalePorts: [], tailscaleOnly: [], tailscaleNetworks: [], tailscaleExit: false };
+    Object.assign(state.settings, nothing);
+    state.tailnet = { state: "login", login: "https://login.example/a/1", network: "", entered: "" };
   };
   const native: Native = {
     "Kernel.isOnly": () => state.isOnly,
@@ -667,7 +677,8 @@ export function backend() {
       return { condition: "规则集 cn", path: ["DIRECT"] };
     },
     "Settings.get": () => ({ ...state.settings }),
-    "Tailscale.state": () => (state.settings.tailscale ? state.tailnet : { state: "off", login: "", network: "" }),
+    "Tailscale.state": () =>
+      state.settings.tailscale ? state.tailnet : { state: "off", login: "", network: "", entered: "" },
     "Tailscale.setOn": (on: boolean) => {
       state.settings.tailscale = on;
     },
@@ -718,14 +729,18 @@ export function backend() {
     },
     "Tailscale.setPorts": (text: string) => {
       if (text.includes("7890")) throw new Error("不能开放云帆自己的端口：7890");
-      state.settings.tailscalePorts = text.split(",").filter(Boolean).map(Number);
+      const ports = text.split(",").filter(Boolean).map(Number);
+      state.settings.tailscalePorts = ports;
+      state.settings.tailscaleOnly = state.settings.tailscaleOnly.filter((p) => ports.includes(p.port));
     },
     "Tailscale.setServer": (address: string) => {
       if (address && !address.includes("://")) throw new Error("请填写 https:// 开头的网址");
+      if (state.settings.tailscaleServer !== address) leaveTailnet();
       state.settings.tailscaleServer = address;
     },
     "Tailscale.logOut": () => {
       state.calls.push("log out");
+      leaveTailnet();
       state.settings.tailscale = false;
     },
     "Settings.setTun": (on: boolean) => {

@@ -162,7 +162,9 @@ pub(crate) fn lead(config: &mut Value) -> Result<()> {
             json!({ "type": "logical", "mode": "and", "rules": beyond }),
         ];
         // A name can have an address in what is shared and one beyond, and one of them is enough for that rule.
-        own.extend(networks.as_ref().map(|networks| json!({ "ip_cidr": not_shared(networks) })));
+        // A condition without any address would take all there is.
+        let not_shared = networks.as_ref().map(not_shared).filter(|left| !left.is_empty());
+        own.extend(not_shared.map(|left| json!({ "ip_cidr": left })));
         let hidden = json!({ "type": "logical", "mode": "or", "rules": own });
         lan::keep_out(config, &json!([{ "inbound": [TAG] }]), &hidden)?;
     }
@@ -207,7 +209,7 @@ pub(crate) fn is_exit(config: &Value) -> bool {
 }
 
 /// The ports of the app itself: a proxy without a password for whoever gets there.
-fn own_ports(template: &Value) -> Vec<u16> {
+pub fn own_ports(template: &Value) -> Vec<u16> {
     ports::list(template).into_iter().map(|p| p.port).chain(options::port(template)).collect()
 }
 

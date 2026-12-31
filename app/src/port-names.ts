@@ -123,6 +123,10 @@ export function serviceOf(port: number): string {
   return typeof name === "string" ? name : t(name.key);
 }
 
+/** The service it is one of several ports of, by its name, or empty. Servers for development have no more in common
+ * than that name. */
+export const familyOf = (port: number) => (NAMES.get(port) === DEV ? "" : serviceOf(port));
+
 /** A port with what it is for, when that is known. */
 export const portName = (port: number) =>
   serviceOf(port) ? t("portNames.portOf", { port, service: serviceOf(port) }) : String(port);

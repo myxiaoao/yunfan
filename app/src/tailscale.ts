@@ -6,8 +6,8 @@ import { date } from "./format";
 import { listed, t } from "./i18n";
 import { isRunning } from "./kernel";
 import { notify } from "./notify";
-import { OFFERED, portName, serviceOf } from "./port-names";
-import { change, changing, settings } from "./settings";
+import { familyOf, OFFERED, portName } from "./port-names";
+import { change, changing, read, settings } from "./settings";
 import { state } from "./state";
 import { confirm } from "./ui/dialog";
 import { glide } from "./ui/motion";
@@ -16,6 +16,8 @@ import { glide } from "./ui/motion";
 const [tailnet, setTailnet] = state<TailscaleState | null>(null);
 export { tailnet };
 
+/** The network that the settings were for when they were read. */
+let entered: string | null = null;
 let looking = false;
 /** Whether something changed while the kernel was asked, so its answer is of before. */
 let isOld = false;
@@ -30,6 +32,9 @@ export async function lookAtTailnet() {
       now = await Tailscale.state();
     } while (isOld);
     setTailnet(now);
+    // What is open to its devices came back with the network, or went, and nobody pressed anything here.
+    if (entered !== now.entered) await read();
+    entered = now.entered;
   } catch {
     // The kernel may only be about to start or to load its config again.
     setTailnet(null);
@@ -135,8 +140,8 @@ export async function offerPort(port: number) {
 /** The open ports nobody listens at. A service that is there may open its others only when they are needed. */
 export function unusedPorts(): number[] {
   const open = settings().tailscalePorts;
-  const there = open.filter(isUsed).map(serviceOf);
-  return open.filter((port) => !isUsed(port) && !(serviceOf(port) && there.includes(serviceOf(port))));
+  const there = open.filter(isUsed).map(familyOf).filter(Boolean);
+  return open.filter((port) => !isUsed(port) && !there.includes(familyOf(port)));
 }
 
 /** The only devices that may connect to a port, or `null` when all may. */
@@ -181,6 +186,8 @@ async function lookForNew() {
   if (!settings().tailscale) return;
   const names = await Tailscale.arrived();
   if (!names.length) return;
+  // The network may just have brought back what is open to it.
+  await read();
   const open = settings().tailscalePorts.filter((port) => !devicesOf(port));
   const isThrough = settings().tailscaleNetworks.length > 0 || settings().tailscaleExit;
   const detail = () => {

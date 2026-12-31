@@ -1,6 +1,7 @@
 //! The Tailscale network.
 
-use super::{in_dir, run};
+use super::in_dir;
+use crate::kernel;
 use crate::settings;
 use crate::tailscale::{self, Own, State};
 use core_lib::process;
@@ -18,6 +19,9 @@ pub struct TailscaleState {
     pub login: String,
     /// The name of the network, when it is known.
     pub network: String,
+    /// What tells the network that the ports, networks and exit of the settings are for. It is another a moment after
+    /// this Mac came to one, and the settings with it.
+    pub entered: String,
 }
 
 /// A port of this Mac that a device of the network wanted, and was refused.
@@ -135,7 +139,7 @@ pub struct Tailscale;
 impl Tailscale {
     /// How it stands. It asks the kernel, which takes a moment.
     pub async fn state() -> Result<TailscaleState, String> {
-        let state = in_dir(tailscale::state).await?;
+        let (state, entered) = in_dir(|dir| Ok((tailscale::state(dir)?, tailscale::entered(dir)?))).await?;
         let known = if let State::Known(known) = &state { known.clone() } else { Default::default() };
         let state = match state {
             State::Off => "off",
@@ -148,7 +152,7 @@ impl Tailscale {
                 _ => "connecting",
             },
         };
-        Ok(TailscaleState { state: state.into(), login: known.login, network: known.network })
+        Ok(TailscaleState { state: state.into(), login: known.login, network: known.network, entered })
     }
 
     /// Joins the network, or leaves it for now: this Mac stays logged in. It ends all connections.
@@ -207,10 +211,15 @@ impl Tailscale {
         in_dir(move |dir| tailscale::set_way(dir, &name, &target)).await
     }
 
-    /// Those of these ports that a program of this Mac listens at.
+    /// Those of these ports that a program of this Mac listens at, but for the app itself.
     pub async fn used_ports(ports: Vec<u32>) -> Result<Vec<u32>, String> {
-        let is_used = |port: &u32| u16::try_from(*port).is_ok_and(process::is_used);
-        run(move || ports.into_iter().filter(is_used).collect()).await
+        in_dir(move |dir| {
+            let own = core_lib::tailscale::own_ports(&kernel::load_template(dir)?);
+            let is_used =
+                |port: &u32| u16::try_from(*port).is_ok_and(|port| !own.contains(&port) && process::is_used(port));
+            Ok(ports.into_iter().filter(is_used).collect())
+        })
+        .await
     }
 
     /// Keeps this Mac awake while its devices may need it and it has power, or lets it sleep.

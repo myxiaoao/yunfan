@@ -432,6 +432,18 @@ test("finds a setting by what people call it, and goes to its place", async () =
   }
 });
 
+test("finds each setting of the Tailscale network by its own name", async () => {
+  const { state, options } = backend();
+  Object.assign(state.settings, { tailscale: true });
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-settings");
+  for (const name of ["子网路由", "允许连入的端口", "共享网段", "用作出口节点"]) {
+    await app.type("id:search", name);
+    expect(app.texts().some((s) => s.startsWith("没有符合"))).toBe(false);
+    await app.clear("id:search");
+  }
+});
+
 test("keeps an exported backup behind a password", async () => {
   const { state, options } = backend();
   const app = await open("./src/Preview.tsx", options);
@@ -4183,7 +4195,7 @@ test("joins the Tailscale network with a switch, and says what it waits for", as
   await app.waitUntil(() => app.layout("id:tailscale-server") === null);
   expect(state.settings.tailscaleServer).toBe("https://hs.example");
   // The login was in the browser.
-  state.tailnet = { state: "on", login: "", network: "home.example" };
+  state.tailnet = { state: "on", login: "", network: "home.example", entered: " home.example" };
   await app.clock!.runFor(3000);
   await app.waitFor("id:tailscale-logout");
   expect(app.texts().some((s) => s.includes("已连接 home.example") && s.includes("走代理的软件"))).toBe(true);
@@ -4192,6 +4204,37 @@ test("joins the Tailscale network with a switch, and says what it waits for", as
   await app.waitUntil(() => !state.settings.tailscale);
   expect(state.calls).toContain("log out");
   await app.waitUntil(() => app.layout("id:tailscale-routes") === null);
+});
+
+test("shows what is open again after another login to the same Tailscale network", async () => {
+  const { state, options } = backend();
+  const told: { title: string; body?: string }[] = [];
+  const nsh = { "Notifications.show": (n: (typeof told)[number]) => void told.push(n) };
+  Object.assign(state.settings, { tailscale: true, tailscalePorts: [5900], tailscaleExit: true });
+  state.tailnet = { state: "on", login: "", network: "home.example", entered: " home.example" };
+  const app = await open("./src/Preview.tsx", { ...options, modules: { ...options.modules, nsh } });
+  await app.press("id:toggle");
+  await app.press("id:page-settings");
+  await app.press("id:settings-tailscale");
+  await app.waitFor("text:/5900/");
+  app.onDialog(() => "退出登录");
+  await app.press("id:tailscale-logout");
+  await app.waitUntil(() => !state.settings.tailscale);
+  await app.press("id:tailscale");
+  await app.waitUntil(() => state.settings.tailscale && !app.texts().some((s) => s.includes("5900")));
+  // Rust gives back what was open a moment after the login, which was in the browser.
+  state.tailnet = { state: "on", login: "", network: "home.example", entered: "" };
+  await app.clock!.runFor(3000);
+  Object.assign(state.settings, state.putAway);
+  state.tailnet = { ...state.tailnet, entered: " home.example" };
+  await app.clock!.runFor(3000);
+  await app.waitFor("text:/5900/");
+  // The same for whoever is told of a new device, with no window that looks.
+  await app.press("id:page-nodes");
+  state.settings = { ...state.settings, tailscalePorts: [22], tailscaleExit: false };
+  state.arrived.push("phone");
+  await app.clock!.runFor(5000);
+  await app.waitUntil(() => told.some((n) => JSON.stringify(n).includes("22")));
 });
 
 test("tells that the Tailscale network wants another login", async () => {
@@ -4209,7 +4252,7 @@ test("asks whether a device in the Tailscale network may connect to a port", asy
   const told: { id: string; title: string; actions?: { id: string }[] }[] = [];
   const nsh = { "Notifications.show": (n: (typeof told)[number]) => void told.push(n) };
   Object.assign(state.settings, { tailscale: true, autoStart: true });
-  state.tailnet = { state: "on", login: "", network: "home.example" };
+  state.tailnet = { state: "on", login: "", network: "home.example", entered: " home.example" };
   const app = await open("./src/Preview.tsx", { ...options, modules: { ...options.modules, nsh } });
   const ask = (port: number) => ({ port, udp: port === 5901, device: "phone", from: "100.64.0.3", at: Date.now() });
   state.askedPorts = [ask(5901), ask(5900)];
@@ -4257,7 +4300,7 @@ test("asks whether a device in the Tailscale network may connect to a port", asy
 test("opens a port to chosen devices of the Tailscale network", async () => {
   const { state, options } = backend();
   Object.assign(state.settings, { tailscale: true, tailscalePorts: [5900] });
-  state.tailnet = { state: "on", login: "", network: "home.example" };
+  state.tailnet = { state: "on", login: "", network: "home.example", entered: " home.example" };
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:page-settings");
   await app.press("id:settings-tailscale");
@@ -4292,7 +4335,7 @@ test("opens a port to chosen devices of the Tailscale network", async () => {
 test("shares the network at home and the way to the internet with the Tailscale network", async () => {
   const { state, options } = backend();
   Object.assign(state.settings, { tailscale: true });
-  state.tailnet = { state: "on", login: "", network: "home.example" };
+  state.tailnet = { state: "on", login: "", network: "home.example", entered: " home.example" };
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:page-settings");
   await app.press("id:settings-tailscale");
@@ -4322,7 +4365,7 @@ test("tells a week before the login to the Tailscale network ends", async () => 
     const told: string[] = [];
     const nsh = { "Notifications.show": (n: { title: string }) => void told.push(n.title) };
     state.settings.tailscale = true;
-    state.tailnet = { state: "on", login: "", network: "home.example" };
+    state.tailnet = { state: "on", login: "", network: "home.example", entered: " home.example" };
     state.tailnetDevices[0]!.expires = new Date(Date.now() + days * 24 * 60 * 60_000).toISOString();
     // One that waits for an answer is told of by itself, and hides nothing.
     state.askedPorts = [{ port: 22, udp: false, device: "phone", from: "100.64.0.3", at: Date.now() }];
@@ -4338,7 +4381,7 @@ test("tells of a new device in the Tailscale network, and of what it can use", a
   const nsh = { "Notifications.show": (n: (typeof told)[number]) => void told.push(n) };
   Object.assign(state.settings, { tailscale: true, autoStart: true, tailscalePorts: [22, 5900] });
   state.settings.tailscaleOnly = [{ port: 22, devices: [] }];
-  state.tailnet = { state: "on", login: "", network: "home.example" };
+  state.tailnet = { state: "on", login: "", network: "home.example", entered: " home.example" };
   const app = await open("./src/Preview.tsx", { ...options, modules: { ...options.modules, nsh } });
   await app.clock!.runFor(5000);
   expect(told).toEqual([]);
@@ -4353,7 +4396,7 @@ test("tells of a new device in the Tailscale network, and of what it can use", a
 test("sends a device of the Tailscale network one way, once it goes through this Mac", async () => {
   const { state, options } = backend();
   Object.assign(state.settings, { tailscale: true, autoStart: true });
-  state.tailnet = { state: "on", login: "", network: "home.example" };
+  state.tailnet = { state: "on", login: "", network: "home.example", entered: " home.example" };
   Object.assign(state.tailnetDevices[2]!, { todayReceived: 3_000_000, todaySent: 1000 });
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:page-connections");
@@ -4375,7 +4418,7 @@ test("sends a device of the Tailscale network one way, once it goes through this
 test("says so when the servers of Tailscale cannot be reached", async () => {
   const { state, options } = backend();
   state.settings.tailscale = true;
-  state.tailnet = { state: "on", login: "", network: "home.example" };
+  state.tailnet = { state: "on", login: "", network: "home.example", entered: " home.example" };
   state.tailnetDevices[0]!.online = false;
   const app = await open("./src/Preview.tsx", options);
   await app.press("id:page-settings");
@@ -4391,7 +4434,7 @@ test("says so when the servers of Tailscale cannot be reached", async () => {
 test("lists the devices of the Tailscale network with their connections", async () => {
   const { state, options } = backend();
   Object.assign(state.settings, { tailscale: true, autoStart: true });
-  state.tailnet = { state: "on", login: "", network: "home.example" };
+  state.tailnet = { state: "on", login: "", network: "home.example", entered: " home.example" };
   const incoming = { ...connection, id: "in", source: "100.64.0.3:5000", host: "127.0.0.1:5900", process: "" };
   const incoming6 = { ...incoming, id: "in6", source: "[fd7a:115c:a1e0::3]:5000", host: "::1:5901" };
   const through = { ...incoming, id: "through", host: "a.example:443" };
@@ -4424,7 +4467,7 @@ test("lists the devices of the Tailscale network with their connections", async 
   await app.press("id:copy-device");
   await app.press("id:close-device");
   // Without the network there is only the way to it.
-  state.tailnet = { state: "login", login: "", network: "" };
+  state.tailnet = { state: "login", login: "", network: "", entered: "" };
   await app.clock!.runFor(3000);
   await app.waitUntil(() => app.texts().some((s) => s.startsWith("在设置里连接 Tailscale")));
   await app.press("id:open-tailscale");

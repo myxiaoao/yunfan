@@ -62,6 +62,11 @@ pub fn set_on(dir: &Path, on: bool) -> anyhow::Result<()> {
     settings::put_to_use(dir, |s| s.tailscale = on)
 }
 
+/// The network that the settings are for by now, as [`enter`] left them.
+pub fn entered(dir: &Path) -> anyhow::Result<String> {
+    Ok(settings::load(dir)?.tailscale_network)
+}
+
 pub fn state(dir: &Path) -> anyhow::Result<State> {
     if !settings::load(dir)?.tailscale {
         return Ok(State::Off);
