@@ -4,7 +4,7 @@ import { Subscriptions, type Connection, type Group, type Share, type TrafficSum
 import { maker } from "./ConnectionDetails";
 import { feed, isTight, showsAll, view, type Feed } from "./connection-view";
 import { checkExits, checkingExits, exitsProblem, servicesOf, type Service } from "./exits";
-import { bytes, date, delayText, recent } from "./format";
+import { bytes, date, delayText, recent, versionText } from "./format";
 import { alikeGroups, currentNode, delayOf, kindOfWay, linesOf, nodeBehind } from "./groups";
 import { clauses, counted, t } from "./i18n";
 import { groups, isRunning, loadMemory, memory, restart, restarting, snapshot } from "./kernel";
@@ -254,7 +254,7 @@ export function Programs() {
     <View class="flex-row flex-wrap items-center justify-center gap-x-6">
       <If when={!isMissing()}>
         <Program
-          name={`sing-box ${installed()}`.trim()}
+          name={`sing-box ${versionText(installed())}`.trim()}
           used={memory()?.kernel ? upTo() + bytes(memory()!.kernel!) : NONE}
           about={memory()?.kernelWithShared ? t("sidebar.sharedMemory") : t("sidebar.ownMemory")}
         >
@@ -270,7 +270,7 @@ export function Programs() {
         </Program>
       </If>
       <Program
-        name={t("settingsPage.version", { version: appInfo().version ?? "" }).trim()}
+        name={t("settingsPage.version", { version: versionText(appInfo().version) }).trim()}
         used={memory()?.app ? bytes(memory()!.app) : NONE}
         about={t("sidebar.ownMemory")}
       >

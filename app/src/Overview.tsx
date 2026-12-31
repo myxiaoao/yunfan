@@ -3,7 +3,7 @@ import { resource, View, windowSize } from "nsh";
 import { Traffic } from "app-native";
 import { feed, ROOM_FOR_FOUR, showsAll } from "./connection-view";
 import { exitIp, exitPlace, isChecked } from "./exits";
-import { delayText } from "./format";
+import { delayText, versionText } from "./format";
 import { currentNode, decidingGroup, kindOfWay, linesOf } from "./groups";
 import { clauses, counted, t } from "./i18n";
 import {
@@ -155,7 +155,7 @@ function Attention() {
       {about("rules", seeRules)}
       <If when={appRelease()}>
         {(release) => (
-          <Notice text={t("settingsPage.release", { version: release().version })}>
+          <Notice text={t("settingsPage.release", { version: versionText(release().version) })}>
             <Button
               testID="see-update"
               label={t("overview.see")}

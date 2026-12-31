@@ -300,7 +300,7 @@ test("shows the memory of the kernel and the app, and starts the kernel anew", a
     modules: { ...options.modules, "app-native": native, nsh },
   });
   await app.waitFor("text:内存 82.0 MB");
-  expect(app.texts().some((text) => /^云帆 \d/.test(text))).toBe(true);
+  expect(app.texts().some((text) => /^云帆 v\d/.test(text))).toBe(true);
   expect(app.texts()).toContain("直挂云帆济沧海。");
   await expect(app.press("id:restart-kernel")).rejects.toMatchObject({ code: "ERR_NSH_TEST_DISABLED" });
   // The switches stay under the pointer as the kernel comes and goes.
@@ -717,7 +717,7 @@ test("finds and installs a new kernel", async () => {
   await app.press("id:check-update");
   await app.press("id:install-update");
   await app.waitFor("text:更新完成");
-  expect(app.texts()).toContain("sing-box 1.0.1");
+  expect(app.texts()).toContain("sing-box v1.0.1");
 });
 
 test("leaves everything to the Yunfan that already runs", async () => {
@@ -815,7 +815,7 @@ test("tells once of a new version of the app, and leads to it", async () => {
   const app = await open("./App.tsx", { ...options, modules: { ...options.modules, nsh } });
   state.release = { version: "9.0.0", url: "https://releases.example/v9.0.0" };
   await app.clock!.runFor(2 * 60_000);
-  expect(told).toEqual(["云帆有新版本 9.0.0，点击后可以更新"]);
+  expect(told).toEqual(["云帆有新版本 v9.0.0，点击后可以更新"]);
   await app.reopen();
   await app.press("id:page-settings");
   await app.press("id:settings-general");
@@ -903,7 +903,7 @@ test("tells of a version that did not open", async () => {
   await app.waitUntil(() => told.length > 0);
   // By now the next start is one of the user's.
   await app.waitUntil(() => app.storage()["restart.kept"] === undefined);
-  expect(told[0]).toBe("已换回原来的版本：更新到 9.0.0 后打不开，已换回原来的版本。可以反馈这个问题，或手动安装。");
+  expect(told[0]).toBe("已换回原来的版本：更新到 v9.0.0 后打不开，已换回原来的版本。可以反馈这个问题，或手动安装。");
 });
 
 test("follows the kernel while an update downloads", async () => {

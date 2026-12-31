@@ -3,6 +3,7 @@ import { appInfo, openUrl, resource, View } from "nsh";
 import { Settings as Native } from "app-native";
 import { AgentRow } from "./AgentRow";
 import { BackupRow } from "./BackupRow";
+import { versionText } from "./format";
 import { t } from "./i18n";
 import { ImportRow } from "./ImportRow";
 import { groups, isRunning } from "./kernel";
@@ -294,7 +295,7 @@ function NewVersion() {
       {(release) => (
         <Item>
           <Row
-            title={t("settingsPage.release", { version: release().version })}
+            title={t("settingsPage.release", { version: versionText(release().version) })}
             detail={appNote() || t("settingsPage.releaseDetail")}
           >
             <Button
@@ -320,7 +321,7 @@ function AboutRow() {
   return (
     <Item>
       <Row
-        title={t("settingsPage.version", { version: appInfo().version ?? "" })}
+        title={t("settingsPage.version", { version: versionText(appInfo().version) })}
         subtitle={<Verse />}
         detail={appRelease() ? "" : appNote() || t("settingsPage.updatesDaily")}
       >
@@ -428,20 +429,24 @@ function KernelSettings() {
     if (isMissing()) return t("settingsPage.kernelDetail");
     if (!available()) return t("settingsPage.updatesDaily");
     const password = settings().authorized ? t("settingsPage.updatePassword") : "";
-    return t("settingsPage.updateDetail", { version: available(), password });
+    return t("settingsPage.updateDetail", { version: versionText(available()), password });
   };
   return (
     <>
       <Settings title="settingsPage.kernelGroup">
         <Item>
           <Row
-            title={isMissing() ? t("settingsPage.notInstalled") : `sing-box ${installed()}`}
+            title={isMissing() ? t("settingsPage.notInstalled") : `sing-box ${versionText(installed())}`}
             detail={updateNote() || state()}
           >
             <If when={isMissing() || available() !== ""}>
               <Button
                 testID="install-update"
-                label={isMissing() ? t("settingsPage.install") : t("settingsPage.updateTo", { version: available() })}
+                label={
+                  isMissing()
+                    ? t("settingsPage.install")
+                    : t("settingsPage.updateTo", { version: versionText(available()) })
+                }
                 busy={updating() !== ""}
                 onPress={install}
               />

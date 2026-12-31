@@ -65,5 +65,5 @@ updates.wentBackTitle:
   zh: "已换回原来的版本"
 
 updates.wentBack:
-  en: "Version %{version} did not open after the update, so the one before is back. Please report the problem, or install it by hand."
+  en: "Yunfan %{version} did not open after the update, so the one before is back. Please report the problem, or install it by hand."
   zh: "更新到 %{version} 后打不开，已换回原来的版本。可以反馈这个问题，或手动安装。"

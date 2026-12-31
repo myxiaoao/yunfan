@@ -2,7 +2,7 @@
 import { appInfo, Clipboard, openUrl } from "nsh";
 import { Application, focusedWindow, type MenuItem } from "nsh/desktop";
 import type { Group } from "app-native";
-import { delayText } from "./format";
+import { delayText, versionText } from "./format";
 import { alikeGroups, shortList } from "./groups";
 import { t } from "./i18n";
 import {
@@ -133,8 +133,8 @@ const PROJECT = "https://github.com/myxiaoao/yunfan";
 
 /** Opens a new report with the versions in it. What else to add is for the user to decide. */
 export function reportIssue() {
-  const kernel = installed() || t("menus.notInstalled");
-  const about = t("menus.report", { version: appInfo().version ?? "", kernel });
+  const kernel = versionText(installed()) || t("menus.notInstalled");
+  const about = t("menus.report", { version: versionText(appInfo().version), kernel });
   void openUrl(`${PROJECT}/issues/new?body=${encodeURIComponent(about)}`);
 }
 

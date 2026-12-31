@@ -2,7 +2,7 @@
 import { appInfo, cleanup, Storage } from "nsh";
 import { checkForUpdate, downloadUpdate, installAndRestart } from "nsh/updater";
 import { Updates, type AppRelease } from "app-native";
-import { bytes } from "./format";
+import { bytes, versionText } from "./format";
 import { clauses, t } from "./i18n";
 import { message, refreshGroups } from "./kernel";
 import { notify } from "./notify";
@@ -118,7 +118,7 @@ export function settle() {
     await forgetKept();
     const failed = await Updates.appOpened().catch(() => null);
     if (!failed) return;
-    const text = t("updates.wentBack", { version: failed });
+    const text = t("updates.wentBack", { version: versionText(failed) });
     setAppNote(text);
     notify(t("updates.wentBackTitle"), text, "app-update");
   }, OPENED_MS);
@@ -171,6 +171,6 @@ async function tell(what: "kernel" | "app", version: string, title: string, how:
   const stored = await Storage.getItem(TOLD).catch(() => null);
   const told = stored ? (JSON.parse(stored) as Record<string, string>) : {};
   if (told[what] === version) return;
-  notify(title, clauses([version, how]), `${what}-update`);
+  notify(title, clauses([versionText(version), how]), `${what}-update`);
   await Storage.setItem(TOLD, JSON.stringify({ ...told, [what]: version })).catch(() => {});
 }

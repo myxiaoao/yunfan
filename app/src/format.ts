@@ -47,6 +47,9 @@ export function recent(ms: number): string {
   return date(ms) === date(Date.now()) ? t("format.today", { time: time.slice(-5) }) : time;
 }
 
+/** A version as people write it; empty while it is not known. */
+export const versionText = (version?: string | null) => (version ? `v${version}` : "");
+
 /** How often, in few letters: `123 次`, `1.2 万次`, or `12.0K×` where people count by thousands. */
 export const times = (n: number) =>
   n < 10_000
