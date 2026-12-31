@@ -21,6 +21,12 @@ sudo chown "$USER":staff ~/Library/Application\ Support/io.github.myxiaoao.yunfa
 chmod 755 ~/Library/Application\ Support/io.github.myxiaoao.yunfan/sing-box
 ```
 
+If you used Tailscale, its login belongs to root too. Run this as well:
+
+```bash
+sudo chown -R "$USER":staff ~/Library/Application\ Support/io.github.myxiaoao.yunfan/tailscale
+```
+
 ## When the kernel stops
 
 Apps connect directly. Yunfan has no kill switch; see the [user guide](docs/guide.en.md#where-traffic-goes-when-the-kernel-stops).

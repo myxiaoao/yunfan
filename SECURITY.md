@@ -21,6 +21,12 @@ sudo chown "$USER":staff ~/Library/Application\ Support/io.github.myxiaoao.yunfa
 chmod 755 ~/Library/Application\ Support/io.github.myxiaoao.yunfan/sing-box
 ```
 
+用过 Tailscale 的，它的登录信息也属于 root，再执行：
+
+```bash
+sudo chown -R "$USER":staff ~/Library/Application\ Support/io.github.myxiaoao.yunfan/tailscale
+```
+
 ## 内核停止时
 
 软件会直接上网，云帆没有断网保护，见[使用指南](docs/guide.md#内核停止后流量去哪里)。
