@@ -212,9 +212,9 @@ test("looks again when the popup closed before its look was done", async () => {
 
 test("takes only addresses of the local network for local", async () => {
   const { LOCAL } = await import("./guard.js?guard");
-  const isLocal = (url) => new RegExp(LOCAL).test(url);
-  for (const url of ["http://localhost:3000/", "http://127.0.0.1/x", "https://10.0.0.8", "ws://192.168.1.1:80/", "http://172.31.0.1/"])
+  const isLocal = (url) => LOCAL.some((filter) => new RegExp(filter).test(url));
+  for (const url of ["http://localhost:3000/", "http://127.0.0.1/x", "https://10.0.0.8", "ws://192.168.1.1:80/", "http://172.31.0.1/", "http://169.254.1.2/", "http://router/", "http://my-nas:5000/x"])
     assert.ok(isLocal(url), url);
-  for (const url of ["https://10.example.com/", "https://localhost.example.com/", "http://127.0.0.1.example.com/", "http://172.32.0.1/", "https://10.0.0.1:x@site.example/", "https://10.0.0.1@site.example/"])
+  for (const url of ["https://10.example.com/", "https://localhost.example.com/", "http://127.0.0.1.example.com/", "http://172.32.0.1/", "https://10.0.0.1:x@site.example/", "https://10.0.0.1@site.example/", "https://router:80@site.example/", "https://site.example/router/"])
     assert.ok(!isLocal(url), url);
 });

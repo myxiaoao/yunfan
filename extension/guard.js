@@ -24,14 +24,21 @@ const ALL = [
   "webbundle",
   "other",
 ];
-/** Whole addresses: a public site can have a name that begins like one, or be behind one that is a user, as in
- * `https://10.0.0.1:x@site.example/`. */
-export const LOCAL = String.raw`^\w+://(localhost|127(\.\d+){3}|10(\.\d+){3}|192\.168(\.\d+){2}|172\.(1[6-9]|2\d|3[01])(\.\d+){2})(:\d+)?(/|$)`;
+/** What does not go through the port, which is what `LOCAL` of route.js names: names without a dot and networks of the
+ * house, and `.local`, for which there is another rule. Whole addresses: a public site can have a name that begins like
+ * one, or be behind one that is a user, as in `https://10.0.0.1:x@site.example/`. Two, as Chrome takes none that needs
+ * more than 2 KB. */
+export const LOCAL = [
+  String.raw`^\w+://[\w-]+(:\d+)?(/|$)`,
+  String.raw`^\w+://(127(\.\d+){3}|10(\.\d+){3}|(192\.168|169\.254)(\.\d+){2}|172\.(1[6-9]|2\d|3[01])(\.\d+){2})(:\d+)?(/|$)`,
+];
 const BLOCK = [
   { id: 1, priority: 1, action: { type: "block" }, condition: { resourceTypes: ALL } },
   // What the check itself asks, and what does not go through the port.
   { id: 2, priority: 2, action: { type: "allow" }, condition: { urlFilter: "|https://www.cloudflare.com/cdn-cgi/trace|", resourceTypes: ALL } },
-  { id: 3, priority: 2, action: { type: "allow" }, condition: { regexFilter: LOCAL, resourceTypes: ALL } },
+  { id: 3, priority: 2, action: { type: "allow" }, condition: { regexFilter: LOCAL[0], resourceTypes: ALL } },
+  { id: 4, priority: 2, action: { type: "allow" }, condition: { regexFilter: LOCAL[1], resourceTypes: ALL } },
+  { id: 5, priority: 2, action: { type: "allow" }, condition: { requestDomains: ["local"], resourceTypes: ALL } },
 ];
 const PASS = { id: 1, priority: 3, action: { type: "allow" }, condition: { resourceTypes: ALL } };
 
