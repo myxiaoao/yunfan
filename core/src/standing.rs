@@ -7,6 +7,8 @@ use std::time::{Duration, Instant};
 /// So often it is asked for while something may change soon, and otherwise.
 const SOON: Duration = Duration::from_secs(2);
 const LATER: Duration = Duration::from_secs(60);
+/// While it waits for somebody: with the login it may be in another network, whose devices are to have nothing yet.
+const WAITING: Duration = Duration::from_secs(10);
 /// It usually takes some ten seconds.
 const LONG: Duration = Duration::from_secs(60);
 
@@ -85,6 +87,9 @@ impl Watch {
 
     /// How long until it is worth another look.
     pub fn pause(&self, now: Instant) -> Duration {
+        if matches!(self.seen, Some(Standing::Login | Standing::Approval)) {
+            return WAITING;
+        }
         if self.seen.is_some() && self.seen == self.told {
             return LATER;
         }
@@ -139,5 +144,7 @@ mod tests {
         watch.note(Connecting, at(70)).unwrap();
         assert_eq!((watch.pause(at(70)), watch.pause(at(131))), (SOON, LATER));
         assert!(watch.note(On, at(75)).unwrap().text.contains(" 5 "));
+        watch.note(Login, at(135)).unwrap();
+        assert_eq!(watch.pause(at(135)), WAITING);
     }
 }

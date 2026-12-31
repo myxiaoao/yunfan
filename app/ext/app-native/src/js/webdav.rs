@@ -68,7 +68,7 @@ impl Webdav {
 
     /// Forgets the server. What is there stays.
     pub async fn forget() -> Result<(), String> {
-        in_dir(|dir| Place::default().save(dir)).await
+        in_dir(|dir| Place::load(dir).unwrap_or_default().forgotten().save(dir)).await
     }
 
     /// Makes one now.

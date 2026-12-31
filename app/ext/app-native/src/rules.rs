@@ -59,6 +59,7 @@ pub fn change_with(
 ) -> anyhow::Result<()> {
     let _template = lock(&TEMPLATE);
     std::fs::create_dir_all(dir)?;
+    let is_own = dir.join(TEMPLATE_FILE).exists();
     let before = load_template(dir)?;
     let mut after = before.clone();
     f(&mut after)?;
@@ -67,7 +68,8 @@ pub fn change_with(
     let put = |template: &Value| if after == before { Ok(()) } else { save(dir, template) };
     put(&after)?;
     let result = apply().inspect_err(|_| {
-        let _ = journal::failed(&tr!("规则没有改回去", "The rules could not be changed back"), put(&before));
+        let back = if is_own || after == before { put(&before) } else { discard(dir) };
+        let _ = journal::failed(&tr!("规则没有改回去", "The rules could not be changed back"), back);
     });
     journal::failed(&tr!("修改没有生效，已撤销", "The change did not work and was undone"), result)
 }
@@ -86,6 +88,7 @@ pub fn restore(dir: &Path, wanted: &Backup) -> anyhow::Result<()> {
 pub fn replace<R>(dir: &Path, f: impl FnOnce(Backup) -> anyhow::Result<(Backup, R)>) -> anyhow::Result<R> {
     let _template = lock(&TEMPLATE);
     std::fs::create_dir_all(dir)?;
+    let is_own = dir.join(TEMPLATE_FILE).exists();
     let before = backups::current(dir)?;
     let (wanted, result) = f(before.clone())?;
     backups::keep(dir)?;
@@ -98,11 +101,46 @@ pub fn replace<R>(dir: &Path, f: impl FnOnce(Backup) -> anyhow::Result<(Backup, 
         backup.settings.as_ref().map_or(Ok(()), |s| settings::restore(dir, s))
     };
     put(&wanted).and_then(|()| apply_template(dir, |_| None)).inspect_err(|_| {
-        let _ = journal::failed(&tr!("没有回到恢复之前", "Could not go back to before the restore"), put(&before));
+        let back = put(&before).and_then(|()| if is_own { Ok(()) } else { discard(dir) });
+        let _ = journal::failed(&tr!("没有回到恢复之前", "Could not go back to before the restore"), back);
     })?;
     Ok(result)
 }
 
 fn save(dir: &Path, template: &Value) -> anyhow::Result<()> {
     write_private(&dir.join(TEMPLATE_FILE), &serde_json::to_vec_pretty(template)?)
+}
+
+/// Goes back to the template that comes with the app. Written down, it would be the user's own from then on, and
+/// not follow the next version.
+fn discard(dir: &Path) -> anyhow::Result<()> {
+    Ok(std::fs::remove_file(dir.join(TEMPLATE_FILE))?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_first_change_that_fails_leaves_the_rules_that_come_with_the_app() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join(TEMPLATE_FILE);
+        let change = |apply: fn() -> anyhow::Result<()>| {
+            let add = |t: &mut Value| rules::add(t, "domain", "a.example", "DIRECT", "", "");
+            change_with(dir.path(), add, || Ok(()), apply)
+        };
+        assert!(change(|| bail!("refused")).is_err() && !file.exists());
+        change(|| Ok(())).unwrap();
+        let before = std::fs::read(&file).unwrap();
+        assert!(
+            change_with(
+                dir.path(),
+                |t| rules::add(t, "domain", "b.example", "DIRECT", "", ""),
+                || Ok(()),
+                || bail!("refused")
+            )
+            .is_err()
+        );
+        assert_eq!(std::fs::read(&file).unwrap(), before);
+    }
 }

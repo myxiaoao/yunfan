@@ -123,6 +123,24 @@ fn a_removed_rule_goes_back_to_its_place() {
 }
 
 #[test]
+fn a_removed_rule_goes_back_to_its_group() {
+    let rule =
+        |name: &str, group: &str| json!({ "domain": [name], "action": "route", "outbound": "DIRECT", "group": group });
+    let back = |rules: &[Value]| {
+        let mut t = json!({ "outbounds": [], "route": { "rules": rules } });
+        put_back(&mut t, &format!("2:{}", rule("b1", "B"))).unwrap();
+        list(&t).into_iter().map(|r| r.value).filter(|v| !v.is_empty()).collect::<Vec<_>>().join(" ")
+    };
+    let (a1, a2, b2) = (rule("a1", "A"), rule("a2", "A"), rule("b2", "B"));
+    assert_eq!(back(&[a1.clone(), a2.clone(), b2.clone()]), "a1 a2 b1 b2");
+    // One more came before it meanwhile, and its place is in the middle of the other group.
+    let new = rule("n", "N");
+    assert_eq!(back(&[new.clone(), a1.clone(), a2.clone(), b2]), "n a1 a2 b1 b2");
+    // It was the only one of its group.
+    assert_eq!(back(&[a1, a2]), "a1 a2 b1");
+}
+
+#[test]
 fn explains_a_connections_rule() {
     assert_eq!(explain("final"), "其他流量");
     assert_eq!(explain("rule_set=geolocation-!cn => route(PROXY)"), "规则集 geolocation-!cn");

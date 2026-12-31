@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::fs;
-use std::net::IpAddr;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -156,11 +156,13 @@ pub(crate) fn lead(config: &mut Value) -> Result<()> {
         let private = json!({ "ip_is_private": true });
         let mut beyond = vec![private];
         beyond.extend(networks.clone().map(|networks| json!({ "ip_cidr": networks, "invert": true })));
-        let own = [
+        let mut own = vec![
             json!({ "rule_set": [OWN] }),
             lan::own_names(),
             json!({ "type": "logical", "mode": "and", "rules": beyond }),
         ];
+        // A name can have an address in what is shared and one beyond, and one of them is enough for that rule.
+        own.extend(networks.as_ref().map(|networks| json!({ "ip_cidr": not_shared(networks) })));
         let hidden = json!({ "type": "logical", "mode": "or", "rules": own });
         lan::keep_out(config, &json!([{ "inbound": [TAG] }]), &hidden)?;
     }
@@ -207,6 +209,34 @@ pub(crate) fn is_exit(config: &Value) -> bool {
 /// The ports of the app itself: a proxy without a password for whoever gets there.
 fn own_ports(template: &Value) -> Vec<u16> {
     ports::list(template).into_iter().map(|p| p.port).chain(options::port(template)).collect()
+}
+
+/// The private networks without those that are shared.
+fn not_shared(networks: &Value) -> Vec<String> {
+    let read = |text: &str| text.split_once('/').and_then(|(a, n)| Some((a.parse().ok()?, n.parse().ok()?)));
+    let shared: Vec<Network> = networks.as_array().into_iter().flatten().filter_map(|n| read(n.as_str()?)).collect();
+    let all = PRIVATE.iter().filter_map(|(address, length)| Some((address.parse().ok()?, *length)));
+    all.flat_map(|network| without(network, &shared)).collect()
+}
+
+type Network = (IpAddr, u8);
+
+/// What is left of a network, in halves of halves.
+fn without((address, length): Network, shared: &[Network]) -> Vec<String> {
+    let holds = |outer: Network, inner: Network| {
+        outer.1 <= inner.1 && lan::first(inner.0, outer.1).is_some_and(|first| first == outer.0)
+    };
+    if shared.iter().any(|s| holds(*s, (address, length))) {
+        return vec![];
+    }
+    if !shared.iter().any(|s| holds((address, length), *s)) {
+        return vec![format!("{address}/{length}")];
+    }
+    let second = match address {
+        IpAddr::V4(a) => IpAddr::from(Ipv4Addr::from_bits(a.to_bits() | 1 << (31 - length))),
+        IpAddr::V6(a) => IpAddr::from(Ipv6Addr::from_bits(a.to_bits() | 1 << (127 - length))),
+    };
+    [address, second].into_iter().flat_map(|half| without((half, length + 1), shared)).collect()
 }
 
 /// The networks in a text like `192.168.1.0/24, 10.0.0.0/8`. Only private ones: what is on the internet has its rules.
@@ -538,6 +568,16 @@ fn read(text: &str) -> State {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn knows_what_is_private_and_not_shared() {
+        let rest = not_shared(&json!(["10.128.0.0/9", "192.168.0.0/16", "fd00::/8"]));
+        assert_eq!(rest, ["10.0.0.0/9", "172.16.0.0/12", "fc00::/8"]);
+        // All but the one network, in as many parts as there are bits between.
+        let rest = not_shared(&json!(["192.168.1.0/24"]));
+        assert_eq!(rest.iter().filter(|n| n.starts_with("192.168.")).count(), 8);
+        assert!(rest.contains(&"192.168.0.0/24".to_owned()) && !rest.contains(&"192.168.1.0/24".to_owned()));
+    }
 
     #[test]
     fn reads_what_the_kernel_says() {

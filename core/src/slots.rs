@@ -154,7 +154,7 @@ impl Slots {
     /// `None` is for a rule that is no slot.
     pub fn explain(&self, rule: &str, to: &Destination) -> Option<Option<&Value>> {
         let name = rule.strip_prefix("rule_set=")?.split(' ').next()?;
-        name.starts_with(MARK).then(|| self.meeting(name, to))
+        is_slot(name).then(|| self.meeting(name, to))
     }
 
     fn meeting(&self, name: &str, to: &Destination) -> Option<&Value> {
@@ -215,7 +215,13 @@ fn rule_of(step: Step) -> Value {
 }
 
 fn slot_name(rule: &Value) -> Option<&str> {
-    rule["rule_set"][0].as_str().filter(|name| name.starts_with(MARK))
+    rule["rule_set"][0].as_str().filter(|name| is_slot(name))
+}
+
+/// Whether [`layout`] made this name. One of the user's sets may begin like them.
+fn is_slot(name: &str) -> bool {
+    let parts = name.strip_prefix(MARK).and_then(|rest| rest.split_once('-'));
+    parts.is_some_and(|(age, count)| u128::from_str_radix(age, 16).is_ok() && count.parse::<u32>().is_ok())
 }
 
 /// The steps of a config that runs, without those the app adds for its own inbounds and those `added` for the

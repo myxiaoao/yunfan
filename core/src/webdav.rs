@@ -5,6 +5,7 @@ use crate::backup::Backup;
 use crate::subscription::{now, write_private};
 use crate::tr;
 use crate::update::Ways;
+use crate::vault;
 use anyhow::{Context, Result, bail};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -109,6 +110,11 @@ impl Place {
         Ok(Self { url, user, password, lock, hours, id, tried: None, error: None, failures: 0, ..kept })
     }
 
+    /// The same without a server. This Mac still knows its backups when the user chooses one again.
+    pub fn forgotten(self) -> Self {
+        Self { id: self.id, ..Self::default() }
+    }
+
     /// Whether the time for the next one has come.
     pub fn is_due(&self, now: u64) -> bool {
         let Some(hours) = self.hours.filter(|_| self.is_set()) else { return false };
@@ -167,7 +173,18 @@ impl Place {
         }
         let mut answer = self.ask(&self.reach(ways)?, "GET", name, &[], &[])?;
         let read = answer.body_mut().with_config().limit(MOST_READ).read_to_vec();
-        Backup::open(&read.context(could_not_read())?, &self.lock)
+        let read = read.context(could_not_read())?;
+        // One that anybody can write would put its own rules and nodes in the place of the user's.
+        if !vault::is_locked(&read) {
+            bail!(tr!(
+                "这个文件没有加密，不是云帆上传的备份",
+                "This file is not encrypted, so it is no backup that Yunfan put there"
+            ));
+        }
+        Backup::open(&read, &self.lock).context(tr!(
+            "打不开这个备份。改过备份密码的话，先换回备份时用的密码",
+            "Could not open this backup. If you have changed the password for backups since, go back to the earlier one first"
+        ))
     }
 
     /// The way to the server, with the folder made when it is not there yet. Directly at first; what is blocked can

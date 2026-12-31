@@ -93,6 +93,8 @@ pub struct Settings {
     pub tailscale_exit: bool,
     /// The network all this is for, as its server and its name; empty before the first login.
     pub tailscale_network: String,
+    /// The last one this Mac was in, also after it left: what the user chose for single devices is for that.
+    pub tailscale_last: String,
     /// The same for the networks this Mac was in before: nobody of another is to get in by it.
     pub tailscale_others: BTreeMap<String, Grants>,
     /// The addresses of the devices that are no news; `None` before the first look at the network.
@@ -133,6 +135,7 @@ impl Default for Settings {
             tailscale_networks: vec![],
             tailscale_exit: false,
             tailscale_network: String::new(),
+            tailscale_last: String::new(),
             tailscale_others: BTreeMap::new(),
             tailscale_known: None,
             tailscale_awake: true,
@@ -181,14 +184,19 @@ impl Settings {
         if self.tailscale_network == network {
             return false;
         }
-        self.leave_tailnet();
-        network.clone_into(&mut self.tailscale_network);
-        let Some(before) = self.tailscale_others.remove(network) else { return !self.tailscale_others.is_empty() };
-        let now = self.grant(before);
-        if now != Grants::default() {
-            self.grant(now);
+        // One without a name so far, of the same server, has one now.
+        if !(self.tailscale_network.ends_with(' ') && network.starts_with(&self.tailscale_network)) {
+            self.leave_tailnet();
         }
-        false
+        network.clone_into(&mut self.tailscale_network);
+        if let Some(before) = self.tailscale_others.remove(network) {
+            let now = self.grant(before);
+            if now != Grants::default() {
+                self.grant(now);
+            }
+        }
+        let last = std::mem::replace(&mut self.tailscale_last, network.to_owned());
+        !last.is_empty() && last != network && !(last.ends_with(' ') && network.starts_with(&last))
     }
 
     /// Whether devices of the Tailscale network use this Mac for something.
@@ -245,7 +253,7 @@ fn change_back(dir: &Path, before: &Settings, after: &Settings) -> anyhow::Resul
 
 /// The settings that need a permission, give one or change the system, which stay as they are when
 /// others come from a backup.
-const OF_THIS_MAC: [&str; 20] = [
+const OF_THIS_MAC: [&str; 21] = [
     "tun",
     "public_dns",
     "system_proxy",
@@ -263,6 +271,7 @@ const OF_THIS_MAC: [&str; 20] = [
     "tailscale_networks",
     "tailscale_exit",
     "tailscale_network",
+    "tailscale_last",
     "tailscale_others",
     "tailscale_known",
     "tailscale_awake",
@@ -346,7 +355,11 @@ pub fn is_proxy_taken(dir: &Path) -> anyhow::Result<bool> {
     if !load(dir)?.system_proxy || kernel::api().is_err() || core_lib::lan::addresses().is_empty() {
         return Ok(false);
     }
-    Ok(takeover::proxy_port(dir).is_some_and(|port| !system_proxy::is_current(port)))
+    let Some(port) = takeover::proxy_port(dir).filter(|port| !system_proxy::is_current(*port)) else {
+        return Ok(false);
+    };
+    // A network adapter that came since has none yet, which is nobody's doing.
+    Ok(!(takeover::take_new_proxy(dir)? && system_proxy::is_current(port)))
 }
 
 /// For quitting, which waits for nothing: the command that comes with the app goes on after it. What does not
@@ -384,6 +397,13 @@ pub fn authorize_file(kernel: &Path) -> anyhow::Result<()> {
     if !kernel.exists() {
         bail!(tr!("还没有安装内核，请先下载", "There is no kernel yet. Download it first"));
     }
+    // Only administrators may run it then, and another user would have no kernel at all.
+    if !is_administrator() {
+        bail!(tr!(
+            "授权后只有管理员账户能运行内核，现在登录的不是管理员账户，所以不能授权",
+            "Only administrators may run the kernel once it has the permission, and this account is not one of them"
+        ));
+    }
     // It says what that means: this is where everyone comes by.
     let question = tr!(
         "云帆要让内核以 root 身份运行，TUN 模式和按软件分流需要它。\n\n授权会一直有效，关闭 TUN 也不会收回。在此期间，本机管理员账户下的任何程序都能以 root 身份运行这个内核。可以在“设置 → 内核和节点”中撤销。",
@@ -391,6 +411,13 @@ pub fn authorize_file(kernel: &Path) -> anyhow::Result<()> {
     );
     let error = ask_administrator(AUTHORIZE, &[kernel.as_os_str(), question.as_ref()])?;
     if is_authorized_file(kernel) { Ok(()) } else { Err(refused(&tr!("授权", "Authorization"), &error)) }
+}
+
+/// Whether this user is one. Also `true` when the system does not say.
+fn is_administrator() -> bool {
+    let groups = Command::new("/usr/bin/id").arg("-Gn").output();
+    let groups = groups.map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
+    groups.trim().is_empty() || groups.split_whitespace().any(|group| group == "admin")
 }
 
 /// Lets the kernel run only as the user again.
@@ -436,8 +463,17 @@ mod tests {
         assert!(s.enter_tailnet(" work") && s.tailscale_ports.is_empty() && !s.tailscale_exit);
         s.tailscale_ports = vec![22];
         s.leave_tailnet();
-        assert!(!s.enter_tailnet(" home") && s.tailscale_ports == [5900]);
-        assert!(!s.enter_tailnet(" work") && s.tailscale_ports == [22] && !s.enter_tailnet(" work"));
+        assert!(s.enter_tailnet(" home") && s.tailscale_ports == [5900]);
+        assert!(s.enter_tailnet(" work") && s.tailscale_ports == [22] && !s.enter_tailnet(" work"));
+    }
+
+    #[test]
+    fn knows_a_network_without_a_name() {
+        let mut s = Settings { tailscale_ports: vec![5900], ..Settings::default() };
+        assert!(!s.enter_tailnet("https://a.example ") && s.tailscale_ports == [5900]);
+        // It has one now, which makes it no other.
+        assert!(!s.enter_tailnet("https://a.example home") && s.tailscale_ports == [5900]);
+        assert!(s.enter_tailnet("https://b.example ") && s.tailscale_ports.is_empty());
     }
 
     #[test]

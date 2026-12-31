@@ -1,5 +1,6 @@
 use super::Node;
 use crate::chain;
+use crate::config::SHADOW_TLS;
 use crate::tr;
 use serde_json::Value;
 
@@ -20,6 +21,9 @@ const PROTOCOLS: &[&str] = &[
     "vless",
     "vmess",
 ];
+
+/// What a config has besides nodes.
+const OTHERS: [&str; 5] = ["block", "direct", "dns", "selector", "urltest"];
 
 /// The key of something this Mac has a file for, as `certificate_path`. The kernel may run as root, and says
 /// what is in a file that it cannot use.
@@ -57,16 +61,20 @@ pub(crate) fn refusal(outbound: &Value) -> Option<String> {
             "nodes that read files of this Mac are not supported ({key})"
         ));
     }
+    // The app takes this one apart itself.
+    if outbound.get(SHADOW_TLS).is_some_and(|hull| !hull.is_object()) {
+        return Some(tr!("ShadowTLS 的设置无效", "invalid settings of ShadowTLS"));
+    }
     let option = unknown_option(outbound)?;
     Some(tr!("不支持插件参数 {option}", "the plugin option {option} is not supported"))
 }
 
 pub fn parse(doc: &Value) -> Vec<Node> {
-    let outbounds = doc["outbounds"].as_array().map(Vec::as_slice).unwrap_or_default();
+    // WireGuard has a place of its own there.
+    let outbounds = ["outbounds", "endpoints"].into_iter().filter_map(|key| doc[key].as_array()).flatten();
     let mut nodes: Vec<Node> = outbounds
-        .iter()
         .filter_map(|o| {
-            let protocol = o["type"].as_str().filter(|t| PROTOCOLS.contains(t))?;
+            let protocol = o["type"].as_str().filter(|t| !OTHERS.contains(t))?;
             let mut outbound = o.clone();
             outbound.as_object_mut()?.shift_remove("tag");
             Some(Node {

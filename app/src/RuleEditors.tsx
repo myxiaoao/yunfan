@@ -7,17 +7,17 @@ import { t } from "./i18n";
 import { ConditionFields, followGroup, isAboutProgram } from "./RulePanels";
 import { RightsNotice } from "./RulesTabs";
 import { changingSets, editRuleSet, setRuleSetUrl } from "./rule-sets";
-import { assignRule, editGroup, editRule, saving } from "./rules";
+import { assignRule, editGroup, editRule, rules, saving } from "./rules";
 import { Button } from "./ui/button";
 import { TextField } from "./ui/field";
 import { onEscape } from "./ui/keys";
 import { Label } from "./ui/label";
 import { ListEditor } from "./ui/list";
 
-/** `id` is a rule's key, or the name of a group or a set. */
+/** `id` is the name of a group or a set, or a rule itself. `key` was that of the rule when the editor opened. */
 type Editing =
-  | { what: "rule"; id: string; title: string; condition: Condition | null; note: string }
-  | { what: "new-group"; id: string; name: string }
+  | { what: "rule"; id: string; key: string; title: string; condition: Condition | null; note: string }
+  | { what: "new-group"; id: string; key: string; name: string }
   | { what: "group"; id: string; name: string; detail: string }
   | { what: "set"; id: string; text: string }
   | { what: "set-url"; id: string; url: string };
@@ -26,6 +26,11 @@ const form = newDraft<Editing>(nameOf);
 const editing = form.now;
 
 export const isEdited = (what: Editing["what"], id: string) => editing()?.what === what && editing()?.id === id;
+
+/** A rule by what it is: its place, the first part of its key, changes when others come or go before it. */
+export const ruleId = (key: string) => key.slice(key.indexOf(":") + 1);
+/** Its key by now. Without it the change is refused, which tells the user that the rule is another. */
+const keyNow = ({ id, key }: { id: string; key: string }) => rules().find((r) => ruleId(r.key) === id)?.key ?? key;
 
 /** Opens an editor. The one that is open already stays as it is. */
 async function start(next: Editing) {
@@ -41,12 +46,14 @@ function nameOf(it: Editing): string {
 export const startEditingRule = (rule: Rule) =>
   start({
     what: "rule",
-    id: rule.key,
+    id: ruleId(rule.key),
+    key: rule.key,
     title: `${rule.label} ${rule.value}`,
     condition: rule.simple ?? null,
     note: rule.note,
   });
-export const startNewGroup = (rule: Rule) => start({ what: "new-group", id: rule.key, name: "" });
+export const startNewGroup = (rule: Rule) =>
+  start({ what: "new-group", id: ruleId(rule.key), key: rule.key, name: "" });
 export const startEditingGroup = (name: string, detail: string) => start({ what: "group", id: name, name, detail });
 export const startEditingSet = (name: string, text: string) => start({ what: "set", id: name, text });
 export const startEditingSetUrl = (name: string, url: string) => start({ what: "set-url", id: name, url });
@@ -91,7 +98,7 @@ function Editor(props: { children?: JSX.Element }) {
 export function EditRuleRow() {
   const save = () => {
     const now = current("rule");
-    if (now) void finish(editRule(now.id, now.condition, now.note));
+    if (now) void finish(editRule(keyNow(now), now.condition, now.note));
   };
   return (
     <Editor>
@@ -124,7 +131,7 @@ export function EditRuleRow() {
 export function NewGroupRow() {
   const save = () => {
     const now = current("new-group");
-    if (now) void finish(assignRule(now.id, now.name));
+    if (now) void finish(assignRule(keyNow(now), now.name));
   };
   return (
     <Editor>

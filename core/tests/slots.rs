@@ -121,6 +121,18 @@ fn a_set_the_user_writes_has_a_file_of_its_own() {
 }
 
 #[test]
+fn a_set_may_have_a_name_like_a_slot() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut t = template();
+    core_lib::rule_sets::add_own(&mut t, "own-list", "c.example").unwrap();
+    add(&mut t, "rule_set", "own-list", "PROXY", "", "").unwrap();
+    let (running, slots) = config(&t, dir.path(), None);
+    assert_eq!(config(&t, dir.path(), Some(&running)).0, running);
+    let rule = json!({ "rule_set": ["own-list"], "action": "route", "outbound": "PROXY" });
+    assert_eq!(slots.behind(&rule, &Destination::default()), Some(&rule));
+}
+
+#[test]
 fn the_order_holds_through_any_changes() {
     let dir = tempfile::tempdir().unwrap();
     let dir = dir.path();

@@ -483,7 +483,9 @@ pub(crate) fn plain(name: &str) -> String {
 
 /// The host of an address, without what may be a password.
 pub fn host_of(url: &str) -> &str {
-    url.split('/').nth(2).unwrap_or_default().rsplit('@').next().unwrap_or_default()
+    // One without a path may go on with a question right away.
+    let host = url.split('/').nth(2).and_then(|rest| rest.split(['?', '#']).next());
+    host.unwrap_or_default().rsplit('@').next().unwrap_or_default()
 }
 
 /// This name, with a number when it is taken.
@@ -684,6 +686,13 @@ mod tests {
         assert_eq!(names, ["m", "ssr"]);
         let other = store.add("B", "https://b.example").unwrap().id.clone();
         assert!(store.add_nodes(&other, "trojan://p@h.example:443#n").is_err());
+    }
+
+    #[test]
+    fn a_host_has_nothing_of_the_password() {
+        let urls =
+            ["https://a.example/s/x", "https://a.example?token=x", "https://u:p@a.example#x", "https://a.example"];
+        assert_eq!(urls.map(host_of), ["a.example"; 4]);
     }
 
     #[test]

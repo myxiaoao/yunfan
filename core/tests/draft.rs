@@ -244,6 +244,9 @@ fn keeps_devices_out_of_this_mac() {
     let refuses = |r: &&Value| is_guard(r) && r.to_string().contains("127.0.0.0/8");
     // What this Mac asks through its own TUN is no device's.
     let refusal = rules.iter().find(refuses).unwrap();
+    // However they write it: the kernel takes `::ffff:127.0.0.1` and `::1%lo0` for other addresses.
+    let written = refusal.to_string();
+    assert!(written.contains("::ffff:0:0/96") && written.contains(r#"{"ip_version":6}"#), "{written}");
     assert_eq!(refusal["rules"][1], json!({ "source_ip_cidr": ["198.18.0.1/30"], "invert": true }));
     // Whatever goes directly was looked up and refused right before.
     let mut guarded = false;
@@ -370,6 +373,8 @@ fn keeps_the_tailnet_out_of_this_mac_on_the_way_through() {
         // Nothing private but what is shared, also not by a name: whatever goes directly was looked up right before.
         let hides = |r: &Value| r["action"] == "reject" && r.to_string().contains("ip_is_private");
         assert!(hides(&rules[4]) && rules[4].to_string().contains(r#""invert":true"#));
+        // One address beyond is enough, whatever else a name leads to.
+        assert!(rules[4].to_string().contains(r#""10.0.0.0/8","172.16.0.0/12""#));
         let all = config["route"]["rules"].as_array().unwrap();
         let mut from = all.iter().skip_while(|r| !hides(r));
         let mut guarded = false;

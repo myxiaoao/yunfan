@@ -24,8 +24,9 @@ const ALL = [
   "webbundle",
   "other",
 ];
-/** Whole addresses: a public site can have a name that begins like one. */
-export const LOCAL = String.raw`^\w+://(localhost|127(\.\d+){3}|10(\.\d+){3}|192\.168(\.\d+){2}|172\.(1[6-9]|2\d|3[01])(\.\d+){2})(:|/|$)`;
+/** Whole addresses: a public site can have a name that begins like one, or be behind one that is a user, as in
+ * `https://10.0.0.1:x@site.example/`. */
+export const LOCAL = String.raw`^\w+://(localhost|127(\.\d+){3}|10(\.\d+){3}|192\.168(\.\d+){2}|172\.(1[6-9]|2\d|3[01])(\.\d+){2})(:\d+)?(/|$)`;
 const BLOCK = [
   { id: 1, priority: 1, action: { type: "block" }, condition: { resourceTypes: ALL } },
   // What the check itself asks, and what does not go through the port.

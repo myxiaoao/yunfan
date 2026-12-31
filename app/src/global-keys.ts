@@ -43,6 +43,8 @@ export function setKeys(action: Action, keys: string) {
 /** What pressing them does, and what is to be told of it, as no window may show it. A failure tells of itself. */
 async function run(action: Action): Promise<string | null> {
   if (action === "kernel") {
+    // It is on its way already, and tells of itself when it does not get there.
+    if (status().kind === "starting") return null;
     await toggle();
     if (status().kind === "failed") return null;
     return isRunning() ? t("globalKeys.started") : t("globalKeys.stopped");

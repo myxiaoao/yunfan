@@ -9,13 +9,17 @@ use core_lib::speed;
 /// The nodes of the config in use as this was made, by their names. No test gives a result after that one is
 /// replaced: it could be that of another node.
 pub struct Probe {
+    /// The kernel it asks. Another one has the same nodes, and what this one does not answer any more says nothing of
+    /// them.
+    id: u64,
     entry: TestEntry,
     nodes: Nodes,
 }
 
 pub fn probe() -> anyhow::Result<Probe> {
-    let entry = kernel().as_ref().map(|r| r.test.clone()).context(tr!("内核未运行", "The kernel is not running"))?;
-    Ok(Probe { entry, nodes: active().nodes.clone() })
+    let running = kernel().as_ref().map(|r| (r.id, r.test.clone()));
+    let (id, entry) = running.context(tr!("内核未运行", "The kernel is not running"))?;
+    Ok(Probe { id, entry, nodes: active().nodes.clone() })
 }
 
 impl Probe {
@@ -29,7 +33,7 @@ impl Probe {
 
     /// Whether that config is still in use.
     pub fn is_current(&self) -> bool {
-        CHANGING.load(Ordering::Relaxed) == 0 && active().nodes == self.nodes
+        CHANGING.load(Ordering::Relaxed) == 0 && active().nodes == self.nodes && runs(self.id)
     }
 
     /// Measures the delays of the nodes `is_wanted` picks, many at a time. Notes each and reports it.

@@ -136,6 +136,14 @@ impl Backup {
         if let Some(kind) = kinds.next() {
             return Some(tr!("类型 {kind}", "type {kind}"));
         }
+        let mut proxies = self.template["inbounds"].as_array().into_iter().flatten().filter(|i| i["type"] == "mixed");
+        // The settings would still say that no other device may use it.
+        if let Some(open) = proxies.find(|i| !["127.0.0.1", "::1"].iter().any(|own| i["listen"] == *own)) {
+            return Some(tr!("监听地址 {}", "listens at {}", open["listen"]));
+        }
+        if self.template["inbounds"].as_array().into_iter().flatten().any(|i| i["set_system_proxy"] == true) {
+            return Some("set_system_proxy".into());
+        }
         if let Some(key) = file_key(&self.template) {
             return Some(key.to_owned());
         }
@@ -270,6 +278,8 @@ mod tests {
         assert!(push("outbounds", json!({ "type": "tor", "tag": "x", "executable_path": "/bin/x" })).is_some());
         assert!(push("inbounds", json!({ "type": "http", "tls": { "key_path": "/x" } })).is_some());
         assert!(with(&|t| t["services"] = json!([])).is_some());
+        assert!(with(&|t| t["inbounds"][0]["listen"] = json!("0.0.0.0")).is_some());
+        assert!(with(&|t| t["inbounds"][0]["set_system_proxy"] = json!(true)).is_some());
         let hosts = json!({ "type": "hosts", "tag": "x", "path": ["/etc/hosts"] });
         assert!(with(&|t| t["dns"]["servers"].as_array_mut().unwrap().push(hosts.clone())).is_some());
         // Nor do nodes get by that a subscription could not bring, and chains and plain ones do.

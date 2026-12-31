@@ -6,6 +6,7 @@ import { type Native, backend, connection, node } from "./stand-in";
 import { siteOf } from "./src/domains";
 import { isEnough } from "./src/global-keys";
 import { arrange, orderOf } from "./src/groups";
+import { partsOf, patternOf } from "./src/policies";
 import { matches } from "./src/search";
 import { t } from "./src/i18n";
 import { PLACES } from "./src/setting-places";
@@ -2340,6 +2341,80 @@ test("ends only the editor whose change is made", async () => {
   await app.clock!.runFor(1000);
   expect(app.layout("id:edit-note")).not.toBeNull();
   expect(state.rules.length).toBe(3);
+});
+
+test("keeps the editor of a rule when others come before it", async () => {
+  const { state, options } = backend();
+  const [first, second, last] = state.rules as [
+    (typeof state.rules)[0],
+    (typeof state.rules)[0],
+    (typeof state.rules)[0],
+  ];
+  state.rules = [{ ...first, key: '0:{"a"}' }, { ...second, key: '1:{"cn"}' }, last];
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-rules");
+  await app.press("id:more-cn");
+  await app.press("role:menuitem[修改备注…]");
+  await app.waitFor("id:edit-note");
+  await app.type("id:edit-note", "typed");
+  state.rules = [{ ...second, key: '0:{"cn"}' }, last];
+  await app.press("id:page-logs");
+  await app.press("id:page-rules");
+  await app.waitUntil(() => app.layout("id:more-a.example") === null);
+  expect(app.value("id:edit-note")).toBe("typed");
+  await app.press("id:save-edit");
+  await app.waitUntil(() => state.rules[0]!.note === "typed");
+  await app.waitUntil(() => app.layout("id:edit-note") === null);
+});
+
+test("leaves the form of another subscription open once one is saved", async () => {
+  const { state, options } = backend();
+  state.subscriptions.push({ ...state.subscriptions[0]!, id: "b", name: "B" });
+  let goOn = () => {};
+  const native: Native = {
+    ...options.modules["app-native"],
+    "Subscriptions.edit": () => new Promise<void>((done) => (goOn = done)),
+  };
+  const app = await open("./src/Preview.tsx", { ...options, modules: { ...options.modules, "app-native": native } });
+  await app.press("id:page-subscriptions");
+  await app.press("id:subscription-more-A");
+  await app.press("role:menuitem[编辑…]");
+  await app.clock!.runFor(300);
+  await app.type("id:edit-name", "2");
+  await app.press("id:save-edit");
+  app.onDialog(() => "放弃修改");
+  await app.press("id:subscription-more-B");
+  await app.press("role:menuitem[编辑…]");
+  await app.clock!.runFor(300);
+  await app.type("id:edit-name", "3");
+  const typed = app.value("id:edit-name");
+  goOn();
+  await app.clock!.runFor(1000);
+  expect(app.value("id:edit-name")).toBe(typed);
+});
+
+test("leaves the case of a filter from another app alone", () => {
+  const kept = (pattern: string) => patternOf(partsOf(pattern));
+  for (const pattern of ["US|美国", "(?i)iplc", ""]) expect(kept(pattern)).toBe(pattern);
+  expect(patternOf({ ...partsOf("US"), regions: ["HK"] }).startsWith("(?i)")).toBe(true);
+  // What the user types takes either case.
+  expect(patternOf({ ...partsOf(""), keyword: "iplc" })).toBe("(?i)iplc");
+});
+
+test("tells when nothing could start at login", async () => {
+  const { state, options } = backend();
+  state.settings.autoStart = true;
+  const told: { title: string; body: string }[] = [];
+  const nsh = { "Notifications.show": (n: (typeof told)[number]) => void told.push(n) };
+  const native: Native = {
+    ...options.modules["app-native"],
+    "Kernel.cleanUp": () => {
+      throw new Error("无法结束上次残留的内核");
+    },
+  };
+  const app = await open("./App.tsx", { ...options, modules: { ...options.modules, "app-native": native, nsh } });
+  await app.waitUntil(() => told.length === 1);
+  expect(told[0]).toMatchObject({ title: "代理没有启动", body: "现在直接上网，不经过节点。无法结束上次残留的内核" });
 });
 
 test("tells what cannot be read, and not that there is nothing", async () => {

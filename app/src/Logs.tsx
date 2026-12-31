@@ -164,7 +164,8 @@ function menu(line: LogLine): MenuItem[] {
     {
       label: t("logs.minute"),
       disabled: !line.time,
-      onSelect: () => showLog(`${line.date} ${line.time.slice(0, 5)}`),
+      // With the colon after the minute: `19:18` is in `08:19:18` too.
+      onSelect: () => showLog(`${line.date} ${line.time.slice(0, 6)}`),
     },
     { type: "separator" },
     { label: t("logs.copyLine"), onSelect: () => void Clipboard.writeText(asText(line)) },

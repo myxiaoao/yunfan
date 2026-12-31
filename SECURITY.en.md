@@ -12,7 +12,7 @@ Only the latest version gets security fixes.
 
 TUN mode and rules by app need a kernel that runs as root. Once authorized, the kernel’s file belongs to `root:admin` and has the mode `4750` (setuid).
 
-This means that **every program that runs under an administrator account of this Mac can run this kernel as root, with any config**. A sing-box config can read and write files, so in effect these programs can become root without a password. Yunfan only asks for the password when you choose “Authorize…”, turn on TUN mode, update or revoke an authorized kernel, or turn the gateway on or off. The permission stays, also after you turn off TUN mode. If you do not accept this risk, only use the system proxy and do not authorize the kernel.
+This means that **every program that runs under an administrator account of this Mac can run this kernel as root, with any config**. A sing-box config can read and write files, so in effect these programs can become root without a password. Yunfan only asks for the password when you choose “Authorize…”, turn on TUN mode, update or revoke an authorized kernel, or turn the gateway on or off. The permission stays, also after you turn off TUN mode. Only administrators can run the kernel with it, so a standard account cannot authorize it. If you do not accept this risk, only use the system proxy and do not authorize the kernel.
 
 When you no longer need it, choose “Revoke…” in “Settings → Kernel & Nodes”. This turns off TUN mode, and rules by app no longer work. Do this before you uninstall Yunfan too, or this kernel stays in the data folder. If the app is gone already, run this in the terminal:
 

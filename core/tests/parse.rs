@@ -203,8 +203,42 @@ fn singbox_takes_only_proxies() {
             {"type":"selector","tag":"s","outbounds":["n"]},{"type":"trojan","tag":"n","server":"h","server_port":1,"password":"p"}]}"#,
     )
     .unwrap();
-    assert_eq!(nodes.len(), 1);
-    assert_eq!(nodes[0].name, "n");
+    let shown: Vec<_> = nodes.iter().map(|n| (n.name.as_str(), n.outbound.clone().err())).collect();
+    assert_eq!(shown, [("t", Some("不支持 \"tor\" 协议".into())), ("n", None)]);
+}
+
+#[test]
+fn singbox_says_which_nodes_are_of_no_use() {
+    let nodes = parse(
+        r#"{"outbounds":[{"type":"trojan","tag":"a","server":"h","server_port":1,"password":"p","shadow_tls":"x"}],
+            "endpoints":[{"type":"wireguard","tag":"w"}]}"#,
+    )
+    .unwrap();
+    let why: Vec<_> = nodes.iter().map(|n| n.outbound.clone().unwrap_err()).collect();
+    assert_eq!(why, ["ShadowTLS 的设置无效", "不支持 \"wireguard\" 协议"]);
+}
+
+#[test]
+fn drops_no_option_in_silence() {
+    let node = |more: &str| {
+        let text = format!("proxies:\n  - {{name: n, server: a.example, port: 443, password: p, {more}}}");
+        parse(&text).unwrap().remove(0).outbound
+    };
+    assert_eq!(node("type: socks5, username: u, tls: true").unwrap_err(), "不支持 SOCKS5 over TLS");
+    assert!(node("type: socks5, username: u").is_ok());
+    assert_eq!(node("type: trojan, ss-opts: {enabled: true, method: x}").unwrap_err(), "不支持 Trojan 的 ss-opts");
+    assert_eq!(node("type: hysteria2, ca: ./ca.pem").unwrap_err(), "不支持读取本机的证书文件");
+    assert_eq!(node("type: hysteria2, ca-str: CERT").unwrap()["tls"]["certificate"], "CERT");
+}
+
+#[test]
+fn websocket_asks_for_no_other_http() {
+    let node = |network: &str| {
+        let link = format!("vless://u@v.example:443?security=tls&type={network}&path=%2Fp&alpn=h2,http/1.1#n");
+        parse(&link).unwrap().remove(0).outbound.unwrap()["tls"].get("alpn").cloned()
+    };
+    assert_eq!((node("ws"), node("httpupgrade")), (None, None));
+    assert_eq!(node("grpc"), Some(json!(["h2", "http/1.1"])));
 }
 
 #[test]

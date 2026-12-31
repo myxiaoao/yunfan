@@ -47,6 +47,15 @@ pub fn take_proxy(dir: &Path, port: u16, bypass: &[String]) -> Result<()> {
     take_proxy_by(&run, dir, port, bypass)
 }
 
+/// The same as it was, for the services that are there only since; whether there were any.
+pub fn take_new_proxy(dir: &Path) -> Result<bool> {
+    let lock = hold(dir)?;
+    own(&lock)?;
+    let Some(mut taken) = proxy(dir) else { return Ok(false) };
+    let keep = |taken: &Taken| write_private(&dir.join(PROXY_FILE), &serde_json::to_vec(taken)?);
+    system_proxy::take_new(&run, &mut taken, keep)
+}
+
 fn take_proxy_by(run: Tool, dir: &Path, port: u16, bypass: &[String]) -> Result<()> {
     let lock = hold(dir)?;
     own(&lock)?;

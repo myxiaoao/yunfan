@@ -33,6 +33,8 @@ export interface Draft {
   /** Places, as two letters each. A node of any of them, or one that `keyword` finds, is in. */
   regions: string[];
   keyword: string;
+  /** Whether `keyword` minds the case, as one from another app can. */
+  mindsCase: boolean;
   subscriptions: string[];
   /** Where the nodes were found to come out, as two letters each. */
   countries: string[];
@@ -50,6 +52,7 @@ const NEW: Draft = {
   hasNodes: true,
   regions: [],
   keyword: "",
+  mindsCase: false,
   subscriptions: [],
   countries: [],
   services: [],
@@ -69,14 +72,16 @@ const [policyProblem, setPolicyProblem] = state<{ inDraft: boolean; text: string
 export { candidates, policyProblem, savingPolicy };
 
 /** The filter of a draft as the kernel's config has it. */
-export function patternOf(of: Pick<Draft, "regions" | "keyword">): string {
+export function patternOf(of: Pick<Draft, "regions" | "keyword" | "mindsCase">): string {
   const places = REGIONS.filter((r) => of.regions.includes(r.country)).map((r) => r.pattern);
   const all = [...places, of.keyword.trim()].filter((p) => p !== "").join("|");
-  return all && !all.startsWith("(?i)") ? ANY_CASE + all : all;
+  // The places are written in small letters.
+  const minds = of.mindsCase && places.length === 0;
+  return all && !minds && !all.startsWith(ANY_CASE) ? ANY_CASE + all : all;
 }
 
 /** The places of a filter, and what is left of it. */
-export function partsOf(pattern: string): Pick<Draft, "regions" | "keyword"> {
+export function partsOf(pattern: string): Pick<Draft, "regions" | "keyword" | "mindsCase"> {
   let rest = pattern.startsWith(ANY_CASE) ? pattern.slice(ANY_CASE.length) : pattern;
   const regions: string[] = [];
   for (const { country, pattern: place } of REGIONS) {
@@ -85,7 +90,8 @@ export function partsOf(pattern: string): Pick<Draft, "regions" | "keyword"> {
     rest = rest.slice(place.length + 1);
   }
   // One that minds the case is the user's own, and stays as it is.
-  return { regions, keyword: pattern.startsWith(ANY_CASE) ? rest : pattern };
+  const mindsCase = pattern !== "" && !pattern.startsWith(ANY_CASE);
+  return mindsCase ? { regions: [], keyword: pattern, mindsCase } : { regions, keyword: rest, mindsCase };
 }
 
 /** Opens the editor for the group of this name, or for a new one. One with something changed in it is

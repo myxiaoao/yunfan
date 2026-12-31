@@ -46,6 +46,9 @@ fn outbound(p: &Value, protocol: &str) -> Convert<Value> {
         }
         "vless" => vless(p, &mut o)?,
         "trojan" | "anytls" => {
+            if flag(&p["ss-opts"], "enabled") {
+                return Err(tr!("不支持 Trojan 的 ss-opts", "ss-opts of Trojan are not supported"));
+            }
             o.insert("password".into(), json!(need(p, "password")?));
         }
         "hysteria" => hysteria(p, &mut o)?,
@@ -244,6 +247,10 @@ fn tuic(p: &Value, o: &mut Map<String, Value>) -> Convert<()> {
 
 fn tls(p: &Value, protocol: &str) -> Convert<Option<Value>> {
     let always = matches!(protocol, "trojan" | "hysteria" | "hysteria2" | "tuic" | "anytls" | "naive" | SHADOW_TLS);
+    // The kernel has none for it, and would send the password without.
+    if protocol == "socks5" && flag(p, "tls") {
+        return Err(tr!("不支持 SOCKS5 over TLS", "SOCKS5 over TLS is not supported"));
+    }
     if matches!(protocol, "ss" | "socks5" | "snell") || !(always || flag(p, "tls")) {
         return Ok(None);
     }
@@ -254,10 +261,15 @@ fn tls(p: &Value, protocol: &str) -> Convert<Option<Value>> {
     if flag(&p["ech-opts"], "enable") {
         return Err(tr!("暂不支持 ECH", "ECH is not supported yet"));
     }
+    if text(p, "ca").is_some() {
+        return Err(tr!("不支持读取本机的证书文件", "certificate files of this Mac are not supported"));
+    }
     let mut t = Map::new();
     t.insert("enabled".into(), json!(true));
+    put(&mut t, "certificate", text(p, "ca-str").or_else(|| text(p, "ca_str")));
     // Other clients take the name from there too: the server alone is often a mere address.
-    let is_behind_host = matches!(protocol, "vmess" | "vless") && text(p, "network").as_deref() == Some("ws");
+    let is_websocket = text(p, "network").as_deref() == Some("ws");
+    let is_behind_host = matches!(protocol, "vmess" | "vless") && is_websocket;
     let host = || header(&p["ws-opts"], "Host").filter(|_| is_behind_host);
     put(&mut t, "server_name", text(p, "sni").or_else(|| text(p, "servername")).or_else(host));
     put(&mut t, "insecure", flag(p, "skip-cert-verify").then_some(true));
@@ -266,7 +278,9 @@ fn tls(p: &Value, protocol: &str) -> Convert<Option<Value>> {
     if protocol == "naive" {
         return Ok(Some(Value::Object(t)));
     }
-    let alpn = p.get("alpn").filter(|a| a.as_array().is_some_and(|a| !a.is_empty())).cloned();
+    // WebSocket begins in HTTP/1.1, which the kernel asks for by itself. Some panels name `h2` first all the same, and
+    // a server that takes it understands nothing of what follows.
+    let alpn = p.get("alpn").filter(|a| !is_websocket && a.as_array().is_some_and(|a| !a.is_empty())).cloned();
     // Other clients ask a TUIC server for this one, and it refuses who asks for none.
     put(&mut t, "alpn", alpn.or_else(|| (protocol == "tuic").then(|| json!(["h3"]))));
 

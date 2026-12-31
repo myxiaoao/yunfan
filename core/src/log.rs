@@ -263,10 +263,12 @@ fn keep_problems(dir: &Path) -> Result<()> {
 /// A text without what gives access: people paste logs where others read them. Of a web address only
 /// the host stays, as the rest of a subscription's is its password.
 pub fn hide(text: &str) -> String {
-    static SECRETS: LazyLock<[(Regex, &str); 4]> = LazyLock::new(|| {
+    static SECRETS: LazyLock<[(Regex, &str); 5]> = LazyLock::new(|| {
         [
-            (r"(\b[a-z][a-z0-9+.-]*://)[^\s/@]+@", "$1…@"),
-            (r#"(\bhttps?://[^\s/"'?]+)[/?][^\s"'/?][^\s"']*"#, "$1/…"),
+            (r"(?i)(\b[a-z][a-z0-9+.-]*://)[^\s/@]+@", "$1…@"),
+            // Of a node the password may have a slash in it. In the address of a page an `@` can come later, too.
+            (r"(?i)(\b(?!https?:)[a-z][a-z0-9+.-]*://)[^\s@]+@", "$1…@"),
+            (r#"(?i)(\bhttps?://[^\s/"'?#]+)[/?#][^\s"']+"#, "$1/…"),
             (r"(?i)\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b", "…"),
             (r#"(?i)\b((?:password|passwd|token|secret|uuid|private_key|auth)["']?\s*[=:]\s*["']?)[^\s"',&]+"#, "$1…"),
         ]
@@ -401,7 +403,12 @@ mod tests {
         for (text, shown) in [
             (r#"Get "https://a.example/s/abc?t=1": EOF"#, r#"Get "https://a.example/…": EOF"#),
             ("https://a.example?token=1 failed", "https://a.example/… failed"),
+            ("https://a.example:2096/?key=abc", "https://a.example:2096/…"),
+            ("https://a.example//s/abc", "https://a.example/…"),
+            ("HTTPS://A.example/s/abc", "HTTPS://A.example/…"),
+            ("https://a.example/@me", "https://a.example/…"),
             ("socks5://me:pw@a.example:1080", "socks5://…@a.example:1080"),
+            ("trojan://p/w@a.example:1080", "trojan://…@a.example:1080"),
             ("user 01234567-89ab-cdef-0123-456789abcdef unknown", "user … unknown"),
             (r#"{"password": "pw", "port": 1}"#, r#"{"password": "…", "port": 1}"#),
         ] {

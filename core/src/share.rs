@@ -1,5 +1,6 @@
 //! What goes from one device to another as a QR code: the link of a node or of a subscription.
 
+use crate::chain;
 use crate::parse::{self, Node};
 use crate::tr;
 use anyhow::{Context, Result, anyhow, bail};
@@ -27,12 +28,18 @@ const EXTRAS: [&str; 11] = [
     "heartbeat",
     "zero_rtt_handshake",
 ];
+/// The kinds [`write`] knows.
+const SHARED: [&str; 9] = ["anytls", "http", "hysteria2", "shadowsocks", "socks", "trojan", "tuic", "vless", "vmess"];
 /// The light edge a reader needs around a code, in modules.
 const EDGE: i32 = 4;
 
 /// The share link of a node, as other apps read it.
 pub fn link(node: &Node) -> Result<String> {
     let outbound = node.outbound.as_ref().map_err(|issue| anyhow!("{issue}"))?;
+    // One made of two others is no kind of its own.
+    if chain::ends(outbound).is_none() && !SHARED.contains(&outbound["type"].as_str().unwrap_or_default()) {
+        bail!(tr!("暂不支持分享 {} 节点", "Sharing {} nodes is not supported yet", node.protocol));
+    }
     let link = write(outbound, &node.name).filter(|link| {
         // What a link cannot say would be missing on the other device, and nobody there would know why.
         let back = parse::parse(link).ok().and_then(|mut nodes| nodes.pop()).filter(|n| n.name == node.name);

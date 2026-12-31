@@ -26,8 +26,8 @@ pub fn keep(dir: &Path) -> anyhow::Result<()> {
 pub fn take(dir: &Path, backup: &Backup) -> anyhow::Result<()> {
     if let Some(what) = backup.stranger() {
         bail!(tr!(
-            "没有导入：文件里有云帆不会写入的内容（{what}），它可能让内核运行程序或读取本机文件",
-            "Not imported: the file has something Yunfan never writes ({what}). It could have the kernel run a program or read files of this Mac"
+            "没有导入：文件里有云帆不会写入的内容（{what}），它可能让内核运行程序、读取本机文件，或向其他设备开放",
+            "Not imported: the file has something Yunfan never writes ({what}). It could have the kernel run a program, read files of this Mac, or let other devices in"
         ));
     }
     rules::restore(dir, backup)

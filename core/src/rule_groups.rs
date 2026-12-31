@@ -106,6 +106,10 @@ pub fn edit(template: &mut Value, name: &str, new_name: &str, detail: &str) -> R
     if new_name != name && list(template).iter().any(|g| g.name == new_name) {
         bail!(tr!("已有同名分组：{new_name}", "There already is a group of this name: {new_name}"));
     }
+    if new_name != name {
+        // An earlier group of this name may have been paused.
+        set_on(template, new_name, true)?;
+    }
     for rule in rules_mut(template)?.iter_mut().filter(|r| r[GROUP] == name) {
         write(rule, GROUP, new_name);
     }

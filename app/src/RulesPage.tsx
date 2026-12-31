@@ -11,7 +11,7 @@ import { importing, importProblem, isShipped, lookAtShipped, report } from "./im
 import { rulesView } from "./navigation";
 import { PageBar } from "./PageBar";
 import { ProgramsPage } from "./ProgramsPage";
-import { EditGroupRow, EditRuleRow, isEdited, NewGroupRow } from "./RuleEditors";
+import { EditGroupRow, EditRuleRow, isEdited, NewGroupRow, ruleId } from "./RuleEditors";
 import { AddForm, Lookup, only, panel, search, type Panel } from "./RulePanels";
 import { RuleRow } from "./RuleRow";
 import { RuleSetsPage } from "./RuleSetsPage";
@@ -252,7 +252,7 @@ async function askToClearHits() {
 /** A rule, or in its place what changes it. `still` is one among those a search found, which has no place
  * to move to: its neighbours in the list are not those it is beside. */
 function RuleItem(props: { of: Rule; still: boolean }) {
-  const isEditedAs = (what: "rule" | "new-group") => isEdited(what, props.of.key);
+  const isEditedAs = (what: "rule" | "new-group") => isEdited(what, ruleId(props.of.key));
   return (
     <If
       when={isEditedAs("rule")}

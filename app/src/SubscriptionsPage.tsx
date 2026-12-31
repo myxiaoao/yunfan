@@ -573,13 +573,15 @@ function EditForm(props: { of: Subscription }) {
   const now = () => edit.now() ?? { name: "", added: "" };
   onEscape(() => void edit.leave());
   const working = () => busy().includes(props.of.id);
-  const change = async () => {
-    const { id, manual } = props.of;
-    await Subscriptions.edit(id, now().name, manual ? null : now().added || null);
-    if (manual && now().added.trim()) await Subscriptions.addNodes(id, now().added);
-  };
   const save = async () => {
-    if (await act(props.of.id, change)) edit.close();
+    const { id, manual } = props.of;
+    const { name, added } = now();
+    const change = async () => {
+      await Subscriptions.edit(id, name, manual ? null : added || null);
+      if (manual && added.trim()) await Subscriptions.addNodes(id, added);
+    };
+    // Another may be open by then, with something typed in it.
+    if ((await act(id, change)) && edit.now()?.id === id) edit.close();
   };
   return (
     <View class="flex-row items-start gap-2">

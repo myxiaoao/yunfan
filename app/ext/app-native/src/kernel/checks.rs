@@ -83,7 +83,7 @@ pub fn visit(dir: &Path, address: &str) -> anyhow::Result<Visited> {
 pub fn check_port(dir: &Path, wanted: u16) -> anyhow::Result<()> {
     let template = load_template(dir)?;
     let is_own = options::port(&template) == Some(wanted) || ports::list(&template).iter().any(|p| p.port == wanted);
-    if !is_own && TcpListener::bind(("127.0.0.1", wanted)).is_err() {
+    if !is_own && core_lib::process::is_listened(wanted) {
         bail!(tr!(
             "端口 {wanted} 已被 {} 占用",
             "Port {wanted} is used by {}",

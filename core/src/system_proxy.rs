@@ -111,13 +111,30 @@ pub(crate) fn take(
     }
     taken.bypass = bypass.to_vec();
     keep(taken)?;
-    for service in &services {
-        for kind in KINDS {
-            run(&[&format!("-set{kind}"), service, HOST, &port.to_string()])?;
-        }
-        set_bypass(run, service, bypass)?;
+    services.iter().try_for_each(|service| lead(run, service, port, bypass))
+}
+
+/// The same for the services that came since, and leaves the others alone: what they have now somebody chose. Whether
+/// there were any.
+pub(crate) fn take_new(run: Tool, taken: &mut Taken, keep: impl Fn(&Taken) -> Result<()>) -> Result<bool> {
+    let Some(port) = taken.ports.last().copied() else { return Ok(false) };
+    let mut services = parse_services(&run(&["-listallnetworkservices"])?, false);
+    services.retain(|name| !taken.before.contains_key(name));
+    for name in &services {
+        taken.before.insert(name.clone(), read(run, name)?);
     }
-    Ok(())
+    if !services.is_empty() {
+        keep(taken)?;
+    }
+    services.iter().try_for_each(|service| lead(run, service, port, &taken.bypass))?;
+    Ok(!services.is_empty())
+}
+
+fn lead(run: Tool, service: &str, port: u16, bypass: &[String]) -> Result<()> {
+    for kind in KINDS {
+        run(&[&format!("-set{kind}"), service, HOST, &port.to_string()])?;
+    }
+    set_bypass(run, service, bypass)
 }
 
 /// Gives back what there was where it still is ours: the user may have set another since. What was given
@@ -320,6 +337,24 @@ mod tests {
         give_back(&run, &mut taken).unwrap();
         assert_eq!(now("USB"), before["USB"].1);
         assert!(!is_left(&taken));
+    }
+
+    #[test]
+    fn takes_a_service_that_came_later() {
+        let mac = Mac(Mutex::new([("Wi-Fi".to_owned(), (true, Service::default()))].into()));
+        let run = |args: &[&str]| mac.run(args);
+        let mut taken = Taken::default();
+        take(&run, 7890, &["*.local".into()], &mut taken, |_| Ok(())).unwrap();
+        assert!(!take_new(&run, &mut taken, |_| Ok(())).unwrap());
+        run(&["-setwebproxy", "Wi-Fi", "other.example", "1"]).unwrap();
+        mac.0.lock().unwrap().insert("USB".into(), (true, Service::default()));
+        assert!(take_new(&run, &mut taken, |_| Ok(())).unwrap());
+        let server = |name: &str| mac.0.lock().unwrap()[name].1.proxies[0].clone();
+        assert_eq!((server("USB").server.as_str(), server("USB").port), (HOST, 7890));
+        // What another program set stays.
+        assert_eq!(server("Wi-Fi").server, "other.example");
+        give_back(&run, &mut taken).unwrap();
+        assert!(!server("USB").is_on && !is_left(&taken));
     }
 
     #[test]

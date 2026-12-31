@@ -3,9 +3,7 @@
 use crate::{journal, kernel, settings};
 use anyhow::bail;
 use core_lib::lan::{self, Login, Share};
-use core_lib::tr;
-use std::io::ErrorKind;
-use std::net::UdpSocket;
+use core_lib::{process, tr};
 use std::path::Path;
 use std::process::Command;
 
@@ -63,8 +61,7 @@ pub fn set_login(dir: &Path, user: &str, password: &str) -> anyhow::Result<()> {
 
 /// The kernel would not start with a port that another program has.
 fn check_dns_port() -> anyhow::Result<()> {
-    let is_taken = |a| UdpSocket::bind((a, 53)).is_err_and(|e| e.kind() == ErrorKind::AddrInUse);
-    if lan::addresses().into_iter().any(is_taken) {
+    if process::is_name_port_used() {
         bail!(tr!(
             "DNS 端口 53 已被其他软件占用，例如“互联网共享”",
             "Another app uses DNS port 53, such as Internet Sharing"

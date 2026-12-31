@@ -7,7 +7,7 @@ use crate::tr;
 use anyhow::{Context, Result, bail};
 use std::fs::{self, File};
 use std::io::Read;
-use std::net::TcpListener;
+use std::net::{Ipv4Addr, TcpListener};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
@@ -109,22 +109,42 @@ fn footprint(id: u32) -> Option<u64> {
 /// Whether a program has this port, for TCP or UDP. Those of root count too, which `lsof` does not tell a user of, and
 /// `netstat` leaves TCP out when an app asks it.
 pub fn is_used(port: u16) -> bool {
-    [libc::SOCK_STREAM, libc::SOCK_DGRAM].into_iter().any(|kind| {
-        // SAFETY: the address is a whole one of the size given, and the socket is closed here. It never listens.
-        unsafe {
-            let socket = libc::socket(libc::AF_INET, kind, 0);
-            if socket < 0 {
-                return false;
-            }
-            let mut address: libc::sockaddr_in = std::mem::zeroed();
-            (address.sin_family, address.sin_port) = (libc::AF_INET as libc::sa_family_t, port.to_be());
-            let size = size_of::<libc::sockaddr_in>() as libc::socklen_t;
-            let is_taken = libc::bind(socket, (&raw const address).cast(), size) != 0
-                && std::io::Error::last_os_error().kind() == std::io::ErrorKind::AddrInUse;
-            libc::close(socket);
-            is_taken
+    [libc::SOCK_STREAM, libc::SOCK_DGRAM].into_iter().any(|kind| is_taken(kind, Ipv4Addr::UNSPECIFIED, port, false))
+}
+
+/// Whether a program listens where one for this Mac only would, or at all addresses. The system lets both be, and then
+/// gives the first what is for the second. A connection that just ended does not count.
+pub fn is_listened(port: u16) -> bool {
+    let all = [Ipv4Addr::LOCALHOST, Ipv4Addr::UNSPECIFIED];
+    all.into_iter().any(|address| is_taken(libc::SOCK_STREAM, address, port, true))
+}
+
+/// Whether a program answers names at all addresses. A user may not ask for a port as low as this at a single one.
+pub fn is_name_port_used() -> bool {
+    is_taken(libc::SOCK_DGRAM, Ipv4Addr::UNSPECIFIED, 53, true)
+}
+
+/// Whether the port cannot be had there. With `shares` others may have it at other addresses.
+fn is_taken(kind: libc::c_int, at: Ipv4Addr, port: u16, shares: bool) -> bool {
+    // SAFETY: the address and the option are whole ones of the sizes given, and the socket is closed here. It never
+    // listens.
+    unsafe {
+        let socket = libc::socket(libc::AF_INET, kind, 0);
+        if socket < 0 {
+            return false;
         }
-    })
+        let shares = libc::c_int::from(shares);
+        let size = size_of::<libc::c_int>() as libc::socklen_t;
+        libc::setsockopt(socket, libc::SOL_SOCKET, libc::SO_REUSEADDR, (&raw const shares).cast(), size);
+        let mut address: libc::sockaddr_in = std::mem::zeroed();
+        (address.sin_family, address.sin_port) = (libc::AF_INET as libc::sa_family_t, port.to_be());
+        address.sin_addr.s_addr = u32::from(at).to_be();
+        let size = size_of::<libc::sockaddr_in>() as libc::socklen_t;
+        let is_taken = libc::bind(socket, (&raw const address).cast(), size) != 0
+            && std::io::Error::last_os_error().kind() == std::io::ErrorKind::AddrInUse;
+        libc::close(socket);
+        is_taken
+    }
 }
 
 /// The program that listens at a port, as an app or a file. `None` also when it is another user's, of
@@ -214,10 +234,11 @@ mod tests {
     fn knows_a_port_that_is_used() {
         let port = |own: std::io::Result<std::net::SocketAddr>| own.unwrap().port();
         // For this Mac only, for all, and without a connection.
-        let own = TcpListener::bind("127.0.0.1:0").unwrap();
-        assert!(is_used(port(own.local_addr())));
-        let all = TcpListener::bind("[::]:0").unwrap();
-        assert!(is_used(port(all.local_addr())));
+        for address in ["127.0.0.1:0", "0.0.0.0:0", "[::]:0"] {
+            let own = TcpListener::bind(address).unwrap();
+            let port = port(own.local_addr());
+            assert!(is_used(port) && is_listened(port), "{address}");
+        }
         let udp = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
         assert!(is_used(port(udp.local_addr())));
         // The other tests take ports too, and may get one that was just let go.
@@ -225,7 +246,7 @@ mod tests {
             let own = TcpListener::bind("127.0.0.1:0").unwrap();
             let free = port(own.local_addr());
             drop(own);
-            !is_used(free)
+            !is_used(free) && !is_listened(free)
         };
         assert!((0..20).any(is_free_again));
     }

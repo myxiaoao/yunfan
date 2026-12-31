@@ -15,6 +15,9 @@ const KEY: &str = "lan";
 pub(crate) const MARK: &str = "lan-";
 /// This Mac itself, which a system also reaches when it is asked for no address.
 pub(crate) const LOOPBACK: [&str; 4] = ["127.0.0.0/8", "0.0.0.0/8", "::1/128", "::/128"];
+/// IPv4 addresses as IPv6 writes them, `::ffff:127.0.0.1`. The kernel compares them as they are, and connects to them
+/// as the others.
+const MAPPED: &str = "::ffff:0:0/96";
 /// Where a device can be: private networks, and the address this Mac has on its own TUN.
 const PRIVATE: [&str; 5] = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "198.18.0.0/15"];
 
@@ -132,7 +135,7 @@ pub(crate) fn keep_out(config: &mut Value, guests: &Value, own: &Value) -> Resul
         look_up["server"] = json!(server);
     }
     // One that is known already, as that of the user's own names, stays.
-    let unknown = json!({ "ip_cidr": ["0.0.0.0/0", "::/0"], "invert": true });
+    let unknown = in_no_network();
     let steps = |conditions: Vec<Value>| {
         let what = if conditions.is_empty() {
             unknown.clone()
@@ -177,8 +180,15 @@ pub(crate) fn keep_out(config: &mut Value, guests: &Value, own: &Value) -> Resul
 /// This Mac as the devices of its networks could ask for it.
 pub(crate) fn itself() -> Value {
     let mut own = own_names();
-    own["ip_cidr"] = json!(LOOPBACK);
-    own
+    own["ip_cidr"] = LOOPBACK.iter().chain(&[MAPPED]).copied().collect();
+    // Whoever asks a proxy can write `::1%lo0`, and no network has an address with a zone.
+    let zoned = json!({ "type": "logical", "mode": "and", "rules": [{ "ip_version": 6 }, in_no_network()] });
+    json!({ "type": "logical", "mode": "or", "rules": [own, zoned] })
+}
+
+/// What has no address yet, or one with a zone.
+fn in_no_network() -> Value {
+    json!({ "ip_cidr": ["0.0.0.0/0", "::/0"], "invert": true })
 }
 
 /// The names this Mac has for itself.

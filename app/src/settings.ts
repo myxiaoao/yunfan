@@ -139,7 +139,10 @@ export async function open() {
     await read();
     if (settings().autoStart || (await kept())?.kernel) await toggle();
   } catch (e) {
-    setSettingsProblem({ of: "page", text: message(e) });
+    const text = message(e);
+    setSettingsProblem({ of: "page", text });
+    // Opened at login there is no window, and all traffic goes around the kernel.
+    if (!isRunning() && !focusedWindow()) notify(t("kernel.notStarted"), t("kernel.goesDirect") + text, "settings");
   }
 }
 

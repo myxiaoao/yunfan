@@ -61,8 +61,8 @@ trafficView.byProgram:
   zh: "按软件"
 
 trafficView.detail:
-  en: "Connections shorter than a second only count towards the total. Kept for 90 days, on this Mac only. Sites are never saved: they are counted for today, and gone when Yunfan quits."
-  zh: "不到一秒的连接只计入总量。数据保留 90 天，只存在这台电脑上。网站不保存，只统计今天的，退出云帆就清空。"
+  en: "Some connections of a few seconds only count towards the total. Kept for 90 days, on this Mac only. Sites are never saved: they are counted for today, and gone when Yunfan quits."
+  zh: "有些只有几秒的短连接只计入总量。数据保留 90 天，只存在这台电脑上。网站不保存，只统计今天的，退出云帆就清空。"
 
 trafficView.others:
   en: "%{count} others"

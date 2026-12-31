@@ -58,6 +58,8 @@ fn refuses_what_a_link_cannot_say() {
     assert!(link(&clash("password: p, disable-sni: true")).is_err());
     assert!(link(&clash("password: p, dialer-proxy: b")).is_err());
     assert_eq!(link(&clash("udp: true")).unwrap_err().to_string(), "缺少 password");
+    let snell = "proxies:\n  - {name: a, type: snell, server: a.example, port: 1, psk: p, version: 4}";
+    assert_eq!(link(&one(snell)).unwrap_err().to_string(), "暂不支持分享 snell 节点");
 }
 
 #[test]

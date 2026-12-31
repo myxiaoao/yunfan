@@ -129,6 +129,16 @@ fn a_paused_group_keeps_its_rules_and_does_not_count() {
     assert_eq!(t.get("paused_groups"), None);
     assert!(set_on(&mut t, "C", false).is_err());
 
+    // Also when it lost its rules one by one, and another group gets its name.
+    let mut other = template();
+    set_on(&mut other, "A", false).unwrap();
+    for name in ["a", "b"] {
+        let k = key(&other, name);
+        rules::remove(&mut other, &k).unwrap();
+    }
+    edit(&mut other, "B", "A", "").unwrap();
+    assert_eq!(counting(&other), "Ac Ad e ");
+
     // What takes the rest counts always, so it is in no paused group.
     let last = |t: &Value| rules::list(t).pop().unwrap().group;
     let k = key(&t, "e");

@@ -132,6 +132,27 @@ fn keeps_the_new_one_when_the_clock_was_put_back() {
 }
 
 #[test]
+fn takes_only_what_the_password_opens() {
+    let (url, files) = server();
+    let mut place = Place::default().changed(&url, "u", "p", "secret", Some(24)).unwrap();
+    place.put(&backup("A"), &Ways::default(), false).unwrap();
+    let copies = place.copies(&Ways::default()).unwrap();
+    // Whoever can write there could put their own rules in the place of the user's.
+    let foreign = "yunfan-0a1b2c3d-9900000000000.json";
+    files.lock().unwrap().insert(format!("/dav/yunfan/{foreign}"), serde_json::to_vec(&backup("X")).unwrap());
+    let why = |place: &Place, name: &str| format!("{:#}", place.get(name, &Ways::default()).unwrap_err());
+    assert_eq!(why(&place, foreign), "这个文件没有加密，不是云帆上传的备份");
+    // One from before the password was another.
+    let later = place.changed(&url, "u", "", "other", None).unwrap();
+    assert!(why(&later, &copies[0].name).starts_with("打不开这个备份。改过备份密码的话"));
+    // Forgotten and set up again, this Mac still knows its own.
+    let again = later.forgotten();
+    assert!(!again.is_set() && again.password.is_empty() && again.lock.is_empty());
+    let again = again.changed(&url, "u", "p", "secret", None).unwrap();
+    assert!(again.copies(&Ways::default()).unwrap().iter().any(|copy| copy.own));
+}
+
+#[test]
 fn learns_what_came_of_a_try() {
     let new = |hours, password: &str| {
         Place::default().changed("https://dav.example.com/a", "u", password, "l", Some(hours)).unwrap()

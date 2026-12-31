@@ -41,8 +41,8 @@ overview.rest:
   zh: "短连接"
 
 overview.restDetail:
-  en: "Connections shorter than a second: where they went is not counted."
-  zh: "不到一秒的连接，没有统计它们走哪里。"
+  en: "Connections that last a few seconds at most: where some of them went is not counted."
+  zh: "最多几秒的短连接，其中有些没有统计到走哪里。"
 
 overview.noTraffic:
   en: "No traffic today yet."
@@ -53,8 +53,8 @@ overview.programs:
   zh: "今天的软件"
 
 overview.tooShort:
-  en: "Only connections shorter than a second so far."
-  zh: "目前只有不到一秒的连接。"
+  en: "Only connections of a few seconds so far."
+  zh: "目前只有几秒的短连接。"
 
 overview.peak:
   en: "Peak %{rate}"

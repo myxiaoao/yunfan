@@ -1,6 +1,7 @@
 //! Stands before a port of the kernel and lets only so much through a second, which the kernel cannot do
 //! by itself. All connections of the port share what there is.
 
+use crate::process;
 use anyhow::Result;
 use std::io::{ErrorKind, Read, Write};
 use std::net::{Ipv4Addr, Shutdown, TcpListener, TcpStream};
@@ -65,6 +66,10 @@ pub struct Relay {
 impl Relay {
     /// Listens on `port` of this Mac for what goes to the kernel at `inner`.
     pub fn open(port: u16, inner: u16, limits: Limits) -> Result<Relay> {
+        // Next to one that listens at all addresses it would get what is for that.
+        if port != 0 && process::is_listened(port) {
+            return Err(std::io::Error::from(ErrorKind::AddrInUse).into());
+        }
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port))?;
         let relay = Relay { port, down: Arc::default(), up: Arc::default(), has_ended: Arc::default() };
         relay.set(limits);

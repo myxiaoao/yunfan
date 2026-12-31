@@ -128,6 +128,7 @@ export function openNews(id: string) {
   if (id === "app-update") return openSettings("general", "settingsPage.about");
   if (id === "webdav") return openSettings("tools", "settingsPage.data");
   if (id === "settings") return openSettings("network");
+  if (id === "gateway") return openSettings("sharing", "lanGroup.title");
   if (id.startsWith("tailscale")) return openSettings("tailscale");
   if (id === "rule-sets") {
     setRulesView("sets");

@@ -439,12 +439,20 @@ pub fn remove(template: &mut Value, key: &str) -> Result<()> {
     Ok(())
 }
 
-/// Puts back a rule that was removed, where its key says it was.
+/// Puts back a rule that was removed, where its key says it was. Others may have come or gone before it since, so
+/// not into the middle of another group, and rather next to those of its own.
 pub fn put_back(template: &mut Value, key: &str) -> Result<()> {
     let removed = key.split_once(':').and_then(|(i, rule)| Some((i.parse().ok()?, serde_json::from_str(rule).ok()?)));
     let (index, rule): (usize, Value) = removed.context(tr!("无法撤销", "Cannot undo this"))?;
     let rules = rules_mut(template)?;
-    rules.insert(index.min(rules.len()), rule);
+    let group = |at: Option<usize>| at.and_then(|at| rules.get(at)).map(|r| &r[GROUP]).filter(|g| g.is_string());
+    let own = Some(&rule[GROUP]).filter(|g| g.is_string());
+    let around = |at: usize| (group(at.checked_sub(1)), group(Some(at)));
+    let splits = |at: &usize| matches!(around(*at), (Some(a), Some(b)) if a == b && own != Some(a));
+    let is_apart = |at: usize| own.is_some() && around(at).0 != own && around(at).1 != own;
+    let places = (0..=rules.len()).filter(|at| !splits(at));
+    let place = places.min_by_key(|at| (at.abs_diff(index), is_apart(*at))).unwrap_or(rules.len());
+    rules.insert(place, rule);
     Ok(())
 }
 

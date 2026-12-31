@@ -83,6 +83,7 @@ function Value(props: { name: string; value: string; note?: string }) {
   const copy = async () => {
     await Clipboard.writeText(props.value);
     copied.set(true);
+    setTimeout(() => copied.set(false), 1500);
   };
   return (
     <View class="min-h-7 flex-row items-center gap-3">

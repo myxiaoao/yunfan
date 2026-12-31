@@ -185,7 +185,8 @@ fn forget() {
 fn enter(dir: &Path, network: &str) -> anyhow::Result<()> {
     let settings = settings::load(dir)?;
     let key = format!("{} {network}", settings.tailscale_server);
-    if network.is_empty() || settings.tailscale_network == key {
+    // Some servers give theirs no name. One that has it keeps it when the kernel does not tell it for once.
+    if settings.tailscale_network == key || (network.is_empty() && !settings.tailscale_network.is_empty()) {
         return Ok(());
     }
     if !settings.tailscale_network.is_empty() {
