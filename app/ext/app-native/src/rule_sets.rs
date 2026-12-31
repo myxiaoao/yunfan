@@ -34,13 +34,18 @@ pub fn set_url(dir: &Path, name: &str, url: &str) -> anyhow::Result<()> {
 
 /// Downloads these sets of `template`, and fails when one does not come.
 pub fn download(dir: &Path, template: &Value, names: &[String]) -> anyhow::Result<()> {
-    let _update = lock(&UPDATE);
-    rule_sets::update(template, dir, names, &kernel::downloader()?, &binary(dir))?;
+    fetch(dir, template, names, &kernel::downloader()?)?;
     let wanted = rule_sets::list(template, dir).into_iter().filter(|s| names.contains(&s.name));
     match wanted.filter_map(|s| s.state.error).next() {
         Some(error) => bail!(error),
         None => Ok(()),
     }
+}
+
+/// Downloads these sets of `template`. Failures are kept in their state, which all of them share: one at a time.
+pub fn fetch(dir: &Path, template: &Value, names: &[String], agent: &ureq::Agent) -> anyhow::Result<()> {
+    let _update = lock(&UPDATE);
+    rule_sets::update(template, dir, names, agent, &binary(dir)).map(drop)
 }
 
 /// Adds a rule for each of these sets, by name and address, and those sets that are not there yet. All in
@@ -76,6 +81,10 @@ pub fn update(dir: &Path, wanted: impl Fn(&RuleSet) -> bool) -> anyhow::Result<b
     if rule_sets::update(&load_template(dir)?, dir, &names, &kernel::downloader()?, &binary(dir))? {
         kernel::apply(dir)?;
     }
+    let _ = journal::failed(
+        &tr!("没有清理不用的规则集文件", "Could not remove files of rule sets that are gone"),
+        rule_sets::tidy(&load_template(dir)?, dir),
+    );
     let failed = list(dir)?.into_iter().filter(|s| names.contains(&s.name));
     let failed: Vec<_> = failed.filter_map(|s| Some((s.name, s.state.error?))).collect();
     journal::info(&tr!("更新了 {} 个规则集", "Updated rule sets: {}", names.len() - failed.len()));

@@ -386,6 +386,30 @@ pub fn update(template: &Value, dir: &Path, names: &[String], agent: &ureq::Agen
     Ok(is_new.into_inner().unwrap_or_default())
 }
 
+/// Takes out the files that no set of the template has had for a while. One that was just downloaded may be for a set
+/// that is about to come, and the kernel still reads that of one that is about to go.
+pub fn tidy(template: &Value, dir: &Path) -> Result<()> {
+    const KEPT: Duration = Duration::from_secs(24 * 60 * 60);
+    let sets = template["route"]["rule_set"].as_array().into_iter().flatten();
+    let used: Vec<PathBuf> = sets.filter_map(remote_url).map(|url| file(dir, &url)).collect();
+    let folder = dir.join(FOLDER);
+    for entry in fs::read_dir(&folder)?.flatten() {
+        let path = entry.path();
+        let is_old = || Ok::<_, std::io::Error>(entry.metadata()?.modified()?.elapsed().is_ok_and(|age| age > KEPT));
+        if path.extension().is_some_and(|e| e == "srs") && !used.contains(&path) && is_old()? {
+            fs::remove_file(path)?;
+        }
+    }
+    let mut states = load(dir);
+    let before = states.len();
+    let is_used = |id: &String| used.iter().any(|path| path.file_stem().is_some_and(|stem| *stem == **id));
+    states.retain(|id, _| is_used(id) || folder.join(id).with_extension("srs").exists());
+    if states.len() < before {
+        write_private(&folder.join(STATE_FILE), &serde_json::to_vec_pretty(&states)?)?;
+    }
+    Ok(())
+}
+
 impl State {
     fn apply(&mut self, result: Result<Option<String>>) {
         self.tried = Some(now());
@@ -496,4 +520,37 @@ fn file(dir: &Path, url: &str) -> PathBuf {
 /// A name for the file of an address: names of sets may hold any character.
 pub(crate) fn id(url: &str) -> String {
     Sha256::digest(url).iter().take(8).map(|b| format!("{b:02x}")).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn takes_out_the_files_of_sets_that_are_gone() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut t = json!({ "outbounds": [], "route": { "rules": [], "rule_set": [] } });
+        add(&mut t, "kept", "https://a.example/kept.srs").unwrap();
+        let mut with_gone = t.clone();
+        add(&mut with_gone, "gone", "https://a.example/gone.srs").unwrap();
+        add(&mut with_gone, "new", "https://a.example/new.srs").unwrap();
+        let folder = dir.path().join("rule-sets");
+        fs::create_dir_all(&folder).unwrap();
+        let id = |name: &str| super::id(&format!("https://a.example/{name}.srs"));
+        let file = |name: &str| folder.join(id(name)).with_extension("srs");
+        let long_ago = std::time::SystemTime::now() - Duration::from_secs(2 * 24 * 60 * 60);
+        for (name, is_old) in [("kept", true), ("gone", true), ("new", false)] {
+            fs::write(file(name), "x").unwrap();
+            if is_old {
+                fs::File::options().write(true).open(file(name)).unwrap().set_modified(long_ago).unwrap();
+            }
+        }
+        let states = format!(r#"{{"{}":{{"failures":0}},"{}":{{"failures":0}}}}"#, id("kept"), id("gone"));
+        fs::write(folder.join("state.json"), states).unwrap();
+        tidy(&t, dir.path()).unwrap();
+        // One that just came may be for a set that is about to.
+        assert!(file("kept").exists() && !file("gone").exists() && file("new").exists());
+        let states = fs::read_to_string(folder.join("state.json")).unwrap();
+        assert!(states.contains(&id("kept")) && !states.contains(&id("gone")));
+    }
 }

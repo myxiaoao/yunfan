@@ -136,7 +136,7 @@ fn add(dir: &Path, from: &str, text: &str, takes_rest: bool) -> anyhow::Result<R
             "配置中有规则集，要先启动内核才能下载",
             "The config has rule sets. Start the kernel to download them"
         ))?;
-        rule_sets::update(&draft.template, dir, &planned.sets, &agent, &kernel::binary(dir))?;
+        crate::rule_sets::fetch(dir, &draft.template, &planned.sets, &agent)?;
     }
     let is_new = |s: &&Subscription| planned.subscriptions.contains(&s.name);
     let fetch = |s: &Subscription| (s.url.clone(), subscription::fetch(&s.url, &updates::ways()));
