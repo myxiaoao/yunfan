@@ -36,8 +36,8 @@ pub struct Facts<'a> {
     pub places: &'a Places,
     pub api: &'a Api,
     pub test: &'a TestEntry,
-    /// The config of the running kernel. Changes that fit its files leave it as it is.
-    pub running: Option<&'a Value>,
+    /// The files of the running kernel. Changes that fit them leave its config as it is.
+    pub running: Option<&'a Slots>,
 }
 
 #[derive(Default)]

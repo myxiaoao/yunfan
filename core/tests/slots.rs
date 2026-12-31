@@ -26,7 +26,7 @@ fn template() -> Value {
 }
 
 /// The config of a template, by way of slots, and what they hold.
-fn config(template: &Value, dir: &Path, running: Option<&Value>) -> (Value, Slots) {
+fn config(template: &Value, dir: &Path, running: Option<&Slots>) -> (Value, Slots) {
     let mut config = template.clone();
     add_modes(&mut config).unwrap();
     let slots = arrange(&mut config, dir, running).unwrap();
@@ -67,11 +67,11 @@ fn changes_that_fit_leave_the_config_alone() {
     let dir = tempfile::tempdir().unwrap();
     let dir = dir.path();
     let mut t = template();
-    let (running, _) = config(&t, dir, None);
+    let (running, slots) = config(&t, dir, None);
     assert_eq!(order(&running, dir), wanted(&t, dir));
 
     let same = |t: &Value| {
-        let (next, _) = config(t, dir, Some(&running));
+        let (next, _) = config(t, dir, Some(&slots));
         assert_eq!(order(&next, dir), wanted(t, dir));
         next == running
     };
@@ -100,24 +100,24 @@ fn a_set_the_user_writes_has_a_file_of_its_own() {
     let dir = tempfile::tempdir().unwrap();
     let dir = dir.path();
     let mut t = template();
-    let (before, _) = config(&t, dir, None);
+    let (before, slots) = config(&t, dir, None);
     let set = before["route"]["rule_set"][0].clone();
     assert_eq!((&set["type"], &set["tag"], &set["format"]), (&json!("local"), &json!("cn"), &json!("source")));
 
     edit(&mut t, "cn", "# mine\na.example").unwrap();
-    let (after, _) = config(&t, dir, Some(&before));
+    let (after, _) = config(&t, dir, Some(&slots));
     assert_eq!(after, before);
     let file: Value = serde_json::from_slice(&std::fs::read(set["path"].as_str().unwrap()).unwrap()).unwrap();
     assert_eq!(file["rules"], json!([{ "domain": ["a.example"] }]));
 
     // Only one that DNS rules name needs another config for its first address, and none for the next.
     edit(&mut t, "cn", "10.0.0.0/8").unwrap();
-    assert_eq!(config(&t, dir, Some(&before)).0, before);
+    assert_eq!(config(&t, dir, Some(&slots)).0, before);
     t["dns"] = json!({ "rules": [{ "rule_set": "cn", "server": "x" }] });
-    let (with_address, _) = config(&t, dir, Some(&before));
+    let (with_address, slots) = config(&t, dir, Some(&slots));
     assert_ne!(with_address["route"], before["route"]);
     edit(&mut t, "cn", "10.0.0.0/8\n192.168.0.0/16").unwrap();
-    assert_eq!(config(&t, dir, Some(&with_address)).0, with_address);
+    assert_eq!(config(&t, dir, Some(&slots)).0, with_address);
 }
 
 #[test]
@@ -127,7 +127,7 @@ fn a_set_may_have_a_name_like_a_slot() {
     core_lib::rule_sets::add_own(&mut t, "own-list", "c.example").unwrap();
     add(&mut t, "rule_set", "own-list", "PROXY", "", "").unwrap();
     let (running, slots) = config(&t, dir.path(), None);
-    assert_eq!(config(&t, dir.path(), Some(&running)).0, running);
+    assert_eq!(config(&t, dir.path(), Some(&slots)).0, running);
     let rule = json!({ "rule_set": ["own-list"], "action": "route", "outbound": "PROXY" });
     assert_eq!(slots.behind(&rule, &Destination::default()), Some(&rule));
 }
@@ -137,7 +137,7 @@ fn the_order_holds_through_any_changes() {
     let dir = tempfile::tempdir().unwrap();
     let dir = dir.path();
     let mut t = template();
-    let (mut running, _) = config(&t, dir, None);
+    let (mut running, mut slots) = config(&t, dir, None);
     let (mut seed, mut kept) = (7u32, 0);
     let mut random = |below: usize| {
         seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12345);
@@ -155,10 +155,10 @@ fn the_order_holds_through_any_changes() {
                 let _ = move_before(&mut t, &keys[random(keys.len())], before);
             }
         }
-        let (next, _) = config(&t, dir, Some(&running));
+        let (next, next_slots) = config(&t, dir, Some(&slots));
         assert_eq!(order(&next, dir), wanted(&t, dir), "after {i} changes");
         kept += usize::from(next == running);
-        running = next;
+        (running, slots) = (next, next_slots);
     }
     // Even at random, many changes need no other config.
     assert!(kept > 60, "{kept}");

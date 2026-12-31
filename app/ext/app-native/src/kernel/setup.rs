@@ -220,10 +220,11 @@ fn with_facts<R>(
 ) -> anyhow::Result<R> {
     let settings = settings::load(dir)?;
     let router = (settings.tun && settings.public_dns).then(system_dns::of_network);
-    let running = kernel().is_some().then(|| std::fs::read(dir.join(CONFIG_FILE)).ok()).flatten();
-    let running: Option<Value> = running.and_then(|bytes| serde_json::from_slice(&bytes).ok());
+    let running = kernel().is_some().then(active);
+    let config = running.as_ref().and_then(|_| std::fs::read(dir.join(CONFIG_FILE)).ok());
+    let config: Option<Value> = config.and_then(|bytes| serde_json::from_slice(&bytes).ok());
     // The same port as before, or the config would be another one.
-    let port = || match running.as_ref().and_then(tailscale::port) {
+    let port = || match config.as_ref().and_then(tailscale::port) {
         Some(port) => Ok(port),
         None => TcpListener::bind("127.0.0.1:0")?.local_addr().map(|a| a.port()),
     };
@@ -250,7 +251,7 @@ fn with_facts<R>(
         places: &services::places(dir),
         api,
         test,
-        running: running.as_ref(),
+        running: running.as_ref().map(|active| &active.slots),
     };
     f(&facts, router)
 }

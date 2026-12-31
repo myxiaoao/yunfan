@@ -4,6 +4,20 @@ use fancy_regex::Regex;
 use serde_json::Value;
 use std::net::IpAddr;
 
+/// The conditions that [`Destination::meets`] knows, each of which [`crate::slots`] can put into a file: of several
+/// rules in one, the kernel does not say which a connection met.
+pub(crate) const KINDS: [&str; 9] = [
+    "domain",
+    "domain_suffix",
+    "domain_keyword",
+    "domain_regex",
+    "ip_cidr",
+    "port",
+    "port_range",
+    "process_name",
+    "process_path_regex",
+];
+
 /// What rules look at. The kernel's log tells it line by line.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Destination {
@@ -138,8 +152,15 @@ mod tests {
             json!({ "process_name": ["WeChat"] }),
             json!({ "process_path_regex": ["(?i)we chat"] }),
         ];
-        for rule in yes {
-            assert!(to.meets(&rule), "{rule}");
+        for rule in &yes {
+            assert!(to.meets(rule), "{rule}");
+        }
+        to.addresses = vec!["192.0.2.1".parse().unwrap()];
+        assert!(to.meets(&json!({ "ip_cidr": ["192.0.2.0/24"] })));
+        to.addresses.clear();
+        // Rules of any other kind in one file would never be told apart.
+        for kind in KINDS.iter().filter(|kind| **kind != "ip_cidr") {
+            assert!(yes.iter().any(|rule| rule.get(kind).is_some()), "{kind}");
         }
         let no = [
             json!({ "domain": ["a.example"] }),

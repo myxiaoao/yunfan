@@ -6,6 +6,7 @@ use core_lib::groups::{self, Choice, Group, Nodes, Place, Places};
 use core_lib::lan::{Login, Share};
 use core_lib::networks::{self, Network};
 use core_lib::ports::{self, Limit, Port};
+use core_lib::slots::Slots;
 use core_lib::subscription::{Store, Subscription};
 use core_lib::tailscale::{Guest, Only, Tailnet, lets_in};
 use core_lib::{names, rule_groups, rule_sets, rules};
@@ -203,37 +204,53 @@ fn asks_the_router_only_as_told() {
 }
 
 #[test]
-fn leaves_a_config_with_names_alone() {
+fn a_plain_rule_closes_no_connection() {
     let dir = tempfile::tempdir().unwrap();
     let (api, test, places) =
         (Api { port: 1, secret: "s".into() }, TestEntry { port: 2, password: "p".into() }, Places::new());
-    let make = |template: Value, running: Option<&Value>| {
-        let facts = Facts {
-            dir: dir.path(),
-            now: NOW,
-            tun: Some(Tun::default()),
-            share: Share::Off,
-            login: None,
-            tailnet: Some(TAILNET),
-            addresses: &[],
-            places: &places,
-            api: &api,
-            test: &test,
-            running,
+    let networks = ["10.9.0.0/16".to_owned()];
+    // Each brings rules of its own into the config, which are none of the user's.
+    let through = Tailnet { is_exit: true, networks: &networks, ..TAILNET };
+    let all = [
+        (false, Share::Off, None),
+        (true, Share::Off, None),
+        (false, Share::Proxy, None),
+        (true, Share::Gateway, None),
+        (true, Share::Off, Some(TAILNET)),
+        (true, Share::Proxy, Some(Tailnet { networks: &networks, ..TAILNET })),
+        (true, Share::Gateway, Some(through)),
+    ];
+    for (has_tun, share, tailnet) in all {
+        let make = |template: &Value, running: Option<&Slots>| {
+            let facts = Facts {
+                dir: dir.path(),
+                now: NOW,
+                tun: has_tun.then(|| Tun { block_ipv6: true, router: Some(Ipv4Addr::new(192, 0, 2, 1).into()) }),
+                share,
+                login: None,
+                tailnet,
+                addresses: &[Ipv4Addr::new(192, 0, 2, 5)],
+                places: &places,
+                api: &api,
+                test: &test,
+                running,
+            };
+            let draft = draft(template.clone(), &facts, Ok).unwrap();
+            (draft.render(&subscriptions(), &[]).unwrap().0.config, draft.slots)
         };
-        draft(template, &facts, Ok).unwrap().render(&subscriptions(), &[]).unwrap().0.config
-    };
-    let running = make(template(), None);
-    // New files would have a name after the moment.
-    std::thread::sleep(std::time::Duration::from_millis(5));
-    assert_eq!(make(template(), Some(&running)), running);
-    let mut more = template();
-    rules::add(&mut more, "domain", "more.example", "DIRECT", "", "").unwrap();
-    assert_eq!(make(more, Some(&running)), running);
-    // Other names need another config.
-    let mut other = template();
-    names::write(&mut other, "nas.example 192.0.2.11").unwrap();
-    assert_ne!(make(other, Some(&running)), running);
+        let mut t = template();
+        let (config, slots) = make(&t, None);
+        // New files would have a name after the moment.
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        let is_same = |t: &Value| make(t, Some(&slots)).0 == config;
+        assert!(is_same(&t), "{share:?}");
+        rules::add(&mut t, "domain", "more.example", "DIRECT", "", "").unwrap();
+        rule_sets::edit(&mut t, "mine", "+.d.example\n+.e.example").unwrap();
+        assert!(is_same(&t), "{share:?}");
+        // Other names need another config.
+        names::write(&mut t, "nas.example 192.0.2.11").unwrap();
+        assert!(!is_same(&t), "{share:?}");
+    }
 }
 
 #[test]

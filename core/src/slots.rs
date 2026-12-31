@@ -7,9 +7,7 @@
 //!
 //! The rule sets the user writes have a file each, for the same reason.
 
-use crate::config;
-use crate::destination::Destination;
-use crate::names;
+use crate::destination::{Destination, KINDS};
 use crate::rule_sets;
 use crate::rules::{REJECT, bare, mode_of, rules, rules_mut, strip, target, targets};
 use crate::subscription::write_private;
@@ -25,22 +23,15 @@ pub const FOLDER: &str = "rules";
 const MARK: &str = "own-";
 /// Empty slots for each place. The order of rules counts, so one is not enough for a few in turn.
 const SPARE: usize = 2;
-/// What a file can hold as the config does.
-const KINDS: [&str; 9] = [
-    "domain",
-    "domain_suffix",
-    "domain_keyword",
-    "domain_regex",
-    "ip_cidr",
-    "port",
-    "port_range",
-    "process_name",
-    "process_path_regex",
-];
 
-/// The rules of each slot of a config.
+/// The rules of each file of a config, and where the slots among them stand.
 #[derive(Debug, Clone, Default)]
-pub struct Slots(Vec<Slot>);
+pub struct Slots {
+    files: Vec<Slot>,
+    /// The rules of the config as [`arrange`] left them. More come before and between them later, which are not the
+    /// user's and say nothing of whether a change fits.
+    steps: Vec<Step>,
+}
 
 #[derive(Debug, Clone)]
 struct Slot {
@@ -49,7 +40,7 @@ struct Slot {
 }
 
 /// A rule of the config: one of its own, or a slot with where it leads.
-#[derive(Debug, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 enum Step {
     Fixed(Value),
     Slot(String, Value),
@@ -61,12 +52,10 @@ enum Item {
     Plain(Value, Value),
 }
 
-/// Moves the plain rules of `config` to slots: those of `running`, the config in use, when they fit.
-pub fn arrange(config: &mut Value, dir: &Path, running: Option<&Value>) -> Result<Slots> {
+/// Moves the plain rules of `config` to slots: those of `running`, which the kernel uses, when they fit.
+pub fn arrange(config: &mut Value, dir: &Path, running: Option<&Slots>) -> Result<Slots> {
     let items: Vec<Item> = rules(config).iter().map(item).collect();
-    // They come into a config after this, so the running one has them.
-    let added = names::steps(config);
-    let fitting = running.map(|running| steps(running, &added)).and_then(|steps| Some((fit(&items, &steps)?, steps)));
+    let fitting = running.and_then(|running| Some((fit(&items, &running.steps)?, running.steps.clone())));
     let (places, steps) = fitting.unwrap_or_else(|| layout(&items, &targets(config)));
 
     let named = |step: &Step| match step {
@@ -79,10 +68,10 @@ pub fn arrange(config: &mut Value, dir: &Path, running: Option<&Value>) -> Resul
             slot.rules.push(rule);
         }
     }
-    let mut slots = Slots(slots.into_iter().flatten().collect());
+    let mut files: Vec<Slot> = slots.into_iter().flatten().collect();
 
     let dns = config["dns"]["rules"].as_array().cloned().unwrap_or_default();
-    *rules_mut(config)? = steps.into_iter().map(rule_of).collect();
+    *rules_mut(config)? = steps.iter().map(rule_of).collect();
     let route = config["route"].as_object_mut().context(tr!("模板缺少 route", "The template has no route"))?;
     // Rules for programs may come to a slot later.
     route.insert("find_process".into(), json!(true));
@@ -106,23 +95,23 @@ pub fn arrange(config: &mut Value, dir: &Path, running: Option<&Value>) -> Resul
             *set = file;
         }
     }
-    sets.extend(slots.0.iter().map(|s| local(&s.name, &s.name)));
-    slots.0.extend(own);
-    Ok(slots)
+    sets.extend(files.iter().map(|s| local(&s.name, &s.name)));
+    files.extend(own);
+    Ok(Slots { files, steps })
 }
 
 impl Slots {
-    pub const EMPTY: Slots = Slots(vec![]);
+    pub const EMPTY: Slots = Slots { files: vec![], steps: vec![] };
 
     /// Whether a rule has this in it. For tests.
     #[doc(hidden)]
     pub fn contains(&self, text: &str) -> bool {
-        self.0.iter().any(|s| s.rules.iter().any(|r| r.to_string().contains(text)))
+        self.files.iter().any(|s| s.rules.iter().any(|r| r.to_string().contains(text)))
     }
 
     /// Whether the kernel can read the rules, which it would otherwise leave out without a word.
     pub fn check(&self, dir: &Path, binary: &Path) -> Result<()> {
-        let all: Vec<&Value> = self.0.iter().flat_map(|s| &s.rules).collect();
+        let all: Vec<&Value> = self.files.iter().flat_map(|s| &s.rules).collect();
         let candidate = dir.join(FOLDER).join("candidate.json");
         fs::create_dir_all(dir.join(FOLDER))?;
         write_private(&candidate, &content(&all)?)?;
@@ -133,12 +122,12 @@ impl Slots {
 
     /// Writes the files that are not there yet, which no kernel reads.
     pub fn prepare(&self, dir: &Path) -> Result<()> {
-        self.0.iter().filter(|s| !file(dir, &s.name).exists()).try_for_each(|s| s.save(dir))
+        self.files.iter().filter(|s| !file(dir, &s.name).exists()).try_for_each(|s| s.save(dir))
     }
 
     /// Writes what changed, which the kernel then uses.
     pub fn publish(&self, dir: &Path) -> Result<()> {
-        self.0.iter().try_for_each(|s| s.save(dir))
+        self.files.iter().try_for_each(|s| s.save(dir))
     }
 
     /// The user's rule behind the rule of a config: the first in its slot that `to` meets. A rule
@@ -158,7 +147,7 @@ impl Slots {
     }
 
     fn meeting(&self, name: &str, to: &Destination) -> Option<&Value> {
-        let slot = self.0.iter().find(|s| s.name == name)?;
+        let slot = self.files.iter().find(|s| s.name == name)?;
         // One rule needs no look: the kernel knows more than its log says.
         if slot.rules.len() == 1 { slot.rules.first() } else { slot.rules.iter().find(|r| to.meets(r)) }
     }
@@ -201,9 +190,9 @@ fn way(target: &str) -> Value {
     if target == REJECT { json!({ "action": "reject" }) } else { json!({ "action": "route", "outbound": target }) }
 }
 
-fn rule_of(step: Step) -> Value {
+fn rule_of(step: &Step) -> Value {
     match step {
-        Step::Fixed(rule) => rule,
+        Step::Fixed(rule) => rule.clone(),
         Step::Slot(name, way) => {
             let mut rule = json!({ "rule_set": [name] });
             for (key, value) in way.as_object().into_iter().flatten() {
@@ -222,17 +211,6 @@ fn slot_name(rule: &Value) -> Option<&str> {
 fn is_slot(name: &str) -> bool {
     let parts = name.strip_prefix(MARK).and_then(|rest| rest.split_once('-'));
     parts.is_some_and(|(age, count)| u128::from_str_radix(age, 16).is_ok() && count.parse::<u32>().is_ok())
-}
-
-/// The steps of a config that runs, without those the app adds for its own inbounds and those `added` for the
-/// user's names.
-fn steps(config: &Value, added: &[Value]) -> Vec<Step> {
-    let own = rules(config).iter().filter(|r| !config::is_added(r) && !added.contains(r));
-    own.map(|r| match (slot_name(r), target(r)) {
-        (Some(name), Some(target)) => Step::Slot(name.to_owned(), way(&target)),
-        _ => Step::Fixed(r.clone()),
-    })
-    .collect()
 }
 
 /// The step for each item, in their order, when every fixed rule is in its place. The last that
