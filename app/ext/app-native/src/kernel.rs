@@ -292,6 +292,7 @@ pub fn poll(dir: &Path, only_alive: bool) -> Result<Option<Snapshot>, String> {
         });
     }
     if let Some(snapshot) = &snapshot {
+        crate::tailscale::follow_links(dir, &snapshot.connections);
         let own = active().shared.clone().unwrap_or_default();
         records::add(dir, snapshot, |from| {
             if tailscale::is_of_tailnet(from) {

@@ -53,6 +53,8 @@ pub struct Tailnet<'a> {
     pub is_exit: bool,
     /// The addresses of this Mac, which would lead them past the ports above.
     pub own: &'a [IpAddr],
+    /// Where the devices reach this Mac without a relay, for a router that passes it on. `None` for any that is free.
+    pub direct_port: Option<u16>,
     /// Where the kernel tells of it.
     pub port: u16,
 }
@@ -79,7 +81,7 @@ pub fn lets_in(ports: &[u16], only: &Only, port: u16, from: IpAddr) -> bool {
 pub(crate) fn join(template: &mut Value, tailnet: &Tailnet, api: &Api) {
     template[KEY] = json!({
         "server": tailnet.server, "routes": tailnet.routes, "networks": tailnet.networks, "exit": tailnet.is_exit,
-        "port": tailnet.port, "secret": api.secret,
+        "direct_port": tailnet.direct_port, "port": tailnet.port, "secret": api.secret,
     });
     let closed = own_ports(template);
     let ports = tailnet.ports.iter().filter(|port| !closed.contains(port));
@@ -107,15 +109,15 @@ pub(crate) fn open(config: &mut Value) -> bool {
     let server = wanted["server"].as_str().unwrap_or_default();
     // Another server knows nothing of the keys for this one, and this one is there again later.
     let folder = format!("{FOLDER}/{}", if server.is_empty() { KEY.into() } else { rule_sets::id(server) });
-    push(
-        config,
-        &["endpoints"],
-        json!({
-            "type": "tailscale", "tag": TAG, "state_directory": folder, "taildrop_directory": format!("{FOLDER}/files"),
-            "control_url": server, "accept_routes": wanted["routes"], "advertise_routes": wanted["networks"],
-            "advertise_exit_node": wanted["exit"],
-        }),
-    );
+    let mut endpoint = json!({
+        "type": "tailscale", "tag": TAG, "state_directory": folder, "taildrop_directory": format!("{FOLDER}/files"),
+        "control_url": server, "accept_routes": wanted["routes"], "advertise_routes": wanted["networks"],
+        "advertise_exit_node": wanted["exit"],
+    });
+    if wanted["direct_port"].is_number() {
+        endpoint["listen_port"] = wanted["direct_port"].clone();
+    }
+    push(config, &["endpoints"], endpoint);
     push(
         config,
         &["services"],
@@ -288,6 +290,18 @@ pub fn read_ports(template: &Value, text: &str) -> Result<Vec<u16>> {
     ports.sort_unstable();
     ports.dedup();
     Ok(ports)
+}
+
+/// Reads the port for direct connections; `None` for an empty text. Those below are for services of the system.
+pub fn read_direct_port(text: &str) -> Result<Option<u16>> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Ok(None);
+    }
+    let port = text.parse::<u16>().ok().filter(|port| *port >= 1024);
+    port.map(Some).with_context(|| {
+        tr!("请填写一个 1024 到 65535 之间的端口：{text}", "Enter one port between 1024 and 65535: {text}")
+    })
 }
 
 /// Leaves the network to this Mac: whoever may use its proxy is not in it by that.
@@ -609,6 +623,13 @@ mod tests {
         assert_eq!(read_ports(&template, " 21118，5900, 5900").unwrap(), [5900, 21118]);
         assert!(read_ports(&template, "").unwrap().is_empty());
         assert!(["0", "70000", "ssh", "5900, 7890", "7901"].iter().all(|text| read_ports(&template, text).is_err()));
+    }
+
+    #[test]
+    fn reads_a_port_for_direct_connections() {
+        assert_eq!(read_direct_port(" 41641 ").unwrap(), Some(41641));
+        assert_eq!(read_direct_port(" ").unwrap(), None);
+        assert!(["0", "443", "65536", "41641, 41642", "x"].iter().all(|text| read_direct_port(text).is_err()));
     }
 
     #[test]

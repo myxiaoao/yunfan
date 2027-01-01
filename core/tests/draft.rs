@@ -24,6 +24,7 @@ const TAILNET: Tailnet = Tailnet {
     networks: &[],
     is_exit: false,
     own: &[IpAddr::V4(Ipv4Addr::new(192, 0, 2, 5))],
+    direct_port: None,
     port: 3,
 };
 
@@ -338,6 +339,11 @@ fn leads_to_the_tailnet_and_lets_nothing_in() {
     assert!(!before.contains("5900") && after.contains("5900"));
     let in_file = after.split("set-").find(|s| s.contains("5900")).unwrap();
     assert!(!in_file.contains("7890") && !in_file.contains("7901"), "{in_file}");
+    // A router can only pass on a port that stays.
+    assert!(none["endpoints"][0].get("listen_port").is_none());
+    let fixed = Tailnet { direct_port: Some(41641), ..TAILNET };
+    let config = with_tailnet(template(), tun(), Share::Off, Some(fixed)).0;
+    assert_eq!(config["endpoints"][0]["listen_port"], 41641);
     // Another server has keys of its own.
     let own = Tailnet { server: "https://hs.example", ..TAILNET };
     let config = with_tailnet(template(), None, Share::Off, Some(own)).0;

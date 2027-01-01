@@ -52,6 +52,18 @@ tailnet.way:
   en: "Route"
   zh: "线路"
 
+tailnet.last:
+  en: "When connected"
+  zh: "连着时线路"
+
+tailnet.relayNoIpv6:
+  en: "A relay is slower. This Mac has no public IPv6 address: turn IPv6 on in your router, and a direct connection is more likely if the other side has it too."
+  zh: "经中继会慢一些。这台电脑没有公网 IPv6：在路由器上打开，对方也有 IPv6 时更容易直连。"
+
+tailnet.relayDespiteIpv6:
+  en: "A relay is slower. This Mac has a public IPv6 address, but the other side may have none, or a firewall is in between."
+  zh: "经中继会慢一些。这台电脑有公网 IPv6，可能是对方的网络没有，或中间有防火墙拦着。"
+
 tailnet.domain:
   en: "Domain"
   zh: "域名"

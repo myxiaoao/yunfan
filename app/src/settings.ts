@@ -40,6 +40,7 @@ const [settings, setSettings] = state<SettingsState>({
   tailscaleOnly: [],
   tailscaleNetworks: [],
   tailscaleExit: false,
+  tailscaleDirectPort: null,
   tailscaleAwake: true,
 });
 /** What the window looks like: as the system does, or always the same. */

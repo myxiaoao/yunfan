@@ -270,6 +270,7 @@ fn with_facts<R>(
         networks: &settings.tailscale_networks,
         is_exit: settings.tailscale_exit,
         own: &own,
+        direct_port: settings.tailscale_direct_port,
         port,
     });
     let facts = Facts {

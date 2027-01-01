@@ -3,6 +3,7 @@
 pub mod agent;
 pub mod api;
 pub mod backup;
+pub mod callers;
 pub mod chain;
 pub mod changes;
 pub mod claim;

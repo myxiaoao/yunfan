@@ -81,6 +81,17 @@ pub struct TailnetDevice {
     pub expires: String,
     /// When it was online last, or empty.
     pub seen: String,
+    /// How it was reached while it was connected to this Mac; `null` when it was not since the app opened.
+    pub last: Option<LastLink>,
+}
+
+/// How a device was reached when it was connected to this Mac the last time.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct LastLink {
+    /// The way there.
+    pub link: TailnetLink,
+    /// When that was, in milliseconds since 1970.
+    pub at: f64,
 }
 
 /// How this Mac reaches a device.
@@ -107,9 +118,14 @@ fn known(dir: &Path, all: Vec<(Listed, Details)>) -> anyhow::Result<Vec<TailnetD
     Ok(all.map(|(((listed, details), addresses), own)| device(listed, details, addresses, own)).collect())
 }
 
+fn link(l: Link) -> TailnetLink {
+    TailnetLink { direct: l.is_direct, via: l.via, delay: l.delay.as_secs_f64() * 1000.0 }
+}
+
 fn device(listed: Listed, details: Details, addresses: Vec<String>, own: Own) -> TailnetDevice {
     TailnetDevice {
         title: core_lib::tailscale::title(&listed.name).to_owned(),
+        last: tailscale::last_link(&listed.name).map(|(l, at)| LastLink { link: link(l), at: at as f64 * 1000.0 }),
         name: listed.name,
         host: details.host,
         own: listed.is_own,
@@ -182,7 +198,6 @@ impl Tailscale {
 
     /// Asks one for an answer, for up to five seconds; `null` without one.
     pub async fn ping(name: String) -> Result<Option<TailnetLink>, String> {
-        let link = |l: Link| TailnetLink { direct: l.is_direct, via: l.via, delay: l.delay.as_secs_f64() * 1000.0 };
         Ok(in_dir(move |dir| tailscale::ping(dir, &name)).await?.map(link))
     }
 
@@ -261,6 +276,17 @@ impl Tailscale {
     /// open to all of them.
     pub async fn set_ports(text: String) -> Result<(), String> {
         in_dir(move |dir| tailscale::set_ports(dir, &text)).await
+    }
+
+    /// Sets the port where its devices reach this Mac without a relay, as in `41641`: any that is free for an empty
+    /// text.
+    pub async fn set_direct_port(text: String) -> Result<(), String> {
+        in_dir(move |dir| tailscale::set_direct_port(dir, &text)).await
+    }
+
+    /// Whether this Mac has an address of the internet for IPv6, with which devices come to it directly more easily.
+    pub async fn has_ipv6() -> Result<bool, String> {
+        in_dir(|_| Ok(core_lib::lan::has_public_ipv6())).await
     }
 
     /// Sets who runs the network: empty for Tailscale itself. Each has a login of its own.

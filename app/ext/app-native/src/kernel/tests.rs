@@ -1448,7 +1448,8 @@ fn takes_each_change() {
 #[ignore]
 fn joins_a_tailnet() {
     use crate::tailscale::{
-        State, allow, asked, ignore_port, log_out, note, set_guests, set_networks, set_on, set_ports, set_server, state,
+        State, allow, asked, ignore_port, log_out, note, set_direct_port, set_guests, set_networks, set_on, set_ports,
+        set_server, state,
     };
     let dir = tempfile::tempdir().unwrap();
     let dir = dir.path();
@@ -1517,6 +1518,18 @@ fn joins_a_tailnet() {
     settings::put_to_use(dir, |s| s.tailscale_exit = true).unwrap();
     assert!(state(dir).is_ok_and(|s| matches!(s, State::Known(_))));
     assert!(dir.join(core_lib::tailscale::FOLDER).is_dir() && crate::tailscale::is_open(dir));
+    // The port for direct connections is the kernel's then, and one that another program has keeps it from nothing.
+    let udp = || std::net::UdpSocket::bind("0.0.0.0:0").unwrap();
+    let free = udp().local_addr().unwrap().port();
+    set_direct_port(dir, &free.to_string()).unwrap();
+    std::thread::sleep(Duration::from_secs(1));
+    assert!(std::net::UdpSocket::bind(("0.0.0.0", free)).is_err());
+    let held = udp();
+    set_direct_port(dir, &held.local_addr().unwrap().port().to_string()).unwrap();
+    assert!(state(dir).is_ok_and(|s| matches!(s, State::Known(_))));
+    assert!(set_direct_port(dir, "80").is_err());
+    set_direct_port(dir, "").unwrap();
+    assert!(!String::from_utf8(config()).unwrap().contains(&free.to_string()));
     // Another server has other devices.
     settings::change(dir, |s| s.tailscale_known = Some(vec!["100.64.0.9".into()])).unwrap();
     let known = || settings::load(dir).unwrap().tailscale_known;

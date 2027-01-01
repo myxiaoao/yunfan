@@ -300,7 +300,17 @@ fn interfaces(prefix: &str) -> Vec<(IpAddr, u8)> {
 /// of the interface. Without one, others can still have theirs: this Mac may not ask for any.
 pub fn has_ipv6(said: &str) -> bool {
     let addresses = said.lines().filter_map(|line| line.trim().strip_prefix("inet6 ")?.split_whitespace().next());
-    addresses.filter_map(|a| a.parse::<Ipv6Addr>().ok()).any(|a| a.segments()[0] & 0xe000 == 0x2000)
+    addresses.filter_map(|a| a.parse::<Ipv6Addr>().ok()).any(is_public)
+}
+
+/// Whether an address is one of the internet.
+fn is_public(address: Ipv6Addr) -> bool {
+    address.segments()[0] & 0xe000 == 0x2000
+}
+
+/// Whether this Mac has one by cable or Wi-Fi, where others can reach it without a router that translates.
+pub fn has_public_ipv6() -> bool {
+    all_addresses().into_iter().any(|a| matches!(a, IpAddr::V6(a) if is_public(a)))
 }
 
 /// Whether the system passes on what other devices send through this Mac.

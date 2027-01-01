@@ -84,7 +84,7 @@ export async function logOut() {
 }
 
 /** What is put in as text, and is the only one open: a problem is told below it. */
-export type TailscaleField = "ports" | "networks" | "server";
+export type TailscaleField = "ports" | "networks" | "server" | "direct";
 const FIELDS: Record<
   TailscaleField,
   { title: () => string; now: () => string | Promise<string>; save: (text: string) => Promise<void> }
@@ -107,6 +107,11 @@ const FIELDS: Record<
     title: () => t("tailscale.server"),
     now: () => settings().tailscaleServer,
     save: (text) => Tailscale.setServer(text),
+  },
+  direct: {
+    title: () => t("tailscale.direct"),
+    now: () => String(settings().tailscaleDirectPort ?? ""),
+    save: (text) => Tailscale.setDirectPort(text),
   },
 };
 const form = newDraft<{ of: TailscaleField; text: string }>((d) => FIELDS[d.of].title(), glide);

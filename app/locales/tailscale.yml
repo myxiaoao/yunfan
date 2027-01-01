@@ -255,3 +255,19 @@ tailscale.newThrough:
 tailscale.newNothing:
   en: "It cannot reach the services on this Mac. If you do not know it, remove it in the Tailscale admin console."
   zh: "它不能访问这台电脑上的服务。不认识的话，在 Tailscale 管理后台移除它。"
+
+tailscale.direct:
+  en: "Port for direct connections"
+  zh: "直连端口"
+
+tailscale.directAny:
+  en: "Chosen automatically. Set one if your router forwards a port to this Mac, so devices reach it without a relay."
+  zh: "自动选择。在路由器上为这台电脑做端口转发时才需要填写，让其他设备不经中继直接连上。"
+
+tailscale.directFixed:
+  en: "UDP %{port}. Have your router forward this UDP port to this Mac. It only helps if your network has a public IPv4 address."
+  zh: "UDP %{port}。在路由器上把这个 UDP 端口转发到这台电脑。宽带有公网 IPv4 时才有用。"
+
+tailscale.directPlaceholder:
+  en: "Such as 41641. Leave empty for any"
+  zh: "例如 41641，留空自动选择"

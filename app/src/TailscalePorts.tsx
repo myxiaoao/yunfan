@@ -19,7 +19,7 @@ import {
   unusedPorts,
 } from "./tailscale";
 import { Button } from "./ui/button";
-import { KINDS, portName } from "./port-names";
+import { aboutOpen, KINDS, portName } from "./port-names";
 import { Dropdown } from "./ui/menu";
 import { Item, Row } from "./ui/surface";
 
@@ -84,7 +84,8 @@ function OpenPort(props: { port: number }) {
   };
   const detail = () => {
     const all = names().length > 1 ? [listed(names())] : [];
-    return [...all, ...(unusedPorts().includes(props.port) ? [t("tailscale.portUnused")] : [])].join(" · ");
+    const about = unusedPorts().includes(props.port) ? t("tailscale.portUnused") : "";
+    return [...all, aboutOpen(props.port) || about].filter((part) => part !== "").join(" · ");
   };
   return (
     <Item>

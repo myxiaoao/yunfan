@@ -16,6 +16,18 @@ portNames.screen:
   en: "screen sharing"
   zh: "屏幕共享"
 
+portNames.fastScreen:
+  en: "high-performance screen sharing"
+  zh: "屏幕共享的高性能模式"
+
+portNames.screenOpen:
+  en: "Use the standard mode. High performance only works on the same local network."
+  zh: "请用普通模式。高性能模式只能在同一个局域网里用。"
+
+portNames.fastScreenOpen:
+  en: "High performance does not work over Tailscale here, so you can remove this port."
+  zh: "经 Tailscale 用不了高性能模式，可以去掉这个端口。"
+
 portNames.remoteDesktop:
   en: "Remote Desktop"
   zh: "Apple 远程桌面"

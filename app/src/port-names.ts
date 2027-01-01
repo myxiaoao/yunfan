@@ -5,6 +5,7 @@ type Named = [port: number, name: string | { key: TranslationKey }];
 const DEV: Named[1] = { key: "portNames.devServer" };
 const FILES: Named[1] = { key: "portNames.files" };
 const SCREEN: Named[1] = { key: "portNames.screen" };
+const FAST_SCREEN: Named[1] = { key: "portNames.fastScreen" };
 
 /** Those a user may want to open, by what they are for. Not the ones that need more than one port. */
 export const KINDS: { title: TranslationKey; ports: Named[] }[] = [
@@ -26,7 +27,6 @@ export const KINDS: { title: TranslationKey; ports: Named[] }[] = [
     ports: [
       [22, "SSH"],
       [5900, SCREEN],
-      [5901, SCREEN],
       [445, FILES],
       [21118, "RustDesk"],
       [21119, "RustDesk"],
@@ -104,7 +104,8 @@ const MORE: Named[] = [
   [3283, { key: "portNames.remoteDesktop" }],
   [3389, "RDP"],
   [5000, "AirPlay"],
-  [5902, SCREEN],
+  [5901, FAST_SCREEN],
+  [5902, FAST_SCREEN],
   [5938, "TeamViewer"],
   [7000, "AirPlay"],
   [22000, "Syncthing"],
@@ -126,6 +127,14 @@ export function serviceOf(port: number): string {
 /** The service it is one of several ports of, by its name, or empty. Servers for development have no more in common
  * than that name. */
 export const familyOf = (port: number) => (NAMES.get(port) === DEV ? "" : serviceOf(port));
+
+/** What to know of a port that is open to the Tailscale network, or empty. A Mac sends the picture of the
+ * high-performance mode to where the connection comes from, and by way of the kernel that is this Mac itself. */
+export function aboutOpen(port: number): string {
+  const name = NAMES.get(port);
+  if (name === FAST_SCREEN) return t("portNames.fastScreenOpen");
+  return name === SCREEN ? t("portNames.screenOpen") : "";
+}
 
 /** A port with what it is for, when that is known. */
 export const portName = (port: number) =>

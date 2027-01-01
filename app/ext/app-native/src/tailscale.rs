@@ -3,6 +3,7 @@
 use crate::{journal, kernel, records, settings};
 use anyhow::{Context, bail};
 use core_lib::api::{Api, Connection, Monitor};
+use core_lib::callers::Callers;
 use core_lib::destination::Destination;
 use core_lib::devices::{self, Device};
 use core_lib::standing::{Standing, Watch};
@@ -36,6 +37,8 @@ pub struct Asked {
 const KNOWN: Duration = Duration::from_secs(10 * 60);
 /// So many are asked for at once.
 const AT_ONCE: usize = 8;
+/// In seconds: a device that was away for longer than it is looked at while it stays is news again.
+const TOLD_AGAIN: u64 = 6 * 60;
 static DETAILS: Mutex<Vec<(Listed, Details, Instant)>> = Mutex::new(vec![]);
 
 /// The last first, each port of a device once.
@@ -170,10 +173,64 @@ pub fn arrived() -> Vec<Listed> {
     std::mem::take(&mut kernel::lock(&ARRIVED))
 }
 
+/// The device a connection comes from, by its address.
+fn caller(connection: &Connection) -> Option<String> {
+    let address = connection.source.parse::<SocketAddr>().ok()?.ip().to_string();
+    tailscale::is_of_tailnet(&address).then_some(address)
+}
+
+static CALLERS: Mutex<Callers> = Mutex::new(Callers::new());
+/// How the devices were reached while they were connected, by their names, and when in Unix seconds.
+static LINKS: Mutex<Vec<(String, Link, u64)>> = Mutex::new(vec![]);
+
+/// To be called with all connections while a kernel runs: it keeps, and has in the log, how the devices that are
+/// connected are reached. Whoever wonders later why it was slow cannot ask a phone any more.
+pub fn follow_links(dir: &Path, connections: &[Connection]) {
+    let connected: Vec<String> = connections.iter().filter_map(caller).collect();
+    for address in kernel::lock(&CALLERS).due(&connected, Instant::now()) {
+        let dir = dir.to_owned();
+        std::thread::spawn(move || note_link(&dir, &address));
+    }
+}
+
+fn note_link(dir: &Path, address: &str) -> anyhow::Result<()> {
+    let of = |(listed, details): &(Listed, Details)| {
+        listed.address == address || details.addresses.iter().any(|a| a == address)
+    };
+    let Some((device, _)) = devices(dir)?.into_iter().find(of) else { return Ok(()) };
+    let Some(link) = ping(dir, &device.name)? else { return Ok(()) };
+    let (name, delay) = (tailscale::title(&device.name), link.delay.as_millis().max(1));
+    let text = if link.is_direct {
+        tr!(
+            "Tailscale 设备「{name}」连着，直连，延迟 {delay} ms",
+            "Tailscale device “{name}” is connected directly, {delay} ms"
+        )
+    } else {
+        let relay = &link.via;
+        tr!(
+            "Tailscale 设备「{name}」连着，经中继 {relay}，延迟 {delay} ms",
+            "Tailscale device “{name}” is connected through the relay {relay}, {delay} ms"
+        )
+    };
+    let mut links = kernel::lock(&LINKS);
+    let before = links.iter().position(|(n, ..)| *n == device.name).map(|i| links.swap_remove(i));
+    // One that stays as it is has been told of.
+    let way = |l: &Link| (l.is_direct, if l.is_direct { String::new() } else { l.via.clone() });
+    if before.is_none_or(|(_, before, at)| way(&before) != way(&link) || now().saturating_sub(at) > TOLD_AGAIN) {
+        journal::info(&text);
+    }
+    links.push((device.name, link, now()));
+    Ok(())
+}
+
+/// How a device was reached while it was connected, and when.
+pub fn last_link(name: &str) -> Option<(Link, u64)> {
+    kernel::lock(&LINKS).iter().find(|(n, ..)| n == name).map(|(_, link, at)| (link.clone(), *at))
+}
+
 /// Whether one of its devices has a connection to this Mac or through it.
 pub fn has_visitors(dir: &Path) -> bool {
-    let is_from =
-        |c: &Connection| c.source.parse::<SocketAddr>().is_ok_and(|a| tailscale::is_of_tailnet(&a.ip().to_string()));
+    let is_from = |c: &Connection| caller(c).is_some();
     let connections = || Some(Monitor::new(kernel::api().ok()?).poll().ok()?.connections);
     settings::load(dir).is_ok_and(|s| s.serves_tailnet()) && connections().is_some_and(|all| all.iter().any(is_from))
 }
@@ -183,6 +240,7 @@ fn forget() {
     kernel::lock(&ASKED).clear();
     kernel::lock(&ARRIVED).clear();
     kernel::lock(&DETAILS).clear();
+    kernel::lock(&LINKS).clear();
 }
 
 /// Has what the devices may use here be that of the network this Mac is in now.
@@ -469,6 +527,12 @@ pub fn ping(dir: &Path, name: &str) -> anyhow::Result<Option<Link>> {
 pub fn set_networks(dir: &Path, text: &str) -> anyhow::Result<()> {
     let networks = tailscale::read_networks(text)?;
     settings::put_to_use(dir, |s| s.tailscale_networks = networks)
+}
+
+/// Sets where the devices reach this Mac without a relay.
+pub fn set_direct_port(dir: &Path, text: &str) -> anyhow::Result<()> {
+    let port = tailscale::read_direct_port(text)?;
+    settings::put_to_use(dir, |s| s.tailscale_direct_port = port)
 }
 
 pub fn set_awake(dir: &Path, on: bool) -> anyhow::Result<()> {

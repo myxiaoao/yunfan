@@ -4501,7 +4501,7 @@ test("asks whether a device in the Tailscale network may connect to a port", asy
   state.askedPorts = [ask(5901), ask(5900)];
   await app.clock!.runFor(5000);
   await app.waitUntil(() => told.length === 2);
-  expect(told[0]!.title).toBe("「phone」想连接端口 UDP 5901（屏幕共享）");
+  expect(told[0]!.title).toBe("「phone」想连接端口 UDP 5901（屏幕共享的高性能模式）");
   expect(told[0]!.actions!.map((a) => a.id)).toEqual(["allow", "ignore"]);
   // The same again is no news.
   await app.clock!.runFor(20_000);
@@ -4521,7 +4521,7 @@ test("asks whether a device in the Tailscale network may connect to a port", asy
   await app.waitUntil(() => told.length === 3);
   expect(told[2]!.id).toBe("tailscale-port:5900:fd7a:115c:a1e0::2");
   await app.press("id:allow-port-5900");
-  await app.waitUntil(() => app.texts().includes("2 个设备") && app.texts().includes("phone、nas"));
+  await app.waitUntil(() => app.texts().includes("2 个设备") && app.texts().some((s) => s.startsWith("phone、nas · ")));
   // Whoever connects from afar cannot wake this Mac.
   await app.press("id:tailscale-awake");
   await app.waitUntil(() => !state.settings.tailscaleAwake);
@@ -4532,6 +4532,9 @@ test("asks whether a device in the Tailscale network may connect to a port", asy
   expect(app.texts()).toContain("6767（Paseo）");
   await app.waitFor("text:现在没有软件在用");
   expect(app.texts().filter((s) => s === "现在没有软件在用").length).toBe(1);
+  // Who opened more ports for the faster mode learns that it is of no use.
+  expect(app.texts().filter((s) => s.startsWith("经 Tailscale 用不了高性能模式")).length).toBe(1);
+  expect(app.texts().filter((s) => s.includes("请用普通模式")).length).toBe(1);
   // Some program that tries them all is told of once.
   state.askedPorts = [1, 2, 3, 4].map(ask);
   await app.clock!.runFor(5000);
@@ -4560,14 +4563,15 @@ test("opens a port to chosen devices of the Tailscale network", async () => {
   await choose("nas");
   await app.waitUntil(() => app.texts().includes("nas"));
   await choose("phone");
-  await app.waitUntil(() => app.texts().includes("nas、phone"));
+  const hasBoth = () => app.texts().some((s) => s.startsWith("nas、phone · "));
+  await app.waitUntil(hasBoth);
   expect(chosen()).toEqual([["nas", "phone"]]);
   // The last one taken away leaves none, and not all.
   Object.assign(state.settings, {
     tailscaleOnly: [{ port: 5900, devices: [{ title: "nas", address: "100.64.0.2" }] }],
   });
   await app.press("id:tailscale-routes");
-  await app.waitUntil(() => !app.texts().includes("nas、phone"));
+  await app.waitUntil(() => !hasBoth());
   await choose("nas");
   await app.waitFor("text:没有设备");
   expect(chosen()).toEqual([[]]);
@@ -4715,6 +4719,51 @@ test("lists the devices of the Tailscale network with their connections", async 
   await app.waitUntil(() => app.texts().some((s) => s.startsWith("在设置里连接 Tailscale")));
   await app.press("id:open-tailscale");
   await app.waitFor("id:tailscale");
+});
+
+test("tells how a phone was reached while it was connected, and what to do about a relay", async () => {
+  const { state, options } = backend();
+  Object.assign(state.settings, { tailscale: true, autoStart: true });
+  state.tailnet = { state: "on", login: "", network: "home.example", entered: " home.example" };
+  const link = { direct: false, via: "hkg", delay: 240.2 };
+  state.tailnetDevices[2]!.last = { link, at: Date.now() };
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-connections");
+  await app.press("id:show-tailnet");
+  await app.press("id:tailnet-phone");
+  await app.waitUntil(() => app.texts().some((s) => s.startsWith("中继 hkg · 240 ms，")));
+  await app.waitUntil(() => app.texts().some((s) => s.includes("没有公网 IPv6")));
+  await app.press("id:close-device");
+  state.hasIpv6 = true;
+  await app.press("id:tailnet-phone");
+  await app.waitUntil(() => app.texts().some((s) => s.includes("有公网 IPv6，可能是对方")));
+  await app.press("id:close-device");
+  // One that is reached directly needs no advice.
+  await app.press("id:tailnet-nas");
+  await app.waitFor("text:fd7a:115c:a1e0::2");
+  expect(app.texts().some((s) => s.includes("公网 IPv6"))).toBe(false);
+});
+
+test("keeps to one port for direct connections, for a router that forwards it", async () => {
+  const { state, options } = backend();
+  Object.assign(state.settings, { tailscale: true });
+  state.tailnet = { state: "on", login: "", network: "home.example", entered: " home.example" };
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-settings");
+  await app.press("id:settings-tailscale");
+  await app.press("id:edit-tailscale-direct");
+  await app.type("id:tailscale-direct", "80");
+  await app.press("id:save-tailscale-direct");
+  await app.waitUntil(() => app.texts().some((s) => s.startsWith("请填写一个 1024 到 65535")));
+  await app.clear("id:tailscale-direct");
+  await app.type("id:tailscale-direct", "41641");
+  await app.press("id:save-tailscale-direct");
+  await app.waitUntil(() => state.settings.tailscaleDirectPort === 41641);
+  await app.waitUntil(() => app.texts().some((s) => s.startsWith("UDP 41641。")));
+  await app.press("id:edit-tailscale-direct");
+  await app.clear("id:tailscale-direct");
+  await app.press("id:save-tailscale-direct");
+  await app.waitUntil(() => state.settings.tailscaleDirectPort === null);
 });
 
 test("says why a node can never answer", async () => {

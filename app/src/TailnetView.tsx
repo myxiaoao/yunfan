@@ -23,7 +23,9 @@ import {
   links,
   linkText,
   loadTailnetDevices,
+  lookForIpv6,
   otherConnections,
+  relayAdvice,
   savingTarget,
   setDeviceTarget,
   statusText,
@@ -262,6 +264,7 @@ function ConnectionRow(props: { of: Connection; onOpen: () => void }) {
 function DeviceDetails(props: { name: string; onClose: () => void }) {
   // The list keeps what it was told of a device for a while.
   const now = resource(() => Tailscale.device(props.name).catch(() => null));
+  void lookForIpv6();
   keepLooking(() => now.refetch(), REFRESH_MS);
   const device = () => now() ?? tailnetDevices()?.find((d) => d.name === props.name) ?? null;
   const text = () => factsOf(device()!).map((fact) => `${fact.name}: ${fact.value}`);
@@ -284,6 +287,9 @@ function DeviceDetails(props: { name: string; onClose: () => void }) {
               )}
             </Each>
           </View>
+          <If when={relayAdvice(d())}>
+            <Label kind="note">{relayAdvice(d())}</Label>
+          </If>
           <View class="flex-row justify-end gap-2">
             <If when={!d().own && d().online}>
               <Button

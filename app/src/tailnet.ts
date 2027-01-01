@@ -12,6 +12,9 @@ const [tailnetProblem, setTailnetProblem] = state("");
 const [links, setLinks] = state<Record<string, TailnetLink | null>>({});
 const [asking, setAsking] = state<string[]>([]);
 const [savingTarget, setSavingTarget] = state(false);
+/** Whether this Mac can be reached by IPv6, or `null` before that is known. */
+const [hasIpv6, setHasIpv6] = state<boolean | null>(null);
+export const lookForIpv6 = async () => setHasIpv6(await Tailscale.hasIpv6().catch(() => null));
 export { asking, links, savingTarget, tailnetDevices, tailnetProblem };
 
 let isLoading = false;
@@ -96,9 +99,19 @@ export function linkText(d: TailnetDevice): string {
   if (asking().includes(d.name)) return t("tailnet.asking");
   const link = links()[d.name];
   if (link === undefined || !d.online) return "";
-  if (!link) return t("tailnet.silent");
+  return link ? wayText(link) : t("tailnet.silent");
+}
+
+function wayText(link: TailnetLink): string {
   const delay = delayText(Math.max(1, Math.round(link.delay)));
   return link.direct ? t("tailnet.direct", { delay }) : t("tailnet.relayed", { relay: link.via, delay });
+}
+
+/** What can be done about a relay on the way to a device, or empty. A phone often answers only while it is connected. */
+export function relayAdvice(d: TailnetDevice): string {
+  const link = links()[d.name] ?? d.last?.link;
+  if (d.own || !link || link.direct || hasIpv6() === null) return "";
+  return hasIpv6() ? t("tailnet.relayDespiteIpv6") : t("tailnet.relayNoIpv6");
 }
 
 export function statusText(d: TailnetDevice): string {
@@ -129,6 +142,7 @@ export function factsOf(d: TailnetDevice): { name: string; value: string }[] {
   return [
     { name: t("tailnet.status"), value: clauses([statusText(d), d.active ? t("tailnet.active") : ""]) },
     { name: t("tailnet.way"), value: clauses([linkText(d), link?.direct && d.online ? link.via : ""]) },
+    { name: t("tailnet.last"), value: d.last ? clauses([wayText(d.last.link), recent(d.last.at)]) : "" },
     { name: "IPv4", value: d.addresses.filter((a) => !isV6(a)).join(" ") },
     { name: "IPv6", value: d.addresses.filter(isV6).join(" ") },
     { name: t("tailnet.domain"), value: d.name },

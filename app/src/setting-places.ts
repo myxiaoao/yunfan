@@ -35,6 +35,7 @@ export const PLACES: Place[] = [
     "tailscale.networks": "tailscale 子网 内网 nas 路由 subnet routes",
     "tailscale.exit": "tailscale 手机 出口 上网 exit node",
     "tailscale.server": "headscale 自建",
+    "tailscale.direct": "tailscale 直连 端口转发 路由器 中继 derp listen port forward udp",
     "gateway.keepAwake": "tailscale 睡眠 休眠 唤醒 sleep awake",
   }),
   ...at("sharing", "portsGroup.title", {

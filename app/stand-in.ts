@@ -82,6 +82,8 @@ interface State {
   tailnetDevices: Rust.TailnetDevice[];
   /** The way to a device of these; the others do not answer. */
   tailnetLinks: Record<string, Rust.TailnetLink>;
+  /** Whether this Mac has a public address for it. */
+  hasIpv6: boolean;
   router: string | null;
   exits: Exit[];
   found: ImportReport;
@@ -179,6 +181,7 @@ const tailnetDevice = (title: string, n: number): Rust.TailnetDevice => ({
   expired: false,
   expires: "2099-01-02T03:04:05Z",
   seen: n === 3 ? "2026-01-02T03:04:05Z" : "",
+  last: null,
 });
 
 /** The state of a new Rust side, and the options for `open` that put it in the place of the real one. */
@@ -261,6 +264,7 @@ export function backend() {
       tailscaleOnly: [],
       tailscaleNetworks: [],
       tailscaleExit: false,
+      tailscaleDirectPort: null,
       tailscaleAwake: true,
     },
     options: {
@@ -313,6 +317,7 @@ export function backend() {
     askedPorts: [],
     arrived: [],
     tailnetDevices: [tailnetDevice("mac", 1), tailnetDevice("nas", 2), tailnetDevice("phone", 3)],
+    hasIpv6: false,
     tailnetLinks: { nas: { direct: true, via: "192.168.1.9:41641", delay: 4.6 } },
     router: "00:1b:0c:0d:0e:01",
     exits: [],
@@ -722,6 +727,11 @@ export function backend() {
       const devices = addresses?.map((address) => ({ title: titleOf(address), address }));
       const others = state.settings.tailscaleOnly.filter((p) => p.port !== port);
       state.settings.tailscaleOnly = devices ? [...others, { port, devices }] : others;
+    },
+    "Tailscale.hasIpv6": () => state.hasIpv6,
+    "Tailscale.setDirectPort": (text: string) => {
+      if (text && !(Number(text) >= 1024)) throw new Error(`请填写一个 1024 到 65535 之间的端口：${text}`);
+      state.settings.tailscaleDirectPort = text ? Number(text) : null;
     },
     "Tailscale.networks": () => ["192.168.1.0/24"],
     "Tailscale.setNetworks": (text: string) => {

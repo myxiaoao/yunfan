@@ -45,6 +45,10 @@ export function TailscaleSettings() {
     if (!networks.length) return t("tailscale.networksNone");
     return t("tailscale.networksShared", { networks: listed(networks) });
   };
+  const directText = () => {
+    const port = settings().tailscaleDirectPort;
+    return port ? t("tailscale.directFixed", { port }) : t("tailscale.directAny");
+  };
   const exitText = () => {
     if (!settings().tailscaleExit) return t("tailscale.exitAbout");
     // It is offered once the network lets it, and nothing is known while the kernel loads its config.
@@ -136,6 +140,12 @@ export function TailscaleSettings() {
             title={t("tailscale.server")}
             detail={settings().tailscaleServer || t("tailscale.official")}
             placeholder={t("tailscale.serverPlaceholder")}
+          />
+          <TextItem
+            of="direct"
+            title={t("tailscale.direct")}
+            detail={directText()}
+            placeholder={t("tailscale.directPlaceholder")}
           />
         </If>
       </Settings>

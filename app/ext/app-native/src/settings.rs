@@ -99,6 +99,9 @@ pub struct Settings {
     pub tailscale_others: BTreeMap<String, Grants>,
     /// The addresses of the devices that are no news; `None` before the first look at the network.
     pub tailscale_known: Option<Vec<String>>,
+    /// Where they reach this Mac without a relay; `None` for any port that is free. It is for the router here, in
+    /// whatever network of Tailscale this Mac is.
+    pub tailscale_direct_port: Option<u16>,
     /// Whether this Mac stays awake while they may need it and it has power.
     pub tailscale_awake: bool,
 }
@@ -138,6 +141,7 @@ impl Default for Settings {
             tailscale_last: String::new(),
             tailscale_others: BTreeMap::new(),
             tailscale_known: None,
+            tailscale_direct_port: None,
             tailscale_awake: true,
         }
     }
@@ -519,6 +523,7 @@ mod tests {
             "tailscale_last",
             "tailscale_others",
             "tailscale_known",
+            "tailscale_direct_port",
             "tailscale_awake",
         ];
         let all = serde_json::to_value(Settings::default()).unwrap();
