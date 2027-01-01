@@ -338,7 +338,7 @@ pub fn run(dir: &Path) -> anyhow::Result<()> {
     // No kernel reads the files of earlier configs any more.
     let _ = std::fs::remove_dir_all(dir.join(slots::FOLDER));
     let (api, test) = new_addresses()?;
-    put_in(write_config(dir, &api, &test, CONFIG_FILE)?);
+    put_in(write_config(dir, &api, &test, CONFIG_FILE, &binary(dir))?);
     let start = Instant::now();
     spawn(dir, api, test)?;
     let version = core_lib::update::installed(&binary(dir)).unwrap_or_default();

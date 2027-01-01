@@ -1,7 +1,7 @@
 //! Installs the kernel, and replaces it with a new release. Tells of new versions of the app.
 
 use crate::journal;
-use crate::kernel::{self, CONFIG_FILE, binary};
+use crate::kernel::{self, binary};
 use crate::settings::{authorize_file, is_authorized};
 use anyhow::{Context, bail};
 use core_lib::agent::GUARD;
@@ -74,10 +74,7 @@ fn replace(dir: &Path, folder: &Path, release: &Release) -> anyhow::Result<()> {
     if !current.exists() {
         return fs::rename(&new, &current).context(tr!("无法安装内核", "Could not install the kernel"));
     }
-    let config = dir.join(CONFIG_FILE);
-    if config.exists()
-        && let Some(error) = core_lib::kernel::check(&new, &config)?
-    {
+    if let Some(error) = kernel::refusal(dir, &new)? {
         bail!(tr!(
             "新内核不接受当前配置，没有更新：{error}",
             "The new kernel does not accept the current config, so it was not updated: {error}"

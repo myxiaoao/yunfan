@@ -346,6 +346,16 @@ fn from_start_to_stop() {
         Ok(())
     })
     .unwrap();
+    // So another kernel is asked about the change, and not about that config.
+    let other = dir.path().join("other");
+    let script =
+        "#!/bin/sh\n[ \"$1\" != check ] || ! grep -q \"$REFUSED\" \"$4\" || { echo FATAL mock >&2; exit 1; }\n";
+    let refuses = |what: &str| {
+        std::fs::write(&other, script.replace("$REFUSED", what)).unwrap();
+        std::fs::set_permissions(&other, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        refusal(dir.path(), &other).unwrap().is_some()
+    };
+    assert!(refuses("203.0.113.6") && !refuses("nothing.invalid"));
     assert!(config() == before && !dir.path().join("config.check.json").exists());
     ASKS_OTHERS.store(false, Ordering::Relaxed);
     start(dir.path()).unwrap();

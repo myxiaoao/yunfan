@@ -23,18 +23,34 @@ pub fn apply_template(dir: &Path, again: impl Fn(&Group) -> Option<Choosing>) ->
         drop(config);
         return apply_choosing(dir, again);
     }
-    let (api, test) = new_addresses()?;
     if binary(dir).exists() {
-        // Beside the config the last kernel had: the next one compares it with its own, for what is in its cache.
-        let checked = write_config(dir, &api, &test, CHECKED_FILE);
-        let _ = std::fs::remove_file(dir.join(CHECKED_FILE));
-        put_in(checked?);
+        put_in(look_at(dir, &binary(dir))?);
     } else {
         // On a new Mac a backup can come before the kernel, which will be asked as it starts.
+        let (api, test) = new_addresses()?;
         render(dir, load_template(dir)?, &api, &test, &[])?;
     }
     choices::later(dir, again);
     Ok(())
+}
+
+/// Has this kernel look at the config it would start with. That goes beside the one the last kernel had: the next one
+/// compares it with its own, for what is in its cache.
+fn look_at(dir: &Path, binary: &Path) -> anyhow::Result<(Active, Option<u64>)> {
+    let (api, test) = new_addresses()?;
+    let looked_at = write_config(dir, &api, &test, CHECKED_FILE, binary);
+    let _ = std::fs::remove_file(dir.join(CHECKED_FILE));
+    looked_at
+}
+
+/// Why a kernel that is to take the place of this one would not take the config, if it would not. While none runs,
+/// `config.json` is that of the last one, and not what the next one starts with.
+pub fn refusal(dir: &Path, new: &Path) -> anyhow::Result<Option<String>> {
+    let _config = lock(&CONFIG);
+    if kernel().is_some() {
+        return core_lib::kernel::check(new, &dir.join(CONFIG_FILE));
+    }
+    Ok(look_at(dir, new).err().map(|error| format!("{error:#}")))
 }
 
 /// Listens at the new addresses once this Mac has kept them for a moment: a change of the network
@@ -140,7 +156,7 @@ pub(super) fn load_anew(dir: &Path) -> anyhow::Result<()> {
     let Some((api, test)) = addresses() else { return Ok(()) };
     let path = dir.join(CONFIG_FILE);
     let (before, was, next_end) = (std::fs::read(&path)?, active(), *lock(&NEXT_END));
-    let result = write_config(dir, &api, &test, CONFIG_FILE).and_then(|new| {
+    let result = write_config(dir, &api, &test, CONFIG_FILE, &binary(dir)).and_then(|new| {
         put_in(new);
         if std::fs::read(&path)? == before {
             // A limit alone is none of the kernel's.
@@ -272,12 +288,13 @@ fn with_facts<R>(
     f(&facts, router)
 }
 
-/// Writes the config to this `file` and all its files. `put_in` then takes over what there is to know of it.
+/// Writes the config to this `file` and all its files, once `binary` takes them. `put_in` then takes over what there is to know of it.
 pub(super) fn write_config(
     dir: &Path,
     api: &Api,
     test: &TestEntry,
     file: &str,
+    binary: &Path,
 ) -> anyhow::Result<(Active, Option<u64>)> {
     gateway::note_settings(dir);
     let store = Store::load(&dir.join(STORE_FILE))?;
@@ -285,7 +302,7 @@ pub(super) fn write_config(
         let draft = draft::draft(load_template(dir)?, facts, relays::inner)?;
         let before =
             std::fs::read(dir.join(CONFIG_FILE)).ok().and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
-        let (built, skipped) = draft.write(&binary(dir), &store.subscriptions, &dir.join(file))?;
+        let (built, skipped) = draft.write(binary, &store.subscriptions, &dir.join(file))?;
         if before.is_some_and(|before| before["dns"] != built.config["dns"]) {
             ASKS_OTHERS.store(true, Ordering::Relaxed);
         }
