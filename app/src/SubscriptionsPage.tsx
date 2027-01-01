@@ -560,6 +560,15 @@ function NodeList(props: { of: Subscription; disabled: boolean; onRemove: (index
 }
 
 /** `added` is a new address, or links of more nodes. */
+/** The lines of a text that another does not have. */
+function linesBeyond(text: string, other: string): string {
+  const known = other.split("\n");
+  return text
+    .split("\n")
+    .filter((line) => !known.includes(line))
+    .join("\n");
+}
+
 interface Edit {
   id: string;
   /** The name it has. */
@@ -578,8 +587,11 @@ function EditForm(props: { of: Subscription }) {
       await Subscriptions.edit(id, name, manual ? null : added || null);
       if (manual && added.trim()) await Subscriptions.addNodes(id, added);
     };
-    // The nodes that were typed would come in once more.
-    const after = (sent: Edit) => (manual && sent.added.trim() ? null : { of: sent.name });
+    // The nodes that were sent would come in once more.
+    const after = (sent: Edit, { added }: Edit) => ({
+      of: sent.name,
+      added: manual ? linesBeyond(added, sent.added) : added,
+    });
     void edit.save((sent) => act(id, () => change(sent)), after);
   };
   return (

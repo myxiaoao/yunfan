@@ -226,8 +226,8 @@ pub(crate) fn put_on(rule: &mut Value, on: bool) {
 }
 
 /// Changes a rule's note, and with `matching`, its kind and value, what it matches. It stays in its
-/// place with its target.
-pub fn edit(template: &mut Value, key: &str, matching: Option<(&str, &str)>, note: &str) -> Result<()> {
+/// place with its target. Gives the key it has then.
+pub fn edit(template: &mut Value, key: &str, matching: Option<(&str, &str)>, note: &str) -> Result<String> {
     let index = find(template, key)?;
     let matching = matching.map(|(kind, value)| condition(template, kind, value)).transpose()?;
     let rules = rules_mut(template)?;
@@ -252,7 +252,7 @@ pub fn edit(template: &mut Value, key: &str, matching: Option<(&str, &str)>, not
         rules[index] = rule;
     }
     write(&mut rules[index], NOTE, note);
-    Ok(())
+    Ok(self::key(index, &rules[index]))
 }
 
 /// Moves a rule before another, or behind all others.

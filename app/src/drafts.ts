@@ -12,9 +12,10 @@ export interface Draft<T> {
    * that opened it. */
   leave: () => Promise<boolean>;
   /** Saves what is in the form with `action`, which tells whether that worked, and closes it then. What the user does
-   * meanwhile stays: another form, and what they typed on. `after` gives what is another by then for a form that goes
-   * on, as the name by which the next change finds it, or `null` when it cannot go on. Whether it was saved. */
-  save: (action: (sent: T) => Promise<boolean>, after?: (sent: T) => Partial<T> | null) => Promise<boolean>;
+   * meanwhile stays: another form, and what they typed on. `after` gives what is another by then in a form that goes
+   * on, and has `now` in it: the name by which the next change finds it, or what is not to be sent again. Whether it was
+   * saved. */
+  save: (action: (sent: T) => Promise<boolean>, after?: (sent: T, now: T) => Partial<T>) => Promise<boolean>;
   /** Closes it at once: the user pressed Cancel, or what it is about is gone. */
   close: () => void;
 }
@@ -62,13 +63,12 @@ export function newDraft<T extends object>(nameOf: (now: T) => string, moves: ()
       if (!sent || !(await action(sent))) return false;
       const current = now();
       if (!current || form !== count) return true;
-      const others = isSame() ? null : after(sent);
-      if (!others) {
+      if (isSame()) {
         close();
         return true;
       }
-      opened = JSON.stringify({ ...sent, ...others });
-      now.set({ ...current, ...others });
+      opened = JSON.stringify({ ...sent, ...after(sent, sent) });
+      now.set({ ...current, ...after(sent, current) });
       return true;
     },
     close,

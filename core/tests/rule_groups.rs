@@ -44,15 +44,20 @@ fn a_rule_changes_its_group() {
     let mut t = template();
     assert_eq!(names(&t), [pair("A", "about a"), pair("B", "about b")]);
     let k = key(&t, "a");
-    assign(&mut t, &k, "B").unwrap();
+    let moved = assign(&mut t, &k, "B").unwrap();
     assert_eq!(shown(&t), "Ab Bc Bd Ba e ");
+    assert_eq!((&moved, assign(&mut t, &moved, "B").unwrap()), (&key(&t, "a"), key(&t, "a")));
     let k = key(&t, "e");
     assign(&mut t, &k, "A").unwrap();
     assert_eq!(shown(&t), "Ab Ae Bc Bd Ba ");
     // A new one does not cut the old one in two.
     let k = key(&t, "d");
-    assign(&mut t, &k, " New ").unwrap();
+    let moved = assign(&mut t, &k, " New ").unwrap();
     assert_eq!(shown(&t), "Ab Ae Newd Bc Ba ");
+    // Under another name it is the same group.
+    let moved = assign(&mut t, &moved, "Newer").unwrap();
+    assert_eq!((shown(&t).as_str(), moved), ("Ab Ae Newerd Bc Ba ", key(&t, "d")));
+    assert!(names(&t).iter().all(|(name, _)| name != "New"));
     assert!(assign(&mut t, "final", "A").is_err());
     let k = key(&t, "c");
     assert!(assign(&mut t, &k, " ").is_err());

@@ -1,7 +1,7 @@
 //! The groups the rules are shown in. A group is the rules in a row that name it, so the order the
 //! kernel goes by stays the one on the screen.
 
-use crate::rules::{self, FROM, GROUP, find, rules, rules_mut, target, write};
+use crate::rules::{self, FROM, GROUP, find, key, rules, rules_mut, target, write};
 use crate::tr;
 use anyhow::{Context, Result, bail};
 use serde_json::{Map, Value, json};
@@ -63,13 +63,13 @@ pub fn leave_out_paused(template: &mut Value) -> Result<()> {
     Ok(())
 }
 
-/// Puts a rule at the end of a group, or starts one with it where it is.
-pub fn assign(template: &mut Value, key: &str, group: &str) -> Result<()> {
+/// Puts a rule at the end of a group, or starts one with it where it is. Gives the key it has then.
+pub fn assign(template: &mut Value, rule: &str, group: &str) -> Result<String> {
     let group = group.trim();
     if group.is_empty() {
         bail!(tr!("请填写分组名称", "Enter a name for the group"));
     }
-    let index = find(template, key)?;
+    let index = find(template, rule)?;
     let all = rules_mut(template)?;
     let runs = runs(all);
     let own = runs
@@ -77,7 +77,7 @@ pub fn assign(template: &mut Value, key: &str, group: &str) -> Result<()> {
         .find(|r| r.at.contains(&index))
         .context(tr!("这条规则不能分组", "This rule cannot be in a group"))?;
     if own.name == group {
-        return Ok(());
+        return Ok(rule.to_owned());
     }
     // A new group takes the place before the one it leaves, which would otherwise come apart.
     let (to, is_new) = match runs.iter().rfind(|r| r.name == group) {
@@ -88,13 +88,15 @@ pub fn assign(template: &mut Value, key: &str, group: &str) -> Result<()> {
     write(&mut rule, GROUP, group);
     // Put elsewhere by hand it is the user's own, which the next import leaves alone.
     write(&mut rule, FROM, "");
-    all.insert(if index < to { to - 1 } else { to }, rule);
+    let to = if index < to { to - 1 } else { to };
+    let moved = key(to, &rule);
+    all.insert(to, rule);
     if is_new {
         // An earlier group of this name may have been paused.
         set_on(template, group, true)?;
         tidy(template);
     }
-    Ok(())
+    Ok(moved)
 }
 
 /// Changes a group's name and what is said about it.

@@ -224,14 +224,16 @@ export async function addRule({ condition, target, note = "", group = "", minute
 }
 
 export const setTarget = (key: string, target: string) => save(() => Rules.setTarget(key, target));
+/** Gives the key the rule has then, or `null` when that did not work. */
 export const editRule = (key: string, condition: Condition | null, note: string) =>
-  save(() => Rules.edit(key, condition, note));
+  saveRule(() => Rules.edit(key, condition, note));
 /** Lets a rule count, or not for now. */
 export const setRuleOn = (key: string, on: boolean) => save(() => Rules.setOn(key, on));
 /** Makes one stay that would end. */
 export const keepRule = (key: string) => save(() => Rules.keep(key));
 export const moveRule = (key: string, before: string | null) => save(() => Rules.moveBefore(key, before));
-export const assignRule = (key: string, group: string) => save(() => Rules.assign(key, group));
+/** Gives the key the rule has then, or `null` when that did not work. */
+export const assignRule = (key: string, group: string) => saveRule(() => Rules.assign(key, group));
 /** Moves the run that a rule is in to this place among all. */
 export const moveRun = (key: string, to: number) => save(() => Rules.moveGroup(key, to));
 
@@ -250,9 +252,8 @@ export async function editGroup(name: string, newName: string, detail: string): 
 }
 
 export async function removeRule(rule: Rule) {
-  let removed = "";
-  if (await save(async () => (removed = await Rules.remove(rule.key))))
-    tell({ text: t("rules.removed", { value: rule.value }), removed });
+  const removed = await saveRule(() => Rules.remove(rule.key));
+  if (removed !== null) tell({ text: t("rules.removed", { value: rule.value }), removed });
 }
 
 /** Tells of changes that an AI tool proposed and the user agreed to, on the page that has them. */
@@ -298,6 +299,11 @@ export function refuse(reason: string): false {
 }
 
 /** Whether the change was made. */
+async function saveRule(change: () => Promise<string>): Promise<string | null> {
+  let key = "";
+  return (await save(async () => (key = await change()))) ? key : null;
+}
+
 async function save(change: () => Promise<unknown>): Promise<boolean> {
   if (saving()) return false;
   setSaving(true);

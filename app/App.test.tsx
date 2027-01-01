@@ -612,6 +612,58 @@ test("does not say again on another tab of the rules why a setting of the sets f
   expect(app.texts()).not.toContain("磁盘已满");
 });
 
+test("goes on with a rule and with nodes that were typed on while they were saved", async () => {
+  const { state, options } = backend();
+  const real = options.modules["app-native"];
+  let arrive = () => {};
+  const wait = () => new Promise<void>((resolve) => (arrive = resolve));
+  const sent: string[] = [];
+  const native: Native = {
+    ...real,
+    "Rules.edit": async (...of) => {
+      await wait();
+      return real["Rules.edit"](...of);
+    },
+    "Subscriptions.addNodes": async (id, links) => {
+      await wait();
+      sent.push(links);
+      return real["Subscriptions.addNodes"](id, links);
+    },
+  };
+  state.subscriptions.push({ ...state.subscriptions[0]!, id: "3", name: "own", host: "", manual: true, nodes: [] });
+  const app = await open("./src/Preview.tsx", { ...options, modules: { ...options.modules, "app-native": native } });
+  await app.press("id:page-rules");
+  await app.press("id:more-cn");
+  await app.press("role:menuitem[修改备注…]");
+  await app.type("id:edit-note", "one");
+  await app.press("id:save-edit");
+  await app.type("id:edit-note", " two");
+  arrive();
+  await app.waitUntil(() => state.rules.some((r) => r.note === "one"));
+  await app.clock!.runFor(300);
+  expect(app.value("id:edit-note")).toBe("one two");
+  // By now the rule is another one than the editor was opened for.
+  await app.press("id:save-edit");
+  arrive();
+  await app.waitUntil(() => app.layout("id:edit-note") === null);
+  expect(state.rules.filter((r) => r.note === "one two").length).toBe(1);
+
+  await app.press("id:page-subscriptions");
+  await app.press("id:subscription-more-own");
+  await app.press("role:menuitem[编辑…]");
+  await app.type("id:node-links", "trojan://p@a.example:443#a");
+  await app.press("id:save-edit");
+  await app.type("id:node-links", "\ntrojan://p@b.example:443#b");
+  await app.clock!.runFor(100);
+  arrive();
+  await app.waitUntil(() => app.value("id:node-links") === "trojan://p@b.example:443#b");
+  await app.press("id:save-edit");
+  await app.clock!.runFor(100);
+  arrive();
+  await app.waitUntil(() => app.layout("id:node-links") === null);
+  expect(sent).toEqual(["trojan://p@a.example:443#a", "trojan://p@b.example:443#b"]);
+});
+
 test("keeps an exported backup behind a password", async () => {
   const { state, options } = backend();
   const app = await open("./src/Preview.tsx", options);

@@ -639,9 +639,17 @@ export function backend() {
       state.rules = state.rules.map((r) => (r.key === key ? { ...r, until: null, group: "" } : r));
     },
     "Rules.edit": (key: string, condition: Condition | null, note: string) => {
-      state.rules = state.rules.map((r) => (r.key === key ? { ...r, value: condition?.value ?? r.value, note } : r));
+      const at = state.rules.findIndex((r) => r.key === key);
+      const value = condition?.value ?? state.rules[at]!.value;
+      // The rule is in its key.
+      const edited = { ...state.rules[at]!, key: `${at}:{"${value}","${note}"}`, value, note };
+      state.rules = state.rules.with(at, edited);
+      return edited.key;
     },
-    "Rules.assign": (key: string, group: string) => void state.calls.push(`assign ${key} ${group}`),
+    "Rules.assign": (key: string, group: string) => {
+      state.calls.push(`assign ${key} ${group}`);
+      return key;
+    },
     "Rules.editGroup": (name: string, newName: string, detail: string) => {
       state.rules = state.rules.map((r) => (r.group === name ? { ...r, group: newName } : r));
       state.ruleGroups = state.ruleGroups.map((g) => (g.name === name ? { ...g, name: newName, detail } : g));

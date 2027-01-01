@@ -3,6 +3,15 @@
 use super::in_dir;
 use crate::{kernel, records, rule_sets, rules, settings};
 use nsh_core::prelude::*;
+use serde_json::Value;
+use std::path::Path;
+
+/// Changes the rules, and gives what the change says.
+fn change(dir: &Path, f: impl FnOnce(&mut Value) -> anyhow::Result<String>) -> anyhow::Result<String> {
+    let mut said = String::new();
+    rules::change(dir, |t| f(t).map(|what| said = what))?;
+    Ok(said)
+}
 
 /// A routing rule.
 #[derive(Debug, Clone, PartialEq, JsObject)]
@@ -221,18 +230,18 @@ impl Rules {
         in_dir(move |dir| rules::change(dir, |t| core_lib::rules::set_target(t, &key, &target))).await
     }
 
-    /// Changes the note of one, and with `condition` what a plain one matches.
-    pub async fn edit(key: String, condition: Option<Condition>, note: String) -> Result<(), String> {
+    /// Changes the note of one, and with `condition` what a plain one matches. Gives the key it has then.
+    pub async fn edit(key: String, condition: Option<Condition>, note: String) -> Result<String, String> {
         in_dir(move |dir| {
             let matching = condition.as_ref().map(|c| (c.kind.as_str(), c.value.as_str()));
-            rules::change(dir, |t| core_lib::rules::edit(t, &key, matching, &note))
+            change(dir, |t| core_lib::rules::edit(t, &key, matching, &note))
         })
         .await
     }
 
-    /// Puts one at the end of a group, or starts a group of that name with it.
-    pub async fn assign(key: String, group: String) -> Result<(), String> {
-        in_dir(move |dir| rules::change(dir, |t| core_lib::rule_groups::assign(t, &key, &group))).await
+    /// Puts one at the end of a group, or starts a group of that name with it. Gives the key it has then.
+    pub async fn assign(key: String, group: String) -> Result<String, String> {
+        in_dir(move |dir| change(dir, |t| core_lib::rule_groups::assign(t, &key, &group))).await
     }
 
     /// Changes a group's name and what is said about it.
@@ -263,12 +272,7 @@ impl Rules {
 
     /// Removes one, and gives what puts it back.
     pub async fn remove(key: String) -> Result<String, String> {
-        in_dir(move |dir| {
-            let mut removed = String::new();
-            rules::change(dir, |t| core_lib::rules::remove(t, &key).map(|what| removed = what))?;
-            Ok(removed)
-        })
-        .await
+        in_dir(move |dir| change(dir, |t| core_lib::rules::remove(t, &key))).await
     }
 
     /// Puts back one that was removed, by what that gave.

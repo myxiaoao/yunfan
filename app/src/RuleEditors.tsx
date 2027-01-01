@@ -43,12 +43,14 @@ function nameOf(it: Editing): string {
   return it.what === "group" ? t("ruleEditors.group", { name: it.id }) : t("ruleEditors.newGroupOf");
 }
 
+const titleOf = (rule: Rule) => `${rule.label} ${rule.value}`;
+
 export const startEditingRule = (rule: Rule) =>
   start({
     what: "rule",
     id: ruleId(rule.key),
     key: rule.key,
-    title: `${rule.label} ${rule.value}`,
+    title: titleOf(rule),
     condition: rule.simple ?? null,
     note: rule.note,
   });
@@ -72,15 +74,24 @@ const change = (
     | { url: string },
 ) => form.change(part as Partial<Editing>);
 
-/** Ends the change once it is made. A group has another name by then, and a rule cannot be found by what it was. */
+/** Ends the change once it is made. A group has another name by then. */
 const finish = (save: Promise<boolean>) =>
   form.save(
     () => save,
-    (sent) => {
-      if (sent.what === "rule" || sent.what === "new-group") return null;
-      return sent.what === "group" ? { id: sent.name.trim() } : {};
+    (sent) => (sent.what === "group" ? { id: sent.name.trim() } : {}),
+  );
+
+/** The same for a change of a rule, which gives the key that the rule has by then. */
+function finishRule(save: Promise<string | null>) {
+  let key: string | null = null;
+  return form.save(
+    async () => (key = await save) !== null,
+    () => {
+      const rule = rules().find((r) => r.key === key);
+      return rule ? { key: rule.key, id: ruleId(rule.key), title: titleOf(rule) } : {};
     },
   );
+}
 
 const isSaving = () => saving() || changingSets();
 
@@ -101,7 +112,7 @@ function Editor(props: { children?: JSX.Element }) {
 export function EditRuleRow() {
   const save = () => {
     const now = current("rule");
-    if (now) void finish(editRule(keyNow(now), now.condition, now.note));
+    if (now) void finishRule(editRule(keyNow(now), now.condition, now.note));
   };
   return (
     <Editor>
@@ -134,7 +145,7 @@ export function EditRuleRow() {
 export function NewGroupRow() {
   const save = () => {
     const now = current("new-group");
-    if (now) void finish(assignRule(keyNow(now), now.name));
+    if (now) void finishRule(assignRule(keyNow(now), now.name));
   };
   return (
     <Editor>

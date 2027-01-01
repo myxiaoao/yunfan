@@ -84,7 +84,9 @@ fn edits_a_rule_in_its_place() {
     add(&mut t, "process_name", "curl", "REJECT", "", "").unwrap();
     let key = list(&t)[0].key.clone();
     assert!(edit(&mut t, &key, Some(("domain_suffix", "a.example")), "").is_err());
-    edit(&mut t, &key, Some(("process_name", "curl")), "").unwrap();
+    // It can be changed on by the key that gives.
+    let key = edit(&mut t, &key, Some(("process_name", "curl")), "mine").unwrap();
+    assert_eq!(key, list(&t)[0].key);
     edit(&mut t, &key, Some(("process_name", "wget")), "").unwrap();
     assert_eq!(shown(&t)[0], pair("软件 wget", "REJECT"));
 }
