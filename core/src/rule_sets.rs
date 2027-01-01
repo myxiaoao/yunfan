@@ -64,6 +64,8 @@ pub struct State {
     pub failures: u32,
     pub error: Option<String>,
     etag: Option<String>,
+    /// Unix seconds since when no set has had the file, as [`tidy`] saw it.
+    unused: Option<u64>,
 }
 
 impl RuleSet {
@@ -386,25 +388,32 @@ pub fn update(template: &Value, dir: &Path, names: &[String], agent: &ureq::Agen
     Ok(is_new.into_inner().unwrap_or_default())
 }
 
-/// Takes out the files that no set of the template has had for a while. One that was just downloaded may be for a set
-/// that is about to come, and the kernel still reads that of one that is about to go.
+/// Takes out the files that no set of the template has had for a day: a set may come back by an undo or from a backup,
+/// one that was just downloaded may be for a set that is about to come, and the kernel still reads that of one that is
+/// about to go.
 pub fn tidy(template: &Value, dir: &Path) -> Result<()> {
-    const KEPT: Duration = Duration::from_secs(24 * 60 * 60);
+    const KEPT: u64 = 24 * 60 * 60;
     let sets = template["route"]["rule_set"].as_array().into_iter().flatten();
-    let used: Vec<PathBuf> = sets.filter_map(remote_url).map(|url| file(dir, &url)).collect();
+    let used: Vec<String> = sets.filter_map(remote_url).map(|url| id(&url)).collect();
     let folder = dir.join(FOLDER);
+    let before = load(dir);
+    let mut states = before.clone();
     for entry in fs::read_dir(&folder)?.flatten() {
         let path = entry.path();
-        let is_old = || Ok::<_, std::io::Error>(entry.metadata()?.modified()?.elapsed().is_ok_and(|age| age > KEPT));
-        if path.extension().is_some_and(|e| e == "srs") && !used.contains(&path) && is_old()? {
-            fs::remove_file(path)?;
+        let Some(id) =
+            path.file_stem().and_then(|s| s.to_str()).filter(|_| path.extension().is_some_and(|e| e == "srs"))
+        else {
+            continue;
+        };
+        let state = states.entry(id.to_owned()).or_default();
+        if used.iter().any(|u| u == id) {
+            state.unused = None;
+        } else if now() >= *state.unused.get_or_insert_with(now) + KEPT {
+            fs::remove_file(&path)?;
         }
     }
-    let mut states = load(dir);
-    let before = states.len();
-    let is_used = |id: &String| used.iter().any(|path| path.file_stem().is_some_and(|stem| *stem == **id));
-    states.retain(|id, _| is_used(id) || folder.join(id).with_extension("srs").exists());
-    if states.len() < before {
+    states.retain(|id, _| used.contains(id) || folder.join(id).with_extension("srs").exists());
+    if states != before {
         write_private(&folder.join(STATE_FILE), &serde_json::to_vec_pretty(&states)?)?;
     }
     Ok(())
@@ -538,19 +547,22 @@ mod tests {
         fs::create_dir_all(&folder).unwrap();
         let id = |name: &str| super::id(&format!("https://a.example/{name}.srs"));
         let file = |name: &str| folder.join(id(name)).with_extension("srs");
-        let long_ago = std::time::SystemTime::now() - Duration::from_secs(2 * 24 * 60 * 60);
-        for (name, is_old) in [("kept", true), ("gone", true), ("new", false)] {
+        for name in ["kept", "gone", "new"] {
             fs::write(file(name), "x").unwrap();
-            if is_old {
-                fs::File::options().write(true).open(file(name)).unwrap().set_modified(long_ago).unwrap();
-            }
         }
-        let states = format!(r#"{{"{}":{{"failures":0}},"{}":{{"failures":0}}}}"#, id("kept"), id("gone"));
-        fs::write(folder.join("state.json"), states).unwrap();
+        // However old a file is, it stays for a day after its set went.
+        let note = |since: u64| {
+            let states = json!({ id("kept"): { "unused": 1 }, id("gone"): { "unused": since }, id("lost"): {} });
+            fs::write(folder.join("state.json"), states.to_string()).unwrap();
+        };
+        note(now() - 23 * 60 * 60);
         tidy(&t, dir.path()).unwrap();
-        // One that just came may be for a set that is about to.
+        assert!(file("gone").exists() && load(dir.path())[&id("new")].unused.is_some());
+        // One that is used again starts anew.
+        assert!(load(dir.path())[&id("kept")].unused.is_none() && !load(dir.path()).contains_key(&id("lost")));
+        note(now() - 25 * 60 * 60);
+        tidy(&t, dir.path()).unwrap();
         assert!(file("kept").exists() && !file("gone").exists() && file("new").exists());
-        let states = fs::read_to_string(folder.join("state.json")).unwrap();
-        assert!(states.contains(&id("kept")) && !states.contains(&id("gone")));
+        assert!(!load(dir.path()).contains_key(&id("gone")));
     }
 }
