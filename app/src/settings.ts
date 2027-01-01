@@ -1,5 +1,5 @@
 // The settings as the window shows them.
-import { setColorScheme, setTheme } from "nsh";
+import { setColorScheme, setTheme, untracked } from "nsh";
 import { Application, focusedWindow } from "nsh/desktop";
 import { setLocale } from "nsh/i18n";
 import { Gateway, Kernel, Settings, type DelayTest, type KernelOptions, type SettingsState } from "app-native";
@@ -124,7 +124,7 @@ export type Subject =
   | "agent";
 /** What other programs may ask of the app. */
 export type AgentAccess = "off" | "read" | "control";
-/** Why the last change failed, and of what; `seen` once the user went on from where that stands beside it. */
+/** Why the last change failed, and of what; `seen` once the place beside the setting that said so is gone. */
 const [settingsProblem, setSettingsProblem] = state<{ of: Subject; text: string; seen?: boolean } | null>(null);
 const [changing, setChanging] = state(false);
 export { changing, openAtLogin, settings, settingsProblem };
@@ -259,10 +259,31 @@ function useFont(family: string) {
 
 export const reportProblem = (of: Subject, text: string) => setSettingsProblem({ of, text });
 export const dismissProblem = () => setSettingsProblem(null);
-export function noteSeen() {
-  const problem = settingsProblem();
-  if (problem) setSettingsProblem({ ...problem, seen: true });
+
+/** The settings in sight that say beside them what is wrong with them: each place as often as it is there. */
+const [beside, setBeside] = state<Subject[]>([]);
+
+/** Notes that a place beside this setting came into sight. What it gives is for when that goes: what the user saw there
+ * need not follow them. */
+export function sayBeside(of: Subject): () => void {
+  untracked(() => setBeside([...beside(), of]));
+  return () =>
+    untracked(() => {
+      const problem = settingsProblem();
+      if (problem?.of === of) setSettingsProblem({ ...problem, seen: true });
+      const at = beside().indexOf(of);
+      setBeside(beside().filter((_, i) => i !== at));
+    });
 }
+
+export const isSaidBeside = (of: Subject) => beside().includes(of);
+
+/** Why the last change of a setting failed, when nothing in sight says it beside the setting. */
+export function problemElsewhere(): string {
+  const problem = settingsProblem();
+  return problem && !problem.seen && !isSaidBeside(problem.of) ? problem.text : "";
+}
+
 /** What the user answers the system's question for the password with. */
 const CANCELLED = /^(已取消|Cancelled)/;
 

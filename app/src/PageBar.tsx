@@ -27,9 +27,17 @@ import {
   toggle,
 } from "./kernel";
 import { targetName } from "./names";
-import { isSaidBeside, openPage, openSettings, page, problemElsewhere } from "./navigation";
+import { openPage, openSettings, page } from "./navigation";
 import { checkNetwork } from "./network";
-import { changing, dismissProblem, setPublicDns, setSystemProxy, settings } from "./settings";
+import {
+  changing,
+  dismissProblem,
+  isSaidBeside,
+  problemElsewhere,
+  setPublicDns,
+  setSystemProxy,
+  settings,
+} from "./settings";
 import { state } from "./state";
 import { Button } from "./ui/button";
 import { Notice } from "./ui/notice";

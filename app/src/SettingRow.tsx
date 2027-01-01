@@ -3,7 +3,7 @@ import { cleanup, type JSX } from "nsh";
 import { t, type TranslationKey } from "./i18n";
 import { dnsProblem, proxyProblem } from "./kernel";
 import { settingsGroups } from "./navigation";
-import { changing, settingsProblem, type Subject } from "./settings";
+import { changing, sayBeside, settingsProblem, type Subject } from "./settings";
 import { Switch as BaseSwitch } from "./ui/choice";
 import { Problem } from "./ui/layout";
 import { Group, Item, Row } from "./ui/surface";
@@ -30,7 +30,9 @@ export function Setting(props: { of: Subject; title: string; detail?: string; ch
   );
 }
 
+/** Why changing this setting failed. While it is in sight, the top of the page does not say it too. */
 export function ProblemOf(props: { subject: Subject }) {
+  cleanup(sayBeside(props.subject));
   const text = () => {
     const problem = settingsProblem();
     if (problem?.of === props.subject) return problem.text;

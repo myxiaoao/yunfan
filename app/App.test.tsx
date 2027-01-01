@@ -551,6 +551,67 @@ test("says on any page why a setting failed, and once where it stands", async ()
   await app.waitFor("text:磁盘已满");
 });
 
+test("says why a setting failed also when its place is not in sight", async () => {
+  const { state, options } = backend();
+  Object.assign(state.settings, { authorized: true, share: "proxy" });
+  let fail = () => {};
+  const late = () => new Promise<void>((_, reject) => (fail = () => reject(new Error("磁盘已满"))));
+  const native: Native = {
+    ...options.modules["app-native"],
+    "Settings.setPublicDns": late,
+    "Settings.setBypass": late,
+  };
+  const app = await open("./src/Preview.tsx", { ...options, modules: { ...options.modules, "app-native": native } });
+  const isAbove = () => app.layout("id:dismiss-problem") !== null;
+  const choose = async (label: string) => {
+    await app.press("id:share");
+    await app.press(`role:option[${label}]`);
+    await app.clock!.runFor(300);
+  };
+  await app.press("id:page-settings");
+  // The search is in the place of the settings.
+  await app.press("id:public-dns");
+  await app.type("id:search", "字体");
+  fail();
+  await app.waitFor("text:磁盘已满");
+  expect(isAbove()).toBe(true);
+  await app.clear("id:search");
+  await app.waitUntil(() => !isAbove());
+  expect(app.texts()).toContain("磁盘已满");
+  // A form that is folded up has no room for it.
+  await app.press("id:edit-bypass");
+  await app.type("id:bypass", "a.example");
+  await app.press("id:save-bypass");
+  await app.press("id:edit-bypass");
+  fail();
+  await app.waitUntil(isAbove);
+  await app.press("id:dismiss-problem");
+  // Nor has one whose setting is off.
+  await app.press("id:settings-sharing");
+  await app.press("id:edit-login");
+  await app.type("id:login-user", "me");
+  await choose("关闭");
+  await app.waitUntil(() => state.settings.share === "off");
+  await choose("作为网关（实验）");
+  await app.waitFor("text:作为网关需要先开启 TUN 模式");
+  expect(isAbove()).toBe(true);
+});
+
+test("does not say again on another tab of the rules why a setting of the sets failed", async () => {
+  const { state, options } = backend();
+  state.denied = true;
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-rules");
+  await app.press("id:show-rule-sets");
+  await app.press("id:sets-interval");
+  await app.press("role:option[每周更新]");
+  await app.waitFor("text:磁盘已满");
+  expect(app.layout("id:dismiss-problem")).toBeNull();
+  await app.press("id:show-rules");
+  await app.waitFor("id:more-cn");
+  expect(app.texts()).not.toContain("磁盘已满");
+});
+
 test("keeps an exported backup behind a password", async () => {
   const { state, options } = backend();
   const app = await open("./src/Preview.tsx", options);
