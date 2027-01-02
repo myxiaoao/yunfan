@@ -2,6 +2,8 @@
 import { View, type JSX } from "nsh";
 import { showTailnet } from "./connection-view";
 import { listed, t } from "./i18n";
+import { loadPorts, portTargets } from "./ports";
+import { targetName } from "./rules";
 import { keepLooking } from "./seen";
 import { ProblemOf, Settings, Switch } from "./SettingRow";
 import { authorize, changing, settings } from "./settings";
@@ -22,6 +24,7 @@ import {
   setTailscale,
   setTailscaleAwake,
   setTailscaleExit,
+  setTailscaleRelay,
   setTailscaleRoutes,
   tailnet,
   tailscaleDraft,
@@ -31,6 +34,7 @@ import { AskedPorts, OfferedPorts, OpenPorts } from "./TailscalePorts";
 import { Button } from "./ui/button";
 import { TextField } from "./ui/field";
 import { onEscape } from "./ui/keys";
+import { Combobox } from "./ui/select";
 import { Item, Row } from "./ui/surface";
 
 /** A login in the browser is to show here soon. */
@@ -39,6 +43,8 @@ const REFRESH_MS = 3000;
 export function TailscaleSettings() {
   const look = () => Promise.all([lookAtTailnet().then(lookAtOwnDevice), lookAtPorts(), loadTailnetDevices()]);
   if (settings().tailscale) void look();
+  // The relays can go by all that a port can.
+  void loadPorts().catch(() => {});
   keepLooking(() => settings().tailscale && look(), REFRESH_MS);
   const networksText = () => {
     const networks = settings().tailscaleNetworks;
@@ -48,6 +54,16 @@ export function TailscaleSettings() {
   const directText = () => {
     const port = settings().tailscaleDirectPort;
     return port ? t("tailscale.directFixed", { port }) : t("tailscale.directAny");
+  };
+  const relayWays = () => {
+    const now = settings().tailscaleRelay;
+    const all = portTargets().filter((target) => target !== "DIRECT");
+    // One that is gone is still what was chosen.
+    const names = now && !all.includes(now) ? [now, ...all] : all;
+    return [
+      { value: "", title: targetName("DIRECT") },
+      ...names.map((name) => ({ value: name, title: targetName(name) })),
+    ];
   };
   const exitText = () => {
     if (!settings().tailscaleExit) return t("tailscale.exitAbout");
@@ -147,6 +163,26 @@ export function TailscaleSettings() {
             detail={directText()}
             placeholder={t("tailscale.directPlaceholder")}
           />
+          <Item>
+            <Row
+              title={t("tailscale.relay")}
+              detail={settings().tailscaleRelay ? t("tailscale.relayBy") : t("tailscale.relayDirect")}
+            >
+              <Combobox
+                class="w-48"
+                testID="tailscale-relay"
+                inputTestID="tailscale-relay-search"
+                accessibilityLabel={t("tailscale.relay")}
+                disabled={changing()}
+                items={relayWays()}
+                value={settings().tailscaleRelay}
+                onChange={({ value }) => {
+                  if (value !== settings().tailscaleRelay) void setTailscaleRelay(value);
+                }}
+                empty={t("networksGroup.noRoute")}
+              />
+            </Row>
+          </Item>
         </If>
       </Settings>
       <If when={isOn()}>

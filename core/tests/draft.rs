@@ -56,6 +56,7 @@ fn template() -> Value {
     let (router, mode) = ("office".to_owned(), "global".to_owned());
     networks::save(&mut t, &Network { router, name: "Office".into(), mode, outbound: String::new() }).unwrap();
     names::write(&mut t, "nas.example 192.0.2.10").unwrap();
+    core_lib::tailscale::set_relay(&mut t, "PROXY").unwrap();
     t
 }
 
@@ -137,6 +138,7 @@ fn leaves_no_key_of_the_app_in_the_config() {
         "tailscale",
         "rule_groups",
         "paused_groups",
+        "tailscale_relay",
     ];
     let left: Vec<&String> = found.iter().filter(|key| own.contains(&key.as_str())).collect();
     assert!(left.is_empty(), "the kernel does not start with {left:?}");
@@ -351,6 +353,36 @@ fn leads_to_the_tailnet_and_lets_nothing_in() {
     assert_ne!(config["endpoints"][0]["state_directory"], "tailscale/tailscale");
     let without = drafted(template(), tun(), Share::Gateway).0;
     assert!(without.get("endpoints").is_none() && !without.to_string().contains("TAILSCALE"));
+}
+
+#[test]
+fn leads_to_the_relays_of_the_tailnet_one_way() {
+    let make = |t: Value, tailnet| with_tailnet(t, None, Share::Off, tailnet).0;
+    let way = |config: &Value| {
+        let rules = config["route"]["rules"].as_array().unwrap().iter();
+        let of = |r: &&Value| r["auth_user"][0] == "relay";
+        let way = rules.filter(of).map(|r| r["outbound"].as_str().unwrap().to_owned()).next();
+        assert_eq!(way.is_some(), core_lib::config::has_relay_way(config.to_string().as_bytes()));
+        way
+    };
+    assert_eq!(way(&make(template(), Some(TAILNET))).as_deref(), Some("PROXY"));
+    // There are none without the network.
+    assert_eq!(way(&make(template(), None)), None);
+    // It follows the name of the group, which cannot go meanwhile.
+    let mut t = template();
+    core_lib::tailscale::set_relay(&mut t, "Japan").unwrap();
+    let japan = groups::list(&t).into_iter().find(|g| g.name == "Japan").unwrap();
+    assert!(groups::remove(&mut t, "Japan").is_err());
+    groups::save(&mut t, Some("Japan"), &Group { name: "Tokyo".into(), ..japan }).unwrap();
+    assert_eq!(way(&make(t.clone(), Some(TAILNET))).as_deref(), Some("Tokyo"));
+    // A node that is gone leaves the direct way: whoever is far away could not come back to choose another.
+    core_lib::tailscale::set_relay(&mut t, "A / gone").unwrap();
+    assert_eq!(way(&make(t.clone(), Some(TAILNET))), None);
+    core_lib::tailscale::set_relay(&mut t, "A / HK").unwrap();
+    assert_eq!(way(&make(t.clone(), Some(TAILNET))).as_deref(), Some("A / HK"));
+    assert!(core_lib::tailscale::set_relay(&mut t, "REJECT").is_err());
+    core_lib::tailscale::set_relay(&mut t, "").unwrap();
+    assert!(t.get("tailscale_relay").is_none() && way(&make(t, Some(TAILNET))).is_none());
 }
 
 #[test]

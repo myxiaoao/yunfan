@@ -111,7 +111,7 @@ impl Backup {
     /// What in it Yunfan never writes, and could have the kernel run a program or read a file of this Mac. For a
     /// file, which somebody else may have made.
     pub fn stranger(&self) -> Option<String> {
-        const KEYS: [&str; 12] = [
+        const KEYS: [&str; 13] = [
             "log",
             "dns",
             "inbounds",
@@ -120,6 +120,7 @@ impl Backup {
             "ports",
             "devices",
             "networks",
+            "tailscale_relay",
             "names",
             "rule_groups",
             "paused_groups",

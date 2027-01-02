@@ -50,6 +50,8 @@ pub struct Built {
     pub config: Value,
     /// Tags of the nodes, which are the first outbounds of the config in this order.
     pub nodes: Vec<String>,
+    /// Where the connections to the relays of Tailscale go, when that is not the direct way.
+    pub relay: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -113,6 +115,7 @@ pub fn build(template: &Value, subscriptions: &[Subscription], skipped: &[Skippe
     }
     outbounds.extend(hulls);
     config["outbounds"] = Value::Array(outbounds);
+    let relay = tailscale::take_relay(&mut config);
     // Before the names of the user, which count more.
     let has_tailnet = tailscale::open(&mut config);
     if has_tailnet && config["outbounds"].as_array().into_iter().flatten().any(|o| o["tag"] == tailscale::TAG) {
@@ -155,7 +158,7 @@ pub fn build(template: &Value, subscriptions: &[Subscription], skipped: &[Skippe
             "A rule uses “{name}”, but there is no such rule set. Add it again, or delete the rule"
         ));
     }
-    Ok(Built { config, nodes: entries.into_iter().map(|e| e.tag).collect() })
+    Ok(Built { config, nodes: entries.into_iter().map(|e| e.tag).collect(), relay: relay.filter(|_| has_tailnet) })
 }
 
 /// The outbound that the ShadowTLS of a node takes, which it then goes through.
@@ -298,6 +301,15 @@ pub fn remove_tun(config: &mut Value) {
     }
 }
 
+/// Whether the kernel with this config has a way of its own to the relays of Tailscale. It has to be told of it as it
+/// starts.
+pub fn has_relay_way(config: &[u8]) -> bool {
+    let config: Value = serde_json::from_slice(config).unwrap_or_default();
+    let mut inbounds = config["inbounds"].as_array().into_iter().flatten();
+    let users = inbounds.find(|i| i["tag"] == TEST_INBOUND).and_then(|i| i["users"].as_array());
+    users.is_some_and(|all| all.iter().any(|u| u["username"] == delay::RELAY))
+}
+
 pub(crate) const TEST_INBOUND: &str = "delay-test";
 
 /// Lets delay tests reach every node of `built` by its user name, after them the direct way, and
@@ -310,7 +322,8 @@ pub fn add_delay_test(built: &mut Built, entry: &TestEntry) {
     let direct = outbounds.filter(|o| o["type"] == "direct").find_map(|o| o["tag"].as_str().map(str::to_owned));
     let tags: Vec<String> = built.nodes.iter().cloned().chain(direct).collect();
     let ways = tags.into_iter().enumerate().map(|(i, tag)| (delay::user(i), tag));
-    let ways: Vec<_> = ways.chain(download_way(&built.config).map(|tag| (delay::DOWNLOAD.into(), tag))).collect();
+    let ways = ways.chain(download_way(&built.config).map(|tag| (delay::DOWNLOAD.into(), tag)));
+    let ways: Vec<_> = ways.chain(built.relay.clone().map(|tag| (delay::RELAY.into(), tag))).collect();
     let users: Vec<Value> =
         ways.iter().map(|(user, _)| json!({ "username": user, "password": entry.password })).collect();
     let rules: Vec<Value> = ways

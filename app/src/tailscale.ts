@@ -69,6 +69,8 @@ export const setTailscale = (on: boolean) => act(() => Tailscale.setOn(on));
 export const setTailscaleAwake = (on: boolean) => change("tailscale", () => Tailscale.setAwake(on));
 export const setTailscaleRoutes = (on: boolean) => act(() => Tailscale.setRoutes(on));
 export const setTailscaleExit = (on: boolean) => act(() => Tailscale.setExit(on));
+/** By which group or node this Mac connects to the relays; empty for the direct way. */
+export const setTailscaleRelay = (target: string) => act(() => Tailscale.setRelay(target));
 /** Where the user approves what this Mac offers, and removes devices. */
 export const openConsole = () => void openUrl("https://login.tailscale.com/admin/machines");
 export const logIn = () => void openUrl(tailnet()!.login);

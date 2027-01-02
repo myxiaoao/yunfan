@@ -361,7 +361,9 @@ pub fn run(dir: &Path) -> anyhow::Result<()> {
 fn spawn(dir: &Path, api: Api, test: TestEntry) -> anyhow::Result<()> {
     static LAST: AtomicU64 = AtomicU64::new(0);
     let id = LAST.fetch_add(1, Ordering::Relaxed) + 1;
-    let process = Process::spawn(&binary(dir), &dir.join(CONFIG_FILE), dir)?;
+    let config = dir.join(CONFIG_FILE);
+    let proxy = config::has_relay_way(&std::fs::read(&config)?).then(|| delay::relay_proxy(&test));
+    let process = Process::spawn(&binary(dir), &config, dir, proxy.as_deref())?;
     {
         let mut kernel = kernel();
         // Whoever stops it says so first, and then looks here.

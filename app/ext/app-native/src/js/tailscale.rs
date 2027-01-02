@@ -284,6 +284,12 @@ impl Tailscale {
         in_dir(move |dir| tailscale::set_direct_port(dir, &text)).await
     }
 
+    /// Connects to the relays by a group or a node, or directly for an empty text. Turning it on or off starts the
+    /// kernel anew.
+    pub async fn set_relay(target: String) -> Result<(), String> {
+        in_dir(move |dir| crate::rules::change(dir, |t| core_lib::tailscale::set_relay(t, &target))).await
+    }
+
     /// Whether this Mac has an address of the internet for IPv6, with which devices come to it directly more easily.
     pub async fn has_ipv6() -> Result<bool, String> {
         in_dir(|_| Ok(core_lib::lan::has_public_ipv6())).await

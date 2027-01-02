@@ -265,6 +265,7 @@ export function backend() {
       tailscaleNetworks: [],
       tailscaleExit: false,
       tailscaleDirectPort: null,
+      tailscaleRelay: "",
       tailscaleAwake: true,
     },
     options: {
@@ -727,6 +728,9 @@ export function backend() {
       const devices = addresses?.map((address) => ({ title: titleOf(address), address }));
       const others = state.settings.tailscaleOnly.filter((p) => p.port !== port);
       state.settings.tailscaleOnly = devices ? [...others, { port, devices }] : others;
+    },
+    "Tailscale.setRelay": (target: string) => {
+      state.settings.tailscaleRelay = target;
     },
     "Tailscale.hasIpv6": () => state.hasIpv6,
     "Tailscale.setDirectPort": (text: string) => {

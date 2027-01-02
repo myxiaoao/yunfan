@@ -3,10 +3,12 @@
 
 use crate::api::Api;
 use crate::config;
+use crate::groups;
 use crate::lan;
 use crate::options;
 use crate::ports;
 use crate::rule_sets;
+use crate::rules;
 use crate::tr;
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
@@ -23,6 +25,9 @@ const KEY: &str = "tailscale";
 /// What the kernel knows the network by, and the window calls Tailscale.
 pub const TAG: &str = "TAILSCALE";
 const DNS: &str = "tailscale-dns";
+/// Where the template has the way to the relays. It is there and not in the settings, as it is the name of a group or
+/// a node, which can get another.
+const RELAY: &str = "tailscale_relay";
 /// The set of the ports that are open to its devices. No set of the user can have a space in its name.
 const PORTS: &str = "TAILSCALE ports";
 /// The set of the addresses this Mac has itself, which change with the network it is in.
@@ -208,6 +213,31 @@ fn endpoint(config: &Value) -> Option<&Value> {
 /// Whether its devices go to the internet through this Mac.
 pub(crate) fn is_exit(config: &Value) -> bool {
     endpoint(config).is_some_and(|e| e["advertise_exit_node"] == true)
+}
+
+/// The group or the node by which this Mac connects to the relays; empty for the direct way.
+pub fn relay(template: &Value) -> String {
+    template[RELAY]["outbound"].as_str().unwrap_or_default().to_owned()
+}
+
+pub fn set_relay(template: &mut Value, outbound: &str) -> Result<()> {
+    if outbound == rules::REJECT {
+        bail!(tr!("中继不能走拦截", "Relays cannot be blocked"));
+    }
+    let template = template.as_object_mut().context(tr!("模板格式错误", "The template is damaged"))?;
+    match outbound.is_empty() {
+        true => drop(template.shift_remove(RELAY)),
+        false => drop(template.insert(RELAY.into(), json!({ "outbound": outbound }))),
+    }
+    Ok(())
+}
+
+/// Takes the way to the relays out of a config that has all its outbounds. One that is gone counts as none: the user
+/// may be far away, and could not reach this Mac any more.
+pub(crate) fn take_relay(config: &mut Value) -> Option<String> {
+    let relay = relay(config);
+    config.as_object_mut()?.shift_remove(RELAY);
+    groups::choices(config).contains(&relay).then_some(relay)
 }
 
 /// The ports of the app itself: a proxy without a password for whoever gets there.

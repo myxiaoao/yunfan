@@ -206,6 +206,8 @@ pub struct SettingsState {
     pub tailscale_exit: bool,
     /// The port for direct connections, or `null` for any that is free.
     pub tailscale_direct_port: Option<u32>,
+    /// The group or the node by which this Mac connects to the relays, or empty for the direct way.
+    pub tailscale_relay: String,
     /// Whether this Mac stays awake while a port is open to them and it has power.
     pub tailscale_awake: bool,
 }
@@ -247,6 +249,7 @@ impl Settings {
                 tailscale_server: settings.tailscale_server,
                 tailscale_routes: settings.tailscale_routes,
                 tailscale_awake: settings.tailscale_awake,
+                tailscale_relay: kernel::load_template(dir).map(|t| core_lib::tailscale::relay(&t)).unwrap_or_default(),
                 tailscale_direct_port: settings.tailscale_direct_port.map(u32::from),
                 tailscale_only: settings.tailscale_only.into_iter().map(port_devices).collect(),
                 tailscale_networks: settings.tailscale_networks,

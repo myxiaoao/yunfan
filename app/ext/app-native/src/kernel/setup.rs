@@ -158,13 +158,18 @@ pub(super) fn load_anew(dir: &Path) -> anyhow::Result<()> {
     let (before, was, next_end) = (std::fs::read(&path)?, active(), *lock(&NEXT_END));
     let result = write_config(dir, &api, &test, CONFIG_FILE, &binary(dir)).and_then(|new| {
         put_in(new);
-        if std::fs::read(&path)? == before {
+        let now = std::fs::read(&path)?;
+        if now == before {
             // A limit alone is none of the kernel's.
             relays::open(&active().ports);
             return Ok(());
         }
         journal::info(&tr!("配置有变化，内核重新加载", "The config changed; the kernel reloads it"));
-        take_over(dir, &api)
+        if config::has_relay_way(&now) == config::has_relay_way(&before) {
+            take_over(dir, &api)
+        } else {
+            start_anew(dir, &api, &test)
+        }
     });
     result.or_else(|error| {
         let is_same = std::fs::read(&path).is_ok_and(|now| now == before);
@@ -203,6 +208,16 @@ pub(super) fn take_over(dir: &Path, api: &Api) -> anyhow::Result<()> {
         }
     })?;
     crate::tailscale::connects();
+    Ok(())
+}
+
+/// Has another kernel use the config, for what one is only told of as it starts.
+fn start_anew(dir: &Path, api: &Api, test: &TestEntry) -> anyhow::Result<()> {
+    let old = kernel().take();
+    // It waits for the end, by which the ports are free again.
+    drop(old);
+    spawn(dir, api.clone(), test.clone())?;
+    settings::forget_names(dir);
     Ok(())
 }
 

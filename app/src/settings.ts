@@ -41,6 +41,7 @@ const [settings, setSettings] = state<SettingsState>({
   tailscaleNetworks: [],
   tailscaleExit: false,
   tailscaleDirectPort: null,
+  tailscaleRelay: "",
   tailscaleAwake: true,
 });
 /** What the window looks like: as the system does, or always the same. */

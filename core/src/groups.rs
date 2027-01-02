@@ -380,6 +380,9 @@ fn uses(template: &Value, name: &str) -> Vec<String> {
     uses.extend(devices.map(|d| tr!("设备「{}」", "device “{}”", if d.name.is_empty() { d.key } else { d.name })));
     let networks = networks::list(template).into_iter().filter(|n| n.outbound == name);
     uses.extend(networks.map(|n| tr!("网络「{}」", "network “{}”", n.name)));
+    if tailscale::relay(template) == name {
+        uses.push(tr!("Tailscale 中继", "relays of Tailscale"));
+    }
     if named_in(&template["dns"], name) {
         uses.push(" DNS ".into());
     }

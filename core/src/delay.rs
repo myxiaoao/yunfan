@@ -30,6 +30,15 @@ pub fn user(index: usize) -> String {
 /// The name that stands for the way downloads take.
 pub(crate) const DOWNLOAD: &str = "download";
 
+/// The name that stands for the way to the relays of Tailscale.
+pub(crate) const RELAY: &str = "relay";
+
+/// The proxy for the kernel itself to connect to those relays by. Its config has no place for that, but its Tailscale
+/// goes by what the environment says.
+pub fn relay_proxy(entry: &TestEntry) -> String {
+    format!("http://{RELAY}:{}@127.0.0.1:{}", entry.password, entry.port)
+}
+
 /// What is asked for, and whether the time to connect counts.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Test {

@@ -36,6 +36,7 @@ export const PLACES: Place[] = [
     "tailscale.exit": "tailscale 手机 出口 上网 exit node",
     "tailscale.server": "headscale 自建",
     "tailscale.direct": "tailscale 直连 端口转发 路由器 中继 derp listen port forward udp",
+    "tailscale.relay": "tailscale 中继 derp 代理 节点 慢 relay proxy dialer",
     "gateway.keepAwake": "tailscale 睡眠 休眠 唤醒 sleep awake",
   }),
   ...at("sharing", "portsGroup.title", {

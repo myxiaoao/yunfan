@@ -38,7 +38,7 @@ fn the_kernel_tells_the_rule() {
     });
     let path = dir.path().join("config.json");
     write_private(&path, config.to_string().as_bytes()).unwrap();
-    let mut process = Process::spawn(&binary, &path, dir.path()).unwrap();
+    let mut process = Process::spawn(&binary, &path, dir.path(), None).unwrap();
     while !api.is_ready() {
         assert_eq!(process.exited(), None);
         std::thread::sleep(Duration::from_millis(50));

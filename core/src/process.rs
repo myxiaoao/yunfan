@@ -22,9 +22,11 @@ pub struct Process {
 }
 
 impl Process {
-    /// Returns at once; the kernel serves its API once [`Api::is_ready`].
-    pub fn spawn(binary: &Path, config: &Path, dir: &Path) -> Result<Self> {
+    /// Returns at once; the kernel serves its API once [`Api::is_ready`]. It uses the `proxy`, when there is one, for
+    /// the relays of Tailscale.
+    pub fn spawn(binary: &Path, config: &Path, dir: &Path, proxy: Option<&str>) -> Result<Self> {
         let mut child = Command::new(binary)
+            .envs(proxy.map(|proxy| ("HTTPS_PROXY", proxy)))
             .args(["run", "--disable-color", "-c"])
             .arg(config)
             .arg("-D")
@@ -278,7 +280,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let config = dir.path().join("config.json");
         fs::write(&config, r#"{"outbounds":[{"type":"direct"}]}"#).unwrap();
-        let mut process = Process::spawn(&binary, &config, dir.path()).unwrap();
+        let mut process = Process::spawn(&binary, &config, dir.path(), None).unwrap();
         std::thread::sleep(Duration::from_millis(500));
 
         stop_leftover(Path::new("/another/program"), dir.path()).unwrap();

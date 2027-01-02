@@ -4744,6 +4744,25 @@ test("tells how a phone was reached while it was connected, and what to do about
   expect(app.texts().some((s) => s.includes("公网 IPv6"))).toBe(false);
 });
 
+test("connects to the relays of the Tailscale network by a node", async () => {
+  const { state, options } = backend();
+  Object.assign(state.settings, { tailscale: true });
+  state.tailnet = { state: "on", login: "", network: "home.example", entered: " home.example" };
+  const app = await open("./src/Preview.tsx", options);
+  await app.press("id:page-settings");
+  await app.press("id:settings-tailscale");
+  await app.waitUntil(() => app.texts().some((s) => s.startsWith("不能直连的设备")));
+  await app.press("id:tailscale-relay");
+  // What is blocked reaches no relay.
+  expect(app.texts()).not.toContain("拦截");
+  await app.press("text:A / JP");
+  await app.waitUntil(() => state.settings.tailscaleRelay === "A / JP");
+  await app.waitUntil(() => app.texts().some((s) => s.startsWith("这条线路不通时")));
+  await app.press("id:tailscale-relay");
+  await app.press("text:直连");
+  await app.waitUntil(() => state.settings.tailscaleRelay === "");
+});
+
 test("keeps to one port for direct connections, for a router that forwards it", async () => {
   const { state, options } = backend();
   Object.assign(state.settings, { tailscale: true });

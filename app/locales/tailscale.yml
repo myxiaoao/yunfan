@@ -271,3 +271,15 @@ tailscale.directFixed:
 tailscale.directPlaceholder:
   en: "Such as 41641. Leave empty for any"
   zh: "例如 41641，留空自动选择"
+
+tailscale.relay:
+  en: "Connect to relays through"
+  zh: "中继经过"
+
+tailscale.relayDirect:
+  en: "Devices that cannot reach this Mac directly come through a relay. If that is slow or breaks often, have this Mac connect to it through a node."
+  zh: "不能直连的设备，要经中继连过来。中继慢或经常断时，可以让这台电脑经节点连接它。"
+
+tailscale.relayBy:
+  en: "If this route fails, devices that need a relay cannot connect. A policy group that chooses nodes by itself is the safe choice. Direct connections are not affected."
+  zh: "这条线路不通时，要靠中继的设备会连不上，建议选会自动换节点的策略组。直连的设备不受影响。"
