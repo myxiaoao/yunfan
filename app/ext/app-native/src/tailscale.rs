@@ -531,6 +531,21 @@ pub fn set_networks(dir: &Path, text: &str) -> anyhow::Result<()> {
     settings::put_to_use(dir, |s| s.tailscale_networks = networks)
 }
 
+/// Connects to the relays by a group or a node, or directly for an empty `target`. One that leads to none of them would
+/// leave this Mac out of reach for who is away, so it is tried first.
+pub fn set_relay(dir: &Path, target: &str) -> anyhow::Result<()> {
+    let region = if target.is_empty() { None } else { Some(nearest_relay(target)?) };
+    crate::rules::change(dir, |t| tailscale::set_relay(t, target, region))
+}
+
+fn nearest_relay(target: &str) -> anyhow::Result<u32> {
+    let found = kernel::probe()?.nearest_relay(target)?;
+    found.context(tr!(
+        "经「{target}」连不上 Tailscale 的中继，没有修改。请换一条线路",
+        "Tailscale’s relays cannot be reached through “{target}”, so nothing was changed. Choose another route"
+    ))
+}
+
 /// Sets where the devices reach this Mac without a relay.
 pub fn set_direct_port(dir: &Path, text: &str) -> anyhow::Result<()> {
     let port = tailscale::read_direct_port(text)?;

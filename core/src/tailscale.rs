@@ -10,6 +10,7 @@ use crate::ports;
 use crate::rule_sets;
 use crate::rules;
 use crate::tr;
+use crate::update;
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -62,6 +63,14 @@ pub struct Tailnet<'a> {
     pub direct_port: Option<u16>,
     /// Where the kernel tells of it.
     pub port: u16,
+    /// Whether the kernel takes the way to the relays from its config, as [`takes_relay_way`] says.
+    pub takes_relay_way: bool,
+}
+
+/// Whether a kernel of this version takes the way to the relays from its config. One before that only hears of it as
+/// it starts, and a later one does not listen then any more.
+pub fn takes_relay_way(version: &str) -> bool {
+    update::is_newer(version, "1.14.999")
 }
 
 /// The devices that may connect to a port, by the port. One that is not in it is for all.
@@ -87,6 +96,7 @@ pub(crate) fn join(template: &mut Value, tailnet: &Tailnet, api: &Api) {
     template[KEY] = json!({
         "server": tailnet.server, "routes": tailnet.routes, "networks": tailnet.networks, "exit": tailnet.is_exit,
         "direct_port": tailnet.direct_port, "port": tailnet.port, "secret": api.secret,
+        "takes_relay_way": tailnet.takes_relay_way,
     });
     let closed = own_ports(template);
     let ports = tailnet.ports.iter().filter(|port| !closed.contains(port));
@@ -121,6 +131,10 @@ pub(crate) fn open(config: &mut Value) -> bool {
     });
     if wanted["direct_port"].is_number() {
         endpoint["listen_port"] = wanted["direct_port"].clone();
+    }
+    if wanted["relay"]["outbound"].is_string() {
+        endpoint["derp_dialer"] = json!({ "detour": wanted["relay"]["outbound"] });
+        endpoint["derp_region"] = wanted["relay"]["region"].clone();
     }
     push(config, &["endpoints"], endpoint);
     push(
@@ -220,24 +234,33 @@ pub fn relay(template: &Value) -> String {
     template[RELAY]["outbound"].as_str().unwrap_or_default().to_owned()
 }
 
-pub fn set_relay(template: &mut Value, outbound: &str) -> Result<()> {
+/// `region` is that of the relays which are the fastest by this way, as [`crate::derp::nearest`] finds it.
+pub fn set_relay(template: &mut Value, outbound: &str, region: Option<u32>) -> Result<()> {
     if outbound == rules::REJECT {
         bail!(tr!("中继不能走拦截", "Relays cannot be blocked"));
     }
     let template = template.as_object_mut().context(tr!("模板格式错误", "The template is damaged"))?;
     match outbound.is_empty() {
         true => drop(template.shift_remove(RELAY)),
-        false => drop(template.insert(RELAY.into(), json!({ "outbound": outbound }))),
+        false => drop(template.insert(RELAY.into(), json!({ "outbound": outbound, "region": region }))),
     }
     Ok(())
 }
 
 /// Takes the way to the relays out of a config that has all its outbounds. One that is gone counts as none: the user
-/// may be far away, and could not reach this Mac any more.
+/// may be far away, and could not reach this Mac any more. Gives it for a kernel that hears of it as it starts, and
+/// leaves it to [`open`] for one that takes it from its config.
 pub(crate) fn take_relay(config: &mut Value) -> Option<String> {
-    let relay = relay(config);
-    config.as_object_mut()?.shift_remove(RELAY);
-    groups::choices(config).contains(&relay).then_some(relay)
+    let way = config.as_object_mut()?.shift_remove(RELAY)?;
+    let outbound = way["outbound"].as_str().filter(|to| groups::choices(config).iter().any(|c| c == to))?.to_owned();
+    if config[KEY]["takes_relay_way"] != true {
+        return Some(outbound);
+    }
+    // It refuses a way without a region.
+    if way["region"].is_number() {
+        config[KEY]["relay"] = way;
+    }
+    None
 }
 
 /// The ports of the app itself: a proxy without a password for whoever gets there.

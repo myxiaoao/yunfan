@@ -51,4 +51,9 @@ fn the_kernel_tells_the_rule() {
     assert_eq!(ask("www.baidu.com"), found("其他流量", "AUTO"));
     api.retest("AUTO").unwrap();
     assert!(delay::is_online(&test, 0));
+    // The relays of Tailscale answer where the network does.
+    let nearest = core_lib::derp::nearest(&test, 0);
+    assert!(nearest.is_some_and(|region| region > 0), "{nearest:?}");
+    assert_eq!(core_lib::derp::nearest(&test, 7), None);
+    println!("nearest {nearest:?}");
 }

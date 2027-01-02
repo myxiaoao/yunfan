@@ -210,3 +210,32 @@ fn invalid_node_does_not_break_the_rest() {
     assert!(write_config(binary.as_ref(), &broken, &subs, None, &path).is_err());
     assert!(path.exists());
 }
+
+/// From 1.15 on the kernel does not start when it has to choose by itself what rule sets are downloaded through.
+#[test]
+fn says_what_rule_sets_are_downloaded_through() {
+    let built = |last: &str, clients: Value, kind: &str| {
+        let template = json!({
+            "outbounds": [
+                { "type": "direct", "tag": "DIRECT" },
+                { "type": "selector", "tag": "ALL", "outbounds": ["DIRECT"], "nodes": {} },
+            ],
+            "http_clients": clients,
+            "route": { "final": last, "rule_set": [{ "type": kind, "tag": "set", "url": "https://a.example/x.srs" }] },
+        });
+        build(&template, &subscriptions(&[("A", A)]), &[]).unwrap().config
+    };
+    let named = built("ALL", json!([]), "remote");
+    assert_eq!(named["http_clients"], json!([{ "tag": "rule-sets", "detour": "ALL" }]));
+    assert_eq!(named["route"]["default_http_client"], "rule-sets");
+    // Those of the user stay, and without anything to download there is no need for one.
+    let own = json!([{ "tag": "own" }]);
+    assert_eq!(built("ALL", own.clone(), "remote")["http_clients"], own);
+    assert_eq!(built("ALL", json!([]), "inline")["route"].get("default_http_client"), None);
+    // The kernel refuses to go through one that does nothing.
+    let template = json!({
+        "outbounds": [{ "type": "direct", "tag": "DIRECT" }],
+        "route": { "final": "DIRECT", "rule_set": [{ "type": "remote", "tag": "set", "url": "https://a.example/x.srs" }] },
+    });
+    assert_eq!(build(&template, &[], &[]).unwrap().config["http_clients"], json!([{ "tag": "rule-sets" }]));
+}

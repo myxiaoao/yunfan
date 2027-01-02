@@ -311,10 +311,10 @@ impl Tailscale {
         in_dir(move |dir| tailscale::set_direct_port(dir, &text)).await
     }
 
-    /// Connects to the relays by a group or a node, or directly for an empty text. Turning it on or off starts the
-    /// kernel anew.
+    /// Connects to the relays by a group or a node, or directly for an empty text. A way that leads to none of them is
+    /// refused, which takes some seconds to find out.
     pub async fn set_relay(target: String) -> Result<(), String> {
-        in_dir(move |dir| crate::rules::change(dir, |t| core_lib::tailscale::set_relay(t, &target))).await
+        in_dir(move |dir| tailscale::set_relay(dir, &target)).await
     }
 
     /// Whether this Mac has an address of the internet for IPv6, with which devices come to it directly more easily.

@@ -158,6 +158,7 @@ pub fn build(template: &Value, subscriptions: &[Subscription], skipped: &[Skippe
             "A rule uses “{name}”, but there is no such rule set. Add it again, or delete the rule"
         ));
     }
+    name_downloads(&mut config);
     Ok(Built { config, nodes: entries.into_iter().map(|e| e.tag).collect(), relay: relay.filter(|_| has_tailnet) })
 }
 
@@ -375,6 +376,29 @@ pub fn is_added(rule: &Value) -> bool {
 pub(crate) fn is_own_port(rule: &Value) -> bool {
     let inbound = rule["inbound"][0].as_str().unwrap_or_default();
     inbound == TEST_INBOUND || inbound.starts_with(ports::MARK)
+}
+
+/// What the kernel downloads rule sets with.
+const DOWNLOADS: &str = "rule-sets";
+
+/// Says what the kernel downloads rule sets through. From 1.15 on it does not start when it has to choose by itself.
+fn name_downloads(config: &mut Value) {
+    let is_remote = |set: &Value| set["type"] == "remote";
+    let has_remote = config["route"]["rule_set"].as_array().into_iter().flatten().any(is_remote);
+    // Of several of the user the kernel takes the first one.
+    if !has_remote || config["http_clients"].as_array().is_some_and(|all| !all.is_empty()) {
+        return;
+    }
+    let way = rules::main_way(config);
+    let mut outbounds = config["outbounds"].as_array().into_iter().flatten();
+    // It refuses to go through one that does nothing.
+    let is_direct = outbounds.any(|o| o["type"] == "direct" && o["tag"].as_str() == way.as_deref());
+    let mut client = json!({ "tag": DOWNLOADS });
+    if let Some(way) = way.filter(|_| !is_direct) {
+        client["detour"] = json!(way);
+    }
+    config["http_clients"] = json!([client]);
+    config["route"]["default_http_client"] = json!(DOWNLOADS);
 }
 
 /// Where the kernel would download rule sets through.

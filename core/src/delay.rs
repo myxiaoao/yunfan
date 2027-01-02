@@ -33,8 +33,8 @@ pub(crate) const DOWNLOAD: &str = "download";
 /// The name that stands for the way to the relays of Tailscale.
 pub(crate) const RELAY: &str = "relay";
 
-/// The proxy for the kernel itself to connect to those relays by. Its config has no place for that, but its Tailscale
-/// goes by what the environment says.
+/// The proxy for the kernel itself to connect to those relays by. Before 1.15 its config has no place for that, but its
+/// Tailscale goes by what the environment says.
 pub fn relay_proxy(entry: &TestEntry) -> String {
     format!("http://{RELAY}:{}@127.0.0.1:{}", entry.password, entry.port)
 }
@@ -158,7 +158,7 @@ pub(crate) fn agent(entry: &TestEntry, user: &str, timeout: Duration) -> Option<
     Some(ureq::Agent::config_builder().proxy(Some(proxy)).timeout_global(Some(timeout)).build().into())
 }
 
-fn measure(entry: &TestEntry, user: &str, url: &str) -> Option<u32> {
+pub(crate) fn measure(entry: &TestEntry, user: &str, url: &str) -> Option<u32> {
     time(&agent(entry, user, TIMEOUT)?, url)
 }
 

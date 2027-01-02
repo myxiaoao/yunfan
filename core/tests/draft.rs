@@ -26,6 +26,7 @@ const TAILNET: Tailnet = Tailnet {
     own: &[IpAddr::V4(Ipv4Addr::new(192, 0, 2, 5))],
     direct_port: None,
     port: 3,
+    takes_relay_way: false,
 };
 
 fn subscriptions() -> Vec<Subscription> {
@@ -56,7 +57,7 @@ fn template() -> Value {
     let (router, mode) = ("office".to_owned(), "global".to_owned());
     networks::save(&mut t, &Network { router, name: "Office".into(), mode, outbound: String::new() }).unwrap();
     names::write(&mut t, "nas.example 192.0.2.10").unwrap();
-    core_lib::tailscale::set_relay(&mut t, "PROXY").unwrap();
+    core_lib::tailscale::set_relay(&mut t, "PROXY", Some(20)).unwrap();
     t
 }
 
@@ -370,19 +371,36 @@ fn leads_to_the_relays_of_the_tailnet_one_way() {
     assert_eq!(way(&make(template(), None)), None);
     // It follows the name of the group, which cannot go meanwhile.
     let mut t = template();
-    core_lib::tailscale::set_relay(&mut t, "Japan").unwrap();
+    core_lib::tailscale::set_relay(&mut t, "Japan", Some(20)).unwrap();
     let japan = groups::list(&t).into_iter().find(|g| g.name == "Japan").unwrap();
     assert!(groups::remove(&mut t, "Japan").is_err());
     groups::save(&mut t, Some("Japan"), &Group { name: "Tokyo".into(), ..japan }).unwrap();
     assert_eq!(way(&make(t.clone(), Some(TAILNET))).as_deref(), Some("Tokyo"));
     // A node that is gone leaves the direct way: whoever is far away could not come back to choose another.
-    core_lib::tailscale::set_relay(&mut t, "A / gone").unwrap();
+    core_lib::tailscale::set_relay(&mut t, "A / gone", Some(20)).unwrap();
     assert_eq!(way(&make(t.clone(), Some(TAILNET))), None);
-    core_lib::tailscale::set_relay(&mut t, "A / HK").unwrap();
+    core_lib::tailscale::set_relay(&mut t, "A / HK", Some(20)).unwrap();
     assert_eq!(way(&make(t.clone(), Some(TAILNET))).as_deref(), Some("A / HK"));
-    assert!(core_lib::tailscale::set_relay(&mut t, "REJECT").is_err());
-    core_lib::tailscale::set_relay(&mut t, "").unwrap();
-    assert!(t.get("tailscale_relay").is_none() && way(&make(t, Some(TAILNET))).is_none());
+    assert!(core_lib::tailscale::set_relay(&mut t, "REJECT", Some(20)).is_err());
+    core_lib::tailscale::set_relay(&mut t, "", Some(20)).unwrap();
+    assert!(t.get("tailscale_relay").is_none() && way(&make(t.clone(), Some(TAILNET))).is_none());
+    // A later kernel has it in its config, and is not told of it as it starts.
+    let later = |t: &Value| {
+        let config = make(t.clone(), Some(Tailnet { takes_relay_way: true, ..TAILNET }));
+        assert_eq!(way(&config), None);
+        let endpoint = &config["endpoints"][0];
+        (endpoint["derp_dialer"]["detour"].as_str().map(str::to_owned), endpoint["derp_region"].as_u64())
+    };
+    assert_eq!(later(&t), (None, None));
+    core_lib::tailscale::set_relay(&mut t, "A / HK", Some(20)).unwrap();
+    assert_eq!(later(&t), (Some("A / HK".into()), Some(20)));
+    core_lib::tailscale::set_relay(&mut t, "A / gone", Some(20)).unwrap();
+    assert_eq!(later(&t), (None, None));
+    // It would not start with a way that has no region.
+    core_lib::tailscale::set_relay(&mut t, "A / HK", None).unwrap();
+    assert_eq!(later(&t), (None, None));
+    let takes = core_lib::tailscale::takes_relay_way;
+    assert!(takes("1.15.0-beta.8") && takes("1.15.0") && takes("1.16.2") && !takes("1.14.13") && !takes(""));
 }
 
 #[test]

@@ -1521,7 +1521,7 @@ fn joins_a_tailnet() {
     // A kernel is told of a way to the relays as it starts, so there is another one only when that comes or goes.
     let id = || kernel().as_ref().map(|r| r.process.id());
     let relay = |to: &str| {
-        crate::rules::change(dir, |t| core_lib::tailscale::set_relay(t, to)).unwrap();
+        crate::rules::change(dir, |t| core_lib::tailscale::set_relay(t, to, Some(20))).unwrap();
         assert!(state(dir).is_ok_and(|s| matches!(s, State::Known(_))));
         id().unwrap()
     };
@@ -1531,16 +1531,21 @@ fn joins_a_tailnet() {
     store.save(&dir.join(STORE_FILE)).unwrap();
     apply(dir).unwrap();
     assert_eq!(id().unwrap(), first);
+    let is_later = core_lib::tailscale::takes_relay_way(&core_lib::update::installed(&binary(dir)).unwrap());
     let second = relay("PROXY");
-    assert!(second != first && core_lib::config::has_relay_way(&config()));
+    // A later one has it in its config.
+    assert_eq!((second != first, core_lib::config::has_relay_way(&config())), (!is_later, !is_later));
+    assert_eq!(String::from_utf8(config()).unwrap().contains("derp_dialer"), is_later);
     assert_eq!(relay("A / HK"), second);
-    assert!(relay("") != second && !core_lib::config::has_relay_way(&config()));
+    assert!((relay("") != second) != is_later && !core_lib::config::has_relay_way(&config()));
     // The port for direct connections is the kernel's then, and one that another program has keeps it from nothing.
     let udp = || std::net::UdpSocket::bind("0.0.0.0:0").unwrap();
     let free = udp().local_addr().unwrap().port();
     set_direct_port(dir, &free.to_string()).unwrap();
     std::thread::sleep(Duration::from_secs(1));
-    assert!(std::net::UdpSocket::bind(("0.0.0.0", free)).is_err());
+    // A later one only listens there once it is logged in, which it never is here.
+    assert_eq!(std::net::UdpSocket::bind(("0.0.0.0", free)).is_ok(), is_later);
+    assert!(String::from_utf8(config()).unwrap().contains(&format!("\"listen_port\": {free}")));
     let held = udp();
     set_direct_port(dir, &held.local_addr().unwrap().port().to_string()).unwrap();
     assert!(state(dir).is_ok_and(|s| matches!(s, State::Known(_))));

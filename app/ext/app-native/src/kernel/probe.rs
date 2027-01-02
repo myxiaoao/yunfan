@@ -81,6 +81,16 @@ impl Probe {
         }))
     }
 
+    /// The region of Tailscale's relays that answers first through the node a group uses now, or a node itself; `None`
+    /// when none does.
+    pub fn nearest_relay(&self, target: &str) -> anyhow::Result<Option<u32>> {
+        let groups = api()?.groups()?;
+        let node = core_lib::api::node_behind(&groups, target);
+        // What is no node leads out directly.
+        let place = self.place(node).unwrap_or(self.direct());
+        self.sure(core_lib::derp::nearest(&self.entry, place))
+    }
+
     /// Bytes a second through a node; `None` when it does not get there.
     pub fn speed(&self, node: &str) -> anyhow::Result<Option<u64>> {
         self.sure(self.place(node).and_then(|place| speed::measure(&self.entry, place)))

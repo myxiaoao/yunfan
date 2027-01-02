@@ -245,7 +245,7 @@ pub fn closes_connections(dir: &Path, wanted: &Value) -> anyhow::Result<bool> {
 /// The config this template makes, without asking the kernel.
 fn render(dir: &Path, template: Value, api: &Api, test: &TestEntry, skipped: &[Skipped]) -> anyhow::Result<Vec<u8>> {
     let store = Store::load(&dir.join(STORE_FILE))?;
-    let rendered = with_facts(dir, api, test, |facts, _| {
+    let rendered = with_facts(dir, api, test, &binary(dir), |facts, _| {
         draft::draft(template, facts, relays::inner)?.render(&store.subscriptions, skipped)
     })?;
     Ok(rendered.1)
@@ -258,11 +258,12 @@ pub fn check_rules(dir: &Path, template: &Value) -> anyhow::Result<()> {
 }
 
 /// Calls `f` with what a config takes from the settings and this Mac now, and with the router that it is to
-/// ask, as [`Active`] has it.
+/// ask, as [`Active`] has it. `binary` is the kernel it is for.
 fn with_facts<R>(
     dir: &Path,
     api: &Api,
     test: &TestEntry,
+    binary: &Path,
     f: impl FnOnce(&Facts, Option<Option<IpAddr>>) -> anyhow::Result<R>,
 ) -> anyhow::Result<R> {
     let settings = settings::load(dir)?;
@@ -287,6 +288,7 @@ fn with_facts<R>(
         own: &own,
         direct_port: settings.tailscale_direct_port,
         port,
+        takes_relay_way: core_lib::update::installed(binary).is_ok_and(|v| tailscale::takes_relay_way(&v)),
     });
     let facts = Facts {
         dir,
@@ -314,7 +316,7 @@ pub(super) fn write_config(
 ) -> anyhow::Result<(Active, Option<u64>)> {
     gateway::note_settings(dir);
     let store = Store::load(&dir.join(STORE_FILE))?;
-    with_facts(dir, api, test, |facts, router| {
+    with_facts(dir, api, test, binary, |facts, router| {
         let draft = draft::draft(load_template(dir)?, facts, relays::inner)?;
         let before =
             std::fs::read(dir.join(CONFIG_FILE)).ok().and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
