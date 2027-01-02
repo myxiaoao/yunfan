@@ -15,7 +15,7 @@ use url::Url;
 /// What has a meaning of its own in no part of an address.
 const PLAIN: &AsciiSet = &NON_ALPHANUMERIC.remove(b'-').remove(b'.').remove(b'_').remove(b'~');
 /// What links have no place for, and a node works without.
-const EXTRAS: [&str; 11] = [
+const EXTRAS: [&str; 12] = [
     "idle_session_check_interval",
     "idle_session_timeout",
     "min_idle_session",
@@ -25,6 +25,7 @@ const EXTRAS: [&str; 11] = [
     "up_mbps",
     "down_mbps",
     "hop_interval",
+    "hop_interval_max",
     "heartbeat",
     "zero_rtt_handshake",
 ];

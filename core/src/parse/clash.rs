@@ -228,7 +228,14 @@ fn hop(p: &Value, o: &mut Map<String, Value>) {
             .collect();
         o.shift_remove("server_port");
         o.insert("server_ports".into(), json!(ranges));
-        put(o, "hop_interval", seconds(p, "hop-interval"));
+        // `30`, or `15-30` for a time between these that changes.
+        let interval = text(p, "hop-interval").unwrap_or_default();
+        let (least, most) = interval.split_once('-').unwrap_or((&interval, ""));
+        let (least, most) = (least.trim().parse::<u64>().ok(), most.trim().parse::<u64>().ok());
+        put(o, "hop_interval", least.map(|s| format!("{s}s")));
+        // The older protocol has no such thing.
+        let most = most.filter(|_| o["type"] == "hysteria2" && least.is_some() && least < most);
+        put(o, "hop_interval_max", most.map(|s| format!("{s}s")));
     }
 }
 

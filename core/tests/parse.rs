@@ -359,3 +359,19 @@ fn makes_only_nodes_that_a_backup_may_hold() {
         assert_eq!(backup.stranger(), None, "{kind}");
     }
 }
+
+#[test]
+fn hops_between_ports_at_times_that_change() {
+    let node = |kind: &str, every: &str| {
+        let rest = "server: a.example, port: 443, password: p, auth-str: p, up: 1, down: 1, ports: 20-30";
+        let nodes = parse(&format!("proxies: [{{name: a, type: {kind}, {rest}, hop-interval: {every}}}]")).unwrap();
+        let hop = |key: &str| ok(&nodes[0]).get(key).cloned().unwrap_or_default();
+        (hop("hop_interval"), hop("hop_interval_max"))
+    };
+    assert_eq!(node("hysteria2", "15-30"), (json!("15s"), json!("30s")));
+    assert_eq!(node("hysteria2", "20"), (json!("20s"), Value::Null));
+    assert_eq!(node("hysteria2", "30-15"), (json!("30s"), Value::Null));
+    assert_eq!(node("hysteria2", "often"), (Value::Null, Value::Null));
+    // The older protocol has one time only.
+    assert_eq!(node("hysteria", "15-30"), (json!("15s"), Value::Null));
+}
