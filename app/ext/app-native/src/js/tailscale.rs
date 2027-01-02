@@ -3,6 +3,7 @@
 use super::in_dir;
 use crate::kernel;
 use crate::settings;
+use crate::taildrop;
 use crate::tailscale::{self, Own, State};
 use core_lib::process;
 use core_lib::tailscale::{Details, Link, Listed};
@@ -37,6 +38,17 @@ pub struct AskedPort {
     pub from: String,
     /// When it last did, in milliseconds since 1970.
     pub at: f64,
+}
+
+/// A file that a device of the network sent to this Mac.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct ReceivedFile {
+    /// Its name, as the device has it.
+    pub name: String,
+    /// The name of the device; empty when it is not known any more.
+    pub from: String,
+    /// Why it is not in the Downloads folder, or empty.
+    pub problem: String,
 }
 
 /// A device of the network.
@@ -218,6 +230,21 @@ impl Tailscale {
     pub async fn arrived() -> Result<Vec<String>, String> {
         let title = |d: &Listed| core_lib::tailscale::title(&d.name).to_owned();
         in_dir(move |_| Ok(tailscale::arrived().iter().map(title).collect())).await
+    }
+
+    /// The files that came since the last time this was asked. They are in the Downloads folder by then.
+    pub async fn received() -> Result<Vec<ReceivedFile>, String> {
+        let file = |a: taildrop::Arrival| ReceivedFile {
+            name: a.file.name,
+            from: a.file.from,
+            problem: a.saved.err().map(|e| format!("{e:#}")).unwrap_or_default(),
+        };
+        in_dir(move |_| Ok(taildrop::arrived().into_iter().map(file).collect())).await
+    }
+
+    /// Shows the last of them in the Finder, or the folder.
+    pub async fn show_files() -> Result<(), String> {
+        in_dir(|_| taildrop::show()).await
     }
 
     /// Sends all that a device has go to the internet through this Mac to a group or a node, or by the rules when it

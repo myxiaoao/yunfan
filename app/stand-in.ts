@@ -79,6 +79,7 @@ interface State {
   askedPorts: Rust.AskedPort[];
   /** The devices that came to it. */
   arrived: string[];
+  received: Rust.ReceivedFile[];
   tailnetDevices: Rust.TailnetDevice[];
   /** The way to a device of these; the others do not answer. */
   tailnetLinks: Record<string, Rust.TailnetLink>;
@@ -317,6 +318,7 @@ export function backend() {
     putAway: {},
     askedPorts: [],
     arrived: [],
+    received: [],
     tailnetDevices: [tailnetDevice("mac", 1), tailnetDevice("nas", 2), tailnetDevice("phone", 3)],
     hasIpv6: false,
     tailnetLinks: { nas: { direct: true, via: "192.168.1.9:41641", delay: 4.6 } },
@@ -707,6 +709,8 @@ export function backend() {
     },
     "Tailscale.asked": () => state.askedPorts,
     "Tailscale.arrived": () => state.arrived.splice(0),
+    "Tailscale.received": () => state.received.splice(0),
+    "Tailscale.showFiles": () => void state.calls.push("show files"),
     "Tailscale.setTarget": (name: string, target: string) => {
       state.tailnetDevices = state.tailnetDevices.map((d) => (d.name === name ? { ...d, target } : d));
     },

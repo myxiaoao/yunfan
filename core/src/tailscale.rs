@@ -583,7 +583,7 @@ fn read_pong(line: &str) -> Option<Link> {
 }
 
 /// The kernel has a client for what it serves there.
-fn command(binary: &Path, api: &Api, what: &[&str]) -> Command {
+pub(crate) fn command(binary: &Path, api: &Api, what: &[&str]) -> Command {
     let mut command = Command::new(binary);
     command.args(["api", "tailscale"]).args(what);
     // Everybody can read the arguments of a program.
@@ -591,7 +591,7 @@ fn command(binary: &Path, api: &Api, what: &[&str]) -> Command {
     command
 }
 
-fn ask(binary: &Path, api: &Api, what: &[&str]) -> Result<String> {
+pub(crate) fn ask(binary: &Path, api: &Api, what: &[&str]) -> Result<String> {
     let output = command(binary, api, what).output().context(tr!("无法运行 sing-box", "Could not run sing-box"))?;
     if !output.status.success() {
         bail!(crate::kernel::fatal(&output.stderr));

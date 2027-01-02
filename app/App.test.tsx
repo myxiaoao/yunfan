@@ -4640,6 +4640,34 @@ test("tells of a new device in the Tailscale network, and of what it can use", a
   expect(JSON.stringify(told[0])).toContain("端口 5900（屏幕共享）。");
 });
 
+test("tells of files that devices of the Tailscale network sent", async () => {
+  const { state, options } = backend();
+  const told: { id: string; title: string; body: string }[] = [];
+  const nsh = { "Notifications.show": (n: (typeof told)[number]) => void told.push(n) };
+  Object.assign(state.settings, { tailscale: true, autoStart: true });
+  state.tailnet = { state: "on", login: "", network: "home.example", entered: " home.example" };
+  const app = await open("./src/Preview.tsx", { ...options, modules: { ...options.modules, nsh } });
+  const file = (name: string, from = "phone", problem = "") => ({ name, from, problem });
+  const next = async (...files: ReturnType<typeof file>[]) => {
+    told.length = 0;
+    state.received = files;
+    await app.clock!.runFor(5000);
+    await app.waitUntil(() => told.length > 0);
+    return told.map((n) => `${n.id} ${n.title} ${n.body}`);
+  };
+  expect(await next(file("a.jpg"))).toEqual(["tailnet-files 收到 a.jpg 来自 phone，已存到“下载”。"]);
+  // The sender of one from before the kernel started is not known.
+  expect(await next(file("a.jpg", ""))).toEqual(["tailnet-files 收到 a.jpg 已存到“下载”。"]);
+  expect(await next(file("a.jpg"), file("b.jpg"), file("c.mov", "phone", "磁盘已满"))).toEqual([
+    "tailnet-files 收到 2 个文件 来自 phone，已存到“下载”。",
+    "tailscale-files 没能把 c.mov 存到“下载” 磁盘已满",
+  ]);
+  await app.press("id:page-settings");
+  await app.press("id:settings-tailscale");
+  await app.press("id:tailscale-files");
+  await app.waitUntil(() => state.calls.includes("show files"));
+});
+
 test("sends a device of the Tailscale network one way, once it goes through this Mac", async () => {
   const { state, options } = backend();
   Object.assign(state.settings, { tailscale: true, autoStart: true });

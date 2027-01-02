@@ -202,11 +202,27 @@ async function lookForNew() {
   notify(t("tailscale.new", { devices: listed(names) }), detail(), "tailnet-new");
 }
 
+export const FILES = "tailnet-files";
+/** Tells of files that devices sent. Those that came are in the Downloads folder. */
+async function lookForFiles() {
+  const all = await Tailscale.received();
+  const [came, failed] = [all.filter((f) => !f.problem), all.filter((f) => f.problem)];
+  if (came.length) {
+    const from = [...new Set(came.map((f) => f.from).filter(Boolean))];
+    const title = came.length > 1 ? t("tailscale.gotMany", { count: came.length }) : t("tailscale.got", came[0]!);
+    notify(title, from.length ? t("tailscale.gotFrom", { devices: listed(from) }) : t("tailscale.gotDetail"), FILES);
+  }
+  const first = failed[0];
+  if (first) notify(t("tailscale.notSaved", { name: first.name }), first.problem, "tailscale-files");
+}
+export const showFiles = () => change("tailscale", () => Tailscale.showFiles());
+
 /** Looks while the caller lives, also without a window. */
 export function keepLookingForAsked() {
   const timer = setInterval(() => {
     if (isRunning() || askedPorts().length) void lookForAsked().catch(() => {});
     if (isRunning()) void lookForNew().catch(() => {});
+    void lookForFiles().catch(() => {});
   }, ASKED_MS);
   cleanup(() => clearInterval(timer));
 }

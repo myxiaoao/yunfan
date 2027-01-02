@@ -283,3 +283,35 @@ tailscale.relayDirect:
 tailscale.relayBy:
   en: "If this route fails, devices that need a relay cannot connect. A policy group that chooses nodes by itself is the safe choice. Direct connections are not affected."
   zh: "这条线路不通时，要靠中继的设备会连不上，建议选会自动换节点的策略组。直连的设备不受影响。"
+
+tailscale.files:
+  en: "Receive files"
+  zh: "接收文件"
+
+tailscale.filesDetail:
+  en: "Files your own devices send to this Mac with Taildrop are saved to Downloads, and you are notified."
+  zh: "自己的其他设备用 Taildrop 发来的文件，会自动存到“下载”，并发通知。"
+
+tailscale.showFiles:
+  en: "Show"
+  zh: "查看"
+
+tailscale.got:
+  en: "Received %{name}"
+  zh: "收到 %{name}"
+
+tailscale.gotMany:
+  en: "Received %{count} files"
+  zh: "收到 %{count} 个文件"
+
+tailscale.gotFrom:
+  en: "From %{devices}, saved to Downloads."
+  zh: "来自 %{devices}，已存到“下载”。"
+
+tailscale.gotDetail:
+  en: "Saved to Downloads."
+  zh: "已存到“下载”。"
+
+tailscale.notSaved:
+  en: "%{name} could not be saved to Downloads"
+  zh: "没能把 %{name} 存到“下载”"

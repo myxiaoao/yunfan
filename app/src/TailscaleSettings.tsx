@@ -26,6 +26,7 @@ import {
   setTailscaleExit,
   setTailscaleRelay,
   setTailscaleRoutes,
+  showFiles,
   tailnet,
   tailscaleDraft,
   type TailscaleField,
@@ -197,6 +198,11 @@ export function TailscaleSettings() {
             <OfferedPorts />
           </TextItem>
           <OpenPorts />
+          <Item>
+            <Row title={t("tailscale.files")} detail={t("tailscale.filesDetail")}>
+              <Button testID="tailscale-files" label={t("tailscale.showFiles")} onPress={showFiles} />
+            </Row>
+          </Item>
         </Settings>
         <Settings title="tailscale.through">
           <TextItem

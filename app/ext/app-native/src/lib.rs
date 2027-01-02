@@ -25,6 +25,7 @@ mod services;
 mod settings;
 mod speed;
 mod subscriptions;
+mod taildrop;
 mod tailscale;
 mod updates;
 

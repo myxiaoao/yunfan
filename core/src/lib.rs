@@ -45,6 +45,7 @@ pub mod subscription;
 pub mod system_dns;
 pub mod system_proxy;
 pub mod tailscale;
+pub mod taildrop;
 pub mod takeover;
 pub mod traffic;
 pub mod update;

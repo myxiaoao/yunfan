@@ -17,7 +17,7 @@ import { statusText, trayLine } from "./src/status";
 import { needsSetup } from "./src/steps";
 import { keepUpdated } from "./src/subscriptions";
 import { takeLink } from "./src/SubscriptionsPage";
-import { answerPort } from "./src/tailscale";
+import { answerPort, FILES, showFiles } from "./src/tailscale";
 import { TITLE_BAR } from "./src/ui/title-bar";
 import { keepChecking, settle, settleAtQuit } from "./src/updates";
 import icon from "./tray-off.svg";
@@ -34,6 +34,7 @@ function App() {
 
   Application.on("reopen", show);
   Notifications.on("press", async ({ id, action }) => {
+    if (id === FILES) return void showFiles();
     if (!(await answerPort(id, action))) return;
     if (id === "tailnet-new") showTailnet();
     else openNews(id);

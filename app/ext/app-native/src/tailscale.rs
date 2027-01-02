@@ -1,6 +1,6 @@
 //! The Tailscale network this Mac is in by way of the kernel.
 
-use crate::{journal, kernel, records, settings};
+use crate::{journal, kernel, records, settings, taildrop};
 use anyhow::{Context, bail};
 use core_lib::api::{Api, Connection, Monitor};
 use core_lib::callers::Callers;
@@ -105,6 +105,8 @@ pub fn follow(dir: &Path) {
         let (standing, network, listed) = standing(&dir);
         if standing == Standing::On {
             let _ = enter(&dir, &network).and_then(|()| note_arrivals(&dir, &listed));
+            // Those that could not be saved before, and those whose line in the log was missed.
+            taildrop::bring(&dir);
         }
         // One that began meanwhile has nothing to do with what was found.
         if let Some((watch, next)) = kernel::lock(&WATCH).as_mut().filter(|(_, next)| Some(*next) == due) {
@@ -322,7 +324,7 @@ pub fn log_out(dir: &Path) -> anyhow::Result<()> {
     })
 }
 
-fn client(dir: &Path, api: Api) -> anyhow::Result<Api> {
+pub fn client(dir: &Path, api: Api) -> anyhow::Result<Api> {
     let config: Value = serde_json::from_slice(&std::fs::read(dir.join(kernel::CONFIG_FILE))?)?;
     let port = tailscale::port(&config).context(tr!("内核没有连接 Tailscale", "The kernel has no Tailscale"))?;
     Ok(Api { port, ..api })

@@ -58,6 +58,9 @@ pub(super) fn count_hits(dir: &Path, api: &Api, id: u64) {
                 BUSY.store(true, Ordering::Relaxed);
             }
             note_no_address(&line);
+            if core_lib::taildrop::is_news(&line) {
+                crate::taildrop::bring(dir);
+            }
             let Some((index, to)) = follower.read(&line) else { continue };
             let active = active();
             let met = active.rules.get(index);
